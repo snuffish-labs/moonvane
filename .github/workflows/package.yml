@@ -4,6 +4,9 @@ name: Package
 on:
   push:
     branches: [main]
+  # A PR that changes the packaging builds it too, so a broken package shows before merge.
+  pull_request:
+    paths: [electron-builder.yml, .github/workflows/package.yml, package.json, package-lock.json, src/main.ts, src/shell.ts]
   workflow_dispatch:
 
 permissions:
