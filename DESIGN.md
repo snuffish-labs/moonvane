@@ -239,7 +239,7 @@ A card for an `AskUserQuestion` or an approval.
 
 ## App icon and Dock
 
-- **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark. The icon does not borrow Anthropic's Claude mark.
+- **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px, `trayTemplate.png` at 16 and 32px), made by `npm run icons` from the Spark geometry; set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.
 - **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
 | State | Dock icon | Badge | Bounce |

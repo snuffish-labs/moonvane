@@ -2,7 +2,7 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
-**Status:** approved by Snuffish on 2026-12-15. Step 1 is in progress; finished items are marked ✓.
+**Status:** approved by Snuffish on 2026-12-15. Step 1 is done; finished items are marked ✓.
 
 ## 1. Tokens and the Spark (`/ds-make`)
 
@@ -11,7 +11,7 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - ✓ A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
 - ✓ Figtree and JetBrains Mono bundled with `@fontsource`.
 - ✓ The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
-- Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
+- ✓ Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
 - ✓ Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 
 ## Phase 0: Klådler takes over orchestration
