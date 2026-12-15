@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SESSION_ID } from "./history.js";
+import { SESSION_ID } from "@kladler/core";
 import { shellQuote } from "../util/shell-quote.js";
 import { VC_DIR } from "./session-store.js";
 

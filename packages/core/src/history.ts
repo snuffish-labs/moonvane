@@ -1,40 +1,51 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getSessionMessages, listSessions, type SDKSessionInfo, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  getSessionMessages,
+  listSessions,
+  type SDKSessionInfo,
+  type SessionMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { CAPS, SEARCH_MIN, type SessionMatch, type SessionSummary } from "../../shared/protocol.js";
 import { PROJECTS_ROOT } from "./cwd.js";
+import { SEARCH_MIN, type SessionMatch, type StoredSession } from "./protocol.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
 const LIST_LIMIT = 300;
 const MESSAGE_LIMIT = 300;
+/** Longest title and search query; the page's label cap. */
+const TITLE_LIMIT = 200;
+/** Longest tool output a stored message keeps, cut like live tool output (the page's value cap). */
+const OUTPUT_LIMIT = 2000;
 
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ListFn = (opts: { limit: number }) => Promise<SDKSessionInfo[]>;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
-/**
- * Every project's sessions, newest first; sessions with no folder are left out (nothing to continue in).
- * `screens` counts the screens vc showed per session.
- */
-export async function listHistory(list: ListFn = (o) => listSessions(o), screens: ReadonlyMap<string, number> = new Map()): Promise<SessionSummary[]> {
+/** Every project's sessions, newest first; sessions with no folder are left out (nothing to continue in). */
+export async function listHistory(list: ListFn = (o) => listSessions(o)): Promise<StoredSession[]> {
   const all = await list({ limit: LIST_LIMIT });
   return all
-    .filter((s) => typeof s.cwd === "string" && s.cwd)
-    .map((s) => ({
-      sessionId: s.sessionId,
-      title: (s.customTitle || s.summary || s.firstPrompt || "Untitled session").slice(0, CAPS.label),
-      cwd: s.cwd!,
-      lastModified: s.lastModified,
-      gitBranch: s.gitBranch ?? null,
-      screens: screens.get(s.sessionId) ?? 0,
-    }))
+    .flatMap((s) =>
+      s.cwd
+        ? [
+            {
+              sessionId: s.sessionId,
+              title: (s.customTitle || s.summary || s.firstPrompt || "Untitled session").slice(0, TITLE_LIMIT),
+              cwd: s.cwd,
+              lastModified: s.lastModified,
+              gitBranch: s.gitBranch ?? null,
+            },
+          ]
+        : [],
+    )
     .sort((a, b) => b.lastModified - a.lastModified);
 }
 
 /** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */
-const HARNESS = /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-stdout|bash-stderr|task-notification)\b/;
+const HARNESS =
+  /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-stdout|bash-stderr|task-notification)\b/;
 
 /** A `! <cmd>` run, from this app or Claude Code's own `!` mode: shown as the command the user typed. */
 const BASH_INPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/;
@@ -42,12 +53,50 @@ const unescapeTags = (s: string) => s.replace(/<\\\/(bash-input|bash-stdout|bash
 
 type Block = { type?: string; [k: string]: unknown };
 
-const cap = (s: string) => (s.length > CAPS.value ? s.slice(0, CAPS.value) + "…" : s);
+const cap = (s: string) => (s.length > OUTPUT_LIMIT ? `${s.slice(0, OUTPUT_LIMIT)}…` : s);
 
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return (content as Block[]).map((b) => (b.type === "text" && typeof b.text === "string" ? b.text : b.type === "image" ? "[image]" : "")).join("\n");
+  return (content as Block[])
+    .map((b) => (b.type === "text" && typeof b.text === "string" ? b.text : b.type === "image" ? "[image]" : ""))
+    .join("\n");
+}
+
+const blocksOf = (content: unknown): Block[] =>
+  typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
+
+/** One block of a user entry as a part; a tool result goes to `open`, the assistant message that made the call. */
+function userPart(b: Block, open: UIMessage | null): MessagePart | null {
+  if (b.type === "tool_result") {
+    open?.parts.push({
+      type: "tool-result",
+      toolCallId: String(b.tool_use_id ?? ""),
+      content: cap(resultText(b.content)),
+      state: b.is_error ? "error" : "complete",
+    });
+    return null;
+  }
+  if (b.type === "image") return { type: "text", content: "[image]" };
+  if (b.type !== "text" || typeof b.text !== "string") return null;
+  const bash = BASH_INPUT.exec(b.text);
+  if (bash) return { type: "text", content: `! ${unescapeTags(bash[1] ?? "")}` };
+  return b.text.trim() && !HARNESS.test(b.text) ? { type: "text", content: b.text } : null;
+}
+
+function assistantPart(b: Block): MessagePart | null {
+  if (b.type === "text" && typeof b.text === "string") return { type: "text", content: b.text };
+  if (b.type === "thinking" && typeof b.thinking === "string") return { type: "thinking", content: b.thinking };
+  if (b.type !== "tool_use") return null;
+  const input = (b.input ?? {}) as Record<string, unknown>;
+  return {
+    type: "tool-call",
+    id: String(b.id ?? ""),
+    name: String(b.name ?? "tool"),
+    arguments: JSON.stringify(input),
+    input,
+    state: "input-complete",
+  };
 }
 
 /**
@@ -60,19 +109,9 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
   let open: UIMessage | null = null;
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
-    const raw = (m.message ?? {}) as { content?: unknown };
-    const blocks: Block[] = typeof raw.content === "string" ? [{ type: "text", text: raw.content }] : Array.isArray(raw.content) ? (raw.content as Block[]) : [];
+    const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
     if (m.type === "user") {
-      const parts: MessagePart[] = [];
-      for (const b of blocks) {
-        if (b.type === "tool_result") {
-          open?.parts.push({ type: "tool-result", toolCallId: String(b.tool_use_id ?? ""), content: cap(resultText(b.content)), state: b.is_error ? "error" : "complete" });
-        } else if (b.type === "text" && typeof b.text === "string" && BASH_INPUT.test(b.text)) {
-          parts.push({ type: "text", content: `! ${unescapeTags(BASH_INPUT.exec(b.text)![1]!)}` });
-        } else if (b.type === "text" && typeof b.text === "string" && b.text.trim() && !HARNESS.test(b.text)) {
-          parts.push({ type: "text", content: b.text });
-        } else if (b.type === "image") parts.push({ type: "text", content: "[image]" });
-      }
+      const parts = blocks.flatMap((b) => userPart(b, open) ?? []);
       if (parts.length) {
         out.push({ id: m.uuid, role: "user", parts });
         open = null;
@@ -82,14 +121,7 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
         open = { id: m.uuid, role: "assistant", parts: [] };
         out.push(open);
       }
-      for (const b of blocks) {
-        if (b.type === "text" && typeof b.text === "string") open.parts.push({ type: "text", content: b.text });
-        else if (b.type === "thinking" && typeof b.thinking === "string") open.parts.push({ type: "thinking", content: b.thinking });
-        else if (b.type === "tool_use") {
-          const input = (b.input ?? {}) as Record<string, unknown>;
-          open.parts.push({ type: "tool-call", id: String(b.id ?? ""), name: String(b.name ?? "tool"), arguments: JSON.stringify(input), input, state: "input-complete" });
-        }
-      }
+      open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
     }
   }
   const all = out.filter((m) => m.parts.length > 0);
@@ -110,7 +142,10 @@ export function promptText(m: UIMessage): string {
  * The message is found by its id (this app stamps its own uuid on what it sends); failing that,
  * by its place from the end among the user messages, and then its words must match.
  */
-export function rewindPoint(raw: SessionMessage[], target: { messageId: string; fromEnd: number; text: string }): string | null {
+export function rewindPoint(
+  raw: SessionMessage[],
+  target: { messageId: string; fromEnd: number; text: string },
+): string | null {
   const users = toUIMessages(raw, Infinity).filter((m) => m.role === "user");
   let hit = users.find((m) => m.id === target.messageId);
   if (!hit) {
@@ -119,12 +154,14 @@ export function rewindPoint(raw: SessionMessage[], target: { messageId: string; 
   }
   if (!hit) throw new Error("That message is not in the saved session, so it cannot be rewound to.");
   const at = raw.findIndex((m) => m.uuid === hit.id);
-  for (let i = at - 1; i >= 0; i--) if (!raw[i]!.parent_tool_use_id) return raw[i]!.uuid;
-  return null;
+  return raw.slice(0, Math.max(at, 0)).findLast((m) => !m.parent_tool_use_id)?.uuid ?? null;
 }
 
 /** A session's stored messages, unconverted, for finding a rewind point. */
-export async function storedMessages(id: string, read: MessagesFn = (i) => getSessionMessages(i)): Promise<SessionMessage[]> {
+export async function storedMessages(
+  id: string,
+  read: MessagesFn = (i) => getSessionMessages(i),
+): Promise<SessionMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return read(id);
 }
@@ -159,9 +196,17 @@ function lineText(line: string): string {
   }
   if (rec.isSidechain === true || (rec.type !== "user" && rec.type !== "assistant")) return "";
   const content = rec.message?.content;
-  const blocks: Block[] = typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
+  const blocks: Block[] =
+    typeof content === "string"
+      ? [{ type: "text", text: content }]
+      : Array.isArray(content)
+        ? (content as Block[])
+        : [];
   return blocks
-    .filter((b): b is Block & { text: string } => b.type === "text" && typeof b.text === "string" && !(rec.type === "user" && HARNESS.test(b.text)))
+    .filter(
+      (b): b is Block & { text: string } =>
+        b.type === "text" && typeof b.text === "string" && !(rec.type === "user" && HARNESS.test(b.text)),
+    )
     .map((b) => b.text)
     .join("\n");
 }
@@ -196,24 +241,34 @@ export type SearchOptions = {
 
 /** The sessions among `ids` whose conversation mentions `query`, in the order of `ids`, each with a snippet. */
 export async function searchHistory(query: string, ids: string[], opts: SearchOptions = {}): Promise<SessionMatch[]> {
-  const q = query.trim().slice(0, CAPS.label);
+  const q = query.trim().slice(0, TITLE_LIMIT);
   if (q.length < SEARCH_MIN) return [];
   const index = await transcriptIndex(opts.root ?? PROJECTS_ROOT);
   const read = opts.read ?? ((f: string) => readFile(f, "utf8"));
-  const queue = ids.filter((id) => index.has(id));
+  const queue = ids.flatMap((id) => {
+    const file = index.get(id);
+    return file ? [{ id, file }] : [];
+  });
   const hits = new Map<string, string>();
   const worker = async () => {
-    for (let id = queue.shift(); id !== undefined && !opts.stale?.(); id = queue.shift()) {
-      const raw = await read(index.get(id)!).catch(() => null);
+    for (let next = queue.shift(); next !== undefined && !opts.stale?.(); next = queue.shift()) {
+      const { id, file } = next;
+      const raw = await read(file).catch(() => null);
       const snippet = raw === null ? null : findInTranscript(raw, q);
       if (snippet !== null) hits.set(id, snippet);
     }
   };
   await Promise.all(Array.from({ length: SEARCH_WORKERS }, worker));
-  return ids.filter((id) => hits.has(id)).map((id) => ({ sessionId: id, snippet: hits.get(id)! }));
+  return ids.flatMap((id) => {
+    const snippet = hits.get(id);
+    return snippet === undefined ? [] : [{ sessionId: id, snippet }];
+  });
 }
 
-export async function historyMessages(id: string, read: MessagesFn = (i) => getSessionMessages(i)): Promise<UIMessage[]> {
+export async function historyMessages(
+  id: string,
+  read: MessagesFn = (i) => getSessionMessages(i),
+): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return toUIMessages(await read(id));
 }

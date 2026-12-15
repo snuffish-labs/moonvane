@@ -2,7 +2,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { appResumeUrl, type BackTo, type ClientMsg, type Handback, type Handover, type SessionContext } from "../../shared/protocol.js";
 import { shellQuote } from "../util/shell-quote.js";
 import type { ScreenBroker } from "../screens/show-screen.js";
-import { promptText, SESSION_ID } from "./history.js";
+import { promptText, SESSION_ID } from "@kladler/core";
 import { replyError, type HubCore } from "./hub-core.js";
 import type { Client } from "./hub-types.js";
 

@@ -2,7 +2,7 @@ import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { Agent, type AgentConfig, buildOptions } from "@kladler/core";
 import { bashContext, bashWriteTargets, capOutput, runShell } from "../../../src/server/agent/bash.js";
-import { rewindPoint, toUIMessages } from "../../../src/server/session/history.js";
+import { rewindPoint, toUIMessages } from "@kladler/core";
 import { Hub, type AgentLike, type Client, type SwitchTarget } from "../../../src/server/session/hub.js";
 import { BASH_FLAG, type BashResult, type ServerMsg } from "../../../src/shared/protocol.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";

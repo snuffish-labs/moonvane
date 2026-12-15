@@ -17,6 +17,7 @@ export {
 } from "./agent.js";
 export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
 export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
+export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
 export {
   AuthError,
   assertAccount,
@@ -26,6 +27,20 @@ export {
   loadToken,
   STRIPPED_CREDENTIALS,
 } from "./env.js";
+export {
+  findInTranscript,
+  historyMessages,
+  type ListFn,
+  listHistory,
+  type MessagesFn,
+  promptText,
+  rewindPoint,
+  SESSION_ID,
+  type SearchOptions,
+  searchHistory,
+  storedMessages,
+  toUIMessages,
+} from "./history.js";
 export type {
   ApprovalCard,
   BashResult,
@@ -37,13 +52,15 @@ export type {
   QuestionCard,
   QuestionOption,
   RateLimit,
+  SessionMatch,
   SlashCommandInfo,
+  StoredSession,
   SubagentInfo,
   SubagentStatus,
   SubagentStep,
   TrustCard,
   UsageInfo,
 } from "./protocol.js";
-export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG } from "./protocol.js";
+export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "./protocol.js";
 export { SubagentTracker } from "./subagents.js";
 export { Transcript } from "./transcript.js";

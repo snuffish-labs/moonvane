@@ -1,5 +1,5 @@
-// The shapes the core shares with a page: cards, subagents, transcript messages and the session's model and usage. No runtime imports, so a browser bundle and its
-// typecheck can use it (`@kladler/core/protocol`).
+// The shapes the core shares with a page: cards, subagents, transcript messages, the session's model and usage, and
+// past sessions. No runtime imports, so a browser bundle and its typecheck can use it (`@kladler/core/protocol`).
 
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
@@ -111,3 +111,18 @@ export const EMPTY_USAGE: UsageInfo = {
 
 /** A slash command or skill the session offers, for the composer's `/` menu. */
 export type SlashCommandInfo = { name: string; description: string; argumentHint: string };
+
+/** A past Claude Code session from its stored transcript. */
+export type StoredSession = {
+  sessionId: string;
+  title: string;
+  cwd: string;
+  lastModified: number;
+  gitBranch: string | null;
+};
+
+/** A past session whose conversation mentions the searched words, with the words in context. */
+export type SessionMatch = { sessionId: string; snippet: string };
+
+/** Shortest query the content search runs for; shorter ones match almost every session. */
+export const SEARCH_MIN = 2;

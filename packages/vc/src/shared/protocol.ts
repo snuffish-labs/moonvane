@@ -218,27 +218,27 @@ export type LiveWhyRecord = {
 };
 
 
-import type { Card, EffortLevel, ImageInput, ModelOption, RateLimit, SlashCommandInfo, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
+import type {
+  Card,
+  EffortLevel,
+  ImageInput,
+  ModelOption,
+  RateLimit,
+  SessionMatch,
+  SlashCommandInfo,
+  StoredSession,
+  SubagentInfo,
+  UsageInfo,
+} from "@kladler/core/protocol";
 
 export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
 
 
 /** A past Claude Code session, as the History panel lists it. */
-export type SessionSummary = {
-  sessionId: string;
-  title: string;
-  cwd: string;
-  lastModified: number;
-  gitBranch: string | null;
+export type SessionSummary = StoredSession & {
   /** Screens vc showed in the session whose files still exist: what a Continue here brings back. */
   screens: number;
 };
-
-/** A past session whose conversation mentions the searched words, with the words in context. */
-export type SessionMatch = { sessionId: string; snippet: string };
-
-/** Shortest query the content search runs for; shorter ones match almost every session. */
-export const SEARCH_MIN = 2;
 
 export type ServerMsg =
   /** Answer to list-sessions, newest first. `current` is the session this app is in, if it has one yet. */
@@ -414,8 +414,8 @@ export type ClientMsg =
    */
   | { type: "subagent-note"; id: string; text: string; pins?: number[] };
 
-export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG } from "@kladler/core/protocol";
-export type { BashResult, EffortLevel, ModelOption, RateLimit, SlashCommandInfo, UsageInfo } from "@kladler/core/protocol";
+export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "@kladler/core/protocol";
+export type { BashResult, EffortLevel, ModelOption, RateLimit, SessionMatch, SlashCommandInfo, UsageInfo } from "@kladler/core/protocol";
 
 /** Caps applied to every input kind. The ones the screen runtime also enforces live in `limits.ts`. */
 export const CAPS = {
