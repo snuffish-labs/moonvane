@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AskerIndex, callToolUseId } from "../../../src/server/agent/askers.js";
-import { SubagentTracker } from "../../../src/server/agent/subagents.js";
+import { SubagentTracker } from "@kladler/core";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 describe("AskerIndex: who made a vc tool call (D0, D4)", () => {

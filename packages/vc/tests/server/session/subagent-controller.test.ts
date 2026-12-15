@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Hub, type Client } from "../../../src/server/session/hub.js";
 import { NOTE_PINS_CAP, subagentNoteText } from "../../../src/server/session/subagent-controller.js";
-import { SubagentTracker } from "../../../src/server/agent/subagents.js";
+import { SubagentTracker } from "@kladler/core";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import type { ServerMsg, SubagentInfo } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";

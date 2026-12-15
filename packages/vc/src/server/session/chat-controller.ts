@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { CAPS, type ClientMsg, type ImageInput } from "../../shared/protocol.js";
-import { STOPPED_CODE } from "../agent/agui.js";
+import { STOPPED_CODE } from "@kladler/core";
 import { bashContext, runShell } from "../agent/bash.js";
 import { checkImages, checkMessage } from "./caps.js";
 import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";

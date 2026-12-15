@@ -254,45 +254,9 @@ export const EMPTY_USAGE: UsageInfo = {
   rateLimits: [],
 };
 
-/** One step of a subagent's work: a tool call with its status, or text it wrote. */
-export type SubagentStep =
-  | { kind: "tool"; id: string; name: string; detail: string; status: "running" | "done" | "error" }
-  | { kind: "text"; text: string };
+import type { SubagentInfo } from "@kladler/core";
 
-export type SubagentStatus = "running" | "completed" | "failed" | "stopped";
-
-/** A subagent (Agent tool) of this session, from the SDK's task events and its forwarded messages. */
-export type SubagentInfo = {
-  /** The SDK's task_id. */
-  id: string;
-  /** The main thread's Agent tool call that started it; null when the SDK did not say. */
-  toolUseId: string | null;
-  /** task_id of the subagent that started this one; null when the main thread did. */
-  parentId: string | null;
-  description: string;
-  /** subagent_type, e.g. Explore or general-purpose. */
-  agentType: string | null;
-  /** The `name` the main thread gave it in the Agent call, if any: SendMessage reaches it by that name. */
-  name?: string;
-  prompt: string | null;
-  status: SubagentStatus;
-  background: boolean;
-  startedAt: number;
-  endedAt: number | null;
-  tokens: number | null;
-  toolUses: number;
-  /** The SDK's summary when it ended, or the reason it failed. */
-  summary: string | null;
-  /** The Agent tool's result as the main thread got it (foreground subagents). */
-  result: string | null;
-  /** Newest last; the oldest drop off past SUBAGENT_STEPS. */
-  steps: SubagentStep[];
-  /** Steps dropped off the front. */
-  droppedSteps: number;
-};
-
-/** Steps kept per subagent; the viewer says how many older ones it no longer has. */
-export const SUBAGENT_STEPS = 300;
+export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core";
 
 /** A slash command or skill the session offers, for the composer's `/` menu. */
 export type SlashCommandInfo = { name: string; description: string; argumentHint: string };

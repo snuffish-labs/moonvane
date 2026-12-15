@@ -31,6 +31,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Core typecheck, tests and build
+        run: npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run core:build
       - name: vc typecheck, unit tests and build
         working-directory: packages/vc
         run: npm run typecheck && npm test && npm run build

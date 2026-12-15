@@ -4,6 +4,9 @@
     ".": {
       "entry": ["src/main.ts", "src/ui/gallery/main.tsx", "tests/smoke/**/*.smoke.test.ts", "scripts/hooks/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
+    },
+    "packages/core": {
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
     }
   },
   "ignoreWorkspaces": ["packages/vc"],

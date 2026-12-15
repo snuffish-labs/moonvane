@@ -16,11 +16,10 @@ import { randomUUID } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { translateSdkStream, type AgentSdkMessage } from "@tanstack/ai-claude-code";
-import { Channel, normalizeResult, toAgentSdk } from "./agui.js";
+import { Channel, normalizeResult, SubagentTracker, toAgentSdk } from "@kladler/core";
 import { assertAccount, assertSubscription } from "../cli/env.js";
 import type { UsageUpdate } from "../session/hub.js";
 import { EFFORT_LEVELS, type EffortLevel, type ImageInput, type ModelOption, type RateLimit, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../../shared/protocol.js";
-import { SubagentTracker } from "./subagents.js";
 import { realish } from "../util/realish.js";
 import { bashWriteTargets } from "./bash.js";
 
