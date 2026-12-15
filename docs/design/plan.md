@@ -9,8 +9,8 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - ✓ `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows the system through `color-scheme`; the manual override is `nativeTheme.themeSource`, set from Settings in step 7.
 - ✓ A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
 - ✓ A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
-- Figtree and JetBrains Mono bundled with `@fontsource`.
-- The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
+- ✓ Figtree and JetBrains Mono bundled with `@fontsource`.
+- ✓ The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
 - Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
 - Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 

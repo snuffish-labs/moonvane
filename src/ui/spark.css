@@ -1,0 +1,118 @@
+/*
+ * The Spark and its spinners (DESIGN.md, "The Spark and its spinners").
+ * Transform and opacity only, the fastest cycle 1.2s, nothing flashes. Every animation sits inside
+ * prefers-reduced-motion: no-preference, so reduced motion gets the still Spark with no overrides.
+ *
+ * Groups that move are drawn without a transform attribute and turn about the view box centre. The four
+ * Twinkle petals carry a rotate() attribute, and a CSS transform-origin on such an element shifts it, so
+ * they keep transform-origin 0 0 and only ever animate opacity.
+ */
+
+.kd-spark {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  vertical-align: middle;
+}
+.kd-spark-star,
+.kd-spark-petal {
+  fill: var(--accent);
+}
+.kd-spark-moon {
+  fill: var(--spark-moon);
+}
+.kd-spark-ring {
+  fill: none;
+  stroke: var(--spark-moon);
+  stroke-width: 3;
+  opacity: 0;
+}
+.kd-spark .kd-spark-move {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+}
+.kd-spark .kd-spark-petal {
+  transform-origin: 0 0;
+}
+.kd-spark .kd-spark-petals {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Twinkle: the petals stand in for the still star while it runs. */
+  .kd-spark[data-spinner="twinkle"] .kd-spark-still {
+    display: none;
+  }
+  .kd-spark[data-spinner="twinkle"] .kd-spark-petals {
+    display: inline;
+  }
+  .kd-spark[data-spinner="twinkle"] .kd-spark-petal {
+    animation: kd-twinkle var(--spin-twinkle) ease-in-out infinite;
+  }
+  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(2) {
+    animation-delay: calc(var(--spin-twinkle) * 0.25);
+  }
+  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(3) {
+    animation-delay: calc(var(--spin-twinkle) * 0.5);
+  }
+  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(4) {
+    animation-delay: calc(var(--spin-twinkle) * 0.75);
+  }
+  /* The moon circles once per two Twinkle cycles. */
+  .kd-spark[data-spinner="twinkle"] .kd-spark-orbit {
+    animation: kd-turn calc(var(--spin-twinkle) * 2) linear infinite;
+  }
+
+  .kd-spark[data-spinner="orbit"] .kd-spark-orbit {
+    animation: kd-turn var(--spin-orbit) linear infinite;
+  }
+
+  .kd-spark[data-spinner="breathe"] .kd-spark-body {
+    animation: kd-breathe var(--spin-breathe) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  /* Ripple is one-shot: two rings leave the Spark and fade. */
+  .kd-spark[data-spinner="ripple"] .kd-spark-ring {
+    animation: kd-ripple var(--spin-ripple) cubic-bezier(0.2, 0, 0, 1) 1 both;
+  }
+  .kd-spark[data-spinner="ripple"] .kd-spark-ring + .kd-spark-ring {
+    animation-delay: calc(var(--spin-ripple) * 0.35);
+  }
+}
+
+@keyframes kd-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  20% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.35;
+  }
+}
+@keyframes kd-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes kd-breathe {
+  0%,
+  100% {
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    transform: scale(1) rotate(45deg);
+  }
+}
+@keyframes kd-ripple {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
