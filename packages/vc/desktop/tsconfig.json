@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "customConditions": ["@kladler/source"],
     "noEmit": false,
     "outDir": "../dist/desktop",
     "rootDir": ".",

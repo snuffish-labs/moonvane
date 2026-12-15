@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { StreamProcessor, type StreamChunk } from "@tanstack/ai";
-import { translateSdkStream, type AgentSdkMessage } from "@tanstack/ai-claude-code";
-import { toAgentSdk } from "../../../src/server/agent/agui.js";
+import { type StreamChunk, StreamProcessor } from "@tanstack/ai";
+import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
+import { describe, expect, it } from "vitest";
+import { toAgentSdk } from "../src/agui.js";
 
 async function* from<T>(items: T[]): AsyncIterable<T> {
   for (const i of items) yield i;
@@ -16,7 +16,8 @@ async function collect(msgs: unknown[], runId = "run-1"): Promise<StreamChunk[]>
     runId,
     threadId: "thread-1",
     genId: () => `gen-${++n}`,
-  })) out.push(c as StreamChunk);
+  }))
+    out.push(c as StreamChunk);
   return out;
 }
 
@@ -81,7 +82,11 @@ describe("StreamProcessor as a server transcript (spike)", () => {
         { type: "text", text: "Looking" },
         { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } },
       ]),
-      { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "a\nb" }] }, parent_tool_use_id: null },
+      {
+        type: "user",
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "a\nb" }] },
+        parent_tool_use_id: null,
+      },
       result(),
     ]);
     for (const c of chunks) proc.processChunk(c);

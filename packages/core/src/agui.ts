@@ -15,7 +15,11 @@ type ResultMsg = Extract<SDKMessage, { type: "result" }>;
 /** The error text of a failed result: `result` on an is_error success, else the joined `errors`. */
 export function resultErrorText(msg: ResultMsg): string {
   if ("result" in msg && typeof msg.result === "string") return msg.result.trim();
-  if ("errors" in msg && Array.isArray(msg.errors)) return msg.errors.map((e) => String(e).trim()).filter(Boolean).join("; ");
+  if ("errors" in msg && Array.isArray(msg.errors))
+    return msg.errors
+      .map((e) => String(e).trim())
+      .filter(Boolean)
+      .join("; ");
   return "";
 }
 

@@ -1,10 +1,10 @@
 {
   "name": "kladler",
-  "productName": "Kl\u00e5dler",
+  "productName": "Klådler",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kl\u00e5dler: a desktop window around Visual Companion (vc), with its cards as notifications.",
+  "description": "Klådler: a desktop window around Visual Companion (vc), with its cards as notifications.",
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -13,13 +13,14 @@
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
-    "vc:build": "npm run build -w visual-companion",
-    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w visual-companion && npm test -w visual-companion",
+    "vc:build": "npm run core:build && npm run build -w visual-companion",
+    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run typecheck -w visual-companion && npm test -w visual-companion",
     "start": "npm run build && electron .",
     "package": "npm run build && electron-builder",
     "gallery": "vite build",
     "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",
-    "vc:deps": "node scripts/vc-deps.mjs"
+    "vc:deps": "node scripts/vc-deps.mjs",
+    "core:build": "npm run build -w @kladler/core"
   },
   "dependencies": {
     "@fontsource/figtree": "^5.3.1",
@@ -50,6 +51,7 @@
     "node": ">=22"
   },
   "workspaces": [
+    "packages/core",
     "packages/vc"
   ]
 }
