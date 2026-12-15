@@ -72,3 +72,4 @@ Canvas board names are in *italics*.
 | 2026-12-15 | The plan is built in milestones: M0 foundation, M1 a daily driver, M2 comfort, M3 teammates' PRs. Everything else, including the visual PR review on canvas page D, is an idea until Snuffish moves it into a milestone. |
 | 2026-12-15 | Canvas pages D (visual PR review), E (DevOps: my work, sprint, activity, pipelines) and F (missing flows: your own PR, connect DevOps, states, stand-up, palette search, all settings, narrow window) are added to this base. Like page D, the DevOps area is an idea until Snuffish moves it into a milestone. |
 | 2026-12-15 | The Contracts lens key moves from C to ⌥3, because C is Comment in the review views. |
+| 2026-12-15 | vc, teammates' PRs and the DevOps area are packages in this repository, not runtime plugins; PRs and DevOps share one Azure DevOps package ([0007](../decisions/0007-features-are-packages.md)). |
