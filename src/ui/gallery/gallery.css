@@ -50,3 +50,12 @@ body {
   align-items: center;
   gap: var(--space-3);
 }
+.gallery-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--dialog);
+}
+.gallery-text {
+  margin: 0;
+}
