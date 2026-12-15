@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
@@ -9,10 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * placeholder token: no prompt is sent, so the token is never checked. CI runs it under xvfb.
  */
 const root = resolve(import.meta.dirname, "..", "..");
+const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
 let app: ElectronApplication;
 
 beforeAll(async () => {
-  const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
   mkdirSync(join(home, ".claude"));
   const token = { env: { CLAUDE_CODE_OAUTH_TOKEN: "smoke-test-placeholder-token" } };
   writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
@@ -21,7 +21,7 @@ beforeAll(async () => {
   app = await electron.launch({
     args: [root, "--no-sandbox", "--dir", project],
     cwd: root,
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") },
     timeout: 60_000,
   });
 }, 90_000);
@@ -48,9 +48,15 @@ describe("the built app", () => {
     ]);
   });
 
+  it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
+    expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
+    expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
+    expect(readdirSync(join(home, ".config", "kladler"))).toContain("Local Storage");
+  });
+
   it("writes a main log and a vc log, and offers Help › Reveal logs", async () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
-    expect(logs).toMatch(/\/\.config\/Klådler\/logs$/);
+    expect(logs).toMatch(/\/\.config\/kladler\/logs$/);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
     expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(" info Visual Companion: http://127.0.0.1:");
     const help = await app.evaluate(({ Menu }) =>
