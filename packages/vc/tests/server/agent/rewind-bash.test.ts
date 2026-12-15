@@ -257,7 +257,7 @@ describe("rewind", () => {
   });
 
   it("the agent resumes the fork at the cut and stamps its own message ids", () => {
-    const cfg = { claudePath: "c", env: {}, cwd: "/w", forkOf: SID, resumeAt: "r1", trusted: true, appendPrompt: "", mcpServers: {}, canUseTool: (async () => ({})) as never, threadId: "t" } as AgentConfig;
+    const cfg = { claudePath: "c", env: {}, cwd: "/w", forkOf: SID, resumeAt: "r1", trusted: true, feature: null, canUseTool: (async () => ({})) as never, threadId: "t" } as AgentConfig;
     expect(buildOptions(cfg)).toMatchObject({ resume: SID, forkSession: true, resumeSessionAt: "r1" });
     expect(buildOptions({ ...cfg, resumeAt: null })).not.toHaveProperty("resumeSessionAt");
 

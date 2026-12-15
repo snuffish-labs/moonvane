@@ -16,17 +16,15 @@ import {
   sessionCwd,
   storedMessages,
 } from "@kladler/core";
-import { editTarget, hasPluginCommands, hooksFor } from "../agent/hooks.js";
+import { hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { startDevWatch } from "./dev.js";
 import { formatChecks, runChecks } from "./doctor.js";
 import { allDecisions, listRecords, latestDecisions, revokeRecord, runWhy } from "./decisions.js";
 import { repoRoot } from "../decisions/decision-record.js";
-import { repoPath, why } from "../decisions/why.js";
 import { annotations, formatReport } from "../decisions/check.js";
 import { runCheck } from "./check.js";
 import { formatLive } from "../decisions/check-live.js";
-import { DecisionHints, recordsIndex } from "../decisions/context.js";
 import { writeRunFile, type RunFile } from "./running.js";
 import { runShow } from "./show.js";
 import { cliShow } from "../screens/cli-show.js";
@@ -40,8 +38,9 @@ import { lockFork } from "./lock.js";
 import { openAppLink, openBrowser } from "./open.js";
 import { screenCounts } from "../screens/screen-log.js";
 import { SessionFiles } from "../session/session-files.js";
-import { MAIN_ASKER, showScreenServer } from "../screens/show-screen.js";
 import { AskerIndex } from "../agent/askers.js";
+import { repoPath, why } from "../decisions/why.js";
+import { vcFeature } from "../feature.js";
 import { CompareBrowser, resolveChrome } from "../screens/browser.js";
 import { compareScreen } from "../screens/compare.js";
 import { codeSince } from "../screens/compare-code.js";
@@ -426,15 +425,6 @@ async function main(): Promise<number> {
   async function newAgent(target: LaunchSpec, effectiveTrust: boolean, live: () => boolean): Promise<Agent> {
     // The switcher's values carry into every new session: a rewind, fork or resume keeps them.
     const settings = launchSettings(hub.sessionSettings(), args.permissionMode);
-    // The repository's active decision records: an index in the prompt, a note on the first edit of a file one owns.
-    const recordsRoot = await repoRoot(target.cwd);
-    let index = "";
-    try {
-      index = recordsIndex(recordsRoot);
-    } catch (e) {
-      process.stderr.write(`vc: could not read the decision records: ${(e as Error).message}\n`);
-    }
-    const hints = new DecisionHints();
     const a: Agent = new Agent(
       {
         claudePath: claudePath(),
@@ -444,55 +434,17 @@ async function main(): Promise<number> {
         resume: target.resume ?? null,
         resumeAt: target.resumeAt ?? null,
         trusted: target.trusted,
-        appendPrompt: appendPrompt + index,
         permissionMode: settings.permissionMode,
         model: settings.model,
         effort: settings.effort,
-        // One MCP server instance per query: an instance stays bound to the transport it first connected to.
-        mcpServers: {
-          vc: showScreenServer(hub.screens, {
-          askerFor: async (toolUseId) => {
-            const task = await askers.taskFor(toolUseId);
-            return task ? { kind: "subagent", id: task, label: hub.subagentLabel(task) ?? "Subagent" } : MAIN_ASKER;
-          },
-          contracts: hub.contracts,
-          files,
-          compare,
-          confirm: (tool, detail) => hub.cards.confirm(tool, detail),
-          drawings,
-          openLive: (url) => hub.live.open(url, "claude"),
-          surfaces: hub.surfaces,
-          head: () => headSha(hub.context.cwd),
-          why: async ({ path, line }) => {
-            const here = hub.context.cwd;
-            const top = await repoRoot(here);
-            const rel = repoPath(top, here, path);
-            if (!rel) throw new Error(`${path} is not inside the repository at ${top}.`);
-            return why(top, rel, line ?? null);
-          },
-          }),
-        },
+        // A new feature per session: an MCP server instance stays bound to the transport it first connected to.
+        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live }),
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);
           return hub.cards.canUseTool(tool, input, o);
         },
         threadId: hub.threadId,
-        hooks: hooksFor({
-          onStop: (input) => (live() ? hub.onStop(input) : {}),
-          onEdit: (input) => {
-            if (!live()) return;
-            const target = editTarget(input.toolName, input.toolInput);
-            hub.contracts.markBuilt(target ? resolve(hub.context.cwd, target) : null);
-          },
-          beforeEdit: (input) => {
-            if (!live()) return {};
-            const gate = hub.onBeforeEdit(input);
-            if (Object.keys(gate).length) return gate;
-            return hints.forEdit(recordsRoot, target.cwd, editTarget(input.toolName, input.toolInput));
-          },
-        }),
-        pluginDir,
       },
       {
         onReady: () => {

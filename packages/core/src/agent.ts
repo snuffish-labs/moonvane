@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   type CanUseTool,
-  type McpSdkServerConfigWithInstance,
   type ModelUsage,
   type Options,
   type Query,
@@ -15,6 +14,7 @@ import { EventType, type StreamChunk } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
 import { Channel, normalizeResult, toAgentSdk } from "./agui.js";
 import { assertAccount, assertSubscription } from "./env.js";
+import { type Feature, featureOptions } from "./feature.js";
 import {
   EFFORT_LEVELS,
   type EffortLevel,
@@ -56,22 +56,17 @@ export type AgentConfig = {
   resume?: { id: string; fork: boolean } | null;
   /** Bare start only: the user trusted this folder's project settings. */
   trusted: boolean;
-  appendPrompt: string;
   /** null keeps the settings' defaultMode. */
   permissionMode?: Options["permissionMode"] | null;
   /** Model to start with; null or absent keeps the settings' default. */
   model?: string | null;
   /** Effort to start with; null or absent keeps the default. */
   effort?: EffortLevel | null;
-  /** In-process MCP servers by name; one instance per query, as an instance stays bound to its first transport. */
-  mcpServers: Record<string, McpSdkServerConfigWithInstance>;
   canUseTool: CanUseTool;
   /** AG-UI thread id of the app session. */
   threadId: string;
-  /** SDK hooks; absent when there are none. */
-  hooks?: Options["hooks"];
-  /** A local plugin folder: its skills show as `/<plugin>:<name>`. */
-  pluginDir?: string;
+  /** The feature the session runs with (vc); null for a plain Claude Code session. */
+  feature: Feature | null;
 };
 
 /** One reading from the agent: fields to overwrite, and/or one rate-limit window. */
@@ -164,18 +159,13 @@ export function buildOptions(cfg: AgentConfig): Options {
     forwardSubagentText: true,
     // The viewer has a Stop per subagent (D5): the main Stop then spares background agents.
     perTaskStopAffordance: true,
-    // An in-process server's tools are allowed by CardBroker.canUseTool when mcpServer.source is "sdk"; a bare
-    // allowedTools entry would shadow canUseTool (SDK warning CLAUDE_SDK_CAN_USE_TOOL_SHADOWED).
-    mcpServers: cfg.mcpServers,
     toolConfig: { askUserQuestion: { previewFormat: "html" } },
-    systemPrompt: { type: "preset", preset: "claude_code", append: cfg.appendPrompt },
+    systemPrompt: { type: "preset", preset: "claude_code" },
     ...resumeOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
     ...(cfg.model ? { model: cfg.model } : {}),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
-    ...(cfg.hooks ? { hooks: cfg.hooks } : {}),
-    // The app owns its MCP servers: the plugin's own MCP config is never read.
-    ...(cfg.pluginDir ? { plugins: [{ type: "local" as const, path: cfg.pluginDir, skipMcpDiscovery: true }] } : {}),
+    ...featureOptions(cfg.feature),
   };
 }
 

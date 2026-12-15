@@ -11,6 +11,7 @@ import {
   settingSourcesFor,
 } from "../src/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../src/env.js";
+import type { Feature } from "../src/feature.js";
 
 function config(over: Partial<AgentConfig> = {}): AgentConfig {
   return {
@@ -22,8 +23,7 @@ function config(over: Partial<AgentConfig> = {}): AgentConfig {
     cwd: "/work/repo-with-dash",
     forkOf: null,
     trusted: false,
-    appendPrompt: "prompt",
-    mcpServers: { app: { type: "sdk", name: "app", instance: {} } as unknown as AgentConfig["mcpServers"][string] },
+    feature: null,
     canUseTool: async () => ({ behavior: "allow" }),
     threadId: "thread-1",
     ...over,
@@ -144,7 +144,6 @@ describe("agent.ts buildOptions", () => {
     expect(o.resume).toBe("11111111-2222-3333-4444-555555555555");
     expect(o.forkSession).toBe(true);
     expect(o.allowedTools).toBeUndefined();
-    expect(Object.keys(o.mcpServers ?? {})).toEqual(["app"]);
     expect(o.toolConfig?.askUserQuestion?.previewFormat).toBe("html");
     expect(buildOptions(config()).resume).toBeUndefined();
   });
@@ -343,18 +342,30 @@ describe("agent.ts turns (AG-UI runs)", () => {
   });
 });
 
-describe("agent.ts hooks and plugin", () => {
-  it("passes the app's hooks through, and none unless it has some", () => {
-    const hooks = { Stop: [{ hooks: [async () => ({})] }] };
-    expect(buildOptions(config({ hooks })).hooks).toBe(hooks);
-    expect(buildOptions(config())).not.toHaveProperty("hooks");
+describe("agent.ts feature", () => {
+  const server = { type: "sdk", name: "vc", instance: {} } as unknown as Feature["mcpServers"][string];
+  const hooks = { Stop: [{ hooks: [async () => ({})] }] };
+
+  it("merges the feature's MCP servers, hooks, prompt and plugin folder into the options", () => {
+    const o = buildOptions(
+      config({ feature: { mcpServers: { vc: server }, hooks, prompt: "Use screens.", pluginDir: "/app/plugin" } }),
+    );
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(["vc"]);
+    expect(o.hooks).toBe(hooks);
+    expect(o.systemPrompt).toEqual({ type: "preset", preset: "claude_code", append: "Use screens." });
+    expect(o.plugins).toEqual([{ type: "local", path: "/app/plugin", skipMcpDiscovery: true }]);
   });
 
-  it("passes the plugin folder with MCP discovery off, and nothing without one", () => {
-    expect(buildOptions(config({ pluginDir: "/app/src/plugin" })).plugins).toEqual([
-      { type: "local", path: "/app/src/plugin", skipMcpDiscovery: true },
-    ]);
-    expect(buildOptions(config())).not.toHaveProperty("plugins");
+  it("leaves out what the feature does not give", () => {
+    const o = buildOptions(config({ feature: { mcpServers: {}, prompt: "" } }));
+    expect(o).not.toHaveProperty("hooks");
+    expect(o).not.toHaveProperty("plugins");
+  });
+
+  it("a session without a feature is plain Claude Code", () => {
+    const o = buildOptions(config());
+    expect(o.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
+    for (const key of ["mcpServers", "hooks", "plugins"]) expect(o).not.toHaveProperty(key);
   });
 });
 

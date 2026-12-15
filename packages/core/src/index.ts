@@ -27,6 +27,7 @@ export {
   loadToken,
   STRIPPED_CREDENTIALS,
 } from "./env.js";
+export type { Feature } from "./feature.js";
 export {
   findInTranscript,
   historyMessages,
