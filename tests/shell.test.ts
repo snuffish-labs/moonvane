@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom } from "../src/shell.js";
+import {
+  onWindowClose,
+  opensExternally,
+  PAGE_URL,
+  pageFile,
+  shouldNotify,
+  staysInWindow,
+  vcArgs,
+  vcBin,
+  vcUrlFrom,
+} from "../src/shell.js";
 
 describe("shell.ts", () => {
   it("finds vc's URL line once it is complete, loopback only", () => {
@@ -29,9 +39,28 @@ describe("shell.ts", () => {
     expect(staysInWindow("http://127.0.0.1:5173/?x=1", app)).toBe(true);
     expect(staysInWindow("http://127.0.0.1:5174/", app)).toBe(false);
     expect(staysInWindow("not a url", app)).toBe(false);
+    expect(staysInWindow("app://kladler/?x=1", PAGE_URL)).toBe(true);
+    // Node gives both of these the origin "null": comparing origins would let them in.
+    expect(staysInWindow("app://evil/", PAGE_URL)).toBe(false);
+    expect(staysInWindow("foo://kladler/", PAGE_URL)).toBe(false);
     expect(opensExternally("https://example.com/")).toBe(true);
     expect(opensExternally("file:///etc/passwd")).toBe(false);
     expect(opensExternally("javascript:alert(1)")).toBe(false);
+  });
+
+  it("serves only vc's built page and its assets on the page's origin", () => {
+    expect(pageFile("/w", "app://kladler/")).toEqual({ path: "/w/index.html", type: "text/html; charset=utf-8" });
+    expect(pageFile("/w", "app://kladler/assets/index-1.js")).toEqual({
+      path: "/w/assets/index-1.js",
+      type: "text/javascript; charset=utf-8",
+    });
+    expect(pageFile("/w", "app://kladler/assets/f.woff2?v=1")?.path).toBe("/w/assets/f.woff2");
+    expect(pageFile("/w", "app://kladler/assets/../../etc/passwd")).toBeNull();
+    expect(pageFile("/w", "app://kladler/assets/%2e%2e%2fsecret.js")).toBeNull();
+    expect(pageFile("/w", "app://kladler/assets/.hidden.js")).toBeNull();
+    expect(pageFile("/w", "app://kladler/assets/x.map")).toBeNull();
+    expect(pageFile("/w", "app://kladler/index.html")).toBeNull();
+    expect(pageFile("/w", "app://other/")).toBeNull();
   });
 
   it("notifies unless the window is shown, restored and focused", () => {

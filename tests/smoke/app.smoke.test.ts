@@ -1,4 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
@@ -31,10 +33,10 @@ afterAll(async () => {
 });
 
 describe("the built app", () => {
-  it("opens one window on vc's page, served from loopback", async () => {
+  it("opens one window on vc's page, served by Klådler itself", async () => {
     const page = await app.firstWindow();
     await page.waitForLoadState("domcontentloaded");
-    expect(new URL(page.url()).hostname).toBe("127.0.0.1");
+    expect(page.url()).toBe("app://kladler/");
     await expect.poll(() => page.locator("#root").count(), { timeout: 30_000 }).toBe(1);
   }, 60_000);
 
@@ -62,18 +64,39 @@ describe("the built app", () => {
     const page = await app.firstWindow();
     const sockets: string[] = [];
     page.on("websocket", (ws) => sockets.push(ws.url()));
-    await page.reload();
-    await page.waitForLoadState("domcontentloaded");
-    // A port of its own: the first thing the session sends any tab is its hello.
-    const first = page.evaluate(`new Promise((resolve) => {
-      addEventListener("message", (e) => {
-        if (e.data?.type !== "kladler:session-port") return;
-        e.data.port.onmessage = (m) => resolve(JSON.parse(m.data).type);
-      });
-      window.kladler.connect();
+    // Listens beside the page's own socket: the first thing the session sends any tab is its hello.
+    await page.addInitScript(`addEventListener("message", (e) => {
+      if (e.data?.type !== "kladler:session-port" || !e.data.port) return;
+      e.data.port.addEventListener("message", (m) => (window.sessionFirst ??= JSON.parse(m.data).type));
     })`);
-    expect(await first).toBe("hello");
+    await page.reload();
+    await expect.poll(() => page.evaluate("window.sessionFirst"), { timeout: 15_000 }).toBe("hello");
     expect(sockets).toEqual([]);
+  });
+
+  it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
+    const seen: Record<string, string | undefined> = {};
+    const server = createServer((req, res) => {
+      seen[req.url ?? ""] = req.headers["x-kladler-live"] as string | undefined;
+      // Like an app in the Live pane that embeds a frame of its own.
+      res.setHeader("Content-Type", "text/html");
+      res.end(req.url === "/frame" ? '<iframe src="/nested"></iframe>' : "ok");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    const page = await app.firstWindow();
+    await page.evaluate(`(() => {
+      const f = document.createElement("iframe");
+      f.src = "http://127.0.0.1:${port}/frame";
+      document.body.append(f);
+      return new Promise((r) => (f.onload = r));
+    })()`);
+    await page.evaluate(`fetch("http://127.0.0.1:${port}/fetch").catch(() => {})`);
+    await expect.poll(() => "/nested" in seen).toBe(true);
+    server.close();
+    expect(seen["/frame"]).toMatch(/^[\w-]{32}$/);
+    expect(seen["/nested"]).toBeUndefined();
+    expect(seen["/fetch"]).toBeUndefined();
   });
 
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {

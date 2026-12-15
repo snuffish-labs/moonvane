@@ -5,7 +5,7 @@ import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import { ROUTE_PREFIX, checkLocalUrl, loopbackKey, parseRoute, portOf, routePath } from "../../shared/live-route.js";
-import { pathnameOf } from "../http/auth.js";
+import { pathnameOf, safeEqual } from "../http/auth.js";
 import { escapeHtml } from "../util/escape-html.js";
 
 export { loopbackKey, ROUTE_PREFIX };
@@ -30,15 +30,24 @@ export function checkLiveUrl(raw: string, reservedPorts: number[]): URL {
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
 
 /**
+ * The header Klådler's main process puts on its window's frame loads, with the key it gave vc (plan 0d4a). A web page
+ * cannot add a header to a frame load, and a fetch with one is preflighted, so the header marks Klådler's own window.
+ */
+export const KLADLER_LIVE_HEADER = "x-kladler-live";
+
+/**
  * Who may use the live port. Host must name it (no DNS rebinding); a browser request from another
  * site (Origin not the live origin, or Sec-Fetch-Site cross-site) is refused, so no page can reach the
- * user's app through vc with the app's own Origin. The pane frames it from vc's app port: same-site.
+ * user's app through vc with the app's own Origin. The pane frames it from vc's app port: same-site. Klådler's page
+ * (`app://`) is cross-site to it, so its frame load is let in by `kladlerKey` in KLADLER_LIVE_HEADER instead.
  */
-export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: number): boolean {
+export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: number, kladlerKey?: string): boolean {
   const host = headers.host;
   if (host !== `127.0.0.1:${livePort}` && host !== `localhost:${livePort}`) return false;
   const origin = headers.origin;
   if (origin !== undefined && origin !== `http://${host}`) return false;
+  const key = headers[KLADLER_LIVE_HEADER];
+  if (kladlerKey !== undefined && typeof key === "string" && safeEqual(key, kladlerKey)) return true;
   const site = headers["sec-fetch-site"];
   return site === undefined || site === "same-origin" || site === "same-site" || site === "none";
 }
@@ -50,7 +59,7 @@ export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: numbe
 export function upstreamHeaders(headers: IncomingHttpHeaders, target: URL, liveOrigin: string, pageOrigin = target.origin): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(headers)) {
-    if (v === undefined || HOP.has(k)) continue;
+    if (v === undefined || HOP.has(k) || k === KLADLER_LIVE_HEADER) continue;
     out[k] = v;
   }
   out.host = target.host;
@@ -84,8 +93,11 @@ export function rewriteLocation(location: string, target: URL, liveOrigin: strin
  * A routed origin's cookie with a path below `/` gets its route in front (`pathPrefix`), so it reaches
  * that server's path; `Path=/` stays, as a cookie on localhost is shared by every port there too.
  */
-export function rewriteSetCookie(cookie: string, pathPrefix = ""): string {
-  const out = cookie.replace(/;\s*domain=[^;]*/gi, "");
+export function rewriteSetCookie(cookie: string, pathPrefix = "", crossSitePage = false): string {
+  const kept = cookie.replace(/;\s*domain=[^;]*/gi, "");
+  // Under Klådler's page (app://) the pane is a third-party frame, where a Lax or Strict cookie is never sent and the
+  // app's login would not stick. The live port refuses cross-site browser requests itself (liveRequestAllowed).
+  const out = crossSitePage ? `${kept.replace(/;\s*(samesite=[^;]*|secure)\s*(?=;|$)/gi, "")}; SameSite=None; Secure` : kept;
   if (!pathPrefix) return out;
   return out.replace(/(;\s*path=)(\/[^;]*)/gi, (m, attr: string, path: string) => (path === "/" ? m : `${attr}${pathPrefix}${path}`));
 }
@@ -138,13 +150,13 @@ export function injectRuntime(html: string, nonce: string, appOrigin?: string): 
  * Response headers for the pane: X-Frame-Options gone, the CSP rewritten, cookies kept on this host
  * (a routed origin's under its route, `cookiePath`).
  */
-export function downstreamHeaders(headers: IncomingHttpHeaders, opts: { appOrigins: string[]; nonce: string; dropLength: boolean; cookiePath?: string }): Record<string, string | string[]> {
+export function downstreamHeaders(headers: IncomingHttpHeaders, opts: { appOrigins: string[]; nonce: string; dropLength: boolean; cookiePath?: string; crossSitePage?: boolean }): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(headers)) {
     if (v === undefined || HOP.has(k) || k === "x-frame-options" || k === "content-security-policy-report-only") continue;
     if (opts.dropLength && (k === "content-length" || k === "content-encoding" || k === "etag")) continue;
     if (k === "content-security-policy") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteCsp(c, opts.appOrigins, opts.nonce));
-    else if (k === "set-cookie") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteSetCookie(c, opts.cookiePath));
+    else if (k === "set-cookie") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteSetCookie(c, opts.cookiePath, opts.crossSitePage));
     else out[k] = v;
   }
   if (!out["content-security-policy"]) out["content-security-policy"] = `frame-ancestors ${opts.appOrigins.join(" ")}`;
@@ -171,6 +183,8 @@ export type LiveProxyOptions = {
   appOrigins: () => string[];
   /** vc's own ports (app, screens): never forwarded to, whatever the target says. */
   reservedPorts: () => number[];
+  /** Run by Klådler: the key its window's frame loads carry (liveRequestAllowed). */
+  kladlerKey?: string;
 };
 
 /** Asks once per origin whether the app in the pane may reach that other local server; true allows it. */
@@ -280,7 +294,7 @@ export class LiveProxy {
   }
 
   private async onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!liveRequestAllowed(req.headers, this.port)) {
+    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey)) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
       return void res.end("Forbidden");
     }
@@ -344,6 +358,7 @@ export class LiveProxy {
     const status = upRes.statusCode ?? 502;
     const nonce = randomBytes(16).toString("base64");
     const appOrigins = this.opts.appOrigins();
+    const crossSitePage = this.opts.kladlerKey !== undefined;
     const cookiePath = routed ? routePath(routed).replace(/\/$/, "") : undefined;
     const location = upRes.headers.location;
     if (location !== undefined) {
@@ -360,7 +375,7 @@ export class LiveProxy {
     const isPage = !routed && /^text\/html\b/i.test(type) && req.method !== "HEAD" && (dest === undefined || dest === "document" || dest === "iframe");
     const length = Number(upRes.headers["content-length"] ?? 0);
     if (!isPage || length > LIVE_HTML_MAX) {
-      res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, ...(cookiePath ? { cookiePath } : {}) }));
+      res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, ...(cookiePath ? { cookiePath } : {}) }));
       upRes.pipe(res);
       return;
     }
@@ -374,7 +389,7 @@ export class LiveProxy {
       if (size > LIVE_HTML_MAX) {
         // Too big to rewrite: send what came so far and the rest as is.
         passed = true;
-        res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false }));
+        res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage }));
         res.write(Buffer.concat(chunks));
         upRes.pipe(res);
       }
@@ -387,7 +402,7 @@ export class LiveProxy {
       } catch (e) {
         return this.reply(res, 502, "The page could not be read", escapeHtml((e as Error).message));
       }
-      res.writeHead(status, { ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true }), "content-length": String(body.length) });
+      res.writeHead(status, { ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true, crossSitePage }), "content-length": String(body.length) });
       res.end(body);
     });
   }
@@ -405,7 +420,7 @@ export class LiveProxy {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
-    if (!liveRequestAllowed(req.headers, this.port)) return refuse("403 Forbidden");
+    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey)) return refuse("403 Forbidden");
     const path = pathnameOf(req.url ?? "/");
     if (path.startsWith(LIVE_PREFIX) && !path.startsWith(ROUTE_PREFIX)) return refuse("404 Not Found");
     const dest = await this.destination(req.url ?? "/");

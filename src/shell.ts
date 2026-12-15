@@ -1,6 +1,6 @@
 // Klådler: how the shell starts vc, finds its URL, and treats the window. No Electron import here.
 
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 
 /**
  * vc's launcher: `$VC_HOME/bin/vc`; in a packaged app, the `vc` folder in its resources; else this repository's
@@ -31,10 +31,53 @@ export function vcArgs(extra: readonly string[] = []): string[] {
   return ["--no-open", ...extra.filter((a) => a !== "--no-open")];
 }
 
-/** Whether a top-level navigation stays in the window: only vc's own origin. Anything else opens outside. */
-export function staysInWindow(target: string, appUrl: string): boolean {
+/** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
+export const PAGE_ORIGIN = "app://kladler";
+export const PAGE_URL = `${PAGE_ORIGIN}/`;
+
+/**
+ * The page's policy, as vc's own server sends it, but its frames are any loopback port: vc's screens and the Live
+ * pane each listen on a port of their own, chosen when vc starts.
+ */
+export const PAGE_CSP =
+  "default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+  "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const PAGE_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+/**
+ * The file of vc's built page (`webDist`) that a page URL names: `/` is index.html, `/assets/<name>` a built asset.
+ * Null for anything else, so nothing outside the build is ever served.
+ */
+export function pageFile(webDist: string, url: string): { path: string; type: string } | null {
+  let u: URL;
   try {
-    return new URL(target).origin === new URL(appUrl).origin;
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
+  const [, name] = /^\/assets\/(\w[\w.-]*)$/.exec(u.pathname) ?? [];
+  const path = u.pathname === "/" ? join(webDist, "index.html") : name ? join(webDist, "assets", name) : null;
+  const type = path ? PAGE_TYPES[extname(path)] : undefined;
+  return path && type ? { path, type } : null;
+}
+
+/**
+ * Whether a top-level navigation stays in the window: only the page's own scheme and host. Node gives a URL of a
+ * scheme it doesn't know the origin "null", so origins can't be compared here.
+ */
+export function staysInWindow(target: string, pageUrl: string): boolean {
+  try {
+    const t = new URL(target);
+    const p = new URL(pageUrl);
+    return t.protocol === p.protocol && t.host === p.host;
   } catch {
     return false;
   }

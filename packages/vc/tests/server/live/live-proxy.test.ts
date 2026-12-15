@@ -49,6 +49,27 @@ describe("live-proxy: the rules", () => {
     expect(h({ host: "127.0.0.1:7000", "sec-fetch-site": "cross-site" })).toBe(false);
   });
 
+  it("under Klådler's page, makes the app's cookies SameSite=None so a login sticks in the third-party pane", () => {
+    expect(rewriteSetCookie("sid=1; Path=/; SameSite=Lax; HttpOnly", "", true)).toBe("sid=1; Path=/; HttpOnly; SameSite=None; Secure");
+    expect(rewriteSetCookie("sid=1; Secure; samesite=strict", "", true)).toBe("sid=1; SameSite=None; Secure");
+    expect(rewriteSetCookie("sid=1; Domain=localhost", "", true)).toBe("sid=1; SameSite=None; Secure");
+    // A cookie whose value has the word in it keeps it.
+    expect(rewriteSetCookie("note=secure; Path=/", "", true)).toBe("note=secure; Path=/; SameSite=None; Secure");
+    expect(rewriteSetCookie("sid=1; SameSite=Lax")).toBe("sid=1; SameSite=Lax");
+  });
+
+  it("lets in Klådler's cross-site frame load only with the key it gave vc", () => {
+    const frame = { host: "127.0.0.1:7000", "sec-fetch-site": "cross-site", "sec-fetch-dest": "iframe" };
+    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000, "k1")).toBe(true);
+    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k2" }, 7000, "k1")).toBe(false);
+    expect(liveRequestAllowed(frame, 7000, "k1")).toBe(false);
+    // Run as vc on its own, the header counts for nothing.
+    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000)).toBe(false);
+    // The key never lets in another site's Origin or another Host.
+    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1", origin: "https://evil.example" }, 7000, "k1")).toBe(false);
+    expect(liveRequestAllowed({ ...frame, host: "evil.example:7000", "x-kladler-live": "k1" }, 7000, "k1")).toBe(false);
+  });
+
   it("follows a redirect only on the app's origin, and always onto the live origin", () => {
     const t = new URL("http://localhost:5173");
     expect(rewriteLocation("/next?x=1", t, "http://127.0.0.1:7000")).toBe("http://127.0.0.1:7000/next?x=1");
@@ -168,6 +189,19 @@ describe("live-proxy: forwarding", () => {
       req.on("error", reject);
       req.end();
     });
+
+  it("lets Klådler's frame load in with its key, and never passes the key to the app", async () => {
+    await proxy.close();
+    proxy = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => reserved, kladlerKey: "k1" });
+    await proxy.listen();
+    proxy.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
+    const host = `127.0.0.1:${proxy.livePort}`;
+    expect((await raw("/", { host, "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await raw("/", { host, "sec-fetch-site": "cross-site", "x-kladler-live": "k1" })).status).toBe(200);
+    expect(app.seen).toHaveLength(1);
+    expect(app.seen[0]).not.toHaveProperty("x-kladler-live");
+    expect((await raw("/", { host, "x-kladler-live": "k1" })).headers["set-cookie"]).toEqual(["sid=1; Path=/; SameSite=None; Secure"]);
+  });
 
   it("forwards nothing until an app is opened", async () => {
     const r = await fetch(base + "/");
