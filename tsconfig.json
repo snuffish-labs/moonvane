@@ -3,6 +3,7 @@
     "target": "ES2023",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "customConditions": ["@kladler/source"],
     "lib": ["ES2023", "DOM"],
     "types": ["node", "vite/client"],
     "strict": true,

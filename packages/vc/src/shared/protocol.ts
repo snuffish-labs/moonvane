@@ -219,15 +219,18 @@ export type LiveWhyRecord = {
 
 
 import type {
+  ApprovalAnswer,
   Card,
   EffortLevel,
   ImageInput,
   ModelOption,
+  QuestionAnswer,
   RateLimit,
   SessionMatch,
   SlashCommandInfo,
   StoredSession,
   SubagentInfo,
+  TrustAnswer,
   UsageInfo,
 } from "@kladler/core/protocol";
 
@@ -333,9 +336,7 @@ export type ServerMsg =
 
 export type ScreenStatus = "sent" | "superseded" | "cancelled";
 
-export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
-export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
-export type TrustAnswer = { trusted: boolean };
+export type { ApprovalAnswer, QuestionAnswer, TrustAnswer } from "@kladler/core/protocol";
 
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

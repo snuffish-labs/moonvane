@@ -41,6 +41,7 @@ import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
 import { repoPath, why } from "../decisions/why.js";
 import { vcFeature } from "../feature.js";
+import { connectHostPort, type HostPort } from "../host-port.js";
 import { CompareBrowser, resolveChrome } from "../screens/browser.js";
 import { compareScreen } from "../screens/compare.js";
 import { codeSince } from "../screens/compare-code.js";
@@ -390,6 +391,9 @@ async function main(): Promise<number> {
   });
   await server.listen(args.port);
   process.stdout.write(`Visual Companion: ${server.url}\n`);
+  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2).
+  const parentPort = (process as { parentPort?: HostPort }).parentPort;
+  if (parentPort) connectHostPort(hub, parentPort);
   hub.live.configure({
     proxy: server.live,
     reservedPorts: () => server!.ports,

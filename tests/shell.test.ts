@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  onWindowClose,
-  opensExternally,
-  shouldNotify,
-  staysInWindow,
-  vcArgs,
-  vcBin,
-  vcUrlFrom,
-  wsUrlOf,
-} from "../src/shell.js";
+import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom } from "../src/shell.js";
 
 describe("shell.ts", () => {
   it("finds vc's URL line once it is complete, loopback only", () => {
@@ -26,10 +17,6 @@ describe("shell.ts", () => {
       "/Applications/Klådler.app/Contents/Resources/vc/bin/vc",
     );
     expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe("/opt/vc/bin/vc");
-  });
-
-  it("opens the card socket on vc's own /ws", () => {
-    expect(wsUrlOf("http://127.0.0.1:5173/")).toBe("ws://127.0.0.1:5173/ws");
   });
 
   it("always passes --no-open, once", () => {
