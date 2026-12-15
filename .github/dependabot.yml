@@ -18,6 +18,9 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Decision 0004: core and react only work at the same version.
+      ui-sdk:
+        patterns: ["@ui-sdk/*"]
       vc-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
