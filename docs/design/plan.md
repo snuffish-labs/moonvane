@@ -2,7 +2,7 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
-**Status:** approved by Snuffish on 2026-12-15. Step 1 is in progress; finished items are marked ✓.
+**Status:** approved by Snuffish on 2026-12-15. Step 1 is done; finished items are marked ✓.
 
 ## 1. Tokens and the Spark (`/ds-make`)
 
