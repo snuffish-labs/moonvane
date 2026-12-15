@@ -237,6 +237,18 @@ A card for an `AskUserQuestion` or an approval.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
 - **Draft comment** (anything Claude wrote for you to send): 1px dashed `--accent` edge, header "Suggested comment · draft, only you see it", buttons Add (primary), Edit, Discard.
 
+### Chat text
+
+- Claude's Markdown: `--text-base` / `--leading-base`, `--fg`; headings weight 600 at `--text-lg`, `--text-md`, then `--text-base`; links `--accent`; blocks `--space-2` apart.
+- Inline code: mono `--text-sm` on `--surface-high`, `--radius-1`. Code blocks: mono `--text-sm` in `--fg-2` on `--surface`, 1px `--line` edge, `--radius-1`, scrolling sideways rather than wrapping.
+- A code block shows Preview and Copy (secondary buttons on `--surface-raised`) in its top right corner on hover or focus, always under a coarse pointer. Copy says "Copied" or "Copy failed" for 1.5s.
+
+### Dialog
+
+- `--scrim` behind; `--surface-raised`, 1px `--line-pop`, `--radius-2`. A header bar of `--bar-h` with a `--line` rule under it, and Close (`Esc`) at its right.
+- Dialogs are `--dialog` wide. The file preview is the exception: it fills the window but for a `--space-8` margin.
+- Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
+
 ## App icon and Dock
 
 - **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px, `trayTemplate.png` at 16 and 32px), made by `npm run icons` from the Spark geometry; set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.

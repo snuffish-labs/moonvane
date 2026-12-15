@@ -1,0 +1,212 @@
+/* The chat's message parts (DESIGN.md "Chat text" and "Dialog"). Role tokens only. */
+
+.kd-md {
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-md > :first-child {
+  margin-top: 0;
+}
+.kd-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-md :is(p, ul, ol, pre, blockquote, table, .kd-code-block) {
+  margin: 0 0 var(--space-2);
+}
+.kd-md :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-3) 0 var(--space-1);
+  font-weight: 600;
+  line-height: var(--leading-lg);
+}
+.kd-md h1 {
+  font-size: var(--text-lg);
+}
+.kd-md h2 {
+  font-size: var(--text-md);
+}
+.kd-md :is(h3, h4, h5, h6) {
+  font-size: var(--text-base);
+}
+.kd-md :is(ul, ol) {
+  padding-left: var(--space-6);
+}
+.kd-md li {
+  margin: var(--space-half) 0;
+}
+.kd-md a {
+  color: var(--accent);
+}
+.kd-md a:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-md code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.kd-md pre {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+}
+.kd-md pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+.kd-md blockquote {
+  margin-left: 0;
+  padding-left: var(--space-3);
+  border-left: var(--rule) solid var(--line-control);
+  color: var(--fg-2);
+}
+.kd-md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.kd-md :is(th, td) {
+  padding: var(--space-half) var(--space-2);
+  border: var(--rule) solid var(--line);
+  text-align: left;
+}
+.kd-md hr {
+  margin: var(--space-3) 0;
+  border: none;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-md img {
+  max-width: 100%;
+}
+
+.kd-code-block {
+  position: relative;
+}
+.kd-code-block pre {
+  margin: 0;
+}
+/* Shown on hover or focus, so the code underneath stays readable; always shown under a coarse pointer. */
+.kd-code-actions {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0;
+}
+.kd-code-block:hover .kd-code-actions,
+.kd-code-block .kd-code-actions:focus-within {
+  opacity: 1;
+}
+.kd-code-actions .kd-button {
+  background: var(--surface-raised);
+}
+.kd-code-actions .kd-button:hover {
+  background: var(--surface-high);
+}
+@media (pointer: coarse) {
+  .kd-code-actions {
+    opacity: 1;
+  }
+}
+
+.kd-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+}
+/* The file preview fills the window but for a margin; it is the one dialog wider than --dialog. */
+.kd-preview {
+  position: fixed;
+  inset: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  overflow: hidden;
+}
+.kd-preview-tabs {
+  display: contents;
+}
+.kd-preview-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar-h);
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-preview-lang {
+  margin-right: auto;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-preview-body {
+  flex: 1;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+}
+/* The preview sits inside the reply's .kd-md in the DOM (the top layer moves only how it's drawn), so it undoes
+   the reply's code block look. */
+.kd-preview .kd-preview-src,
+.kd-preview .kd-preview-front {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-preview .kd-preview-front {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg-2);
+}
+
+/* Tabs as a segmented control: an edged row, the selected tab filled. */
+.kd-tabs {
+  display: inline-flex;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  overflow: hidden;
+}
+.kd-tabs [role="tab"] {
+  height: calc(var(--control-md) - 2 * var(--rule));
+  padding: 0 var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-tabs [role="tab"] + [role="tab"] {
+  border-left: var(--rule) solid var(--line-control);
+}
+.kd-tabs [role="tab"]:hover {
+  color: var(--fg);
+}
+.kd-tabs [role="tab"][data-selected] {
+  background: var(--surface-high);
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-tabs [role="tab"]:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}

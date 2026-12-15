@@ -5,7 +5,9 @@ import "../fonts.js";
 import "../tokens.css";
 import "../spark.css";
 import "../components.css";
+import "../../renderer/chat/chat.css";
 import "./gallery.css";
+import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -16,6 +18,33 @@ import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
 import { StatusPill } from "../components/StatusPill.js";
 import { StatusRing } from "../components/StatusRing.js";
+
+const reply = [
+  "## The chat's text",
+  "",
+  "Claude's reply as **Markdown**, with `inline code`, a [link](https://example.com) and a list:",
+  "",
+  "1. Parse the whole text on each update",
+  "2. Keep raw <b>HTML</b> as text",
+  "",
+  "> A quote stays quiet.",
+  "",
+  "```ts",
+  "export function staysInWindow(url: string): boolean {",
+  '  return new URL(url).protocol === "app:";',
+  "}",
+  "```",
+  "",
+  "```md",
+  "---",
+  "name: explain",
+  "---",
+  "",
+  "# Map a code area",
+  "",
+  "Read the **whole** folder first.",
+  "```",
+].join("\n");
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
@@ -185,6 +214,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <DraftComment onAdd={() => undefined} onEdit={() => undefined} onDiscard={() => undefined}>
           Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
         </DraftComment>
+      </div>
+      <h2 className="gallery-caps">CHAT TEXT</h2>
+      <div className="gallery-chat">
+        <ReplyMarkdown source={reply} />
       </div>
     </section>
   );
