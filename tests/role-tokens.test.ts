@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 
 const src = fileURLToPath(new URL("../src", import.meta.url));
 const allowed = join(src, "ui", "tokens.css");
+// vc's panes wear the same tokens (plan step 3), so its stylesheet is held to the same rule.
+const vcStyles = fileURLToPath(new URL("../packages/vc/src/web/styles/app.css", import.meta.url));
 
 const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|--ctp-/gi;
 
@@ -30,5 +32,9 @@ describe("role tokens only", () => {
       .filter((f) => /\.(css|tsx?)$/.test(f) && f !== allowed)
       .flatMap((f) => colourLiterals(readFileSync(f, "utf8")).map((hit) => `${relative(src, f)}: ${hit}`));
     expect(offenders).toEqual([]);
+  });
+
+  it("keeps colour literals out of vc's pane styles", () => {
+    expect(colourLiterals(readFileSync(vcStyles, "utf8"))).toEqual([]);
   });
 });

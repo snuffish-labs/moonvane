@@ -12,7 +12,7 @@ Klådler's window shows vc's own web app, and vc already styles everything throu
 - The mode follows the system appearance (`nativeTheme.shouldUseDarkColors`), with a manual override.
 - Screens that agents render inside the stage keep their own colours. Mocka styles only the frame around them.
 
-How the values reach vc's page (a theme stylesheet Klådler injects, or a theme hook in vc) is decided in plan step 3. In Klådler's own pages, each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-scheme`, which Electron's `nativeTheme.themeSource` sets for the manual override. `data-theme="mocha"` or `"latte"` pins one subtree to a mode.
+vc's page gets the values by importing `src/ui/tokens.css` itself (plan step 3a), so one file holds them for both; vc's `DESIGN.md` says how its rules use them. In Klådler's own pages, each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-scheme`, which Electron's `nativeTheme.themeSource` sets for the manual override. `data-theme="mocha"` or `"latte"` pins one subtree to a mode.
 
 ## Rules
 
