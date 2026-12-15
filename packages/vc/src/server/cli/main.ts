@@ -3,7 +3,18 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Agent, AuthError, buildSdkEnv, loadToken } from "@kladler/core";
+import {
+  Agent,
+  AuthError,
+  buildSdkEnv,
+  historyMessages,
+  listHistory,
+  loadToken,
+  rewindPoint,
+  searchHistory,
+  sessionCwd,
+  storedMessages,
+} from "@kladler/core";
 import { editTarget, hasPluginCommands, hooksFor } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { startDevWatch } from "./dev.js";
@@ -20,9 +31,7 @@ import { runShow } from "./show.js";
 import { cliShow } from "../screens/cli-show.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
-import { sessionCwd } from "../session/cwd.js";
 import { AppServer } from "../http/http.js";
-import { historyMessages, listHistory, rewindPoint, searchHistory, storedMessages } from "../session/history.js";
 import { Hub } from "../session/hub.js";
 import { SessionRunner, type LaunchSpec } from "../session/session-runner.js";
 import { IdleWatch, installStopHandlers } from "./lifecycle.js";
@@ -250,7 +259,8 @@ async function main(): Promise<number> {
     openApp: (url) => openAppLink(url),
     history: {
       list: async () => {
-        const sessions = await listHistory(undefined, screenCounts([...artifactRoots(), files.root]));
+        const screens = screenCounts([...artifactRoots(), files.root]);
+        const sessions = (await listHistory()).map((s) => ({ ...s, screens: screens.get(s.sessionId) ?? 0 }));
         listed = sessions.map((s) => s.sessionId);
         return sessions;
       },
