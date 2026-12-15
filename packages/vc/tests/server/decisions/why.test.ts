@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { runWhy } from "../../../src/server/cli/decisions.js";
 import { formatWhy, parseWhyTarget, repoPath, rowsIn, why } from "../../../src/server/decisions/why.js";
 import type { DecisionRecord } from "../../../src/server/decisions/records.js";
-import { AUTO_ALLOWED_TOOLS, CardBroker, WHY_TOOL } from "../../../src/server/agent/permissions.js";
+import { CardBroker } from "@kladler/core";
+import { AUTO_ALLOWED_TOOLS, WHY_TOOL } from "../../../src/server/agent/permissions.js";
 import { tempDir } from "../helpers.js";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8" }).trim();
@@ -117,7 +118,7 @@ describe("server/why.ts", () => {
 
   it("mcp__vc__why is read-only and allowed without a card from vc's own server", async () => {
     expect(AUTO_ALLOWED_TOOLS.has(WHY_TOOL)).toBe(true);
-    const broker = new CardBroker({ onCard: () => {}, onClosed: () => {} });
+    const broker = new CardBroker({ onCard: () => {}, onClosed: () => {} }, AUTO_ALLOWED_TOOLS);
     const r = await broker.canUseTool(WHY_TOOL, { path: "a.ts" }, { signal: new AbortController().signal, toolUseID: "t", mcpServer: { source: "sdk" } } as never);
     expect(r?.behavior).toBe("allow");
     expect(broker.cards()).toEqual([]);

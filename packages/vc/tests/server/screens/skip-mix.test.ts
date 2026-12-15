@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_ALLOWED_TOOLS, CardBroker, SKIP_COMBINED_MOCKUP_TOOL } from "../../../src/server/agent/permissions.js";
+import { CardBroker } from "@kladler/core";
+import { AUTO_ALLOWED_TOOLS, SKIP_COMBINED_MOCKUP_TOOL } from "../../../src/server/agent/permissions.js";
 import { readResultsLog } from "../../../src/server/decisions/decisions.js";
 import { pendingMix } from "../../../src/server/decisions/mix-gate.js";
 import { skipCombinedMockup } from "../../../src/server/screens/show-screen.js";
@@ -35,7 +36,7 @@ describe("server/show-screen.ts skip_combined_mockup", () => {
 
   it("the tool needs no card of its own: its handler's card is the approval", async () => {
     expect(AUTO_ALLOWED_TOOLS.has(SKIP_COMBINED_MOCKUP_TOOL)).toBe(true);
-    const broker = new CardBroker({ onCard: () => {}, onClosed: () => {} });
+    const broker = new CardBroker({ onCard: () => {}, onClosed: () => {} }, AUTO_ALLOWED_TOOLS);
     const r = await broker.canUseTool(SKIP_COMBINED_MOCKUP_TOOL, { screen: "a.html", reason: "r" }, { signal: new AbortController().signal, toolUseID: "t", mcpServer: { source: "sdk" } } as never);
     expect(r?.behavior).toBe("allow");
     expect(broker.cards()).toEqual([]);

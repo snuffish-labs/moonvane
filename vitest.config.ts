@@ -3,7 +3,15 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   // vc's source (in the card-watcher tests) runs @kladler/core from its source too, so it needs no build first.
-  resolve: { alias: { "@kladler/core": fileURLToPath(new URL("packages/core/src/index.ts", import.meta.url)) } },
+  resolve: {
+    alias: [
+      { find: /^@kladler\/core$/, replacement: fileURLToPath(new URL("packages/core/src/index.ts", import.meta.url)) },
+      {
+        find: /^@kladler\/core\/protocol$/,
+        replacement: fileURLToPath(new URL("packages/core/src/protocol.ts", import.meta.url)),
+      },
+    ],
+  },
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
     // The smoke test launches the built app and needs a display: `npm run test:smoke`.

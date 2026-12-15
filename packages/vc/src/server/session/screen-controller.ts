@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import type { ClientMsg, ScreenDiffResult, ServerMsg } from "../../shared/protocol.js";
 import { insideProject, writeTargets, type EditInput } from "../agent/agent.js";
-import type { CardBroker } from "../agent/permissions.js";
+import type { CardBroker } from "@kladler/core";
 import { GENERATED_SCREEN, type ContractStore } from "../decisions/contract.js";
 import { saveDecision } from "../decisions/decision-record.js";
 import { decisionLog } from "../decisions/decision-log.js";

@@ -19,21 +19,7 @@ export type ScreenResult = {
 
 export type Verdict = "decide" | "defer" | "delegate";
 
-export type QuestionOption = { label: string; description: string; preview?: string };
-export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
-
-export type ApprovalCard = {
-  id: string;
-  kind: "approval";
-  tool: string;
-  /** Command, path or short input summary shown in the black box. */
-  detail: string;
-  /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
-  rule: string | null;
-};
-export type QuestionCard = { id: string; kind: "question"; questions: Question[] };
-export type TrustCard = { id: string; kind: "trust"; cwd: string };
-export type Card = ApprovalCard | QuestionCard | TrustCard;
+export type { ApprovalCard, Card, Question, QuestionCard, QuestionOption, TrustCard } from "@kladler/core/protocol";
 
 /**
  * Who showed a screen: the main thread, one subagent (`id` is its task id, `label` its description,
@@ -254,9 +240,9 @@ export const EMPTY_USAGE: UsageInfo = {
   rateLimits: [],
 };
 
-import type { SubagentInfo } from "@kladler/core";
+import type { Card, SubagentInfo } from "@kladler/core/protocol";
 
-export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core";
+export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
 
 /** A slash command or skill the session offers, for the composer's `/` menu. */
 export type SlashCommandInfo = { name: string; description: string; argumentHint: string };
