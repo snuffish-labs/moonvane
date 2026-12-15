@@ -33,11 +33,15 @@ afterAll(async () => {
 });
 
 describe("the built app", () => {
-  it("opens one window on vc's page, served by Klådler itself", async () => {
+  it("opens one window on Klådler's renderer, which shows vc's session view", async () => {
     const page = await app.firstWindow();
     await page.waitForLoadState("domcontentloaded");
     expect(page.url()).toBe("app://kladler/");
-    await expect.poll(() => page.locator("#root").count(), { timeout: 30_000 }).toBe(1);
+    // Klådler's own build (dist/renderer), not vc's page: vc's is titled "Visual Companion".
+    expect(await page.title()).toBe("Klådler");
+    await expect
+      .poll(() => page.evaluate("document.querySelector('#root')?.childElementCount ?? 0"))
+      .toBeGreaterThan(0);
   }, 60_000);
 
   it("runs vc's session in a utility process of its own", async () => {

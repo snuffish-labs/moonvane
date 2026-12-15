@@ -313,7 +313,7 @@ app.whenReady().then(async () => {
   if (!dir) return app.quit();
   try {
     const bin = vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null);
-    servePage(join(dirname(dirname(bin)), "dist", "web"));
+    servePage(join(root, "dist", "renderer"));
     // vc's URL line says the session listens; the window loads the page from Klådler itself.
     await startVc(bin, dir, vcPassThrough(argv));
     connectSession(PAGE_URL);

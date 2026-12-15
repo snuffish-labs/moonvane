@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome ci . && knip",
     "format": "biome check --write .",
-    "build": "npm run core:build && tsc -p tsconfig.build.json",
+    "build": "npm run core:build && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:visual": "vitest run --config vitest.visual.config.ts",

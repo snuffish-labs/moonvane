@@ -8,5 +8,5 @@
     "sourceMap": true
   },
   "include": ["src/**/*.ts", "src/**/*.cts"],
-  "exclude": ["src/ui"]
+  "exclude": ["src/ui", "src/renderer"]
 }
