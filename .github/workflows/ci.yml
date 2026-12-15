@@ -68,7 +68,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          changed=$(git diff --numstat "$BASE...$HEAD" -- . ':(exclude)package-lock.json' ':(exclude)*.md' \
+          changed=$(git diff --numstat "$BASE...$HEAD" -- . ':(exclude,glob)**/package-lock.json' ':(exclude)*.md' \
             | awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }')
           echo "Changed lines (without lockfiles and Markdown): $changed"
           if [ "$changed" -gt 1000 ]; then
