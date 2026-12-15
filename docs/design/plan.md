@@ -28,12 +28,15 @@ every test green. M1 builds on it.
 
 - ✓ **0a. One repository.** vc moves in as `packages/vc`; its CI (unit and end-to-end) runs here. No code changes.
   vc's history was left squashed (PR 10); it stays in the `snuffish/visual-companion` repository.
-- **0b. The core.** vc's orchestration (SDK session, transcript, permissions and cards, runner, switcher, history,
-  settings) moves to `packages/core` behind one session API. vc's server uses it, so vc behaves exactly as before.
+- ✓ **0b. The core.** The SDK session and its billing checks, the transcript, cards, subagents, history and the
+  session switch rules move to `packages/core`; vc's server uses them, so vc behaves exactly as before (PRs 24–35).
+  The runner, switcher and settings stay in vc's Hub until 0d: the one session API is designed there, against its
+  first real caller (Snuffish, 2026-12-15).
 - **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
   `/vc:*` skills register with a session as MCP servers, hooks, a prompt append, a plugin folder and panes. Written
   for vc only.
-- **0d. Klådler runs sessions.** Main starts each session in a `utilityProcess` with the core and the vc feature;
+- **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
+  behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
   the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
 
 ## M1 · Daily driver
