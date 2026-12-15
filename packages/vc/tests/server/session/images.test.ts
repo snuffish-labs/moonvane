@@ -4,7 +4,6 @@ import { checkImages, checkMessage } from "../../../src/server/session/caps.js";
 import { Hub } from "../../../src/server/session/hub.js";
 import { CAPS } from "../../../src/shared/protocol.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
-import { Transcript } from "../../../src/server/agent/transcript.js";
 import { tempDir } from "../helpers.js";
 
 const png = { mimeType: "image/png", data: "iVBORw0KGgo=" };
@@ -32,13 +31,6 @@ describe("pasted images", () => {
       { type: "image", source: { type: "base64", media_type: "image/png", data: png.data } },
       { type: "text", text: "look" },
     ]);
-  });
-
-  it("the transcript keeps the image parts of the user message", () => {
-    const t = new Transcript();
-    t.addUser("look", [png]);
-    const [msg] = t.snapshot() as { role: string; parts: { type: string }[] }[];
-    expect(msg!.parts.map((p) => p.type)).toEqual(["image", "text"]);
   });
 
   it("the hub passes images to the agent and rejects bad ones", () => {

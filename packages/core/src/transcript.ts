@@ -1,5 +1,5 @@
-import { StreamProcessor, type ContentPart, type StreamChunk, type UIMessage } from "@tanstack/ai";
-import { BASH_FLAG, NOTICE_FLAG, type BashResult, type ImageInput } from "../../shared/protocol.js";
+import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
+import { BASH_FLAG, type BashResult, type ImageInput, NOTICE_FLAG } from "./protocol.js";
 
 const MESSAGE_LIMIT = 500;
 
@@ -20,7 +20,10 @@ export class Transcript {
   addUser(text: string, images: ImageInput[] = [], id?: string): void {
     if (!images.length) this.proc.addUserMessage(text, id);
     else {
-      const parts: ContentPart[] = images.map((i) => ({ type: "image", source: { type: "data", value: i.data, mimeType: i.mimeType } }));
+      const parts: ContentPart[] = images.map((i) => ({
+        type: "image",
+        source: { type: "data", value: i.data, mimeType: i.mimeType },
+      }));
       if (text) parts.push({ type: "text", content: text });
       this.proc.addUserMessage(parts, id);
     }
@@ -53,10 +56,11 @@ export class Transcript {
   rewindTo(id: string): { message: UIMessage; before: UIMessage[]; fromEnd: number } | null {
     const all = this.proc.getMessages();
     const i = all.findIndex((m) => m.id === id && m.role === "user");
-    if (i < 0) return null;
     const copy = structuredClone(all);
+    const message = copy[i];
+    if (i < 0 || !message) return null;
     const fromEnd = all.slice(i + 1).filter((m) => m.role === "user").length;
-    return { message: copy[i]!, before: copy.slice(0, i), fromEnd };
+    return { message, before: copy.slice(0, i), fromEnd };
   }
 
   addChunk(chunk: StreamChunk): void {
@@ -80,9 +84,7 @@ export class Transcript {
 
   /** The text of the last assistant message that has any, for Back's hand-back note; null when there is none. */
   lastAssistantText(): string | null {
-    const all = this.proc.getMessages();
-    for (let i = all.length - 1; i >= 0; i--) {
-      const m = all[i]!;
+    for (const m of this.proc.getMessages().toReversed()) {
       if (m.role !== "assistant") continue;
       const text = m.parts
         .map((p) => (p.type === "text" ? p.content : ""))
