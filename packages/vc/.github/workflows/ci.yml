@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # The runner image ships Google Chrome; the end-to-end tests fail (not skip) in CI without it.
+      - run: google-chrome --version
+      # The /vc:onboard e2e runs the skill's own `rg` import-edge command; the runner image has no ripgrep.
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep && rg --version
+      # The /vc:api e2e sends its check requests with curl, which the runner image ships.
+      - run: curl --version
+      - run: npm run test:e2e

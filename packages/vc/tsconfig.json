@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/server/**/*.ts", "src/shared/**/*.ts", "tests/server/**/*.ts", "tests/plugin/**/*.ts", "tests/spikes/**/*.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["dist", "src/shared/frame-protocol.ts", "src/shared/frame-session.ts"]
+}
