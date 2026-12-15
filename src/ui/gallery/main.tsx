@@ -10,6 +10,7 @@ import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
+import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
@@ -121,19 +122,30 @@ const commands = [
   { name: "code-review", description: "Review a pull request for bugs", argumentHint: "[effort] [target]" },
 ];
 
-/** The message box with its own draft; sending empties it. */
+/** The message box with its own draft and pasted images; sending empties both. */
 function GalleryComposer({ start }: { start: string }) {
   const [value, setValue] = useState(start);
+  const [problem, setProblem] = useState("");
+  const images = useAttachments(setProblem);
   return (
-    <Composer
-      value={value}
-      onChange={setValue}
-      onSend={() => setValue("")}
-      onEscape={() => undefined}
-      disabled={false}
-      commands={commands}
-      history={["Read the shell first"]}
-    />
+    <div>
+      <Composer
+        value={value}
+        onChange={setValue}
+        onSend={() => {
+          images.take();
+          setValue("");
+        }}
+        onEscape={() => undefined}
+        disabled={false}
+        commands={commands}
+        history={["Read the shell first"]}
+        attachments={images.attachments}
+        onAttach={(files) => void images.attach(files)}
+        onRemoveAttachment={images.remove}
+      />
+      {problem && <p role="alert">{problem}</p>}
+    </div>
   );
 }
 

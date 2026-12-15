@@ -9,8 +9,19 @@ import {
   type TriggerMenuSelectDetails,
   TriggerMenuStatus,
 } from "@ui-sdk/react/trigger-menu";
-import { type KeyboardEvent as KeyEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent as KeyEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { insideOpenFence } from "./fences.js";
+import { ImageView } from "./ImageView.js";
+import { type Attachment, dataUrl, imageFiles } from "./images.js";
 
 const MENU_MAX = 8;
 
@@ -86,13 +97,18 @@ interface ComposerProps {
   commands: readonly SlashCommandInfo[];
   /** Messages the user sent, oldest first. */
   history: readonly string[];
+  /** Pasted images waiting to go with the next message (`useAttachments`). */
+  attachments: readonly Attachment[];
+  onAttach: (files: File[]) => void;
+  onRemoveAttachment: (id: string) => void;
 }
 
 /**
  * The message box. Enter sends, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
  * block. `/` at the start opens the command menu; `!` at the start runs the line in the session's shell.
  */
-export function Composer({ value, onChange, onSend, onEscape, disabled, commands, history }: ComposerProps) {
+export function Composer(props: ComposerProps) {
+  const { value, onChange, onSend, onEscape, disabled, commands, history, attachments, onAttach } = props;
   const box = useRef<HTMLTextAreaElement>(null);
   // The menu lines up with the box itself, so it needs the element in state, not only in the ref.
   const [anchor, setAnchor] = useState<HTMLTextAreaElement | null>(null);
@@ -154,13 +170,45 @@ export function Composer({ value, onChange, onSend, onEscape, disabled, commands
       // Browsers add no line break for ⌘/Ctrl+Enter, so put one at the caret.
       el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
       onChange(el.value);
-    } else if (value.trim()) {
+    } else if (value.trim() || attachments.length) {
       send();
     }
   };
 
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = imageFiles(e.clipboardData);
+    if (!files.length) return;
+    // A copied web page carries text too: that pastes as usual, and its images attach.
+    if (!e.clipboardData.getData("text/plain")) e.preventDefault();
+    onAttach(files);
+  };
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    const files = imageFiles(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault();
+    onAttach(files);
+  };
+
   return (
-    <div className="kd-composer" data-shell={shell || undefined}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
+    <div className="kd-composer" data-shell={shell || undefined} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      {attachments.length > 0 && (
+        <div className="kd-thumbs">
+          {attachments.map((a, i) => (
+            <span key={a.id} className="kd-attachment">
+              <ImageView src={dataUrl(a)} alt={`Pasted image ${i + 1}`} />
+              <button
+                type="button"
+                className="kd-attachment-remove"
+                aria-label={`Remove pasted image ${i + 1}`}
+                onClick={() => props.onRemoveAttachment(a.id)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <TriggerMenu triggers={triggers} onSelect={onSelect} onOpenChange={(open) => (menuOpen.current = open)}>
         <TriggerMenuInput
           ref={boxRef}
@@ -176,6 +224,7 @@ export function Composer({ value, onChange, onSend, onEscape, disabled, commands
             onChange(e.target.value);
           }}
           onKeyDown={onKey}
+          onPaste={onPaste}
         />
         <div className="kd-sr-only">
           <TriggerMenuStatus />
@@ -197,7 +246,7 @@ export function Composer({ value, onChange, onSend, onEscape, disabled, commands
       <div className="kd-composer-hint" data-shell={shell || undefined}>
         {shell
           ? "Shell mode · runs in the session folder; the output joins the conversation"
-          : "/ commands · ! shell · ↑ earlier messages"}
+          : "/ commands · ! shell · ↑ earlier messages · paste images"}
       </div>
     </div>
   );
