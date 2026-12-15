@@ -48,7 +48,8 @@ real server, next to one showing the card is denied without it.
 `npm test` runs Vitest. `tests/cards.test.ts` and `tests/shell.test.ts` cover the pure parts.
 `tests/card-watcher.test.ts` starts vc's real `AppServer` and `Hub` from source (the workspace's `packages/vc`, or
 `VC_HOME` for another copy) and answers a real `AskUserQuestion` card from a `CardWatcher`. CI runs them next to
-vc's own unit and end-to-end tests. Electron itself is not started in CI
+vc's own unit and end-to-end tests. `npm run test:visual` (`tests/visual`) serves the built component gallery with `vite preview`, screenshots its
+Mocha and Latte halves and runs axe-core over it in Chromium. Electron itself is not started in CI
 (`ELECTRON_SKIP_BINARY_DOWNLOAD`); the window was smoke-tested by hand under Xvfb.
 
 ## Packaging
