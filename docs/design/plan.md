@@ -32,12 +32,12 @@ every test green. M1 builds on it.
   session switch rules move to `packages/core`; vc's server uses them, so vc behaves exactly as before (PRs 24–35).
   The runner, switcher and settings stay in vc's Hub until 0d: the one session API is designed there, against its
   first real caller (Snuffish, 2026-12-15).
-- **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
-  `/vc:*` skills register with a session as MCP servers, hooks, a prompt append, a plugin folder and panes. Written
-  for vc only.
+- ✓ **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
+  `/vc:*` skills register with a session as one `Feature`: MCP servers, hooks, a prompt append and a plugin folder.
+  Written for vc only. Panes join the contract in 0d, when Klådler has a renderer to put them in.
 - **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
   behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
-  the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
+  the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
 
 ## M1 · Daily driver
 
