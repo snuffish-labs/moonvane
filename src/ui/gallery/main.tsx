@@ -7,7 +7,10 @@ import "../spark.css";
 import "../components.css";
 import "../../renderer/chat/chat.css";
 import "./gallery.css";
+import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
+import { toolResults } from "../../renderer/chat/turn.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -45,6 +48,40 @@ const reply = [
   "Read the **whole** folder first.",
   "```",
 ].join("\n");
+
+const tool = (id: string, name: string, input: Record<string, unknown>): MessagePart => ({
+  type: "tool-call",
+  id,
+  name,
+  arguments: JSON.stringify(input),
+  input,
+  state: "input-complete",
+});
+const turn: UIMessage = {
+  id: "turn",
+  role: "assistant",
+  parts: [
+    { type: "thinking", content: "The page needs its own origin before the Live frame can trust it." },
+    { type: "text", content: "I'll read the shell first." },
+    tool("r1", "Read", { file_path: "src/shell.ts" }),
+    tool("r2", "Read", { file_path: "src/main.ts" }),
+    tool("b1", "Bash", { command: "npm test -- tests/shell.test.ts" }),
+    tool("b2", "Bash", { command: "npm run lint" }),
+    tool("g1", "Grep", { pattern: "staysInWindow" }),
+    { type: "text", content: "Both checks pass. `staysInWindow` now compares **protocol and host**." },
+  ],
+};
+const turnResults = toolResults([
+  {
+    id: "results",
+    role: "assistant",
+    parts: [
+      { type: "tool-result", toolCallId: "r1", content: "", state: "complete" },
+      { type: "tool-result", toolCallId: "r2", content: "", state: "complete" },
+      { type: "tool-result", toolCallId: "b1", content: "", state: "error" },
+    ],
+  },
+]);
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
@@ -218,6 +255,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">CHAT TEXT</h2>
       <div className="gallery-chat">
         <ReplyMarkdown source={reply} />
+      </div>
+      <h2 className="gallery-caps">CLAUDE'S TURN</h2>
+      <div className="gallery-chat">
+        <ClaudeTurn message={turn} results={turnResults} live replies={new Set(["turn:7"])} />
       </div>
     </section>
   );

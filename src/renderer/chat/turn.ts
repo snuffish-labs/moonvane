@@ -1,0 +1,131 @@
+// How Claude's side of a turn reads: each tool call as one line, its status, and which text part is the turn's
+// final reply. Pure, so the chat column (0d4c2c) and the tests share it.
+
+import type { MessagePart, UIMessage } from "@tanstack/ai";
+
+export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
+export type ToolStatus = "running" | "done" | "error" | "idle";
+export type ToolResults = ReadonlyMap<string, "done" | "error">;
+
+/** vc's screen tool: its line says the screen waits for the user's Send. */
+export const SHOW_SCREEN = "mcp__vc__show_screen";
+/** The main thread's subagent calls: Agent, and Task on older CLIs. */
+const AGENT_TOOLS = new Set(["Agent", "Task"]);
+const MAX_DETAIL = 120;
+
+/** Tool-call id → whether its result came back clean or as an error. */
+export function toolResults(messages: readonly UIMessage[]): ToolResults {
+  const out = new Map<string, "done" | "error">();
+  for (const m of messages) {
+    for (const p of m.parts)
+      if (p.type === "tool-result") out.set(p.toolCallId, p.state === "error" ? "error" : "done");
+  }
+  return out;
+}
+
+/** A call with no result is running while the turn is live; once the turn has ended it is idle. */
+export function toolStatus(call: ToolCall, results: ToolResults, live: boolean): ToolStatus {
+  const result = results.get(call.id);
+  if (result) return result;
+  if (call.state === "error") return "error";
+  if (call.state === "complete") return "done";
+  return live ? "running" : "idle";
+}
+
+function toolInput(call: ToolCall): Record<string, unknown> {
+  if (call.input && typeof call.input === "object") return call.input as Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(call.arguments || "{}");
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    // Arguments still streaming are half-written JSON; the line shows the call's name until they complete.
+    return {};
+  }
+}
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+/** The black-box text of a call: its command, path or a short summary of its input. */
+function detail(input: Record<string, unknown>): string {
+  const found = ["command", "file_path", "notebook_path", "url", "pattern"].map((k) => text(input[k])).find(Boolean);
+  return found ?? JSON.stringify(input);
+}
+
+/** `tool · detail`, the detail cut at 120 characters. */
+export function toolLine(call: ToolCall): string {
+  const input = toolInput(call);
+  if (call.name === SHOW_SCREEN) return `show_screen · ${String(input.file ?? "")} · waiting for Send`;
+  if (AGENT_TOOLS.has(call.name) && text(input.description)) {
+    return [call.name, text(input.subagent_type), text(input.description)].filter(Boolean).join(" · ");
+  }
+  const full = detail(input);
+  return `${call.name} · ${full.length > MAX_DETAIL ? `${full.slice(0, MAX_DETAIL)}…` : full}`;
+}
+
+/** `mcp__server__tool` → `tool`, for a group's tally. */
+export const shortName = (name: string) => name.replace(/^mcp__.+?__/, "");
+
+/**
+ * `<message id>:<part index>` of each turn's final reply: the last non-empty assistant text before the next user
+ * message. A turn still running (`busy`, the last one) has none yet.
+ */
+export function finalReplies(messages: readonly UIMessage[], busy: boolean): Set<string> {
+  const out = new Set<string>();
+  let last: string | null = null;
+  for (const m of messages) {
+    if (m.role === "user" && last) {
+      out.add(last);
+      last = null;
+    }
+    if (m.role !== "assistant") continue;
+    m.parts.forEach((p, i) => {
+      if (p.type === "text" && p.content.trim()) last = `${m.id}:${i}`;
+    });
+  }
+  if (last && !busy) out.add(last);
+  return out;
+}
+
+/** Runs of this many tool calls or more fold into one group. */
+const GROUP_MIN = 3;
+
+/** One thing Claude's side of a message shows, with `at`, its part's index. */
+export type Block =
+  | { kind: "text"; at: number; content: string; named: boolean; final: boolean }
+  | { kind: "thinking"; at: number; content: string; live: boolean }
+  | { kind: "tool"; at: number; call: ToolCall }
+  | { kind: "group"; at: number; calls: ToolCall[] };
+
+/**
+ * Claude's side of one message, in order. Runs of three or more calls fold into a group; a screen waiting for Send
+ * stands alone, so a fold never hides it. The question card shows AskUserQuestion, so it gets no block, and parts
+ * that show nothing don't split a run. Only the first text names Claude: a message is one turn.
+ */
+export function turnBlocks(message: UIMessage, live: boolean, replies: ReadonlySet<string>): Block[] {
+  const out: Block[] = [];
+  let run: { at: number; calls: ToolCall[] } | null = null;
+  const flush = () => {
+    if (run && run.calls.length >= GROUP_MIN) out.push({ kind: "group", at: run.at, calls: run.calls });
+    else if (run) for (const call of run.calls) out.push({ kind: "tool", at: run.at, call });
+    run = null;
+  };
+  const lastIndex = message.parts.length - 1;
+  message.parts.forEach((part, at) => {
+    if (part.type === "tool-call" && part.name === SHOW_SCREEN) {
+      flush();
+      out.push({ kind: "tool", at, call: part });
+    } else if (part.type === "tool-call" && part.name !== "AskUserQuestion") {
+      run ??= { at, calls: [] };
+      run.calls.push(part);
+    } else if (part.type === "text" && part.content.trim()) {
+      flush();
+      const named = !out.some((b) => b.kind === "text");
+      out.push({ kind: "text", at, content: part.content, named, final: replies.has(`${message.id}:${at}`) });
+    } else if (part.type === "thinking" && (part.content.trim() || (live && at === lastIndex))) {
+      flush();
+      out.push({ kind: "thinking", at, content: part.content, live: live && at === lastIndex });
+    }
+  });
+  flush();
+  return out;
+}

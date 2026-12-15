@@ -81,7 +81,7 @@ interface PreviewProps {
  * The block in a large dialog. Markdown (an `md` fence, or one with no language) switches between rendered Preview
  * and raw Code; other languages show Code only.
  */
-function CodePreview({ text, lang, open, onClose }: PreviewProps) {
+export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const renderable = lang === null || MARKDOWN_LANGS.has(lang);
   const [mode, setMode] = useState<Mode>(lang !== null && renderable ? "preview" : "code");
   const [copyLabel, copy] = useCopy();
