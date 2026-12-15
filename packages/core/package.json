@@ -8,6 +8,10 @@
     ".": {
       "@kladler/source": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "@kladler/source": "./src/protocol.ts",
+      "default": "./dist/protocol.js"
     }
   },
   "scripts": {

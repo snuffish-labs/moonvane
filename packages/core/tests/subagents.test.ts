@@ -1,6 +1,7 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { SUBAGENT_STEPS, type SubagentInfo, SubagentTracker } from "../src/subagents.js";
+import { SUBAGENT_STEPS, type SubagentInfo } from "../src/protocol.js";
+import { SubagentTracker } from "../src/subagents.js";
 
 const msg = (m: Record<string, unknown>) => m as unknown as SDKMessage;
 const started = (over: Record<string, unknown> = {}) =>

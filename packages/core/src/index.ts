@@ -1,4 +1,17 @@
 // Klådler's core: the Claude Code session itself, without vc or a window (plan phase 0b). Exports grow as vc's
-// orchestration moves in.
+// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`.
+
 export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
-export { type SubagentInfo, type SubagentStatus, type SubagentStep, SubagentTracker } from "./subagents.js";
+export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
+export type {
+  ApprovalCard,
+  Card,
+  Question,
+  QuestionCard,
+  QuestionOption,
+  SubagentInfo,
+  SubagentStatus,
+  SubagentStep,
+  TrustCard,
+} from "./protocol.js";
+export { SubagentTracker } from "./subagents.js";

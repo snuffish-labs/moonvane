@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import { realClock, type Clock } from "../cli/lifecycle.js";
-import { CardBroker } from "../agent/permissions.js";
+import { CardBroker } from "@kladler/core";
+import { AUTO_ALLOWED_TOOLS } from "../agent/permissions.js";
 import { type SessionSettings, type AuthState, type ClientMsg, type Handover, type ImageInput, type ServerMsg, type SessionContext, type SlashCommandInfo, type SubagentInfo } from "../../shared/protocol.js";
 import { Transcript } from "../agent/transcript.js";
 import { ScreenBroker } from "../screens/show-screen.js";
@@ -89,7 +90,7 @@ export class Hub {
     this.cards = new CardBroker({
       onCard: (card) => this.broadcast({ type: "card", card }),
       onClosed: (id) => this.broadcast({ type: "card-closed", id }),
-    });
+    }, AUTO_ALLOWED_TOOLS);
     this.screens = new ScreenBroker(opts.files, {
       onScreen: (screen) => this.broadcast({ type: "screen", screen }),
       onClosed: (id, status, outcome) => this.broadcast({ type: "screen-closed", id, status, outcome }),

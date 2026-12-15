@@ -1,0 +1,229 @@
+import { randomUUID } from "node:crypto";
+import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
+import type { ApprovalCard, Card, Question, QuestionCard, TrustCard } from "./protocol.js";
+
+/** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
+export const MAX_ANSWER = 2000;
+
+type Pending = {
+  card: Card;
+  /** Returns false when the answer is malformed; the card then stays open. */
+  settle: (answer: unknown) => boolean;
+  cancel: (reason: string) => void;
+};
+
+export type CardEvents = { onCard: (card: Card) => void; onClosed: (id: string) => void };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Black-box text for an approval card, never cut: Allow approves the whole input, so the card shows all
+ * of it (its `.card-code` block scrolls). A cut would let a long command hide its end from the user.
+ */
+export function approvalDetail(input: Record<string, unknown>): string {
+  const pick = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
+  return (
+    pick("command") ??
+    pick("file_path") ??
+    pick("notebook_path") ??
+    pick("url") ??
+    pick("pattern") ??
+    JSON.stringify(input)
+  );
+}
+
+/**
+ * The single rule "Always" may add: the CLI's first allow-rule suggestion, moved to this
+ * app session. Other suggestions (setMode, addDirectories, saved destinations) are dropped,
+ * so "Always" can never switch the session to accept-edits or write a settings file (spike P6).
+ */
+export function sessionRule(
+  suggestions: PermissionUpdate[] | undefined,
+): { update: PermissionUpdate; text: string } | null {
+  for (const s of suggestions ?? []) {
+    if (s.type === "addRules" && s.behavior === "allow" && s.rules.length > 0) {
+      const update: PermissionUpdate = { type: "addRules", rules: s.rules, behavior: "allow", destination: "session" };
+      const text = s.rules.map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)).join(", ");
+      return { update, text };
+    }
+  }
+  return null;
+}
+
+/**
+ * Approval, question and trust cards. Each card has a random id; only an answer for a
+ * pending id counts, and the first answer wins.
+ */
+export class CardBroker {
+  private pending = new Map<string, Pending>();
+
+  constructor(
+    private events: CardEvents,
+    /** The session's own tools (a feature's MCP tools): allowed without a card, but only from an in-process server. */
+    private autoAllowed: ReadonlySet<string>,
+    private newId: () => string = randomUUID,
+  ) {}
+
+  cards(): Card[] {
+    return [...this.pending.values()].map((p) => p.card);
+  }
+
+  has(id: string): boolean {
+    return this.pending.has(id);
+  }
+
+  private open(card: Card, settle: Pending["settle"], cancel: Pending["cancel"], signal?: AbortSignal): void {
+    // Aborted before the card opened: the abort event will not fire again, so answer now and show nothing.
+    if (signal?.aborted) {
+      cancel("The request was interrupted.");
+      return;
+    }
+    this.pending.set(card.id, { card, settle, cancel });
+    signal?.addEventListener("abort", () => this.close(card.id, (p) => p.cancel("The request was interrupted.")), {
+      once: true,
+    });
+    this.events.onCard(card);
+  }
+
+  private close(id: string, run: (p: Pending) => unknown): boolean {
+    const p = this.pending.get(id);
+    if (!p) return false;
+    if (run(p) === false) return false;
+    this.pending.delete(id);
+    this.events.onClosed(id);
+    return true;
+  }
+
+  /** Answer from a browser tab. Unknown or already-answered ids return false and change nothing. */
+  answer(id: string, answer: unknown): boolean {
+    return this.close(id, (p) => p.settle(answer));
+  }
+
+  /**
+   * A tab's answer: the error to send back when the card is still open because the answer did not
+   * settle it (incomplete), or null. An id that is not a string, unknown or already closed is ignored.
+   */
+  answerFromTab(id: unknown, answer: unknown): string | null {
+    if (typeof id !== "string") return null;
+    const known = this.has(id);
+    return !this.answer(id, answer) && known && this.has(id) ? "That answer is incomplete." : null;
+  }
+
+  /** Denies every approval and question, declines trust. Returns how many cards were open. */
+  cancelAll(reason: string): number {
+    const ids = [...this.pending.keys()];
+    for (const id of ids) this.close(id, (p) => p.cancel(reason));
+    return ids.length;
+  }
+
+  canUseTool: CanUseTool = (toolName, input, opts) => {
+    if (this.autoAllowed.has(toolName) && opts.mcpServer?.source === "sdk") {
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    }
+    if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal);
+    return this.askApproval(toolName, input, opts.suggestions, opts.signal);
+  };
+
+  /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
+  async confirm(tool: string, detail: string): Promise<boolean> {
+    const r = await this.askApproval(tool, { url: detail }, undefined, new AbortController().signal);
+    return r.behavior === "allow";
+  }
+
+  private askApproval(
+    tool: string,
+    input: Record<string, unknown>,
+    suggestions: PermissionUpdate[] | undefined,
+    signal: AbortSignal,
+  ): Promise<PermissionResult> {
+    const rule = sessionRule(suggestions);
+    const card: ApprovalCard = {
+      id: this.newId(),
+      kind: "approval",
+      tool,
+      detail: approvalDetail(input),
+      rule: rule?.text ?? null,
+    };
+    return new Promise((resolve) => {
+      const settle = (answer: unknown): boolean => {
+        const result = approvalResult(answer, input, rule);
+        if (result) resolve(result);
+        return result !== null;
+      };
+      const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
+      this.open(card, settle, cancel, signal);
+    });
+  }
+
+  private askQuestion(input: Record<string, unknown>, signal: AbortSignal): Promise<PermissionResult> {
+    const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
+    const card: QuestionCard = { id: this.newId(), kind: "question", questions };
+    return new Promise((resolve) => {
+      const settle = (answer: unknown): boolean => {
+        const result = questionResult(answer, questions, input);
+        if (result) resolve(result);
+        return result !== null;
+      };
+      const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
+      this.open(card, settle, cancel, signal);
+    });
+  }
+
+  /** Bare start: ask once before project hooks and settings load. Cancel counts as "no". */
+  askTrust(cwd: string): Promise<boolean> {
+    const card: TrustCard = { id: this.newId(), kind: "trust", cwd };
+    return new Promise((resolve) => {
+      const settle = (answer: unknown): boolean => {
+        if (!isObj(answer) || typeof answer.trusted !== "boolean") return false;
+        resolve(answer.trusted);
+        return true;
+      };
+      this.open(card, settle, () => resolve(false));
+    });
+  }
+}
+
+/** An approval card's answer from a tab, or null when it is malformed (the card then stays open). */
+function approvalResult(
+  answer: unknown,
+  input: Record<string, unknown>,
+  rule: ReturnType<typeof sessionRule>,
+): PermissionResult | null {
+  if (!isObj(answer)) return null;
+  const note = typeof answer.note === "string" ? answer.note.slice(0, MAX_ANSWER).trim() : "";
+  if (answer.decision === "allow") return { behavior: "allow", updatedInput: input };
+  if (answer.decision === "always" && rule)
+    return { behavior: "allow", updatedInput: input, updatedPermissions: [rule.update] };
+  if (answer.decision === "deny")
+    return { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." };
+  return null;
+}
+
+/** A question card's answer: every question answered, within the cap, plus any notes; null otherwise. */
+function questionResult(
+  answer: unknown,
+  questions: Question[],
+  input: Record<string, unknown>,
+): PermissionResult | null {
+  if (!isObj(answer) || !isObj(answer.answers)) return null;
+  const answers: Record<string, string> = {};
+  for (const q of questions) {
+    const a = answer.answers[q.question];
+    if (typeof a !== "string" || !a.trim() || a.length > MAX_ANSWER) return null;
+    answers[q.question] = a;
+  }
+  const updatedInput: Record<string, unknown> = { ...input, answers };
+  const annotations = isObj(answer.annotations) ? notesFor(answer.annotations, answers) : {};
+  if (Object.keys(annotations).length) updatedInput.annotations = annotations;
+  return { behavior: "allow", updatedInput };
+}
+
+/** The non-empty notes a tab sent, only for questions that were answered. */
+function notesFor(raw: Record<string, unknown>, answers: Record<string, string>): Record<string, { notes: string }> {
+  const annotations: Record<string, { notes: string }> = {};
+  for (const [q, v] of Object.entries(raw)) {
+    if (q in answers && isObj(v) && typeof v.notes === "string" && v.notes.trim())
+      annotations[q] = { notes: v.notes.slice(0, MAX_ANSWER) };
+  }
+  return annotations;
+}
