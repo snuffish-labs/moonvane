@@ -8,6 +8,7 @@ import {
   AuthError,
   buildSdkEnv,
   historyMessages,
+  type LaunchSpec,
   listHistory,
   loadToken,
   rewindPoint,
@@ -33,7 +34,7 @@ import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, t
 import { newSecret } from "../http/auth.js";
 import { AppServer } from "../http/http.js";
 import { Hub } from "../session/hub.js";
-import { SessionRunner, type LaunchSpec } from "../session/session-runner.js";
+import { SessionRunner } from "../session/session-runner.js";
 import { IdleWatch, installStopHandlers } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
 import { openAppLink, openBrowser } from "./open.js";

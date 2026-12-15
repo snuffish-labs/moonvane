@@ -1,21 +1,14 @@
 import { existsSync } from "node:fs";
 import type { UIMessage } from "@tanstack/ai";
+import { type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget } from "@kladler/core";
 import { decisionLog } from "../decisions/decision-log.js";
 import { findScreens } from "../screens/screen-log.js";
 import type { Hub } from "./hub.js";
-import type { AgentLike, SwitchTarget } from "./hub-types.js";
+import type { AgentLike } from "./hub-types.js";
 import type { SessionFiles } from "./session-files.js";
 import { findContracts, findDecisionLines, lineage } from "./session-history.js";
 
-/** One Claude Code session to start: where, from what, and the folder's trust answer. */
-export type LaunchSpec = {
-  cwd: string;
-  forkOf: string | null;
-  resume?: { id: string; fork: boolean } | null;
-  resumeAt?: string | null;
-  trusted: boolean;
-  brief: string | null;
-};
+const short = (id: string) => id.slice(0, 8);
 
 /** An agent the runner starts and stops. */
 export type RunnerAgent = AgentLike & { start(): Promise<void> };
@@ -40,83 +33,6 @@ export type RunnerPorts = {
   moved: (cwd: string) => void;
   stopping: () => boolean;
 };
-
-/** What a switch needs to know about the running session, read before deciding. */
-export type SwitchFacts = {
-  here: string;
-  current: string | null;
-  lockedId: string | null;
-  runningTrusted: boolean;
-  trustOf: (cwd: string) => boolean | undefined;
-  rewindAt?: string | null;
-  fork?: { cwd: string; exists: boolean; history: UIMessage[] };
-};
-
-/** The session a switch starts. */
-export type NextSession = {
-  cwd: string;
-  forkOf: string | null;
-  resume?: { id: string; fork: false };
-  resumeAt?: string | null;
-  /** null: ask the user. */
-  trusted: boolean | null;
-  history: UIMessage[];
-  /** `keep`: the current lock stays (the same conversation). Otherwise the lock moves to `on`; null holds none. */
-  lock: "keep" | { on: string | null };
-  /** Absent: the new-session notice, which depends on the trust answer. */
-  notice?: string;
-  /** The session Back returns to from now on; absent keeps it. */
-  origin?: string;
-};
-
-const short = (id: string) => id.slice(0, 8);
-
-/** What each kind of switch starts. Throws when the switch cannot happen. */
-export function nextSession(target: SwitchTarget, f: SwitchFacts): NextSession {
-  switch (target.kind) {
-    case "resume":
-      // The same session again, in place: hold its lock (this run may hold it already).
-      return {
-        cwd: f.here,
-        forkOf: null,
-        resume: { id: target.sessionId, fork: false },
-        trusted: f.runningTrusted,
-        history: target.before,
-        lock: f.lockedId === target.sessionId ? "keep" : { on: target.sessionId },
-        notice: `Resumed session ${short(target.sessionId)} in place.`,
-      };
-    case "rewind": {
-      const at = f.rewindAt ?? null;
-      const quoted = target.text.length > 60 ? target.text.slice(0, 60) + "…" : target.text;
-      return {
-        cwd: f.here,
-        // Nothing before the first message: a fresh session in the same folder.
-        forkOf: at ? target.sessionId : null,
-        resumeAt: at,
-        trusted: at ? true : (f.trustOf(f.here) ?? true),
-        history: target.before,
-        lock: "keep",
-        notice: `Rewound to before “${quoted}”. The conversation after it stays in session ${short(target.sessionId)} (History).`,
-      };
-    }
-    case "fork": {
-      if (target.sessionId === f.current) throw new Error("That is the session you are in.");
-      if (!f.fork?.exists) throw new Error(`That session's folder no longer exists: ${f.fork?.cwd ?? "unknown"}`);
-      // As with `vc --fork`: Claude Code already ran in that folder, so its settings are trusted.
-      return {
-        cwd: f.fork.cwd,
-        forkOf: target.sessionId,
-        trusted: true,
-        history: f.fork.history,
-        lock: { on: target.sessionId },
-        notice: `Continuing session ${short(target.sessionId)} as a copy. Its original transcript is left as it was.`,
-        origin: target.sessionId,
-      };
-    }
-    case "new":
-      return { cwd: f.here, forkOf: null, trusted: f.trustOf(f.here) ?? null, history: [], lock: { on: null } };
-  }
-}
 
 /**
  * Runs one Claude Code session at a time for the app: starts the first, switches to another (fork, new,
