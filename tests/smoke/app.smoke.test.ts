@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
@@ -46,5 +46,18 @@ describe("the built app", () => {
       "undefined",
       "undefined",
     ]);
+  });
+
+  it("writes a main log and a vc log, and offers Help › Reveal logs", async () => {
+    const logs = await app.evaluate(({ app }) => app.getPath("logs"));
+    expect(logs).toMatch(/\/\.config\/Klådler\/logs$/);
+    expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
+    expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(" info Visual Companion: http://127.0.0.1:");
+    const help = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.role === "help")
+        ?.submenu?.items.map((item) => item.label),
+    );
+    expect(help).toEqual(["Reveal logs"]);
   });
 });

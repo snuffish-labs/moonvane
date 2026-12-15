@@ -4,11 +4,13 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, Notification, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, Notification, shell } from "electron";
 import WebSocket from "ws";
 import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
+import { openLog, withErrorId } from "./log.js";
 import {
   onWindowClose,
   opensExternally,
@@ -22,6 +24,26 @@ import {
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** 1 MB a file, two old files kept: enough for a few days of the main process. */
+const LOG_BYTES = 1_000_000;
+// Named here, not left to Electron: on Linux it takes userData (and so the logs) to be ~/.config itself when the
+// app's name has a letter like å.
+app.setAppLogsPath(
+  process.platform === "darwin"
+    ? join(app.getPath("home"), "Library", "Logs", app.getName())
+    : join(app.getPath("appData"), app.getName(), "logs"),
+);
+const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
+log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
+
+// An error nothing else caught still reaches the user, with an id they can find in the log.
+for (const event of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(event, (err: unknown) => {
+    const id = log.error(event, err);
+    dialog.showErrorBox("Klådler hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
+  });
+}
 
 let win: BrowserWindow | null = null;
 let vc: ChildProcess | null = null;
@@ -62,6 +84,10 @@ function startVc(cwd: string, extra: string[]): Promise<string> {
     },
   );
   vc = child;
+  log.info(`vc started in ${cwd} (pid ${child.pid})`);
+  const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
+  if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
+  if (child.stderr) createInterface({ input: child.stderr }).on("line", (line) => vcLog.warn(line));
   let err = "";
   child.stderr?.on("data", (d: Buffer) => {
     process.stderr.write(d);
@@ -78,6 +104,7 @@ function startVc(cwd: string, extra: string[]): Promise<string> {
     child.once("error", reject);
     child.once("exit", (code) => {
       vc = null;
+      log.info(`vc exited (${code})`);
       reject(new Error(err.trim() || `vc exited (${code}) before it printed its URL`));
       if (!quitting) app.quit();
     });
@@ -149,7 +176,7 @@ function watchCards(url: string): void {
         body: notice.body,
         actions: notice.actions.map((text) => ({ type: "button" as const, text })),
       });
-      n.on("failed", (_e, error) => process.stderr.write(`Klådler: notification failed: ${error}\n`));
+      n.on("failed", (_e, error) => log.error("notification failed", error));
       n.on("click", () => showWindow());
       n.on("action", (_e, index) => {
         const open = w.card(card.id);
@@ -167,7 +194,7 @@ function watchCards(url: string): void {
       app.setBadgeCount(n);
     },
   });
-  socket.on("error", (err) => process.stderr.write(`Klådler: card socket: ${err.message}\n`));
+  socket.on("error", (err) => log.error("card socket", err));
   watcher = w;
 }
 
@@ -182,7 +209,21 @@ app.on("before-quit", () => {
 app.on("activate", () => showWindow());
 app.on("window-all-closed", () => app.quit());
 
+function setMenu(): void {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      { role: "fileMenu" },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+      { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
+    ]),
+  );
+}
+
 app.whenReady().then(async () => {
+  setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   const dir = await projectDir(argv);
   if (!dir) return app.quit();
@@ -191,7 +232,11 @@ app.whenReady().then(async () => {
     win = createWindow(url);
     watchCards(url);
   } catch (err) {
-    dialog.showErrorBox("Klådler could not start vc", err instanceof Error ? err.message : String(err));
+    const id = log.error("starting vc", err);
+    dialog.showErrorBox(
+      "Klådler could not start vc",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
     app.quit();
   }
 });
