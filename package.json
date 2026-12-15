@@ -1,10 +1,10 @@
 {
   "name": "kladler",
-  "productName": "Klådler",
+  "productName": "Kl\u00e5dler",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Klådler: a desktop window around Visual Companion (vc), with its cards as notifications.",
+  "description": "Kl\u00e5dler: a desktop window around Visual Companion (vc), with its cards as notifications.",
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -16,7 +16,8 @@
     "vc:build": "npm run build --prefix packages/vc",
     "check": "npm run typecheck && npm run lint && npm test && npm run typecheck --prefix packages/vc && npm test --prefix packages/vc",
     "start": "npm run build && electron .",
-    "gallery": "vite build"
+    "gallery": "vite build",
+    "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts"
   },
   "dependencies": {
     "@fontsource/figtree": "^5.3.1",
@@ -37,6 +38,7 @@
     "electron": "^45.7.0",
     "jsdom": "^31.3.0",
     "knip": "6.56.0",
+    "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
