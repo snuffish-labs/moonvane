@@ -34,7 +34,8 @@ every test green. M1 builds on it.
   first real caller (Snuffish, 2026-12-15).
 - ✓ **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
   `/vc:*` skills register with a session as one `Feature`: MCP servers, hooks, a prompt append and a plugin folder.
-  Written for vc only. Panes join the contract in 0d, when Klådler has a renderer to put them in.
+  Written for vc only. Panes join the contract in 0d, when Klådler has a renderer to put them in. Features are
+  packages in this repository, not runtime plugins ([decision 0007](../decisions/0007-features-are-packages.md)).
 - **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
   behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
   the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
@@ -107,7 +108,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 Three slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
-1. **Read:** Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
+1. **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
+   for the inbox ([decision 0007](../decisions/0007-features-are-packages.md)). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
    PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
    in the same review view as step 6.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
