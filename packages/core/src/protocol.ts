@@ -1,4 +1,4 @@
-// The shapes the core shares with a page: cards and subagents. No runtime imports, so a browser bundle and its
+// The shapes the core shares with a page: cards, subagents and transcript messages. No runtime imports, so a browser bundle and its
 // typecheck can use it (`@kladler/core/protocol`).
 
 export type QuestionOption = { label: string; description: string; preview?: string };
@@ -56,3 +56,12 @@ export type SubagentInfo = {
 
 /** Steps kept per subagent; the viewer says how many older ones it no longer has. */
 export const SUBAGENT_STEPS = 300;
+
+/** A pasted image: base64 bytes, no data: prefix. */
+export type ImageInput = { mimeType: string; data: string };
+
+/** Metadata flag on the system messages that carry a notice ("Stopped.", token rejected, ...). */
+export const NOTICE_FLAG = "vcNotice";
+/** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */
+export const BASH_FLAG = "vcBash";
+export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };

@@ -5,7 +5,9 @@ export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
 export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export type {
   ApprovalCard,
+  BashResult,
   Card,
+  ImageInput,
   Question,
   QuestionCard,
   QuestionOption,
@@ -14,4 +16,6 @@ export type {
   SubagentStep,
   TrustCard,
 } from "./protocol.js";
+export { BASH_FLAG, NOTICE_FLAG } from "./protocol.js";
 export { SubagentTracker } from "./subagents.js";
+export { Transcript } from "./transcript.js";

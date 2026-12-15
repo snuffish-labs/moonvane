@@ -19,7 +19,15 @@ export type ScreenResult = {
 
 export type Verdict = "decide" | "defer" | "delegate";
 
-export type { ApprovalCard, Card, Question, QuestionCard, QuestionOption, TrustCard } from "@kladler/core/protocol";
+export type {
+  ApprovalCard,
+  Card,
+  ImageInput,
+  Question,
+  QuestionCard,
+  QuestionOption,
+  TrustCard,
+} from "@kladler/core/protocol";
 
 /**
  * Who showed a screen: the main thread, one subagent (`id` is its task id, `label` its description,
@@ -240,7 +248,7 @@ export const EMPTY_USAGE: UsageInfo = {
   rateLimits: [],
 };
 
-import type { Card, SubagentInfo } from "@kladler/core/protocol";
+import type { Card, ImageInput, SubagentInfo } from "@kladler/core/protocol";
 
 export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
 
@@ -361,8 +369,6 @@ export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: str
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
 export type TrustAnswer = { trusted: boolean };
 
-/** A pasted image: base64 bytes, no data: prefix. */
-export type ImageInput = { mimeType: string; data: string };
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 
@@ -440,11 +446,8 @@ export type ClientMsg =
    */
   | { type: "subagent-note"; id: string; text: string; pins?: number[] };
 
-/** Metadata flag on the system messages that carry a notice ("Stopped.", token rejected, ...). */
-export const NOTICE_FLAG = "vcNotice";
-/** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */
-export const BASH_FLAG = "vcBash";
-export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
+export { BASH_FLAG, NOTICE_FLAG } from "@kladler/core/protocol";
+export type { BashResult } from "@kladler/core/protocol";
 
 /** Caps applied to every input kind. The ones the screen runtime also enforces live in `limits.ts`. */
 export const CAPS = {
