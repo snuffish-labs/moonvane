@@ -1,7 +1,9 @@
 // Klådler: an Electron window around vc. The main process runs vc's session (`vc --no-open`) in a utilityProcess in a
-// project folder, loads its URL, and follows its cards over the process's port so that they reach the user as
+// project folder, serves vc's page itself, and follows its cards over the process's port so that they reach the user as
 // notifications while the window is hidden, minimised or behind another app.
 
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -14,6 +16,8 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  protocol,
+  session,
   shell,
   type UtilityProcess,
   utilityProcess,
@@ -21,7 +25,19 @@ import {
 import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
-import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom } from "./shell.js";
+import {
+  onWindowClose,
+  opensExternally,
+  PAGE_CSP,
+  PAGE_ORIGIN,
+  PAGE_URL,
+  pageFile,
+  shouldNotify,
+  staysInWindow,
+  vcArgs,
+  vcBin,
+  vcUrlFrom,
+} from "./shell.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +67,17 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 const SESSION_CONNECT = "session:connect";
 const SESSION_PORT = "session:port";
 
+/**
+ * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
+ * Main gives it to vc when it starts it, and puts it on the window's frame loads.
+ */
+const liveKey = randomBytes(24).toString("base64url");
+
+// Before ready: the page's scheme acts like https (its own origin, fetch, module scripts, storage).
+protocol.registerSchemesAsPrivileged([
+  { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+]);
+
 let win: BrowserWindow | null = null;
 let vc: UtilityProcess | null = null;
 let quitting = false;
@@ -76,16 +103,13 @@ function vcPassThrough(argv: string[]): string[] {
  * Starts vc's session host in a utilityProcess (plan 0d1) and resolves its URL. It runs on Electron's own Node, so a
  * Finder launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
-function startVc(cwd: string, extra: string[]): Promise<string> {
-  const child = utilityProcess.fork(
-    vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null),
-    vcArgs(extra),
-    {
-      cwd,
-      stdio: "pipe",
-      serviceName: "vc session",
-    },
-  );
+function startVc(bin: string, cwd: string, extra: string[]): Promise<string> {
+  const child = utilityProcess.fork(bin, vcArgs(extra), {
+    cwd,
+    stdio: "pipe",
+    serviceName: "vc session",
+    env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
+  });
   vc = child;
   // Before the first message: the session posts its open cards as soon as it listens.
   watchCards(child);
@@ -113,6 +137,40 @@ function startVc(cwd: string, extra: string[]): Promise<string> {
       reject(new Error(err.trim() || `vc exited (${code}) before it printed its URL`));
       if (!quitting) app.quit();
     });
+  });
+}
+
+/** vc's built page, from `webDist`, with the policy vc's own server would send. */
+function servePage(webDist: string): void {
+  protocol.handle("app", async (req) => {
+    const file = pageFile(webDist, req.url);
+    if (!file) return new Response("Not found", { status: 404 });
+    try {
+      const body = await readFile(file.path);
+      return new Response(body, {
+        headers: {
+          "Content-Type": file.type,
+          "Content-Security-Policy": PAGE_CSP,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (err) {
+      const id = log.error(`serving ${req.url}`, err);
+      return new Response(withErrorId(`vc's page could not be read; is vc built (npm run vc:build)?`, id), {
+        status: 500,
+      });
+    }
+  });
+  // Only the page's own frames: not a frame inside the Live pane (an app's embed), nor a fetch. A frame inside the
+  // pane can't navigate the pane's frame to load it with the key: a browser lets only the pane's origin or the page's
+  // do that. (The referrer can't tell: Chromium sends none from the app: scheme.)
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
+    const fromPage =
+      d.resourceType === "subFrame" &&
+      win !== null &&
+      d.webContents === win.webContents &&
+      d.frame?.parent === win.webContents.mainFrame;
+    done({ requestHeaders: fromPage ? { ...d.requestHeaders, "x-kladler-live": liveKey } : d.requestHeaders });
   });
 }
 
@@ -254,9 +312,12 @@ app.whenReady().then(async () => {
   const dir = await projectDir(argv);
   if (!dir) return app.quit();
   try {
-    const url = await startVc(dir, vcPassThrough(argv));
-    connectSession(url);
-    win = createWindow(url);
+    const bin = vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null);
+    servePage(join(dirname(dirname(bin)), "dist", "web"));
+    // vc's URL line says the session listens; the window loads the page from Klådler itself.
+    await startVc(bin, dir, vcPassThrough(argv));
+    connectSession(PAGE_URL);
+    win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

@@ -24,6 +24,8 @@ export type AppServerOptions = {
   dev?: boolean;
   /** `vc show`: `POST /api/show` with this token as Bearer; `GET /api/vc` names `pid`. Left out, both are 404. */
   cliShow?: CliShowRoute;
+  /** Run by Klådler (plan 0d4a): its window's page origin may frame screens and Live, and Live lets in `liveKey`. */
+  kladler?: { pageOrigin: string; liveKey: string };
 };
 
 export type CliShowRoute = {
@@ -78,6 +80,7 @@ export class AppServer {
       },
       appOrigins: () => this.appOrigins,
       reservedPorts: () => [this.port, this.screenPort],
+      ...(this.opts.kladler ? { kladlerKey: this.opts.kladler.liveKey } : {}),
     });
     this.http = createServer((req, res) => this.route(req, res));
     this.screens = createServer((req, res) => this.screenRoute(req, res));
@@ -126,7 +129,8 @@ export class AppServer {
 
   /** Origins the app can be opened at; the only ones allowed to frame a screen or the live port. */
   get appOrigins(): string[] {
-    return [`http://${HOST}:${this.port}`, `http://localhost:${this.port}`];
+    const own = [`http://${HOST}:${this.port}`, `http://localhost:${this.port}`];
+    return this.opts.kladler ? [...own, this.opts.kladler.pageOrigin] : own;
   }
 
   /**

@@ -376,6 +376,12 @@ async function main(): Promise<number> {
 
   /** `vc show`'s key: only in this run's file under `.visual-companion/running/`, mode 0600. */
   const cliToken = newSecret();
+  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
+  // window loads the page from Klådler itself (plan 0d4a).
+  const parentPort = (process as { parentPort?: HostPort }).parentPort;
+  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey } = process.env;
+  // Claude Code and the commands it runs inherit this environment: the key stays in vc.
+  delete process.env.KLADLER_LIVE_KEY;
   server = new AppServer({
     hub,
     screenCap: newSecret(),
@@ -388,11 +394,10 @@ async function main(): Promise<number> {
       handle: (body, signal) =>
         cliShow({ broker: hub.screens, files, notice: (t) => hub.notice(t), stopped: () => hub.isStopped || stopping, drawings, setWaiting: (w) => idle.setWaiting(w) }, body, signal),
     },
+    ...(parentPort && pageOrigin && liveKey ? { kladler: { pageOrigin, liveKey } } : {}),
   });
   await server.listen(args.port);
   process.stdout.write(`Visual Companion: ${server.url}\n`);
-  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2).
-  const parentPort = (process as { parentPort?: HostPort }).parentPort;
   if (parentPort) connectHostPort(hub, parentPort);
   hub.live.configure({
     proxy: server.live,

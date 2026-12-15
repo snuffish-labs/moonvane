@@ -132,6 +132,18 @@ describe("server/http.ts headers", () => {
     expect(server.ports[2]).toBe(server.live.livePort);
     expect(server.live.livePort).not.toBe(port);
   });
+  it("screen route: run by Klådler, its window's page may frame screens too", async () => {
+    await server.close();
+    const runtimeDist = tempDir();
+    writeFileSync(join(runtimeDist, "runtime.js"), "window.vcRuntime=1");
+    writeFileSync(join(runtimeDist, "frame.css"), "body{}");
+    server = new AppServer({ hub, screenCap: CAP, webDist: tempDir(), runtimeDist, kladler: { pageOrigin: "app://kladler", liveKey: "k1" } });
+    port = await server.listen(0);
+    hub.screens.show("layout.html", "<h2>Pick</h2>");
+    const r = await get(server.screenUrl(hub.screens.current()!.id));
+    expect(r.headers.get("content-security-policy")).toContain(`frame-ancestors http://127.0.0.1:${port} http://localhost:${port} app://kladler`);
+  });
+
   it("screen route: on the screen port, CSP with nonce, no network, framed by the app only", async () => {
     const shown = hub.screens.show("layout.html", "<h2>Pick</h2><script>alert(1)</script>");
     const id = hub.screens.current()!.id;
