@@ -80,6 +80,35 @@ every test green. Steps 2 onwards build on it.
 - Split view (⌘\), breakpoints (inspector sheet below 1200, rail below 960).
 - Update notice and About.
 
+## 10. Logs you can read
+
+- One log file per process: main, and each session's process, rotated by size. A "Reveal logs" menu item and a
+  copy-diagnostics action (versions, settings without secrets, the last lines of each log).
+- Errors that reach the user carry a short id that is also in the log.
+
+## 11. Session safety
+
+- Crash recovery: a session process that dies is restarted or shown as stopped with its last state, never lost
+  silently. Open cards are settled the same way vc's pending work is today.
+- Resume after a restart: open sessions come back on launch, resumed through the SDK.
+- An audit of what an agent was allowed to do: every approval, permission rule and mode change per session, with
+  who or what allowed it, readable in the session and kept with History.
+
+## 12. Cost and usage
+
+- Tokens and spend per session and per day from the SDK's usage data, in the session header and the usage popover.
+- Limits shown before they are hit: a threshold in Settings, a warning in Needs you, the banner from step 9.
+
+## 13. Two machines
+
+- Decide whether settings and history sync between the Mac and Snuffish-PC (and how: a folder Snuffish already
+  syncs, or git) or stay per machine on purpose. Record the answer; build only what it needs.
+
+## 14. Performance budgets
+
+- Startup time to a usable window, memory per idle session and per busy session, measured in CI on every PR with a
+  budget that fails the build when crossed. Budgets set from the first measurement, tightened by hand.
+
 ## Open questions
 
 - Signing and packaging stay Snuffish's call; until then notifications stay off and the Dock carries the state.
