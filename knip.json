@@ -1,6 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/main.ts", "src/ui/gallery/main.tsx", "scripts/icons.ts"],
+  "entry": [
+    "src/main.ts",
+    "src/ui/gallery/main.tsx",
+    "scripts/icons.ts",
+    "tests/smoke/**/*.smoke.test.ts",
+    "scripts/hooks/*.mjs"
+  ],
   "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"],
   "ignoreExportsUsedInFile": true
 }

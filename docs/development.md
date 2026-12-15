@@ -44,10 +44,19 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
+| App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc | The window doesn't open on vc's loopback page, or the page can reach Node |
+| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 Visual and accessibility gates arrive with the UI they check: the contrast test in plan step 1, and screenshot and
 axe checks of the renderer in step 2. Until then they are part of the definition of done, not CI.
+
+## Agent hooks
+
+`.claude/settings.json` gives every Claude Code session in this repo two hooks: after each edit, Biome formats the
+file (`scripts/hooks/format-edited.mjs`); before a turn ends with changes outside `packages/vc`, typecheck and lint
+must pass (`scripts/hooks/check-before-stop.mjs`), or the output goes back to the agent. Tests stay with
+`npm run check`, since they take longer.
 
 ## Commits and branches
 
