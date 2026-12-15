@@ -27,7 +27,7 @@ every test green. Steps 2 onwards build on it.
   `/vc:*` skills register with a session as MCP servers, hooks, a prompt append, a plugin folder and panes. Written
   for vc only.
 - **0d. Klådler runs sessions.** Main starts each session in a `utilityProcess` with the core and the vc feature;
-  the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire.
+  the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
 
 ## 2. The window and many sessions
 

@@ -62,4 +62,4 @@ Canvas board names are in *italics*.
 | 2026-12-15 | The ⌘N sheet is not the only way to start a session; the home composer is the main one. |
 | 2026-12-15 | Reviewing changes works like a PR page in-app, so Azure DevOps is optional. |
 | 2026-12-15 | Teammates' Azure DevOps PRs can be reviewed in-app with Claude's help; Claude only drafts. |
-| 2026-12-15 | Klådler orchestrates every session (Agent SDK); vc becomes a feature of it ([0002](../decisions/0002-kladler-orchestrates.md), proposed). |
+| 2026-12-15 | Klådler orchestrates every session (Agent SDK); vc becomes a feature of it and no longer runs on its own ([0002](../decisions/0002-kladler-orchestrates.md)). |

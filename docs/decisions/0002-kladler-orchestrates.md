@@ -1,6 +1,6 @@
 # 0002. kladler-orchestrates
 
-- **Status:** Proposed
+- **Status:** Approved
 - **Date:** 2026-12-15
 - **Supersedes:** the "Klådler wraps vc unchanged" model in `docs/architecture.md`
 
@@ -43,5 +43,5 @@ vc's code splits along that line. Roughly a quarter of it (about 6,000 of 25,000
   so they wear Mocka through the same role tokens.
 - Step 2 (many sessions) builds on Klådler's own session runner instead of one `vc` child process per session.
 - `CardWatcher` and the copied `vc-protocol.ts` retire once main owns the cards directly.
-- Whether vc keeps a standalone host (browser, phone, `vc` command, `vc mcp` in Claude desktop) is open. Without
-  one, those uses end when Klådler runs sessions itself.
+- vc keeps no standalone host (Snuffish, 2026-12-15). Its own server, browser app, `vc` command and `vc mcp`
+  retire in phase 0d, when Klådler runs sessions itself. Until then vc keeps working as it does today.
