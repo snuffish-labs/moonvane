@@ -45,6 +45,27 @@ for the full life cycle of a change.
 12. **Look before you report.** After a visible change, screenshot it in Mocha and Latte and look at it. Unit tests
     don't catch wrapping, spacing or inherited text styles.
 
+## How to shape code
+
+These sit beside the rules above. They are chosen over SOLID and strict DRY on purpose: both push agents toward
+layers and abstractions this app doesn't need.
+
+- **Rule of three, not DRY.** Repeat a piece of code once; extract it on the third use, when the shape is known.
+  A wrong abstraction costs more than two copies.
+- **Plain functions first.** Use a class only for something with a lifetime (a socket, a child process, a window).
+  No patterns by name: factories, managers, registries and base classes need a reason in the PR.
+- **Deep modules.** A module has a small interface that hides real work, and owns one concern. Don't split a file
+  just because it is long, and don't add pass-through layers.
+- **One job per process.** Main owns windows, child processes and the OS; the preload exposes a typed, minimal
+  bridge; the renderer only renders and sends intents. IPC messages are typed in one shared module.
+- **Parse at the edges.** Anything from outside the process (IPC, vc's socket, settings and Claude Code files, Azure
+  DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive checks deep
+  in the code.
+- **Domain words.** Name things with the words in `docs/design/README.md`: session, Needs you, question card,
+  approval, screen, status ring, draft. One thing, one name, in code, UI text and tests.
+- **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
+  (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
+
 ## Pull requests
 
 Open a draft PR early, fill in the template, and keep it under about 400 changed lines (lockfiles and docs don't
