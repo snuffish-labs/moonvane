@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom, wsUrlOf } from "../src/shell.js";
+import {
+  onWindowClose,
+  opensExternally,
+  shouldNotify,
+  staysInWindow,
+  vcArgs,
+  vcBin,
+  vcUrlFrom,
+  wsUrlOf,
+} from "../src/shell.js";
 
 describe("shell.ts", () => {
   it("finds vc's URL line once it is complete, loopback only", () => {
     expect(vcUrlFrom("Visual Companion: http://127.0.0.1:5173")).toBeNull();
-    expect(vcUrlFrom("Warning: x\nVisual Companion: http://127.0.0.1:5173/\nOpen the URL")).toBe("http://127.0.0.1:5173/");
+    expect(vcUrlFrom("Warning: x\nVisual Companion: http://127.0.0.1:5173/\nOpen the URL")).toBe(
+      "http://127.0.0.1:5173/",
+    );
     expect(vcUrlFrom("Visual Companion: http://evil.example:80/\n")).toBeNull();
     expect(vcUrlFrom("Visual Companion: http://127.0.0.1:99999/\n")).toBeNull();
   });

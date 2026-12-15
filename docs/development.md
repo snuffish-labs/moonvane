@@ -1,0 +1,69 @@
+# Development
+
+How a change gets from an idea to `main`. The short rules for agents are in [`AGENTS.md`](../AGENTS.md); this is
+the why and the order.
+
+## The life cycle of a change
+
+1. **Start from the plan.** Work comes from a step in [`design/plan.md`](design/plan.md), or a bug. A new idea goes
+   on the redesign canvas and into [`design/README.md`](design/README.md) first, then into the plan. Nothing is built
+   that the design base doesn't describe.
+2. **Branch from `main`.** One branch and one PR per step, or per part of a step if the step is big.
+3. **Open a draft PR early** with the template filled in: which step, what changes, what is left out.
+4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
+   what the user or the next module sees.
+5. **Build the smallest thing that does the step.** See the rules in `AGENTS.md`.
+6. **Check it.** `npm run check` locally. For anything visible: screenshots in Mocha and Latte at 1440×900, compared
+   with the canvas board for that view, and keyboard-only use of what you added.
+7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` against
+   `DESIGN.md`. Say in the PR what each found and what you changed.
+8. **Mark it ready.** CI must be green. Snuffish reads it and squash-merges. Nothing merges red: `main` is
+   protected and needs the `check` job to pass.
+
+## Definition of done
+
+A PR is done when all of these hold. The PR template repeats them as a checklist.
+
+- It does one plan step (or one named part of it), and the PR says which.
+- `npm run check` passes and CI is green.
+- Every behaviour change has a test that fails without it.
+- No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
+- Docs match the code: `docs/architecture.md` for structure, `docs/decisions/` for choices, `plan.md` ticked.
+- For UI: role tokens only, keys shown as key chips, reduced motion handled, screenshots in Mocha and Latte attached,
+  contrast pairs pass (the contrast test from plan step 1), and `/design-review` run.
+- Anything left undone is listed under *Follow-ups*, not hidden in the code.
+
+## What CI checks
+
+| Gate | Tool | Fails on |
+| --- | --- | --- |
+| Types | `tsc` with `strict` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `verbatimModuleSyntax` | Any type error |
+| Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
+| Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
+| Tests | Vitest, with vc's real server (`VC_HOME`) | Any failing test |
+| Build | `tsc -p tsconfig.build.json` | Any build error |
+| PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
+
+Visual and accessibility gates arrive with the UI they check: the contrast test in plan step 1, and screenshot and
+axe checks of the renderer in step 2. Until then they are part of the definition of done, not CI.
+
+## Commits and branches
+
+- Squash-merge only, so `main` has one commit per PR. The PR title is that commit's subject: a plain imperative
+  sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
+- Agent branches are named by the session (`claude/…`); a person's branches by topic.
+- No force-pushes to `main`. Merged branches are deleted.
+
+## Dependencies
+
+- Prefer Node, Electron and what is already here. A new runtime dependency is named and justified in the PR.
+- Dependabot opens grouped updates once a week for npm and GitHub Actions. Electron majors and TypeScript majors are
+  reviewed by hand, since they can change behaviour beyond what the tests see.
+- Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.
+
+## Decisions
+
+Engineering choices go in [`decisions/`](decisions/) as short numbered records, in the same format Visual
+Companion writes when a screen is approved, so both kinds sit together. Design choices for views stay in the log
+at the bottom of [`design/README.md`](design/README.md). A record is never edited to say something else; a new one
+supersedes it.

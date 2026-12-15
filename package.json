@@ -8,18 +8,26 @@
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome ci . && knip",
+    "format": "biome check --write .",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
     "start": "npm run build && electron ."
   },
   "dependencies": {
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "electron": "^45.7.0",
+    "knip": "6.56.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

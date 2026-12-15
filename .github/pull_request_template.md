@@ -1,0 +1,31 @@
+## Plan step
+
+<!-- Which step of docs/design/plan.md this does, or the bug it fixes. One step (or one named part of it) per PR. -->
+
+## What changes
+
+<!-- What the user or the next module sees now. Plain sentences, not a file list. -->
+
+## Checks
+
+- [ ] `npm run check` passes
+- [ ] Every behaviour change has a test that fails without it
+- [ ] No TODOs, commented-out code, unused options or silent fallbacks
+- [ ] Docs updated where they apply: `docs/architecture.md`, `docs/decisions/`, `docs/design/plan.md`
+- [ ] New runtime dependencies (if any) are named below with why
+- [ ] `/code-review` run on the diff; findings and fixes noted below
+
+For UI changes:
+
+- [ ] Role tokens only; no new sizes, radii or spacing outside `DESIGN.md`
+- [ ] Shortcuts shown as key chips; works with the keyboard alone; reduced motion handled
+- [ ] Screenshots in Mocha and Latte at 1440×900, compared with the canvas board
+- [ ] `/design-review` run; findings and fixes noted below
+
+## Review notes
+
+<!-- What /code-review and /design-review found and what you changed. -->
+
+## Follow-ups
+
+<!-- Anything noticed but left out of this PR. -->

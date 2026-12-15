@@ -7,14 +7,33 @@ const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 
   id: "q1",
   kind: "question",
   questions: [
-    { question: "Which layout?", header: "Layout", multiSelect: false, options: [{ label: "Rail left", description: "" }, { label: "Rail right", description: "" }], ...over },
-    ...Array.from({ length: more }, (_, i) => ({ question: `Extra ${i}?`, header: "", multiSelect: false, options: [{ label: "Yes", description: "" }] })),
+    {
+      question: "Which layout?",
+      header: "Layout",
+      multiSelect: false,
+      options: [
+        { label: "Rail left", description: "" },
+        { label: "Rail right", description: "" },
+      ],
+      ...over,
+    },
+    ...Array.from({ length: more }, (_, i) => ({
+      question: `Extra ${i}?`,
+      header: "",
+      multiSelect: false,
+      options: [{ label: "Yes", description: "" }],
+    })),
   ],
 });
 
 describe("cards.ts noticeFor", () => {
   it("an approval gets Allow and Deny, never Always", () => {
-    expect(noticeFor(approval)).toEqual({ cardId: "a1", title: "Claude wants to use Bash", body: "npm test", actions: ["Allow", "Deny"] });
+    expect(noticeFor(approval)).toEqual({
+      cardId: "a1",
+      title: "Claude wants to use Bash",
+      body: "npm test",
+      actions: ["Allow", "Deny"],
+    });
   });
 
   it("one single-select question gets a button per option", () => {
@@ -31,7 +50,11 @@ describe("cards.ts noticeFor", () => {
     expect(two.body).toBe("Which layout? (+1 more)");
     const many = Array.from({ length: MAX_NOTICE_ACTIONS + 1 }, (_, i) => ({ label: `O${i}`, description: "" }));
     expect(noticeFor(question({ options: many })).actions).toEqual([]);
-    expect(noticeFor({ id: "t", kind: "trust", cwd: "/repo" })).toMatchObject({ title: "Trust this folder?", body: "/repo", actions: [] });
+    expect(noticeFor({ id: "t", kind: "trust", cwd: "/repo" })).toMatchObject({
+      title: "Trust this folder?",
+      body: "/repo",
+      actions: [],
+    });
   });
 
   it("cuts long text", () => {
@@ -49,7 +72,11 @@ describe("cards.ts answerFor", () => {
   });
 
   it("answers a question with the option's full label, keyed by the question text", () => {
-    expect(answerFor(question(), 1)).toEqual({ type: "answer", id: "q1", answer: { answers: { "Which layout?": "Rail right" } } });
+    expect(answerFor(question(), 1)).toEqual({
+      type: "answer",
+      id: "q1",
+      answer: { answers: { "Which layout?": "Rail right" } },
+    });
   });
 
   it("has no answer for a button the notice did not show", () => {

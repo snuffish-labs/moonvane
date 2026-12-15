@@ -21,6 +21,10 @@ Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file
 ## Develop
 
 ```sh
-npm run typecheck
-npm test                                       # VC_HOME=../visual-companion also runs the real-server tests
+npm run check                                  # typecheck, lint (Biome, Knip) and tests, as CI runs them
+npm run format                                 # fix formatting and import order
+VC_HOME=../visual-companion npm test           # also runs the tests against vc's real server
 ```
+
+How a change gets from the plan to `main`, the definition of done and what CI checks are in
+[docs/development.md](docs/development.md). Rules for agents are in [AGENTS.md](AGENTS.md).

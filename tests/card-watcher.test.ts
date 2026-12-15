@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { type CardSocket, CardWatcher } from "../src/card-watcher.js";
 import { answerFor } from "../src/cards.js";
-import { CardWatcher, type CardSocket } from "../src/card-watcher.js";
 import { wsUrlOf } from "../src/shell.js";
 import type { Card, CardServerMsg } from "../src/vc-protocol.js";
 
@@ -43,7 +43,11 @@ describe("card-watcher.ts with a fake socket", () => {
   it("follows hello, card and card-closed, and drops cards a later hello lacks", () => {
     const s = new FakeSocket();
     const log: string[] = [];
-    const w = new CardWatcher(s, { opened: (c) => log.push(`+${c.id}`), closed: (id) => log.push(`-${id}`), count: (n) => log.push(`#${n}`) });
+    const w = new CardWatcher(s, {
+      opened: (c) => log.push(`+${c.id}`),
+      closed: (id) => log.push(`-${id}`),
+      count: (n) => log.push(`#${n}`),
+    });
     s.server({ type: "hello", cards: [card("a")] });
     s.server({ type: "card", card: card("b") });
     s.server({ type: "card", card: card("b") });
@@ -69,7 +73,12 @@ describe("card-watcher.ts with a fake socket", () => {
 });
 
 // vc's own types are not visible from here; the shapes used are the few calls below.
-type VcServer = { url: string; listen(port: number): Promise<number>; close(): Promise<void>; screenUrl(id: string): string };
+type VcServer = {
+  url: string;
+  listen(port: number): Promise<number>;
+  close(): Promise<void>;
+  screenUrl(id: string): string;
+};
 type VcHub = { cards: { cards(): Card[]; canUseTool(tool: string, input: unknown, opts: unknown): Promise<unknown> } };
 
 describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
@@ -88,7 +97,12 @@ describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
     writeFileSync(join(web, "index.html"), "<!DOCTYPE html><div id=root></div>");
     writeFileSync(join(runtime, "runtime.js"), "");
     writeFileSync(join(runtime, "frame.css"), "");
-    hub = new Hub({ files: new SessionFiles(root, "app-session"), context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id: string) => server.screenUrl(id), graceMs: 30 });
+    hub = new Hub({
+      files: new SessionFiles(root, "app-session"),
+      context: { cwd: "/repo", forkOf: null, sessionId: null },
+      screenUrl: (id: string) => server.screenUrl(id),
+      graceMs: 30,
+    });
     server = new AppServer({ hub, screenCap: "c".repeat(32), webDist: web, runtimeDist: runtime });
     await server.listen(0);
   });
@@ -109,7 +123,19 @@ describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
   const ask = () =>
     hub.cards.canUseTool(
       "AskUserQuestion",
-      { questions: [{ question: "Which layout?", header: "Layout", multiSelect: false, options: [{ label: "Rail left", description: "" }, { label: "Rail right", description: "" }] }] },
+      {
+        questions: [
+          {
+            question: "Which layout?",
+            header: "Layout",
+            multiSelect: false,
+            options: [
+              { label: "Rail left", description: "" },
+              { label: "Rail right", description: "" },
+            ],
+          },
+        ],
+      },
       { signal: signal(), toolUseID: "t" },
     );
 
@@ -122,7 +148,10 @@ describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
     const result = ask();
     await expect.poll(() => opened.length).toBe(1);
     expect(w.answer(answerFor(opened[0]!, 1)!)).toBe(true);
-    expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail right" } } });
+    expect(await result).toMatchObject({
+      behavior: "allow",
+      updatedInput: { answers: { "Which layout?": "Rail right" } },
+    });
     await expect.poll(() => closed).toEqual([opened[0]!.id]);
     w.close();
   });
@@ -132,7 +161,10 @@ describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
     const ws = await connect();
     const w = new CardWatcher(ws, { opened: () => {}, closed: () => {} });
     let settled = false;
-    const result = ask().then((r) => ((settled = true), r));
+    const result = ask().then((r) => {
+      settled = true;
+      return r;
+    });
     await expect.poll(() => w.cards.length).toBe(1);
     tab.close();
     await new Promise((r) => setTimeout(r, 120));

@@ -15,10 +15,10 @@ const URL_LINE = /^Visual Companion: (http:\/\/127\.0\.0\.1:(\d+)\/)\s*$/m;
 
 /** The app URL from vc's stdout so far, or null until the line is complete. Only loopback is taken. */
 export function vcUrlFrom(stdout: string): string | null {
-  const m = URL_LINE.exec(stdout);
-  if (!m) return null;
-  const port = Number(m[2]);
-  return port > 0 && port < 65536 ? m[1]! : null;
+  const [, url, digits] = URL_LINE.exec(stdout) ?? [];
+  if (!url) return null;
+  const port = Number(digits);
+  return port > 0 && port < 65536 ? url : null;
 }
 
 /** The WebSocket the main process opens beside the window: vc's own `/ws`, the same Host. */
