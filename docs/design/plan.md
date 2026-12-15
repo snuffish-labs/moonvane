@@ -2,13 +2,13 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. Klådler-side PRs go to `snuffish/kladler`; vc-side PRs go to `snuffish/visual-companion` and are noted as such.
 
-**Status:** waiting for Snuffish's approval. No production code starts before this plan is approved (gate D of the redesign).
+**Status:** approved by Snuffish on 2026-12-15. Step 1 is in progress; finished items are marked ✓.
 
 ## 1. Tokens and the Spark (`/ds-make`)
 
-- `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows `nativeTheme`, with the manual override.
-- A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
-- A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
+- ✓ `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows the system through `color-scheme`; the manual override is `nativeTheme.themeSource`, set from Settings in step 7.
+- ✓ A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
+- ✓ A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
 - Figtree and JetBrains Mono bundled with `@fontsource`.
 - The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
 - Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.

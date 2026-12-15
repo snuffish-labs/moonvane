@@ -2,7 +2,7 @@
 
 Klådler's look is **Mocka**: the [Catppuccin](https://catppuccin.com) palettes worn by Visual Companion's app shell. **Mocha** is the dark theme and **Latte** the light one, so Klådler matches a terminal and editor that already run Catppuccin. Mauve is the brand. Peach (Mocha) and amber (Latte) mean *a question is waiting*, blue means *working*, green means *done*. The theme words are *soft, cosy, pastel night*.
 
-Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). No tokens or components exist in code yet. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
+Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). The tokens are in [`src/ui/tokens.css`](src/ui/tokens.css); the components are not built yet. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
 
 ## How it relates to vc
 
@@ -12,7 +12,7 @@ Klådler's window shows vc's own web app, and vc already styles everything throu
 - The mode follows the system appearance (`nativeTheme.shouldUseDarkColors`), with a manual override.
 - Screens that agents render inside the stage keep their own colours. Mocka styles only the frame around them.
 
-How the values reach vc's page (a theme stylesheet Klådler injects, or a theme hook in vc) is an implementation decision for `/ds-make`, not part of this file.
+How the values reach vc's page (a theme stylesheet Klådler injects, or a theme hook in vc) is decided in plan step 3. In Klådler's own pages, each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-scheme`, which Electron's `nativeTheme.themeSource` sets for the manual override. `data-theme="mocha"` or `"latte"` pins one subtree to a mode.
 
 ## Rules
 
@@ -112,7 +112,7 @@ Mocha passes AA everywhere as published. These Latte colours are darkened in OKL
 | `--line-control` (UI, 3:1) | 3.36 | 3.03 |
 | `--focus` (UI, 3:1) | 9.17 | 3.01 |
 
-Latte sits close to the thresholds. Any change to a Latte value is re-checked before it lands. A contrast check over these pairs belongs in this repo's tests once `/ds-make` creates the tokens.
+Latte sits close to the thresholds. Any change to a Latte value is re-checked before it lands. `tests/contrast.test.ts` checks these pairs, and the `--code-*` roles, against `tokens.css` in CI.
 
 ## Type
 
@@ -220,7 +220,18 @@ A card for an `AskUserQuestion` or an approval.
 ### Diff and review
 
 - Diff lines: mono `--text-sm`, 22px rows, line numbers in `--fg-3`. Added lines on `--done-surface` with a `+` in `--done`; removed on `--error-surface` with `−` in `--error`. Split view puts old and new side by side with a `--line` divider.
-- Syntax colours are Catppuccin (mauve keywords, blue tags, teal components, yellow attributes, green strings, overlay punctuation), with Latte darkened for 4.5:1 on the diff surfaces. `/ds-make` adds them as `--code-*` roles.
+- Syntax colours are Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
+
+| Role | Catppuccin | Mocha | Latte |
+|---|---|---|---|
+| `--code-keyword` | mauve | `#cba6f7` | `#7f2be4` |
+| `--code-tag` | blue | `#89b4fa` | `#0954e2` |
+| `--code-component` | teal | `#94e2d5` | `#006b72` |
+| `--code-attr` | yellow | `#f9e2af` | `#984c00` |
+| `--code-string` | green | `#a6e3a1` | `#007100` |
+| `--code-number` | peach | `#fab387` | `#bd2100` |
+| `--code-punct` / `--code-comment` | overlay2 (Mocha subtext0) | `#a6adc8` | `#5d6073` |
+
 - File row: viewed checkbox (filled `--done` when viewed), `A`/`M`/`D` in mono, name, `+n` `−n`. "changed" tag in the waiting pill style.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
 - **Draft comment** (anything Claude wrote for you to send): 1px dashed `--accent` edge, header "Suggested comment · draft, only you see it", buttons Add (primary), Edit, Discard.
