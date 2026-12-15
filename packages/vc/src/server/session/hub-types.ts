@@ -1,3 +1,4 @@
+import type { SwitchTarget } from "@kladler/core";
 import type { UIMessage } from "@tanstack/ai";
 import type { Clock } from "../cli/lifecycle.js";
 import type { ShellFn } from "../agent/bash.js";
@@ -81,10 +82,4 @@ export type HubOptions = {
   clock?: Clock;
 };
 
-export type SwitchTarget =
-  | { kind: "fork"; sessionId: string }
-  | { kind: "new" }
-  /** Continue this session cut just before one of the user's messages; `before` is the chat up to there. */
-  | { kind: "rewind"; sessionId: string; messageId: string; fromEnd: number; text: string; before: UIMessage[] }
-  /** Start Claude Code again on the same session, in place (after it stopped); `before` is the chat so far. */
-  | { kind: "resume"; sessionId: string; before: UIMessage[] };
+export type { SwitchTarget };
