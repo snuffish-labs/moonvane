@@ -20,9 +20,12 @@ describe("shell.ts", () => {
     expect(vcUrlFrom("Visual Companion: http://127.0.0.1:99999/\n")).toBeNull();
   });
 
-  it("finds vc in VC_HOME, else in this repository's packages/vc", () => {
-    expect(vcBin("/p/kladler", {})).toBe("/p/kladler/packages/vc/bin/vc");
-    expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" })).toBe("/opt/vc/bin/vc");
+  it("finds vc in VC_HOME, else in a packaged app's resources, else in this repository's packages/vc", () => {
+    expect(vcBin("/p/kladler", {}, null)).toBe("/p/kladler/packages/vc/bin/vc");
+    expect(vcBin("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
+      "/Applications/Klådler.app/Contents/Resources/vc/bin/vc",
+    );
+    expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe("/opt/vc/bin/vc");
   });
 
   it("opens the card socket on vc's own /ws", () => {

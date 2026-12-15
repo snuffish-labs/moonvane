@@ -17,6 +17,20 @@ npm start -- --dir ~/Projects/my-app -- --continue
 
 Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (`vc doctor`).
 
+## Install a build
+
+Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage (the **Package** workflow; download
+them from the run's artifacts). To build one yourself, on the machine it is for:
+
+```sh
+npm ci
+npm run vc:install && npm run vc:build && npm run vc:prune   # vc with only what it needs at run time
+npm run package -- --mac                                     # or --linux; the build lands in release/
+```
+
+macOS warns on the first open of an ad-hoc signed app: right-click it and choose Open. The token file is the same
+as for `npm start`.
+
 ## Develop
 
 ```sh

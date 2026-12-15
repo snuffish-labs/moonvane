@@ -3,11 +3,16 @@
 import { join, resolve } from "node:path";
 
 /**
- * vc's launcher: `$VC_HOME/bin/vc`, else this repository's `packages/vc`. vc must be built there
- * (`npm run vc:build`).
+ * vc's launcher: `$VC_HOME/bin/vc`; in a packaged app, the `vc` folder in its resources; else this repository's
+ * `packages/vc`, which must be built (`npm run vc:build`).
  */
-export function vcBin(kladlerRoot: string, env: NodeJS.ProcessEnv): string {
-  return join(env.VC_HOME ? resolve(env.VC_HOME) : resolve(kladlerRoot, "packages", "vc"), "bin", "vc");
+export function vcBin(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
+  const home = env.VC_HOME
+    ? resolve(env.VC_HOME)
+    : packagedResources
+      ? join(packagedResources, "vc")
+      : resolve(kladlerRoot, "packages", "vc");
+  return join(home, "bin", "vc");
 }
 
 /** vc prints this line once it listens (src/server/cli/main.ts). */

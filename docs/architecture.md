@@ -50,12 +50,20 @@ vc's dependencies installed in `packages/vc` (`npm run vc:install`, or `VC_HOME`
 always run there, next to vc's own unit and end-to-end tests. Electron itself is not started in CI
 (`ELECTRON_SKIP_BINARY_DOWNLOAD`); the window was smoke-tested by hand under Xvfb.
 
+## Packaging
+
+`electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage (decision 0003); the
+**Package** workflow builds both from `main`. Klådler's code goes in `app.asar`; vc goes beside it in the
+resources folder (`vc/`: `bin`, `dist`, `src`, production `node_modules`), and `vcBin` finds it there when
+`app.isPackaged`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the app only from an
+asar with its integrity checked, cookies encrypted. `runAsNode` stays on, since vc runs on the app's own Electron as
+Node; it goes off in plan phase 0d, when sessions move to `utilityProcess`. The workflow checks that the packaged
+binary starts the packaged vc. Nothing is published and there is no auto-update yet.
+
 ## Not yet
 
-- Packaging and signing. On macOS an unsigned dev build (`npm start`) gets no notifications at all: the main
-  process's `Notification` fails with `UNErrorDomain` error 1, and the app is not listed in the system's
-  notification settings. Until there is a signed `.app` (bundle id `com.snuffish.kladler`, ad-hoc signing may
-  do), the Dock badge (open card count) and a Dock bounce when a card opens are what reach the user; the
-  notification buttons are untested on a Mac.
+- Notifications on a Mac. An unsigned dev build (`npm start`) gets none: the main process's `Notification` fails
+  with `UNErrorDomain` error 1. The packaged app is ad-hoc signed as `com.snuffish.kladler`, which should fix that,
+  but its notification buttons are still untested on a Mac. The Dock badge and bounce stay either way.
 - Back to CLI hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.
 - One project per app instance.
