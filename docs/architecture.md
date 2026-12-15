@@ -1,6 +1,6 @@
 # Architecture
 
-Klådler is an Electron window around [Visual Companion](https://github.com/snuffish/visual-companion) (`vc`),
+Klådler is an Electron window around Visual Companion (`vc`, in `packages/vc` since plan phase 0a),
 as an alternative to opening vc in a browser tab or using the Claude desktop app. vc is unchanged: Klådler
 starts it as a child process and is one more client of its loopback server.
 
@@ -25,7 +25,7 @@ flowchart LR
 | Part | Files | Job |
 | --- | --- | --- |
 | Main process | `src/main.ts` | Picks the project folder (`--dir`, `KLADLER_DIR`, else a folder dialog), starts vc, opens the window on vc's URL, starts the card watcher, and stops vc when the app quits. The only file that imports Electron. |
-| Starting vc | `src/shell.ts` (`vcBin`, `vcArgs`, `vcUrlFrom`) | Runs `$VC_HOME/bin/vc`, else `../visual-companion/bin/vc` next to this checkout, always with `--no-open`; arguments after `--` go to vc. vc runs on Electron's own Node (`ELECTRON_RUN_AS_NODE=1`), so a launch from Finder needs no Node on `PATH`; `KLADLER_NODE` names another Node. The URL comes from vc's `Visual Companion: http://127.0.0.1:<port>/` line, loopback only. If vc exits first, the error dialog shows its stderr (a missing token, say). |
+| Starting vc | `src/shell.ts` (`vcBin`, `vcArgs`, `vcUrlFrom`) | Runs `$VC_HOME/bin/vc`, else `packages/vc/bin/vc`, always with `--no-open`; arguments after `--` go to vc. vc runs on Electron's own Node (`ELECTRON_RUN_AS_NODE=1`), so a launch from Finder needs no Node on `PATH`; `KLADLER_NODE` names another Node. The URL comes from vc's `Visual Companion: http://127.0.0.1:<port>/` line, loopback only. If vc exits first, the error dialog shows its stderr (a missing token, say). |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts` (`staysInWindow`, `opensExternally`, `onWindowClose`) | `contextIsolation`, `sandbox`, no Node in the page. Top-level navigation stays on vc's origin; `http(s)` links and `window.open` go to the system browser, other schemes nowhere. Screens, the Live pane and surfaces are frames, so they keep vc's own port isolation. `backgroundThrottling: false` keeps the page's timers and socket at full speed while hidden or minimised. |
 | Minimise and close | `onWindowClose` | Minimising changes nothing for vc. On macOS, closing the window hides it: vc, Claude Code and open cards keep running, and the Dock icon (`activate`) shows it again. Cmd+Q (`before-quit`) closes the card socket and sends vc SIGTERM, which denies open cards and stops Claude Code. Elsewhere closing quits. |
 | Cards from the main process | `src/card-watcher.ts`, `src/cards.ts` | The main process opens its own WebSocket to vc's `/ws` (Node's `ws`, no `Origin`, which vc allows). It follows `hello`, `card` and `card-closed`, keeps the open cards, sets the Dock badge to their count, bounces the Dock when a card opens unseen, and sends `{type: "answer"}` for a card that is still open. |
@@ -44,10 +44,10 @@ real server, next to one showing the card is denied without it.
 ## Tests
 
 `npm test` runs Vitest. `tests/cards.test.ts` and `tests/shell.test.ts` cover the pure parts. With
-`VC_HOME` set to a visual-companion checkout with its dependencies installed, `tests/card-watcher.test.ts`
-also starts vc's real `AppServer` and `Hub` from source and answers a real `AskUserQuestion` card from a
-`CardWatcher`; without it those tests are skipped. CI checks out visual-companion beside this repository and
-sets `VC_HOME`, so they always run there. Electron itself is not started in CI
+vc's dependencies installed in `packages/vc` (`npm run vc:install`, or `VC_HOME` for another copy),
+`tests/card-watcher.test.ts` also starts vc's real `AppServer` and `Hub` from source and answers a real
+`AskUserQuestion` card from a `CardWatcher`; without them those tests are skipped. CI installs them, so they
+always run there, next to vc's own unit and end-to-end tests. Electron itself is not started in CI
 (`ELECTRON_SKIP_BINARY_DOWNLOAD`); the window was smoke-tested by hand under Xvfb.
 
 ## Not yet

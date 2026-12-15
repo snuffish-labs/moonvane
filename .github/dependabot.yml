@@ -12,6 +12,14 @@ updates:
       runtime:
         dependency-type: production
         update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /packages/vc
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      vc-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -40,7 +40,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `verbatimModuleSyntax` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Tests | Vitest, with vc's real server (`VC_HOME`) | Any failing test |
+| Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 

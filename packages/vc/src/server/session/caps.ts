@@ -1,0 +1,95 @@
+import { CAPS, IMAGE_TYPES, type ImageInput, type ScreenResult } from "../../shared/protocol.js";
+import { checkEntries, checkList, checkResultFields, checkStr, namedChoices } from "../../shared/result-fields.js";
+
+export { MAX_DRAWINGS, MAX_MARK_PARTS, MAX_STROKE_POINTS } from "../../shared/limits.js";
+
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = checkStr;
+const entries = checkEntries;
+const list = checkList;
+
+/**
+ * Validates a screen result from the browser. Oversize input is rejected, not cut,
+ * so Claude never acts on a silently shortened answer. Caps: `CAPS` in shared/protocol.ts; the
+ * optional fields' caps are checked in shared/result-fields.ts.
+ */
+export function checkScreenResult(raw: unknown): Checked<ScreenResult> {
+  try {
+    if (!isObj(raw)) throw new Error("result must be an object");
+    const choices = list(raw.choices, "choices").map((c, i) => str(c, CAPS.label, `choice ${i + 1}`));
+    const fields = Object.fromEntries(
+      entries(raw.fields, "fields").map(([k, v]) => [str(k, CAPS.label, "field name"), str(v, CAPS.value, `field ${k}`)]),
+    );
+    const ranks = Object.fromEntries(
+      entries(raw.ranks, "ranks").map(([k, v]) => [
+        str(k, CAPS.label, "rank name"),
+        list(v, `rank ${k}`).map((x) => str(x, CAPS.label, `rank ${k} item`)),
+      ]),
+    );
+    const sliders = Object.fromEntries(
+      entries(raw.sliders, "sliders").map(([k, v]) => {
+        if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`slider ${k} must be a number`);
+        return [str(k, CAPS.label, "slider name"), v];
+      }),
+    );
+    const comments = list(raw.comments, "comments").map((c, i) => {
+      if (!isObj(c)) throw new Error(`comment ${i + 1} must be an object`);
+      const comment: ScreenResult["comments"][number] = { selector: str(c.selector, CAPS.value, `comment ${i + 1} selector`), note: str(c.note, CAPS.value, `comment ${i + 1} note`) };
+      if (c.carried !== undefined) {
+        if (typeof c.carried !== "boolean") throw new Error(`comment ${i + 1} carried must be true or false`);
+        if (c.carried) comment.carried = true;
+      }
+      if (c.choice !== undefined) comment.choice = str(c.choice, CAPS.label, `comment ${i + 1} choice`);
+      if (c.part !== undefined) comment.part = str(c.part, CAPS.label, `comment ${i + 1} part`);
+      return comment;
+    });
+    const message = raw.message === undefined ? "" : str(raw.message, CAPS.message, "message");
+    const value: ScreenResult = { choices, fields, ranks, sliders, comments, message };
+    Object.assign(value, checkResultFields(raw));
+    if (raw.recommended !== undefined) value.recommended = list(raw.recommended, "recommended").map((r, i) => str(r, CAPS.label, `recommended ${i + 1}`));
+    if (raw.labels !== undefined) {
+      // A title only for a choice the result names: picked or recommended.
+      const known = new Set([...choices, ...(value.recommended ?? []), ...namedChoices(value), ...comments.flatMap((c) => (c.choice ? [c.choice] : []))]);
+      value.labels = Object.fromEntries(
+        entries(raw.labels, "labels").map(([k, v]) => {
+          if (!known.has(k)) throw new Error(`label ${k} is not a choice the result names`);
+          return [k, str(v, CAPS.label, `label ${k}`)];
+        }),
+      );
+    }
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Pasted images from the composer: known types, valid base64, within the per-image and total caps. */
+export function checkImages(raw: unknown): Checked<ImageInput[]> {
+  if (raw === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: "images must be a list" };
+  if (raw.length > CAPS.images) return { ok: false, error: `at most ${CAPS.images} images per message` };
+  let total = 0;
+  const out: ImageInput[] = [];
+  for (const [i, img] of raw.entries()) {
+    if (!isObj(img) || typeof img.mimeType !== "string" || typeof img.data !== "string") return { ok: false, error: `image ${i + 1} is malformed` };
+    if (!(IMAGE_TYPES as readonly string[]).includes(img.mimeType)) return { ok: false, error: `image ${i + 1} must be PNG, JPEG, GIF or WebP` };
+    if (img.data.length > CAPS.imageChars) return { ok: false, error: `image ${i + 1} is too large` };
+    if (!BASE64.test(img.data)) return { ok: false, error: `image ${i + 1} is not valid base64` };
+    total += img.data.length;
+    out.push({ mimeType: img.mimeType, data: img.data });
+  }
+  if (total > CAPS.imagesTotalChars) return { ok: false, error: "the images are too large together" };
+  return { ok: true, value: out };
+}
+
+/** Chat text from the composer. Empty text is fine when the message carries images. */
+export function checkMessage(raw: unknown, hasImages = false): Checked<string> {
+  if (hasImages && (raw === undefined || raw === "")) return { ok: true, value: "" };
+  if (typeof raw !== "string" || (!raw.trim() && !hasImages)) return { ok: false, error: "message is empty" };
+  if (raw.length > CAPS.message) return { ok: false, error: `message is longer than ${CAPS.message} characters` };
+  return { ok: true, value: raw };
+}

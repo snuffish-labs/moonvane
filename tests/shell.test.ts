@@ -20,8 +20,8 @@ describe("shell.ts", () => {
     expect(vcUrlFrom("Visual Companion: http://127.0.0.1:99999/\n")).toBeNull();
   });
 
-  it("finds vc in VC_HOME, else in a visual-companion checkout next to this one", () => {
-    expect(vcBin("/p/kladler", {})).toBe("/p/visual-companion/bin/vc");
+  it("finds vc in VC_HOME, else in this repository's packages/vc", () => {
+    expect(vcBin("/p/kladler", {})).toBe("/p/kladler/packages/vc/bin/vc");
     expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" })).toBe("/opt/vc/bin/vc");
   });
 

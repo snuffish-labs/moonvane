@@ -3,11 +3,11 @@
 import { join, resolve } from "node:path";
 
 /**
- * vc's launcher: `$VC_HOME/bin/vc`, else a visual-companion checkout next to this one
- * (`~/Projects/kladler` finds `~/Projects/visual-companion`). vc must be built there (`npm run build`).
+ * vc's launcher: `$VC_HOME/bin/vc`, else this repository's `packages/vc`. vc must be built there
+ * (`npm run vc:build`).
  */
 export function vcBin(kladlerRoot: string, env: NodeJS.ProcessEnv): string {
-  return join(env.VC_HOME ? resolve(env.VC_HOME) : resolve(kladlerRoot, "..", "visual-companion"), "bin", "vc");
+  return join(env.VC_HOME ? resolve(env.VC_HOME) : resolve(kladlerRoot, "packages", "vc"), "bin", "vc");
 }
 
 /** vc prints this line once it listens (src/server/cli/main.ts). */
