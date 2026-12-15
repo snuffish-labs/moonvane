@@ -3,6 +3,7 @@ import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
+import { Session } from "../../../src/web/state/session";
 import { useKeyLabel } from "../../../src/web/chrome/Hotkeys";
 import "../setup-ui-sdk";
 
@@ -24,7 +25,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("? opens the cheat sheet with every app shortcut, Escape closes it", () => {
-    render(<App connect={false} />);
+    render(<App session={new Session()} />);
     pressQuestion();
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
     for (const name of ["Focus the message box", "Scroll the chat to the top", "Narrow the chat", "Back to CLI"]) {
@@ -45,7 +46,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("the Back to CLI dialog suspends the page's shortcuts while it is open", () => {
-    render(<App connect={false} />);
+    render(<App session={new Session()} />);
     press("E", "KeyE", { ...mod, shiftKey: true });
     expect(screen.getByText("Stop here and continue in the terminal?")).toBeTruthy();
 
@@ -89,7 +90,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Esc Esc leaves a text field; one Esc keeps it focused", () => {
-    const { container } = render(<App connect={false} />);
+    const { container } = render(<App session={new Session()} />);
     const field = document.createElement("textarea");
     container.append(field);
     field.focus();
@@ -104,7 +105,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Escape while recording cancels the recording and the sheet stays open", () => {
-    render(<App connect={false} />);
+    render(<App session={new Session()} />);
     pressQuestion();
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
     fireEvent.click(change);
@@ -118,7 +119,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("records a new binding, rejects one in use and saves the rebinding", () => {
-    render(<App connect={false} />);
+    render(<App session={new Session()} />);
     pressQuestion();
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
 

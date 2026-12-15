@@ -1,5 +1,5 @@
 import { useChat } from "@tanstack/ai-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode, type UIEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
 import type { Card, ClientMsg } from "../shared/protocol";
 import type { LiveAnnotation, ScreenState } from "../shared/frame-protocol";
 import { createToaster, Toast, ToastAction, ToastClose, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
@@ -29,20 +29,18 @@ import { ChatConnection } from "./state/chat-connection";
 import { HistoryPanel } from "./panes/HistoryPanel";
 import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
-import { Connection, type Dropped } from "./state/connection";
+import { Session } from "./state/session";
 import { QuestionPrompt } from "./panes/QuestionPane";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
 import type { ScreenBrowse } from "./panes/ContactStrip";
 import { FINDER_KEY, FINDER_TIMEOUT, SHEET_KEY } from "./chrome/pane-keys";
 import { openTarget, pad, topicOf, topicsOf } from "./state/screen-topics";
 import { LIVE_KEY, LivePane } from "./panes/LivePane";
-import type { SurfaceStore } from "./surfaces/surface-store";
-import { LazySurfaces } from "./surfaces/lazy";
 
 // The A2UI renderer is a chunk of its own, loaded with the first surface.
 const SurfacePane = lazy(() => import("./panes/SurfacePane").then((m) => ({ default: m.SurfacePane })));
 import { askerTag, InboxButton, INBOX_KEY } from "./panes/Inbox";
-import { connectingState, contextLine, diffKey, inboxOrder, initialState, reduce, type State } from "./state/state";
+import { connectingState, contextLine, diffKey, inboxOrder, type State } from "./state/state";
 import { paneShown, type PaneEvent } from "./state/pane-view";
 import { useAttention } from "./state/attention";
 import { AlertsToggle } from "./chrome/AlertsToggle";
@@ -223,10 +221,17 @@ function Rail(props: {
   );
 }
 
-export function App({ connect = true }: { connect?: boolean }) {
+/** vc's session view. Klådler's renderer hands it the window's `session`; vc's own page lets it make one. */
+export function App({ session }: { session?: Session }) {
+  const [own] = useState(() => session ?? new Session());
+  useEffect(() => {
+    if (session) return;
+    own.open();
+    return () => own.close();
+  }, [own, session]);
   return (
     <AppHotkeysRoot>
-      <AppBody connect={connect} />
+      <AppBody session={own} />
     </AppHotkeysRoot>
   );
 }
@@ -254,57 +259,17 @@ function saveDraft(threadId: string, text: string): void {
   }
 }
 
-function droppedNotice(d: Dropped): string {
-  const n = d.count === 1 ? "A message" : `${d.count} messages`;
-  return d.reason === "session-changed"
-    ? `${n} typed while offline ${d.count === 1 ? "was" : "were"} not sent: the session changed in another tab.`
-    : `${n} could not be queued while offline. Wait for the connection, then send again.`;
-}
-
-function AppBody({ connect }: { connect: boolean }) {
-  const [state, dispatch] = useReducer(reduce, initialState);
+function AppBody({ session }: { session: Session }) {
+  const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { dispatch } = session;
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
   const split = useRailSplit();
   const [toaster] = useState(() => createToaster());
   useEffect(() => () => toaster.dismiss(), [toaster]);
-  const conn = useRef<Connection | null>(null);
   const pane = useRef<ScreenPaneHandle>(null);
-  // One ChatConnection per thread: after a session switch the old Rail must not swallow the new snapshot.
-  const newChat = useCallback((threadId: string) => ({ threadId, conn: new ChatConnection((m) => conn.current?.send(m)) }), []);
-  const chatRef = useRef(newChat(""));
-  const [chatConn, setChatConn] = useState(chatRef.current.conn);
-  // A2UI surfaces (experimental): one processor for the tab, loaded with the first surface; a Button's action goes to the server.
-  const [surfaceStore, setSurfaceStore] = useState<SurfaceStore | null>(null);
-  const lazySurfaces = useRef<LazySurfaces | null>(null);
-  const surfaces = useCallback(() => (lazySurfaces.current ??= new LazySurfaces((action) => conn.current?.send({ type: "surface-action", action }), setSurfaceStore)), []);
   // Alerts start after the first hello; each hello (reconnects too) reseeds what was already seen.
   useAttention(state, state.hellos > 0);
-
-  useEffect(() => {
-    if (!connect) return;
-    const c = new Connection(
-      (m) => {
-        if (m.type === "hello" && m.threadId !== chatRef.current.threadId) {
-          chatRef.current = newChat(m.threadId);
-          setChatConn(chatRef.current.conn);
-        }
-        if (m.type === "session-export" && m.html && m.name) downloadFile(m.name, m.html, "text/html");
-        if (m.type === "session-export" && m.error) dispatch({ type: "error", message: `Export failed: ${m.error}` });
-        // The A2UI state lives in the store (mutable models); the reducer keeps only the surface cards.
-        surfaces().handle(m);
-        dispatch(m.type === "session-export" ? { ...m, html: undefined } : m);
-        // useChat applies the transcript and the live chunks; a hello is a fresh snapshot of the transcript.
-        if (m.type === "hello") chatRef.current.conn.push({ type: "MESSAGES_SNAPSHOT", messages: m.messages, timestamp: Date.now() });
-        else if (m.type === "agui") chatRef.current.conn.push(m.chunk);
-      },
-      (connected, failures) => dispatch({ type: "connected", connected, failures }),
-      (d) => dispatch({ type: "error", message: droppedNotice(d) }),
-    );
-    conn.current = c;
-    c.open();
-    return () => c.close();
-  }, [connect, newChat, surfaces]);
 
   // The composer's text survives a reload: kept per session in this tab's sessionStorage.
   const draftThread = useRef("");
@@ -439,7 +404,7 @@ function AppBody({ connect }: { connect: boolean }) {
     focusChat();
   };
 
-  const send = useCallback((m: ClientMsg) => conn.current?.send(m), []);
+  const { send } = session;
   const onError = useCallback((message: string) => dispatch({ type: "error", message }), []);
   const attachments = useAttachments(onError);
   // Pasted images belong to the session they were pasted in.
@@ -1052,14 +1017,3 @@ function PaneHotkeys(props: { enabled: boolean; onLive: () => void; onInbox?: ()
   return null;
 }
 
-/** Hands `text` to the browser as a file download. */
-function downloadFile(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}

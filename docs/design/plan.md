@@ -60,9 +60,10 @@ every test green. M1 builds on it.
     - **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
       vc's `web/chat` into the renderer, on the base components from step 1. vc's view keeps its panes. Three PRs,
       each with Mocha and Latte screenshots and `/design-review`:
-      - **0d4c1. Session state in the renderer.** The session's connection, its state (vc's `state.ts` reducer) and
-        the chat stream move into `src/renderer/session`, one per window. vc's view takes them from Klådler
-        (`mountSessionView(el, session)`) instead of opening its own; vc's own page builds the same pair itself.
+      - ✓ **0d4c1. Session state in the renderer.** The session's connection, its reduced state and the chat stream
+        are one `Session` object outside React, which Klådler's renderer makes and owns, one per window, and hands to
+        vc's view (`createSession`, `mountSessionView(el, session)`); vc's own page makes its own. The code stays in
+        vc's web folder until 0d4c2 and 0d4c3 move the views that read it.
       - **0d4c2. The chat in Klådler.** The message list and composer (`⌘L`) render from Klådler beside vc's stage,
         on Mocka components; vc's view stops drawing its chat column.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
