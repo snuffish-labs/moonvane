@@ -20,8 +20,8 @@ for the full life cycle of a change.
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
 - `npm run test:smoke` launches the built app (`npm run build`, `npm run vc:build`) and checks the window. On Linux
   without a display, run it under `xvfb-run -a`.
-- `npm run vc:install` once: vc in `packages/vc` keeps its own dependencies until plan phase 0b. With them,
-  `npm test` also runs Klådler's tests against vc's real server.
+- Klådler and vc are one npm workspace: `npm ci` at the root installs both, and `npm test` also runs Klådler's
+  tests against vc's real server. Run a vc script with `-w visual-companion` (or from `packages/vc`).
 - `npm start -- --dir <folder>` runs the app. It needs vc built (`npm run vc:build`).
 - Working inside `packages/vc` follows its own `CLAUDE.md` and `AGENTS.md` too. Biome, Knip and the stricter
   tsconfig don't cover it yet; that comes as its code moves into Klådler's core.

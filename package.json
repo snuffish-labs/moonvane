@@ -1,10 +1,10 @@
 {
   "name": "kladler",
-  "productName": "Klådler",
+  "productName": "Kl\u00e5dler",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Klådler: a desktop window around Visual Companion (vc), with its cards as notifications.",
+  "description": "Kl\u00e5dler: a desktop window around Visual Companion (vc), with its cards as notifications.",
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -13,14 +13,13 @@
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
-    "vc:install": "npm ci --prefix packages/vc",
-    "vc:build": "npm run build --prefix packages/vc",
-    "vc:prune": "npm prune --omit=dev --prefix packages/vc",
-    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck --prefix packages/vc && npm test --prefix packages/vc",
+    "vc:build": "npm run build -w visual-companion",
+    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w visual-companion && npm test -w visual-companion",
     "start": "npm run build && electron .",
     "package": "npm run build && electron-builder",
     "gallery": "vite build",
-    "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts"
+    "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",
+    "vc:deps": "node scripts/vc-deps.mjs"
   },
   "dependencies": {
     "@fontsource/figtree": "^5.3.1",
@@ -49,5 +48,8 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "workspaces": [
+    "packages/vc"
+  ]
 }

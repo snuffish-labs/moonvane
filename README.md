@@ -9,8 +9,8 @@ window is hidden or minimised. See [docs/architecture.md](docs/architecture.md).
 Klådler starts vc from `packages/vc` (or `VC_HOME`), which must be built:
 
 ```sh
-npm ci
-npm run vc:install && npm run vc:build
+npm ci                                        # Klådler and vc: one npm workspace
+npm run vc:build
 npm start -- --dir ~/Projects/my-app          # arguments after a second -- go to vc
 npm start -- --dir ~/Projects/my-app -- --continue
 ```
@@ -24,8 +24,8 @@ them from the run's artifacts). To build one yourself, on the machine it is for:
 
 ```sh
 npm ci
-npm run vc:install && npm run vc:build && npm run vc:prune   # vc with only what it needs at run time
-npm run package -- --mac                                     # or --linux; the build lands in release/
+npm run vc:build && npm run vc:deps   # vc's production dependencies, staged in vc-deps/
+npm run package -- --mac             # or --linux; the build lands in release/
 ```
 
 macOS warns on the first open of an ad-hoc signed app: right-click it and choose Open. The token file is the same

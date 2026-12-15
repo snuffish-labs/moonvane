@@ -25,13 +25,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            packages/vc/package-lock.json
+      # One install for Klådler and vc (npm workspaces). Klådler's card-watcher tests start vc's real server.
       - run: npm ci
-      # vc keeps its own dependencies until the core is shared (plan phase 0b). Klådler's card-watcher tests
-      # start vc's real server from it.
-      - run: npm run vc:install
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
@@ -48,8 +43,8 @@ jobs:
       # zod 3 advisory (GHSA-mrhx-c7xc-m3w5, no fix on zod 3) is gone; see docs/development.md.
       - name: Dependency audit
         run: |
-          npm audit --omit=dev --audit-level=high
-          npm audit --omit=dev --audit-level=critical --prefix packages/vc
+          npm audit --omit=dev --audit-level=high --workspaces=false
+          npm audit --omit=dev --audit-level=critical --workspace visual-companion
       # The runner image ships Google Chrome; vc's end-to-end tests fail (not skip) in CI without it.
       # The /vc:onboard e2e runs `rg`, which the runner image lacks; the /vc:api e2e uses curl.
       - name: vc end-to-end tests
@@ -73,7 +68,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          changed=$(git diff --numstat "$BASE...$HEAD" -- . ':(exclude)package-lock.json' ':(exclude)*.md' \
+          changed=$(git diff --numstat "$BASE...$HEAD" -- . ':(exclude,glob)**/package-lock.json' ':(exclude)*.md' \
             | awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }')
           echo "Changed lines (without lockfiles and Markdown): $changed"
           if [ "$changed" -gt 1000 ]; then

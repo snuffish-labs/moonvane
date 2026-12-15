@@ -1,5 +1,5 @@
 # Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds both
-# apps first; vc must have only its production dependencies installed (`npm run vc:prune`) before it runs.
+# apps first; vc must be built (`npm run vc:build`) and its production dependencies staged (`npm run vc:deps`).
 appId: com.snuffish.kladler
 productName: Klådler
 directories:
@@ -18,11 +18,13 @@ extraResources:
       # vc reads its prompt, MCP instructions and bundled plugin from src/ at run time.
       - src/**
       - package.json
-  # electron-builder drops node_modules from a filtered folder, so vc's dependencies are their own entry.
-  - from: packages/vc/node_modules
+  # vc's production dependencies, staged from the workspace lockfile by `npm run vc:deps`.
+  - from: vc-deps/node_modules
     to: vc/node_modules
     filter:
       - "**/*"
+      # The workspace's link back to vc itself.
+      - "!visual-companion"
       # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
       - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
 electronFuses:
