@@ -49,7 +49,19 @@ every test green. M1 builds on it.
     new core `Session` class (2026-12-15); one comes only if a second caller needs it.
   - **0d4. Klådler's renderer.** A React renderer with a typed preload bridge to the session; it shows the chat and
     cards (moved from vc's `web/chat`) and vc's panes, which join the feature contract. The window loads it instead
-    of vc's URL. Screens keep their own loopback ports (decision 0002). Split further when it is planned.
+    of vc's URL. Screens keep their own loopback ports (decision 0002). Four PRs:
+    - **0d4a. The page comes from Klådler.** The window loads vc's built page from Klådler's own `app://` scheme,
+      with the same content security policy vc sends, instead of vc's loopback URL; vc's server keeps only screens,
+      Live and `vc show`. The Live port today lets in only same-site frames from 127.0.0.1, so it learns to trust
+      Klådler's page another way (a per-session secret in the frame URL, or the `app://` origin) and says which in a
+      decision record. Smoke test: the page's origin is `app://`, chat, a screen and Live still work.
+    - **0d4b. Klådler's renderer root.** `src/renderer` is Klådler's own React app on Mocka components; it mounts
+      vc's session view as a component that `packages/vc` exports, inside Klådler's window chrome (title bar). The
+      chrome is ready for step 2's sidebar, but shows one session.
+    - **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
+      vc's `web/chat` into the renderer, on the base components from step 1. vc's view keeps its panes.
+    - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
+      screens, compare, Live, decisions and the rest, and the renderer lays them out. vc's own App shell goes.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
     renderer.
 
