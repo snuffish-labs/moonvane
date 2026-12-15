@@ -242,6 +242,9 @@ A card for an `AskUserQuestion` or an approval.
 - Claude's Markdown: `--text-base` / `--leading-base`, `--fg`; headings weight 600 at `--text-lg`, `--text-md`, then `--text-base`; links `--accent`; blocks `--space-2` apart.
 - Inline code: mono `--text-sm` on `--surface-high`, `--radius-1`. Code blocks: mono `--text-sm` in `--fg-2` on `--surface`, 1px `--line` edge, `--radius-1`, scrolling sideways rather than wrapping.
 - A code block shows Preview and Copy (secondary buttons on `--surface-raised`) in its top right corner on hover or focus, always under a coarse pointer. Copy says "Copied" or "Copy failed" for 1.5s.
+- Who said it: the first text of a turn opens with `Claude` in mono `--text-xs` weight 600, `--fg-2`. The turn's final reply has a quiet Preview button under it, at the right.
+- Thinking: a fold in `--text-sm` `--fg-2`, the summary in italics ("Thinking…" open while it streams, "Thought" after), the text behind a `--line` hairline.
+- Tool lines: mono `--text-xs` in `--fg-2`, `tool · detail` cut at 120 characters, after a 12px mark: the done or idle ring, the still Spark while running (the Working line holds the region's one spinner), `✗` and `--error` text when it failed. Three or more calls in a row fold into `n tool calls · Read 2, Bash`, with failures and the running call in the summary.
 
 ### Dialog
 
