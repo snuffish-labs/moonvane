@@ -16,7 +16,10 @@ for the full life cycle of a change.
 
 - `npm run check` runs typecheck, lint (Biome and Knip) and tests for Klådler, and vc's typecheck and unit tests.
   Run it before you push. CI also builds vc and runs its end-to-end tests.
-- `npm run format` fixes formatting and import order. Never hand-format.
+- `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
+  (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
+- `npm run test:smoke` launches the built app (`npm run build`, `npm run vc:build`) and checks the window. On Linux
+  without a display, run it under `xvfb-run -a`.
 - `npm run vc:install` once: vc in `packages/vc` keeps its own dependencies until plan phase 0b. With them,
   `npm test` also runs Klådler's tests against vc's real server.
 - `npm start -- --dir <folder>` runs the app. It needs vc built (`npm run vc:build`).

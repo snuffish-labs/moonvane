@@ -39,6 +39,17 @@ jobs:
       - name: vc typecheck, unit tests and build
         working-directory: packages/vc
         run: npm run typecheck && npm test && npm run build
+      # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
+      - name: Launch the built app (smoke test)
+        run: |
+          node node_modules/electron/install.js
+          xvfb-run -a npm run test:smoke
+      # High-severity advisories in what ships fail the build. vc is held to critical until the @a2ui/web_core
+      # zod 3 advisory (GHSA-mrhx-c7xc-m3w5, no fix on zod 3) is gone; see docs/development.md.
+      - name: Dependency audit
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --omit=dev --audit-level=critical --prefix packages/vc
       # The runner image ships Google Chrome; vc's end-to-end tests fail (not skip) in CI without it.
       # The /vc:onboard e2e runs `rg`, which the runner image lacks; the /vc:api e2e uses curl.
       - name: vc end-to-end tests

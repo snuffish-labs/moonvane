@@ -12,6 +12,7 @@
     "format": "biome check --write .",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "vc:install": "npm ci --prefix packages/vc",
     "vc:build": "npm run build --prefix packages/vc",
     "check": "npm run typecheck && npm run lint && npm test && npm run typecheck --prefix packages/vc && npm test --prefix packages/vc",
