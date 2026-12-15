@@ -12,7 +12,7 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - ✓ Figtree and JetBrains Mono bundled with `@fontsource`.
 - ✓ The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
 - Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
-- Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
+- ✓ Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 
 ## Phase 0: Klådler takes over orchestration
 
