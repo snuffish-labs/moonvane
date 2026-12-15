@@ -118,6 +118,12 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
     coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
     stacked PRs; 6h a summary that follows your scroll.
+- **Your own PR,** from page *F · Missing flows*: work through reviewers' threads with Claude, draft replies, ask for
+  re-review. Fits after M3 slice 3.
+- **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
+  Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
+  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
+  palette, and the narrow window.
 - **More ways in:** first-run setup checks, dropping a folder on the window, sidebar or Dock icon, "New session in ▸",
   ⌥⌘N, the `kladler` command, resume a CLI session (⇧⌘O), Back to CLI (⇧⌘E).
 - **Dock and menu bar, the rest:** Dock icon states, the Dock menu with answer submenus, ⌥⌘J system-wide.

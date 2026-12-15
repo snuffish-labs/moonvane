@@ -2,7 +2,7 @@
 
 This is the reference to build Klådler against. It lists every view, what each one must do, and the rules that cut across them. The look itself (tokens, type, components) is in [`DESIGN.md`](../../DESIGN.md). The order of the work is in [`plan.md`](plan.md).
 
-The pictures live on the **[Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC)**, page *C · Core flows*. Every view is drawn in Mocha and Latte at 1440×900. Where this file and the canvas disagree, this file wins; fix the canvas or change this file, never just the code.
+The pictures live on the **[Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC)**, page *C · Core flows*, with deeper pages for later work: *D · Review a teammate's PR*, *E · DevOps* and *F · Missing flows*. Every view is drawn in Mocha and Latte at 1440×900. Where this file and the canvas disagree, this file wins; fix the canvas or change this file, never just the code.
 
 Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**, icon **Spark**, working spinner **Twinkle**. Ideas for later go on the canvas first, then here.
 
@@ -14,7 +14,7 @@ Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**, ic
 
 ## Sidebar
 
-Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧⌘P, count), `SESSIONS` (one row each, ⌘1–9), then History (⌘Y) and the usage meters in the footer, where an update notice also appears. Session rows have three lines: name, state and age, project path. Rows are sorted waiting, done, working, idle. Below 960px the sidebar folds to a rail of status rings.
+Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧⌘P, count), DevOps (⇧⌘D, count; once an Azure DevOps account is connected), `SESSIONS` (one row each, ⌘1–9), then History (⌘Y) and the usage meters in the footer, where an update notice also appears. Session rows have three lines: name, state and age, project path. Rows are sorted waiting, done, working, idle. Below 960px the sidebar folds to a rail of status rings.
 
 ## Views
 
@@ -28,19 +28,24 @@ Canvas board names are in *italics*.
 | Trust a folder | *Trust a new folder* | First session in a folder with project settings: list its hooks (with the commands), MCP servers and CLAUDE.md. "Trust and load" (⌘↵) or "My settings only". Optional "Remember for this folder". |
 | Needs you | *Answer from the queue* | Filter chips (All, Questions, Approvals, Screens). One card open at a time; the rest collapse to a row. Answer is disabled until a pick. Answered cards collapse with Undo during an 8s outbox. Keys: J/K, 1–9, ⌘↵, S, ↵, U, ⇧R, /. |
 | Session | *Review a screen* | Chat (⌘L message box) beside the stage. Screens Claude makes wear the app theme through vc's theme hook. Docked inspector: pick, note, Decide/Defer/Ask, Accept recommended (⇧R), Send to Claude (⇧⌘↵). |
-| Palette | *Jump with the palette* | ⌘K. Groups: Needs you, Sessions, Screens and decisions, Commands, and every Settings row. ⌘↵ opens in a split. |
+| Palette | *Jump with the palette* | ⌘K. Groups: Needs you, Sessions, Screens and decisions, Commands, and every Settings row. ⌘↵ opens in a split. Once DevOps is connected, `#` finds work items and `!` finds PRs (page F). |
 | Split | *Two sessions side by side* | ⌘\ opens and closes. The focused pane has an accent outline; ⌘[ and ⌘] move focus. Off below 960px. |
 | Review a change | *Review a change*, *Review changes*, *How reviewing works* | A PR-like review of Claude's own work. File list with "n of m viewed"; V marks viewed and folds the file; a file Claude edits again returns marked "changed since you viewed it". Scopes: This turn, Since my review (default), Whole session, Branch vs main. Split or unified diff with syntax colours, show more lines, revert one hunk. Line comments are drafts until Approve (⌘↵) or Request changes (⇧⌘↵) sends them as one message. Link to the PR in Azure DevOps. The in-chat approval card opens this view scoped to This turn. |
 | Teammates' PRs | *Pull requests inbox*, *Review a teammate PR*, *Team PRs: how it works* | Inbox of Azure DevOps PRs assigned to you: waiting on you, updated since your review, yours. Preview with Claude's first read, reviewers and policies. Review view adds a suggested file order, Claude's suggested comments as dashed drafts only you see (A add, E edit, X discard, N next), teammates' threads inline, "Ask Claude about this PR" (⌘L), and Post with a vote: Approve, Approve with suggestions, Wait for author, Reject. No vote preselected. Claude runs read-only here. |
+| Your own PR | Page F: *1 · Your own PR* | The author side of a PR: each reviewer thread gets a suggested next step (Fix in a session, Fix it for a one-line change, Reply, Push back). A fix runs in a session on the PR branch with the thread as context; Claude drafts the reply, you post it, then Ask for re-review. Nothing is pushed or posted without you. |
+| Visual PR review | Page D: *Journey*, *1–4*, *5a–5f*, *6a–6h* | An idea, not planned. A Visual tab on the PR review with lenses: Map (M), Flow (F), Contracts (⌥3), Chapters (⇧C), Tests (T), and Draw it (⌘L on a selection). Every box and arrow links to lines; solid lines come from the language server, dashed ones are Claude's reading; green new, blue changed, red risk, peach only for "needs you". Extra aids 6a–6h: screens before and after, noise filter, prove it with a failing test (sandbox only), review coverage, work item check, who knows this code, suggest a split, summary that follows your scroll. |
+| DevOps | Page E: *Overview*, *1 My work*, *2 Sprint board*, *3 Work item*, *4 Activity*, *5 Pipelines*, *6 Start with Claude* | An idea, not planned. Sidebar DevOps (⇧⌘D) with tabs My work, Sprint board, Activity, Pipelines. My work: doing and to do, the sprint card (burndown, capacity), builds on your branches, activity. Sprint board with your cards highlighted and "Claude is working" on cards with a session. Work item page with "Start with Claude": a sheet picks folder and branch, the context to pass (description, acceptance criteria, parent, discussion), the first message and permissions, and links the branch. Activity filters you vs team and previews Claude's draft reply. Pipelines shows runs that touch you; Claude reads a failed log and "Fix it in a session". |
+| Connect DevOps | Page F: *2 · Connect DevOps the first time* | First sign-in from Settings › Accounts or an empty DevOps view: sign in with Entra ID, pick org, project and team, choose what syncs and what Claude can read, then land on My work. |
+| Stand-up | Page F: *4 · Stand-up summary* | A sheet with Yesterday, Today and Blocked, written from your sessions, PRs and work items; edit it and Copy (⌘C) to paste into Teams or the stand-up board. Claude never posts it. |
 | Subagents | *Subagents* | A bar in the chat ("3 agents running · 1 waiting", ⇧⌘A) opens a panel: each agent's task, current tool, time, tokens, Stop or Review. Stop all ⌘. . An agent's question shows in Needs you under its session. |
 | Session menu | *Session menu* | From the session header: model, effort, mode (applies from the next reply; "Reset to my settings"), Compact context, Rename (⌘R), Back to CLI (⇧⌘E), Archive (⌘⌫). |
 | Usage and limits | *Usage and limits* | Footer meters open a popover: 5-hour and weekly bars with reset times, use by session, warning threshold. At the limit a banner says sessions pause and when they resume; reading, reviewing and answering still work. |
 | History | *History and reopening* | ⌘Y. Search titles, transcripts and screens; filter All, Sessions, Screens, Decisions, This project. Preview with summary, screens, transcript match. Reopen (↵), Continue in a new session (⌘↵), Back to CLI, Archive. |
-| Settings | *Settings*, *Settings map* | ⌘, window, nine sections and search: General, Appearance, Sessions, Needs you & alerts, Permissions, Projects, Keyboard, Visual Companion, Advanced. Add **Accounts** (Azure DevOps sign-in, orgs and repos; GitHub optional) for the PR inbox. Saved as you change. Sessions and Permissions read and write Claude Code's own settings files, never copies. |
+| Settings | *Settings*, *Settings map* | ⌘, window, ten sections and search: General, Appearance, Sessions, Needs you & alerts, Permissions, Projects, Keyboard, Visual Companion, Accounts, Advanced. Every section is drawn on page F. **Accounts** (page E) holds the Azure DevOps sign-in (Entra ID), org, project and team, what syncs, what reaches Needs you, "ask before moving items", what Claude can read per org, and an optional GitHub connection. Saved as you change. Sessions and Permissions read and write Claude Code's own settings files, never copies. |
 | Shortcuts | *Shortcuts sheet* | `?` opens the full keymap, grouped by scope, with search and a link to rebind. |
-| States | *States* | Empty, loading and error for the queue, session and lists, in both themes. |
+| States | *States* | Empty, loading and error for the queue, session and lists, in both themes. Page F adds them for the PR inbox and DevOps: sign-in expired, offline, no access to a repo, no active sprint. Errors are a banner, never a modal; a state says what still works; drafts are never lost; only a sign-in that blocks you reaches Needs you. |
 | Dock and menu bar | *Answer while minimised* | Dock right-click menu with answer submenus; menu-bar status ring with a panel to answer while minimised; ⌥⌘J jumps to the next waiting item from any app. |
-| Small things | *Small things* | Narrow window (rail sidebar, single column), update ready (installs on quit), About card. |
+| Small things | *Small things* | Narrow window (rail sidebar, single column), update ready (installs on quit), About card. Page F draws the PR review and DevOps below 960px (one column, file list and tabs as sheets). |
 
 ## Cross-cutting rules
 
@@ -48,6 +53,7 @@ Canvas board names are in *italics*.
 - **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing. The full map is on *Motion spec and keyboard map* and the shortcuts sheet; rebinding lives in Settings › Keyboard.
 - **Answers:** no preselected options or votes. Answers wait in an 8s outbox so Undo can take them back. An `aria-live` region announces each answer.
 - **Claude's drafts:** anything Claude writes for someone else (PR comments, replies) is a draft marked as such and is posted only by you.
+- **Azure DevOps:** only mentions, failed builds on your branches and review requests reach Needs you. Card drags and edits save to DevOps with your own sign-in. Claude never changes a work item without asking; when you open a PR, Klådler links it to the work item and asks before moving the item.
 - **Breakpoints:** 1200px and up is the full window; 960–1199 moves the inspector into a sheet; below 960 the sidebar is a rail and split is off.
 - **Contrast:** never put `--fg-3` on `--surface-high`; use `--fg-2`. Recheck Latte pairs on every colour change.
 
@@ -64,3 +70,5 @@ Canvas board names are in *italics*.
 | 2026-12-15 | Teammates' Azure DevOps PRs can be reviewed in-app with Claude's help; Claude only drafts. |
 | 2026-12-15 | Klådler orchestrates every session (Agent SDK); vc becomes a feature of it and no longer runs on its own ([0002](../decisions/0002-kladler-orchestrates.md)). |
 | 2026-12-15 | The plan is built in milestones: M0 foundation, M1 a daily driver, M2 comfort, M3 teammates' PRs. Everything else, including the visual PR review on canvas page D, is an idea until Snuffish moves it into a milestone. |
+| 2026-12-15 | Canvas pages D (visual PR review), E (DevOps: my work, sprint, activity, pipelines) and F (missing flows: your own PR, connect DevOps, states, stand-up, palette search, all settings, narrow window) are added to this base. Like page D, the DevOps area is an idea until Snuffish moves it into a milestone. |
+| 2026-12-15 | The Contracts lens key moves from C to ⌥3, because C is Comment in the review views. |
