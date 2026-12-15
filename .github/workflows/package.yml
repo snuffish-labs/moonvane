@@ -13,6 +13,8 @@ on:
       - package-lock.json
       - src/main.ts
       - src/shell.ts
+      - scripts/vc-deps.mjs
+      - packages/vc/package.json
   workflow_dispatch:
 
 permissions:
@@ -43,11 +45,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            packages/vc/package-lock.json
       - run: npm ci
-      - run: npm run vc:install && npm run vc:build && npm run vc:prune
+      - run: npm run vc:build && npm run vc:deps
       - run: npm run package -- ${{ matrix.target }}
       # The packaged app starts vc from its resources on its own Electron as Node; check that pair starts.
       - name: Packaged vc starts

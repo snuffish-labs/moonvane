@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,18 +9,11 @@ import { answerFor } from "../src/cards.js";
 import { wsUrlOf } from "../src/shell.js";
 import type { Card, CardServerMsg } from "../src/vc-protocol.js";
 
-/**
- * vc with its dependencies installed (`npm run vc:install`): the integration tests start its real AppServer and
- * Hub from source. VC_HOME names another copy. Without installed dependencies they are skipped; CI installs them.
- */
-function vcHome(): string | null {
-  const home = process.env.VC_HOME
-    ? resolve(process.env.VC_HOME)
-    : resolve(import.meta.dirname, "..", "packages", "vc");
-  return existsSync(join(home, "node_modules")) ? home : null;
-}
-const VC_HOME = vcHome();
-const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME!, path)).href);
+/** vc's source in this workspace (or the copy VC_HOME names): the integration tests start its real AppServer and Hub. */
+const VC_HOME = process.env.VC_HOME
+  ? resolve(process.env.VC_HOME)
+  : resolve(import.meta.dirname, "..", "packages", "vc");
+const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME, path)).href);
 
 /** A socket the test drives by hand. */
 class FakeSocket implements CardSocket {
@@ -87,7 +80,7 @@ type VcServer = {
 };
 type VcHub = { cards: { cards(): Card[]; canUseTool(tool: string, input: unknown, opts: unknown): Promise<unknown> } };
 
-describe.skipIf(!VC_HOME)("card-watcher.ts against a real vc server", () => {
+describe("card-watcher.ts against a real vc server", () => {
   let server: VcServer;
   let hub: VcHub;
 

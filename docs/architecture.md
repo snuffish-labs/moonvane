@@ -43,18 +43,18 @@ real server, next to one showing the card is denied without it.
 
 ## Tests
 
-`npm test` runs Vitest. `tests/cards.test.ts` and `tests/shell.test.ts` cover the pure parts. With
-vc's dependencies installed in `packages/vc` (`npm run vc:install`, or `VC_HOME` for another copy),
-`tests/card-watcher.test.ts` also starts vc's real `AppServer` and `Hub` from source and answers a real
-`AskUserQuestion` card from a `CardWatcher`; without them those tests are skipped. CI installs them, so they
-always run there, next to vc's own unit and end-to-end tests. Electron itself is not started in CI
+`npm test` runs Vitest. `tests/cards.test.ts` and `tests/shell.test.ts` cover the pure parts.
+`tests/card-watcher.test.ts` starts vc's real `AppServer` and `Hub` from source (the workspace's `packages/vc`, or
+`VC_HOME` for another copy) and answers a real `AskUserQuestion` card from a `CardWatcher`. CI runs them next to
+vc's own unit and end-to-end tests. Electron itself is not started in CI
 (`ELECTRON_SKIP_BINARY_DOWNLOAD`); the window was smoke-tested by hand under Xvfb.
 
 ## Packaging
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage (decision 0003); the
 **Package** workflow builds both from `main`. Klådler's code goes in `app.asar`; vc goes beside it in the
-resources folder (`vc/`: `bin`, `dist`, `src`, production `node_modules`), and `vcBin` finds it there when
+resources folder (`vc/`: `bin`, `dist`, `src`, and the production `node_modules` that `npm run vc:deps` stages
+from the workspace lockfile), and `vcBin` finds it there when
 `app.isPackaged`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the app only from an
 asar with its integrity checked, cookies encrypted. `runAsNode` stays on, since vc runs on the app's own Electron as
 Node; it goes off in plan phase 0d, when sessions move to `utilityProcess`. The workflow checks that the packaged
