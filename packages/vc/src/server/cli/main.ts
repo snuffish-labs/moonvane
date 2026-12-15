@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Agent, editTarget, hasPluginCommands } from "../agent/agent.js";
+import { Agent, AuthError, buildSdkEnv, loadToken } from "@kladler/core";
+import { editTarget, hasPluginCommands, hooksFor } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { startDevWatch } from "./dev.js";
 import { formatChecks, runChecks } from "./doctor.js";
@@ -20,7 +21,6 @@ import { cliShow } from "../screens/cli-show.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
 import { sessionCwd } from "../session/cwd.js";
-import { AuthError, buildSdkEnv, loadToken } from "./env.js";
 import { AppServer } from "../http/http.js";
 import { historyMessages, listHistory, rewindPoint, searchHistory, storedMessages } from "../session/history.js";
 import { Hub } from "../session/hub.js";
@@ -438,7 +438,8 @@ async function main(): Promise<number> {
         model: settings.model,
         effort: settings.effort,
         // One MCP server instance per query: an instance stays bound to the transport it first connected to.
-        mcp: showScreenServer(hub.screens, {
+        mcpServers: {
+          vc: showScreenServer(hub.screens, {
           askerFor: async (toolUseId) => {
             const task = await askers.taskFor(toolUseId);
             return task ? { kind: "subagent", id: task, label: hub.subagentLabel(task) ?? "Subagent" } : MAIN_ASKER;
@@ -458,25 +459,28 @@ async function main(): Promise<number> {
             if (!rel) throw new Error(`${path} is not inside the repository at ${top}.`);
             return why(top, rel, line ?? null);
           },
-        }),
+          }),
+        },
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);
           return hub.cards.canUseTool(tool, input, o);
         },
         threadId: hub.threadId,
-        onStop: (input) => (live() ? hub.onStop(input) : {}),
-        onEdit: (input) => {
-          if (!live()) return;
-          const target = editTarget(input.toolName, input.toolInput);
-          hub.contracts.markBuilt(target ? resolve(hub.context.cwd, target) : null);
-        },
-        beforeEdit: (input) => {
-          if (!live()) return {};
-          const gate = hub.onBeforeEdit(input);
-          if (Object.keys(gate).length) return gate;
-          return hints.forEdit(recordsRoot, target.cwd, editTarget(input.toolName, input.toolInput));
-        },
+        hooks: hooksFor({
+          onStop: (input) => (live() ? hub.onStop(input) : {}),
+          onEdit: (input) => {
+            if (!live()) return;
+            const target = editTarget(input.toolName, input.toolInput);
+            hub.contracts.markBuilt(target ? resolve(hub.context.cwd, target) : null);
+          },
+          beforeEdit: (input) => {
+            if (!live()) return {};
+            const gate = hub.onBeforeEdit(input);
+            if (Object.keys(gate).length) return gate;
+            return hints.forEdit(recordsRoot, target.cwd, editTarget(input.toolName, input.toolInput));
+          },
+        }),
         pluginDir,
       },
       {

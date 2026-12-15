@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { userContent } from "../../../src/server/agent/agent.js";
+import { userContent } from "@kladler/core";
 import { checkImages, checkMessage } from "../../../src/server/session/caps.js";
 import { Hub } from "../../../src/server/session/hub.js";
 import { CAPS } from "../../../src/shared/protocol.js";

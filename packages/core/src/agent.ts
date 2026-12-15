@@ -1,33 +1,40 @@
+import { randomUUID } from "node:crypto";
 import {
-  query as sdkQuery,
   type CanUseTool,
   type McpSdkServerConfigWithInstance,
   type ModelUsage,
   type Options,
-  type SDKRateLimitInfo,
   type Query,
   type SDKMessage,
+  type SDKRateLimitInfo,
   type SDKUserMessage,
   type SettingSource,
-  type StopHookInput,
-  type SyncHookJSONOutput,
+  query as sdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
-import { randomUUID } from "node:crypto";
-import { resolve, sep } from "node:path";
 import { EventType, type StreamChunk } from "@tanstack/ai";
-import { translateSdkStream, type AgentSdkMessage } from "@tanstack/ai-claude-code";
-import { Channel, normalizeResult, SubagentTracker, toAgentSdk } from "@kladler/core";
-import { assertAccount, assertSubscription } from "../cli/env.js";
-import type { UsageUpdate } from "../session/hub.js";
-import { EFFORT_LEVELS, type EffortLevel, type ImageInput, type ModelOption, type RateLimit, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../../shared/protocol.js";
-import { realish } from "../util/realish.js";
-import { bashWriteTargets } from "./bash.js";
+import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
+import { Channel, normalizeResult, toAgentSdk } from "./agui.js";
+import { assertAccount, assertSubscription } from "./env.js";
+import {
+  EFFORT_LEVELS,
+  type EffortLevel,
+  type ImageInput,
+  type ModelOption,
+  type RateLimit,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "./protocol.js";
+import { SubagentTracker } from "./subagents.js";
 
 /** A plain string, or image blocks followed by the text when the user pasted images. */
 export function userContent(text: string, images: ImageInput[]): SDKUserMessage["message"]["content"] {
   if (!images.length) return text;
   return [
-    ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mimeType as "image/png", data: i.data } })),
+    ...images.map((i) => ({
+      type: "image" as const,
+      source: { type: "base64" as const, media_type: i.mimeType as "image/png", data: i.data },
+    })),
     ...(text ? [{ type: "text" as const, text }] : []),
   ];
 }
@@ -56,103 +63,19 @@ export type AgentConfig = {
   model?: string | null;
   /** Effort to start with; null or absent keeps the default. */
   effort?: EffortLevel | null;
-  mcp: McpSdkServerConfigWithInstance;
+  /** In-process MCP servers by name; one instance per query, as an instance stays bound to its first transport. */
+  mcpServers: Record<string, McpSdkServerConfigWithInstance>;
   canUseTool: CanUseTool;
   /** AG-UI thread id of the app session. */
   threadId: string;
-  /** Stop hook: may send the turn back once with a reason (the build contract reminder). */
-  onStop?: (input: StopHookInput) => SyncHookJSONOutput | Promise<SyncHookJSONOutput>;
-  /** A file edit finished (Edit, Write, MultiEdit, NotebookEdit). */
-  onEdit?: (input: EditInput) => void;
-  /** A file edit or a Bash command (GATED_TOOLS) is about to run: `{}` lets it through, a PreToolUse deny stops it with a reason. */
-  beforeEdit?: (input: EditInput) => SyncHookJSONOutput | Promise<SyncHookJSONOutput>;
-  /** The bundled plugin folder (`src/plugin`): its skills show as `/vc:<name>`. */
+  /** SDK hooks; absent when there are none. */
+  hooks?: Options["hooks"];
+  /** A local plugin folder: its skills show as `/<plugin>:<name>`. */
   pluginDir?: string;
 };
 
-/** What the PreToolUse hook passes on about an edit. */
-export type EditInput = { toolName: string; toolInput: unknown };
-
-/** Plugin name prefix of the bundled plugin's commands (`src/plugin/.claude-plugin/plugin.json`). */
-export const PLUGIN_PREFIX = "vc:";
-
-/** True when the session lists a command of the bundled plugin, so the plugin loaded. */
-export function hasPluginCommands(commands: { name: string }[]): boolean {
-  return commands.some((c) => c.name.startsWith(PLUGIN_PREFIX));
-}
-
-/** Tools whose success means code was written. */
-export const EDIT_TOOLS = "Edit|Write|MultiEdit|NotebookEdit";
-
-/** Tools the mixed-pick gate looks at before they run: the edit tools, and Bash for commands that plainly write files. */
-export const GATED_TOOLS = `${EDIT_TOOLS}|Bash`;
-
-/** The file an edit tool writes: `file_path`, or `notebook_path` for NotebookEdit; null when it names none. */
-export function editTarget(toolName: string, input: unknown): string | null {
-  if (!input || typeof input !== "object") return null;
-  const key = toolName === "NotebookEdit" ? "notebook_path" : "file_path";
-  const v = (input as Record<string, unknown>)[key];
-  return typeof v === "string" && v ? v : null;
-}
-
-/**
- * The paths a gated tool call writes: an edit tool's one file, or what a Bash command plainly writes
- * (bashWriteTargets, which leaves out what it cannot tell). Relative paths are read from the project folder.
- */
-export function writeTargets(toolName: string, input: unknown): string[] {
-  if (toolName === "Bash") {
-    const command = input && typeof input === "object" ? (input as Record<string, unknown>).command : undefined;
-    return typeof command === "string" ? bashWriteTargets(command) : [];
-  }
-  const target = editTarget(toolName, input);
-  return target === null ? [] : [target];
-}
-
-const within = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep);
-
-/**
- * True when `target` (relative paths read from `cwd`) is inside `cwd` and in none of `exempt`.
- * Symlinks are resolved on both sides, so `/tmp/x` and `/private/tmp/x` are the same folder.
- */
-export function insideProject(target: string, cwd: string, exempt: string[] = []): boolean {
-  const t = realish(resolve(cwd, target));
-  if (!within(t, realish(resolve(cwd)))) return false;
-  return !exempt.some((e) => within(t, realish(resolve(e))));
-}
-
-/**
- * The app's SDK hooks: Stop for the contract reminder, PostToolUse on edits to mark a contract built,
- * PreToolUse on edits and Bash (GATED_TOOLS) for the mixed-pick gate.
- */
-export function hooksFor(cfg: Pick<AgentConfig, "onStop" | "onEdit" | "beforeEdit">): Options["hooks"] | undefined {
-  const hooks: NonNullable<Options["hooks"]> = {};
-  const onStop = cfg.onStop;
-  const onEdit = cfg.onEdit;
-  const beforeEdit = cfg.beforeEdit;
-  if (onStop) hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
-  if (beforeEdit) {
-    hooks.PreToolUse = [
-      {
-        matcher: GATED_TOOLS,
-        hooks: [async (input) => (input.hook_event_name === "PreToolUse" ? await beforeEdit({ toolName: input.tool_name, toolInput: input.tool_input }) : {})],
-      },
-    ];
-  }
-  if (onEdit) {
-    hooks.PostToolUse = [
-      {
-        matcher: EDIT_TOOLS,
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name === "PostToolUse") onEdit({ toolName: input.tool_name, toolInput: input.tool_input });
-            return {};
-          },
-        ],
-      },
-    ];
-  }
-  return Object.keys(hooks).length ? hooks : undefined;
-}
+/** One reading from the agent: fields to overwrite, and/or one rate-limit window. */
+export type UsageUpdate = { fields?: Partial<Omit<UsageInfo, "rateLimits">>; rateLimit?: RateLimit };
 
 export type AgentEvents = {
   onReady: (sessionId: string | null) => void;
@@ -177,14 +100,19 @@ export function isSubagentMessage(msg: SDKMessage): boolean {
   return Boolean((msg as { parent_tool_use_id?: string | null }).parent_tool_use_id);
 }
 
-/** The SDK's model list as switcher options; effort levels vc does not know are dropped. */
+/** The SDK's model list as switcher options; effort levels the app does not know are dropped. */
 export function modelOptions(models: Awaited<ReturnType<Query["supportedModels"]>>): ModelOption[] {
   return models.map((m) => ({
     value: m.value,
     displayName: m.displayName,
     description: m.description,
     resolvedModel: m.resolvedModel ?? null,
-    efforts: m.supportsEffort === false ? [] : (m.supportedEffortLevels ?? []).filter((e): e is EffortLevel => (EFFORT_LEVELS as readonly string[]).includes(e)),
+    efforts:
+      m.supportsEffort === false
+        ? []
+        : (m.supportedEffortLevels ?? []).filter((e): e is EffortLevel =>
+            (EFFORT_LEVELS as readonly string[]).includes(e),
+          ),
   }));
 }
 
@@ -205,8 +133,14 @@ export function sumModelUsage(modelUsage: Record<string, ModelUsage> | undefined
  * on this event (the /usage API uses 0-100), so a value of 1 or less is read as a fraction.
  */
 export function rateLimitReading(info: SDKRateLimitInfo): RateLimit {
-  const u = typeof info.utilization === "number" ? (info.utilization <= 1 ? info.utilization * 100 : info.utilization) : null;
-  return { window: info.rateLimitType ?? "plan", utilization: u === null ? null : Math.round(u), resetsAt: info.resetsAt ?? null, status: info.status };
+  const u =
+    typeof info.utilization === "number" ? (info.utilization <= 1 ? info.utilization * 100 : info.utilization) : null;
+  return {
+    window: info.rateLimitType ?? "plan",
+    utilization: u === null ? null : Math.round(u),
+    resetsAt: info.resetsAt ?? null,
+    status: info.status,
+  };
 }
 
 /**
@@ -230,17 +164,17 @@ export function buildOptions(cfg: AgentConfig): Options {
     forwardSubagentText: true,
     // The viewer has a Stop per subagent (D5): the main Stop then spares background agents.
     perTaskStopAffordance: true,
-    // show_screen is allowed by CardBroker.canUseTool when mcpServer.source is "sdk"; a bare
+    // An in-process server's tools are allowed by CardBroker.canUseTool when mcpServer.source is "sdk"; a bare
     // allowedTools entry would shadow canUseTool (SDK warning CLAUDE_SDK_CAN_USE_TOOL_SHADOWED).
-    mcpServers: { vc: cfg.mcp },
+    mcpServers: cfg.mcpServers,
     toolConfig: { askUserQuestion: { previewFormat: "html" } },
     systemPrompt: { type: "preset", preset: "claude_code", append: cfg.appendPrompt },
     ...resumeOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
     ...(cfg.model ? { model: cfg.model } : {}),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
-    ...(hooksFor(cfg) ? { hooks: hooksFor(cfg) } : {}),
-    // vc owns its MCP server: the plugin's own MCP config is never read.
+    ...(cfg.hooks ? { hooks: cfg.hooks } : {}),
+    // The app owns its MCP servers: the plugin's own MCP config is never read.
     ...(cfg.pluginDir ? { plugins: [{ type: "local" as const, path: cfg.pluginDir, skipMcpDiscovery: true }] } : {}),
   };
 }
@@ -249,15 +183,20 @@ export function buildOptions(cfg: AgentConfig): Options {
 function resumeOptions(cfg: AgentConfig): Partial<Options> {
   const r = cfg.resume ?? (cfg.forkOf ? { id: cfg.forkOf, fork: true } : null);
   if (!r) return {};
-  return { resume: r.id, ...(r.fork ? { forkSession: true } : {}), ...(cfg.resumeAt ? { resumeSessionAt: cfg.resumeAt } : {}) };
+  return {
+    resume: r.id,
+    ...(r.fork ? { forkSession: true } : {}),
+    ...(cfg.resumeAt ? { resumeSessionAt: cfg.resumeAt } : {}),
+  };
 }
 
-const stamp = (uuid?: string): Pick<SDKUserMessage, "uuid"> => (uuid ? { uuid: uuid as SDKUserMessage["uuid"] } : {});
+const stamp = (uuid?: string): { uuid?: NonNullable<SDKUserMessage["uuid"]> } =>
+  uuid ? { uuid: uuid as NonNullable<SDKUserMessage["uuid"]> } : {};
 
 /** One send() to result pair. Its messages go through their own translator, so each turn is one AG-UI run. */
 type Turn = { chan: Channel<AgentSdkMessage> };
 
-/** One SDK query with streaming input, fed by the browser's composer. */
+/** One SDK query with streaming input, fed by the composer. */
 export class Agent {
   private queue: SDKUserMessage[] = [];
   private wake: (() => void) | undefined;
@@ -311,7 +250,9 @@ export class Agent {
     if (!this.q || this.closed || !this.events.onCommands) return;
     try {
       const list = await this.q.supportedCommands();
-      this.events.onCommands(list.map((c) => ({ name: c.name, description: c.description ?? "", argumentHint: c.argumentHint ?? "" })));
+      this.events.onCommands(
+        list.map((c) => ({ name: c.name, description: c.description ?? "", argumentHint: c.argumentHint ?? "" })),
+      );
     } catch {
       // An older CLI or a closing session: the menu stays empty.
     }
@@ -322,7 +263,12 @@ export class Agent {
     if (!this.q || this.closed || !this.events.onUsage) return;
     try {
       const c = await this.q.getContextUsage({ detail: "summary" });
-      this.events.onUsage({ fields: { model: c.model || null, context: { tokens: c.totalTokens, max: c.rawMaxTokens, percent: c.percentage } } });
+      this.events.onUsage({
+        fields: {
+          model: c.model || null,
+          context: { tokens: c.totalTokens, max: c.rawMaxTokens, percent: c.percentage },
+        },
+      });
     } catch {
       // An older CLI or a closing session: the meter keeps its last reading.
     }
@@ -336,7 +282,12 @@ export class Agent {
     else if (msg.type === "rate_limit_event") this.events.onUsage({ rateLimit: rateLimitReading(msg.rate_limit_info) });
     else if (msg.type === "result") {
       this.events.onUsage({
-        fields: { costUsd: msg.total_cost_usd, tokens: sumModelUsage(msg.modelUsage), turns: ++this.turnsDone, lastTurnMs: msg.duration_ms },
+        fields: {
+          costUsd: msg.total_cost_usd,
+          tokens: sumModelUsage(msg.modelUsage),
+          turns: ++this.turnsDone,
+          lastTurnMs: msg.duration_ms,
+        },
       });
       void this.refreshContext();
     }
@@ -358,31 +309,7 @@ export class Agent {
   private async pump(q: Query): Promise<void> {
     try {
       for await (const msg of q) {
-        if (msg.type === "system" && msg.subtype === "init") {
-          try {
-            assertSubscription(msg);
-          } catch (e) {
-            this.fail(e as Error);
-            return;
-          }
-          this.sessionId = msg.session_id;
-          this.events.onSessionId(msg.session_id);
-        }
-        this.onUsageMessage(msg);
-        this.subagents.handle(msg);
-        // A turn the CLI started on its own (a finished background task, a notice a fork carried over),
-        // or output after a stray result closed the waiting turn: give it a run, so it shows and counts as busy.
-        // A background subagent's output is not a turn: it has no result to end one.
-        const opens = (msg.type === "assistant" || msg.type === "stream_event") && !isSubagentMessage(msg);
-        const head = this.turns[0] ?? (opens ? this.openTurn() : undefined);
-        if (head) {
-          head.chan.push(toAgentSdk(normalizeResult(msg)));
-          if (msg.type === "result") {
-            head.chan.end();
-            this.turns.shift();
-          }
-        }
-        if (msg.type === "result") this.setBusy(false);
+        if (!this.onMessage(msg)) return;
       }
       this.abortTurns(new Error("Claude Code stopped."));
       this.subagents.stopAll();
@@ -392,6 +319,39 @@ export class Agent {
       this.subagents.stopAll();
       if (this.closed) this.events.onExit();
       else this.events.onExit(e as Error);
+    }
+  }
+
+  /** Handles one message from the SDK; false when the billing guard failed the session. */
+  private onMessage(msg: SDKMessage): boolean {
+    if (msg.type === "system" && msg.subtype === "init") {
+      try {
+        assertSubscription(msg);
+      } catch (e) {
+        this.fail(e as Error);
+        return false;
+      }
+      this.sessionId = msg.session_id;
+      this.events.onSessionId(msg.session_id);
+    }
+    this.onUsageMessage(msg);
+    this.subagents.handle(msg);
+    this.routeToTurn(msg);
+    if (msg.type === "result") this.setBusy(false);
+    return true;
+  }
+
+  private routeToTurn(msg: SDKMessage): void {
+    // A turn the CLI started on its own (a finished background task, a notice a fork carried over),
+    // or output after a stray result closed the waiting turn: give it a run, so it shows and counts as busy.
+    // A background subagent's output is not a turn: it has no result to end one.
+    const opens = (msg.type === "assistant" || msg.type === "stream_event") && !isSubagentMessage(msg);
+    const head = this.turns[0] ?? (opens ? this.openTurn() : undefined);
+    if (!head) return;
+    head.chan.push(toAgentSdk(normalizeResult(msg)));
+    if (msg.type === "result") {
+      head.chan.end();
+      this.turns.shift();
     }
   }
 
@@ -418,7 +378,14 @@ export class Agent {
         for await (const chunk of translateSdkStream(turn.chan, ctx)) this.events.onChunk(chunk as StreamChunk);
       } catch (e) {
         const message = (e as Error).message;
-        this.events.onChunk({ type: EventType.RUN_ERROR, runId, message, code: "agent_stopped", error: { message, code: "agent_stopped" }, timestamp: Date.now() } as StreamChunk);
+        this.events.onChunk({
+          type: EventType.RUN_ERROR,
+          runId,
+          message,
+          code: "agent_stopped",
+          error: { message, code: "agent_stopped" },
+          timestamp: Date.now(),
+        } as StreamChunk);
       }
     });
   }
@@ -430,7 +397,12 @@ export class Agent {
   send(text: string, runId?: string, images: ImageInput[] = [], uuid?: string): void {
     if (this.closed) throw new Error("the agent has stopped");
     this.openTurn(runId);
-    this.queue.push({ type: "user", message: { role: "user", content: userContent(text, images) }, parent_tool_use_id: null, ...stamp(uuid) });
+    this.queue.push({
+      type: "user",
+      message: { role: "user", content: userContent(text, images) },
+      parent_tool_use_id: null,
+      ...stamp(uuid),
+    });
     this.setBusy(true);
     this.wake?.();
   }
@@ -438,7 +410,13 @@ export class Agent {
   /** Adds a user message to the conversation without starting a turn: Claude reads it with the next prompt. */
   append(text: string, uuid?: string): void {
     if (this.closed) throw new Error("the agent has stopped");
-    this.queue.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, shouldQuery: false, ...stamp(uuid) });
+    this.queue.push({
+      type: "user",
+      message: { role: "user", content: text },
+      parent_tool_use_id: null,
+      shouldQuery: false,
+      ...stamp(uuid),
+    });
     this.wake?.();
   }
 

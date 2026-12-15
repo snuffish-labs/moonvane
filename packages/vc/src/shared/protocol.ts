@@ -89,11 +89,6 @@ export type AuthState = "starting" | "subscription" | "failed";
 export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type VcPermissionMode = (typeof PERMISSION_MODES)[number];
 
-export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
-export type EffortLevel = (typeof EFFORT_LEVELS)[number];
-
-/** A model the session can switch to, from the SDK's supportedModels(). */
-export type ModelOption = { value: string; displayName: string; description: string; resolvedModel: string | null; efforts: EffortLevel[] };
 
 /**
  * The switcher's values in effect. null means "Default": the model, effort or mode from the user's
@@ -222,38 +217,11 @@ export type LiveWhyRecord = {
   rows: { id: string; label: string; selector?: string }[];
 };
 
-/** A plan rate-limit window (claude.ai subscription), from the SDK's rate_limit_event. */
-export type RateLimit = { window: string; utilization: number | null; resetsAt: number | null; status: "allowed" | "allowed_warning" | "rejected" };
 
-/** Session usage for the top-bar meter. Costs are the SDK's API-price estimates, not a bill. */
-export type UsageInfo = {
-  model: string | null;
-  /** How full the context window is, from getContextUsage. */
-  context: { tokens: number; max: number; percent: number } | null;
-  costUsd: number;
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  turns: number;
-  lastTurnMs: number | null;
-  /** Latest reading per window (five_hour, seven_day, ...). */
-  rateLimits: RateLimit[];
-};
-
-export const EMPTY_USAGE: UsageInfo = {
-  model: null,
-  context: null,
-  costUsd: 0,
-  tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  turns: 0,
-  lastTurnMs: null,
-  rateLimits: [],
-};
-
-import type { Card, ImageInput, SubagentInfo } from "@kladler/core/protocol";
+import type { Card, EffortLevel, ImageInput, ModelOption, RateLimit, SlashCommandInfo, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
 
 export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
 
-/** A slash command or skill the session offers, for the composer's `/` menu. */
-export type SlashCommandInfo = { name: string; description: string; argumentHint: string };
 
 /** A past Claude Code session, as the History panel lists it. */
 export type SessionSummary = {
@@ -446,8 +414,8 @@ export type ClientMsg =
    */
   | { type: "subagent-note"; id: string; text: string; pins?: number[] };
 
-export { BASH_FLAG, NOTICE_FLAG } from "@kladler/core/protocol";
-export type { BashResult } from "@kladler/core/protocol";
+export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG } from "@kladler/core/protocol";
+export type { BashResult, EffortLevel, ModelOption, RateLimit, SlashCommandInfo, UsageInfo } from "@kladler/core/protocol";
 
 /** Caps applied to every input kind. The ones the screen runtime also enforces live in `limits.ts`. */
 export const CAPS = {

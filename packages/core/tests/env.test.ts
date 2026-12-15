@@ -1,10 +1,19 @@
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AuthError, STRIPPED_CREDENTIALS, assertAccount, assertSubscription, buildSdkEnv, loadToken } from "../../../src/server/cli/env.js";
-import { tempDir } from "../helpers.js";
+import {
+  AuthError,
+  assertAccount,
+  assertSubscription,
+  buildSdkEnv,
+  loadToken,
+  STRIPPED_CREDENTIALS,
+} from "../src/env.js";
 
-const TOKEN = "sk-ant-oat01-" + "t".repeat(60);
+const tempDir = () => mkdtempSync(join(tmpdir(), "core-env-"));
+
+const TOKEN = `sk-ant-oat01-${"t".repeat(60)}`;
 
 function tokenFile(mode: number, body: unknown = { env: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN } }): string {
   const f = join(tempDir(), "settings.api-key.json");
@@ -46,7 +55,9 @@ describe("server/env.ts billing guards", () => {
   });
   it("assertAccount: the token must be the credential, first party, no API key (spike P1c)", () => {
     expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "firstParty" })).not.toThrow();
-    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "ANTHROPIC_API_KEY" })).toThrow(AuthError);
+    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "ANTHROPIC_API_KEY" })).toThrow(
+      AuthError,
+    );
     expect(() => assertAccount({ tokenSource: "claude.ai" })).toThrow(AuthError);
     expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "bedrock" })).toThrow(AuthError);
   });
