@@ -2,7 +2,7 @@
 
 Klådler's look is **Mocka**: the [Catppuccin](https://catppuccin.com) palettes worn by Visual Companion's app shell. **Mocha** is the dark theme and **Latte** the light one, so Klådler matches a terminal and editor that already run Catppuccin. Mauve is the brand. Peach (Mocha) and amber (Latte) mean *a question is waiting*, blue means *working*, green means *done*. The theme words are *soft, cosy, pastel night*.
 
-Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz), which also holds the icon and Dock concepts. This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane). No tokens or components exist in code yet.
+Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). No tokens or components exist in code yet. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
 
 ## How it relates to vc
 
@@ -56,7 +56,7 @@ vc's rules carry over unchanged. In short:
 |---|---|---|---|
 | `--surface` | `#181825` mantle | `#e6e9ef` mantle | Window, rail, drawer, stage |
 | `--surface-raised` | `#1e1e2e` base | `#eff1f5` base | Cards, popovers, the pane, inputs |
-| `--surface-high` | `#313244` surface0 | `#dce0e8` crust | Selected row, hover. Only `--fg` text on it |
+| `--surface-high` | `#313244` surface0 | `#dce0e8` crust | Selected row, hover. `--fg` and `--fg-2` text on it, never `--fg-3` |
 | `--line` | `#313244` | `#dce0e8` | Hairlines between rows and turns |
 | `--line-control` | `#6c7086` overlay0 | `#828496` ‡ | Input, button and card edges (≥ 3:1) |
 | `--line-frame` | `#585b70` surface2 | `#acb0be` surface2 | Stage dots, strip frames |
@@ -129,7 +129,8 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 | `--text-md` | 14.5 | 1.3 | Pane title, dialog title |
 | `--text-lg` | 16.5 | 1.25 | Question text |
 | `--text-xl` | 18.5 | 1.2 | Window and handover titles |
-| `--text-2xl` | 21 | 1.15 | Empty-state headline |
+| `--text-2xl` | 21 | 1.15 | Empty-state headline, view titles |
+| `--text-3xl` | 28 | 1.2 | The home composer's question only |
 
 - **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`SESSIONS`) are mono, `--text-xs`, tracking +0.06em.
 
@@ -137,7 +138,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **session list** in the drawer's place when more than one session is open: 176–240px, one row per session.
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, Settings window 1120×800 with a 232px section list.
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -145,18 +146,31 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-full`: status pills and dots only.
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 
-## The å ring
+## The status ring
 
-The ring over the å in *Klådler* is the one "needs me" mark. It appears at 12px in pills, 14px in session rows and question headers, and in the Dock icon. Each state is a different shape, so it reads without colour:
+The one "needs me" mark. It appears at 12px in pills, 14px in session rows and question headers, and 16px in the menu bar. Each state is a different shape, so it reads without colour:
 
 | State | Shape | Colour |
 |---|---|---|
-| Idle | Hollow ring, 1.5px stroke | `--fg-2` (in the app), mauve (in the Dock) |
+| Idle | Hollow ring, 1.5px stroke | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
-| Working | Broken ring (3 on, 2.2 off at 16px), static | `--working` |
+| Working | The Spark, running the Twinkle spinner (below) | `--accent` |
 | Done | Hollow ring with a tick inside | `--done` |
 
-Errors are not a ring: they are `✗` plus text. **Motion is static by default:** the working ring does not spin. A one-shot 200ms fade when a state changes is allowed; honour `prefers-reduced-motion`.
+Errors are not a ring: they are `✗` plus text. Waiting never animates, so anything moving can be ignored. A one-shot 200ms fade when a state changes is allowed.
+
+## The Spark and its spinners
+
+The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in Catppuccin sky.
+
+| Spinner | Motion | Where |
+|---|---|---|
+| **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
+| Orbit | The Spark holds still, the moon circles. | 12–16px: pills, menu bar (frames swapped by the main process) |
+| Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
+| Ripple | Two rings leave the Spark and fade. One-shot. | A card just arrived in Needs you |
+
+Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
 
 ## Base components
 
@@ -200,20 +214,28 @@ A card for an `AskUserQuestion` or an approval.
 
 ### Session row
 
-- Two lines in a 176–240px list: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question waiting · 2m`).
+- Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline. Sorted waiting first, then done, then working, then idle.
+
+### Diff and review
+
+- Diff lines: mono `--text-sm`, 22px rows, line numbers in `--fg-3`. Added lines on `--done-surface` with a `+` in `--done`; removed on `--error-surface` with `−` in `--error`. Split view puts old and new side by side with a `--line` divider.
+- Syntax colours are Catppuccin (mauve keywords, blue tags, teal components, yellow attributes, green strings, overlay punctuation), with Latte darkened for 4.5:1 on the diff surfaces. `/ds-make` adds them as `--code-*` roles.
+- File row: viewed checkbox (filled `--done` when viewed), `A`/`M`/`D` in mono, name, `+n` `−n`. "changed" tag in the waiting pill style.
+- Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
+- **Draft comment** (anything Claude wrote for you to send): 1px dashed `--accent` edge, header "Suggested comment · draft, only you see it", buttons Add (primary), Edit, Discard.
 
 ## App icon and Dock
 
-- **Icon:** the å in Figtree Bold, `text` colour, on a Mocha `base` squircle, with the ring in mauve. The Latte variant (`text` on Latte `base`, ring `#8839ef`) is its light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. Below 48px the ring stroke grows to stay at least 2px on screen. Glyph and ring are separate layers so the system can render its own appearances.
-- **Dock state:** macOS draws the Dock badge itself (always its red circle, text only), so the *kind* of state goes in the ring and only the *count* goes in the badge:
+- **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark. The icon does not borrow Anthropic's Claude mark.
+- **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
-| State | Dock icon ring | Badge | Bounce |
+| State | Dock icon | Badge | Bounce |
 |---|---|---|---|
-| Idle | Hollow mauve | none | no |
-| Waiting | Filled peach | count of open cards | once, informational, when a card opens unseen |
-| Working | Broken blue, static | none | no |
-| Done | Green, ticked, until the window is focused | none | no |
+| Idle | Mauve star, sky moon | none | no |
+| Waiting | Star and moon peach | count of open items | once, informational, when an item opens unseen |
+| Working | Moon blue | none | no |
+| Done | Moon green, until the window is focused | none | no |
 
   With several sessions, the icon shows the most urgent: waiting, then done, then working. Unsigned builds get no notifications (`docs/architecture.md`), so this is the "needs me" signal until there is a signed app.
 
@@ -221,4 +243,4 @@ A card for an `AskUserQuestion` or an approval.
 
 - Check every text pair against the contrast table above in both modes; Latte has the least margin.
 - Screenshot light and dark at 1440×900, and the Dock icon at 128, 64 and 32px.
-- Compare against the Mocka board and the icon board on the [visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz).
+- Compare against the matching board on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC) (views, Spark spinners, icon) and the Mocka board on the [visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz).
