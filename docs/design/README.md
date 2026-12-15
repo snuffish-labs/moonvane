@@ -63,3 +63,4 @@ Canvas board names are in *italics*.
 | 2026-12-15 | Reviewing changes works like a PR page in-app, so Azure DevOps is optional. |
 | 2026-12-15 | Teammates' Azure DevOps PRs can be reviewed in-app with Claude's help; Claude only drafts. |
 | 2026-12-15 | Klådler orchestrates every session (Agent SDK); vc becomes a feature of it and no longer runs on its own ([0002](../decisions/0002-kladler-orchestrates.md)). |
+| 2026-12-15 | The plan is built in milestones: M0 foundation, M1 a daily driver, M2 comfort, M3 teammates' PRs. Everything else, including the visual PR review on canvas page D, is an idea until Snuffish moves it into a milestone. |

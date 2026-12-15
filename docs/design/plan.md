@@ -2,11 +2,18 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
-**Status:** approved by Snuffish on 2026-12-15. Step 1 is done; finished items are marked ✓.
+**Status:** approved by Snuffish on 2026-12-15; split into milestones the same day so that a thin version is usable
+every day before the rest is built. Finished items are marked ✓.
 
-## 1. Tokens and the Spark (`/ds-make`)
+The design base describes the whole app. This plan builds it in milestones: each one ends in something Snuffish
+uses, and nothing from a later milestone or from [Ideas](#ideas) is built early. An idea moves into a milestone only
+when Snuffish asks for it; until then it stays here, on the canvas and in the README.
 
-- ✓ `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows the system through `color-scheme`; the manual override is `nativeTheme.themeSource`, set from Settings in step 7.
+## M0 · Foundation
+
+### 1. Tokens and the Spark (`/ds-make`) ✓
+
+- ✓ `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows the system through `color-scheme`; the manual override is `nativeTheme.themeSource`, set from Settings in M2.
 - ✓ A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
 - ✓ A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
 - ✓ Figtree and JetBrains Mono bundled with `@fontsource`.
@@ -14,13 +21,13 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - ✓ Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
 - ✓ Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 
-## Phase 0: Klådler takes over orchestration
+### Phase 0: Klådler takes over orchestration
 
 From [decision 0002](../decisions/0002-kladler-orchestrates.md). Four PRs, each leaving vc and Klådler working with
-every test green. Steps 2 onwards build on it.
+every test green. M1 builds on it.
 
-- **0a. One repository.** vc moves in as `packages/vc` with its history; its CI (unit and end-to-end) runs here.
-  No code changes.
+- ✓ **0a. One repository.** vc moves in as `packages/vc`; its CI (unit and end-to-end) runs here. No code changes.
+  vc's history was left squashed (PR 10); it stays in the `snuffish/visual-companion` repository.
 - **0b. The core.** vc's orchestration (SDK session, transcript, permissions and cards, runner, switcher, history,
   settings) moves to `packages/core` behind one session API. vc's server uses it, so vc behaves exactly as before.
 - **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
@@ -29,87 +36,100 @@ every test green. Steps 2 onwards build on it.
 - **0d. Klådler runs sessions.** Main starts each session in a `utilityProcess` with the core and the vc feature;
   the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
 
-## 2. The window and many sessions
+## M1 · Daily driver
+
+Replaces the terminal for Snuffish's own work: several sessions, the questions they ask, and a look at what Claude
+changed.
+
+### 2. The window and sessions
 
 - A Klådler renderer (React, matching vc) for the chrome: hidden-inset title bar, 240px sidebar, home composer, footer.
-- A session manager in the main process on top of phase 0: one `utilityProcess` per session, with start, stop, restart and crash handling, feeding a shared state store.
-- Session rows (three lines, ⌘1–9), the home view and first run (setup checks, folders from `~/.claude/projects`).
-- Architecture doc updated for the multi-vc model.
+- A session manager in the main process on top of phase 0: one `utilityProcess` per session, with start, stop and
+  restart, feeding a shared state store.
+- Session rows (three lines, ⌘1–9) and the home view.
+- Architecture doc updated for the session model.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
 
-## 3. vc's panes in Klådler
+### 3. vc's panes in Klådler
 
 - vc's panes on Mocka role tokens, and screens Claude makes pick them up (replaces the theme hook and embedded mode:
   vc's panes now render in Klådler's renderer).
-- The docked inspector and one pane model; `⌘L` for the message box.
+- One pane model; `⌘L` for the message box.
 
-## 4. Needs you, palette and the Dock
+### 4. Needs you
 
-- Cross-session Needs you queue: filters, one open card, answer, skip, 8s outbox with Undo, `aria-live` announcements, ⌘0 / ⌘J / ⇧⌘J.
-- ⌘K palette across sessions, screens, decisions, commands and Settings rows.
-- Dock icon states and badge, one bounce, Dock right-click menu with answer submenus.
-- Menu-bar status ring (Tray) with its answer panel, ⌥⌘J system-wide.
+- Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
+- Dock badge and one bounce.
 
-## 5. Ways in and history
+### 5. Starting a session
 
-- ⌘N sheet, trust prompt, dropping a folder on the window, sidebar or Dock icon, "New session in ▸", ⌥⌘N.
-- `kladler` command (installable from Settings), resume a CLI session (⇧⌘O), Back to CLI (⇧⌘E).
-- History (⌘Y): index of ended sessions with search over titles, transcripts and screens; reopen and continue.
+- ⌘N sheet and the trust prompt for a folder with hooks.
 
-## 6. Reviewing Claude's changes
+### 6. Reviewing Claude's changes
 
-- Review tab per session (⇧⌘R) on top of `git diff`: file list, viewed state stored per session and file hash, "changed since you viewed it", scopes (this turn, since my review, session, branch vs main).
-- Split and unified diff with syntax colours, show more lines, revert hunk.
+- Review tab per session (⇧⌘R) on top of `git diff`: file list and a unified diff with syntax colours.
 - Line comments as drafts; Approve / Request changes sends them to the session as one message.
-- The in-chat approval card opens this view scoped to This turn.
+- The in-chat approval card opens this view.
 
-## 7. Settings and keyboard
+### 7. Logs and crashes
 
-- Settings window (⌘,) with search and the sections from the Settings map, plus Accounts. Klådler settings in one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files.
-- Keyboard rebinding with conflict checks; the `?` shortcuts sheet.
-
-## 8. Teammates' pull requests (Azure DevOps)
-
-- Accounts: sign in with `az login` or a token kept in the macOS keychain (Electron `safeStorage`); pick orgs and repos.
-- PR inbox (⇧⌘P), polled every minute: waiting on you, updated since your review, yours; build and policy status.
-- PR review: the same review view, plus Claude's first read and suggested order from a **read-only** session on the PR branch, draft comments only you see, teammates' threads synced both ways, Post with a vote. Nothing reaches DevOps without Post.
-
-## 9. The rest
-
-- Session menu (model, effort, mode, compact, rename, archive), subagents panel, usage popover and limit banner.
-- Split view (⌘\), breakpoints (inspector sheet below 1200, rail below 960).
-- Update notice and About.
-
-## 10. Logs you can read
-
-- One log file per process: main, and each session's process, rotated by size. A "Reveal logs" menu item and a
-  copy-diagnostics action (versions, settings without secrets, the last lines of each log).
+- One log file per process: main, and each session's process, rotated by size. A "Reveal logs" menu item.
 - Errors that reach the user carry a short id that is also in the log.
+- A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
+  the same way vc's pending work is today.
 
-## 11. Session safety
+## M2 · Comfort
 
-- Crash recovery: a session process that dies is restarted or shown as stopped with its last state, never lost
-  silently. Open cards are settled the same way vc's pending work is today.
-- Resume after a restart: open sessions come back on launch, resumed through the SDK.
-- An audit of what an agent was allowed to do: every approval, permission rule and mode change per session, with
-  who or what allowed it, readable in the session and kept with History.
+Built after M1 has been used for a while, in the order Snuffish misses them.
 
-## 12. Cost and usage
+- **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
+  search over titles, transcripts and screens, reopen and continue.
+- **Review, the rest:** viewed state per file and hash, "changed since you viewed it", scopes (this turn, since my
+  review, session, branch vs main), split diff, show more lines, revert hunk.
+- **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
+  one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
+  sheet.
+- **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
+- **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
+  warning threshold in Settings and the limit banner.
+- **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
+- **Sessions that survive:** open sessions come back on launch, resumed through the SDK; copy-diagnostics.
 
-- Tokens and spend per session and per day from the SDK's usage data, in the session header and the usage popover.
-- Limits shown before they are hit: a threshold in Settings, a warning in Needs you, the banner from step 9.
+## M3 · Teammates' pull requests (Azure DevOps)
 
-## 13. Two machines
+Three slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
+Post.
 
-- Decide whether settings and history sync between the Mac and Snuffish-PC (and how: a folder Snuffish already
-  syncs, or git) or stay per machine on purpose. Record the answer; build only what it needs.
+1. **Read:** Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
+   PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
+   in the same review view as step 6.
+2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
+3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
 
-## 14. Performance budgets
+## Ideas
 
-- Startup time to a usable window, memory per idle session and per busy session, measured in CI on every PR with a
-  budget that fails the build when crossed. Budgets set from the first measurement, tightened by hand.
+Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Visual PR review**, drawn on page *D · Review a teammate's PR* of the [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC):
+  - 1–4: the journey in depth (first read, walking a file with Ask Claude, posting, after the author pushes).
+  - 5 · the lenses: change map (5a), flow step by step (5b), contracts and who relies on them (5c), chapters for a
+    huge PR (5d), test overlay (5e), draw a picture of a selection (5f).
+  - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
+    coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
+    stacked PRs; 6h a summary that follows your scroll.
+- **More ways in:** first-run setup checks, dropping a folder on the window, sidebar or Dock icon, "New session in ▸",
+  ⌥⌘N, the `kladler` command, resume a CLI session (⇧⌘O), Back to CLI (⇧⌘E).
+- **Dock and menu bar, the rest:** Dock icon states, the Dock menu with answer submenus, ⌥⌘J system-wide.
+- **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
+- **Keyboard rebinding** with conflict checks.
+- **Update notice and About.**
+- **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
+  with History.
+- **Two machines:** whether settings and history sync between the Mac and Snuffish-PC, or stay per machine on purpose.
+- **Performance budgets:** startup time and memory per session measured in CI, with a budget that fails the build.
+- **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
+  default).
 
 ## Open questions
 
 - Packaging (picked 2026-12-15): an ad-hoc signed macOS `.app` and a Linux AppImage, no auto-update yet. A Developer ID and notarization can follow without redoing it. Until it lands, notifications stay off on the Mac and the Dock carries the state.
-- Whether approving a review in Klådler should also push and update the PR is a Settings choice, off by default.
