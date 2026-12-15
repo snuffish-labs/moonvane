@@ -49,6 +49,7 @@ changed.
 - Session rows (three lines, ⌘1–9) and the home view.
 - Architecture doc updated for the session model.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
+  ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
 
 ### 3. vc's panes in Klådler
 
