@@ -1,0 +1,153 @@
+/*
+ * Mocka tokens: the roles in DESIGN.md, for Mocha (dark) and Latte (light).
+ *
+ * Every colour is `light-dark(<Latte>, <Mocha>)`, so one line holds both modes and the mode is whatever
+ * `color-scheme` the element resolves to. That follows the system appearance. Electron's
+ * `nativeTheme.themeSource` drives `color-scheme: light dark` too, so the manual override in Settings
+ * (plan step 7) needs nothing here. `data-theme="mocha"` or `"latte"` pins a subtree to one mode.
+ *
+ * Rules use these roles only. Catppuccin hex lives here and nowhere else. tests/contrast.test.ts
+ * reads this file and fails when a pair drops below AA, so re-run it after any change, above all to Latte.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces: elevation is tonal, never a shadow. */
+  --surface: light-dark(#e6e9ef, #181825);
+  --surface-raised: light-dark(#eff1f5, #1e1e2e);
+  --surface-high: light-dark(#dce0e8, #313244);
+
+  /* Lines */
+  --line: light-dark(#dce0e8, #313244);
+  --line-control: light-dark(#828496, #6c7086);
+  --line-frame: light-dark(#acb0be, #585b70);
+  --line-pop: light-dark(#9ca0b0, #45475a);
+  --line-disabled: light-dark(#ccd0da, #313244);
+
+  /* Text. --fg-3 never sits on --surface-high. */
+  --fg: light-dark(#4c4f69, #cdd6f4);
+  --fg-2: light-dark(#5c5f77, #bac2de);
+  --fg-3: light-dark(#65687e, #a6adc8);
+  --fg-disabled: light-dark(#9ca0b0, #6c7086);
+
+  /* Brand */
+  --accent: light-dark(#8737ed, #cba6f7);
+  --pick: light-dark(#8839ef, #cba6f7);
+  --pick-surface: light-dark(#e1d7f4, #3d3652);
+  --focus: light-dark(#687cf1, #b4befe);
+  --primary: light-dark(#8839ef, #cba6f7);
+  --primary-hover: light-dark(#7a22dd, #b893e3);
+  --primary-active: light-dark(#6c00cc, #a581cf);
+  --on-primary: light-dark(#eff1f5, #11111b);
+  --primary-disabled: light-dark(#ccd0da, #313244);
+
+  /* States. Each -surface is the state mixed into base. */
+  --waiting: light-dark(#9f5200, #fab387);
+  --waiting-surface: light-dark(#ede3d7, #41363c);
+  --working: light-dark(#0d57e5, #89b4fa);
+  --working-surface: light-dark(#d6e0f5, #2f364f);
+  --done: light-dark(#047600, #a6e3a1);
+  --done-surface: light-dark(#dae7dd, #343e40);
+  --error: light-dark(#c3002d, #f38ba8);
+  --error-surface: light-dark(#ecd6de, #402f42);
+  --info: light-dark(#006f76, #94e2d5);
+  --info-surface: light-dark(#d5e6ea, #313d49);
+
+  /* vc's names for the same states */
+  --success: var(--done);
+  --success-surface: var(--done-surface);
+  --warning: var(--waiting);
+  --warning-surface: var(--waiting-surface);
+
+  --scrim: light-dark(rgb(76 79 105 / 0.4), rgb(17 17 27 / 0.6));
+
+  /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
+  --code-keyword: light-dark(#7f2be4, #cba6f7);
+  --code-tag: light-dark(#0954e2, #89b4fa);
+  --code-component: light-dark(#006b72, #94e2d5);
+  --code-attr: light-dark(#984c00, #f9e2af);
+  --code-string: light-dark(#007100, #a6e3a1);
+  --code-number: light-dark(#bd2100, #fab387);
+  --code-punct: light-dark(#5d6073, #a6adc8);
+  --code-comment: light-dark(#5d6073, #a6adc8);
+
+  /* Type */
+  --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-xs: 0.6875rem; /* 11 */
+  --text-sm: 0.75rem; /* 12 */
+  --text-base: 0.8125rem; /* 13 */
+  --text-md: 0.90625rem; /* 14.5 */
+  --text-lg: 1.03125rem; /* 16.5 */
+  --text-xl: 1.15625rem; /* 18.5 */
+  --text-2xl: 1.3125rem; /* 21 */
+  --text-3xl: 1.75rem; /* 28, the home composer's question only */
+  --leading-xs: 1.4;
+  --leading-sm: 1.4;
+  --leading-base: 1.5;
+  --leading-md: 1.3;
+  --leading-lg: 1.25;
+  --leading-xl: 1.2;
+  --leading-2xl: 1.15;
+  --leading-3xl: 1.2;
+  --tracking-caps: 0.06em;
+
+  /* Space: 4px × density */
+  --density: 1;
+  --space-half: calc(2px * var(--density));
+  --space-1: calc(4px * var(--density));
+  --space-2: calc(8px * var(--density));
+  --space-3: calc(12px * var(--density));
+  --space-4: calc(16px * var(--density));
+  --space-6: calc(24px * var(--density));
+  --space-8: calc(32px * var(--density));
+  --space-12: calc(48px * var(--density));
+  --space-16: calc(64px * var(--density));
+
+  /* Sizes */
+  --control-sm: 20px;
+  --control-md: 28px;
+  --bar-h: 40px;
+  --ring-sm: 12px; /* pills */
+  --ring-md: 14px; /* session rows, question headers */
+  --ring-lg: 16px; /* menu bar */
+  --pill-h: 20px;
+  --diff-row: 22px;
+  --rail: 44px;
+  --sidebar: 240px;
+  --sidebar-rail: 52px;
+  --drawer: 360px;
+  --review-files: 300px;
+  --pr-preview: 420px;
+  --inspector: 256px;
+  --composer: 680px;
+  --dialog: 560px;
+  --palette: 600px;
+  --settings-nav: 232px;
+
+  /* Shape */
+  --radius-0: 0;
+  --radius-1: 4px;
+  --radius-2: 6px;
+  --radius-full: 999px;
+  --rule: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+}
+
+[data-theme="mocha"] {
+  color-scheme: dark;
+}
+[data-theme="latte"] {
+  color-scheme: light;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --density: 1.25;
+    --control-sm: 24px;
+    --control-md: 36px;
+    --bar-h: 48px;
+  }
+}
