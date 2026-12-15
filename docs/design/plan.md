@@ -38,11 +38,11 @@ every test green. M1 builds on it.
   packages in this repository, not runtime plugins ([decision 0007](../decisions/0007-features-are-packages.md)).
 - **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
   behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
-  the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
+  the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `vc-protocol.ts` and the card socket retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
   Five PRs or more, each leaving the app working:
-  - **0d1. A session host in a `utilityProcess`.** Main forks vc's session (server, Hub, core `Agent` with the vc
+  - ✓ **0d1. A session host in a `utilityProcess`.** Main forks vc's session (server, Hub, core `Agent` with the vc
     feature) with `utilityProcess.fork` instead of spawning `bin/vc`. The window and cards work as before.
-  - **0d2. Cards over a `MessagePort`.** The host posts core `Card`s to main and takes answers back on a port; the
+  - ✓ **0d2. Cards over a `MessagePort`.** The host posts core `Card`s to main and takes answers back on a port; the
     `CardWatcher` WebSocket and `vc-protocol.ts` retire.
   - **0d3. The session API.** A core `Session` (agent, transcript, cards, settings, switching) comes out of vc's Hub;
     the Hub becomes vc's WebSocket adapter on top of it.

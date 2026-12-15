@@ -17,6 +17,17 @@ export type QuestionCard = { id: string; kind: "question"; questions: Question[]
 export type TrustCard = { id: string; kind: "trust"; cwd: string };
 export type Card = ApprovalCard | QuestionCard | TrustCard;
 
+export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
+export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
+export type TrustAnswer = { trusted: boolean };
+export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
+
+/** What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change. */
+export type HostMsg =
+  { type: "cards"; cards: Card[] } | { type: "card"; card: Card } | { type: "card-closed"; id: string };
+/** What Klådler's main process sends a session host: an answer from a notification. */
+export type MainMsg = { type: "answer"; id: string; answer: CardAnswer };
+
 /** One step of a subagent's work: a tool call with its status, or text it wrote. */
 export type SubagentStep =
   | { kind: "tool"; id: string; name: string; detail: string; status: "running" | "done" | "error" }

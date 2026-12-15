@@ -1,29 +1,24 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import WebSocket from "ws";
-import { type CardSocket, CardWatcher } from "../src/card-watcher.js";
+import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
+import { describe, expect, it } from "vitest";
+import { type CardPort, CardWatcher } from "../src/card-watcher.js";
 import { answerFor } from "../src/cards.js";
-import { wsUrlOf } from "../src/shell.js";
-import type { Card, CardServerMsg } from "../src/vc-protocol.js";
 
-/** vc's source in this workspace (or the copy VC_HOME names): the integration tests start its real AppServer and Hub. */
+/** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
 const VC_HOME = process.env.VC_HOME
   ? resolve(process.env.VC_HOME)
   : resolve(import.meta.dirname, "..", "packages", "vc");
 const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME, path)).href);
 
-/** A socket the test drives by hand. */
-class FakeSocket implements CardSocket {
-  sent: string[] = [];
+/** A session's utilityProcess, driven by hand. */
+class FakePort implements CardPort {
+  sent: MainMsg[] = [];
   private handlers: Record<string, ((d?: unknown) => void)[]> = {};
-  send(d: string) {
-    this.sent.push(d);
-  }
-  close() {
-    this.emit("close");
+  postMessage(msg: MainMsg) {
+    this.sent.push(msg);
   }
   on(event: string, fn: (d?: unknown) => void) {
     (this.handlers[event] ??= []).push(fn);
@@ -31,95 +26,88 @@ class FakeSocket implements CardSocket {
   emit(event: string, d?: unknown) {
     for (const fn of this.handlers[event] ?? []) fn(d);
   }
-  server(msg: CardServerMsg | Record<string, unknown>) {
-    this.emit("message", JSON.stringify(msg));
+  host(msg: HostMsg | unknown) {
+    this.emit("message", msg);
   }
 }
 
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
 
-describe("card-watcher.ts with a fake socket", () => {
-  it("follows hello, card and card-closed, and drops cards a later hello lacks", () => {
-    const s = new FakeSocket();
-    const log: string[] = [];
-    const w = new CardWatcher(s, {
-      opened: (c) => log.push(`+${c.id}`),
-      closed: (id) => log.push(`-${id}`),
-      count: (n) => log.push(`#${n}`),
-    });
-    s.server({ type: "hello", cards: [card("a")] });
-    s.server({ type: "card", card: card("b") });
-    s.server({ type: "card", card: card("b") });
-    s.server({ type: "card-closed", id: "a" });
-    s.server({ type: "hello", cards: [card("c")] });
-    s.emit("message", "not json");
+function watch(port: CardPort) {
+  const log: string[] = [];
+  const bad: unknown[] = [];
+  const w = new CardWatcher(
+    port,
+    { opened: (c) => log.push(`+${c.id}`), closed: (id) => log.push(`-${id}`), count: (n) => log.push(`#${n}`) },
+    (d) => bad.push(d),
+  );
+  return { w, log, bad };
+}
+
+describe("card-watcher.ts with a fake port", () => {
+  it("follows the card list, card and card-closed, drops cards a later list lacks, and reports bad messages", () => {
+    const p = new FakePort();
+    const { w, log, bad } = watch(p);
+    p.host({ type: "cards", cards: [card("a")] });
+    p.host({ type: "card", card: card("b") });
+    p.host({ type: "card", card: card("b") });
+    p.host({ type: "card-closed", id: "a" });
+    p.host({ type: "cards", cards: [card("c")] });
+    p.host("not a message");
+    p.host({ type: "card" });
     expect(log).toEqual(["+a", "#1", "+b", "#2", "-a", "#1", "-b", "#0", "+c", "#1"]);
+    expect(bad).toEqual(["not a message", { type: "card" }]);
     expect(w.cards.map((c) => c.id)).toEqual(["c"]);
   });
 
-  it("sends an answer only for an open card; a closed socket closes every card", () => {
-    const s = new FakeSocket();
-    const closed: string[] = [];
-    const w = new CardWatcher(s, { opened: () => {}, closed: (id) => closed.push(id) });
-    s.server({ type: "card", card: card("a") });
+  it("sends an answer only for an open card; the process exiting closes every card", () => {
+    const p = new FakePort();
+    const { w, log } = watch(p);
+    p.host({ type: "card", card: card("a") });
     expect(w.answer({ type: "answer", id: "zz", answer: { decision: "allow" } })).toBe(false);
-    expect(w.answer(answerFor(w.card("a")!, 0)!)).toBe(true);
-    expect(JSON.parse(s.sent[0]!)).toEqual({ type: "answer", id: "a", answer: { decision: "allow" } });
-    s.close();
-    expect(closed).toEqual(["a"]);
+    const open = w.card("a");
+    const msg = open ? answerFor(open, 0) : null;
+    expect(msg && w.answer(msg)).toBe(true);
+    expect(p.sent).toEqual([{ type: "answer", id: "a", answer: { decision: "allow" } }]);
+    p.emit("exit");
+    expect(log.at(-2)).toBe("-a");
     expect(w.cards).toEqual([]);
   });
 });
 
 // vc's own types are not visible from here; the shapes used are the few calls below.
-type VcServer = {
-  url: string;
-  listen(port: number): Promise<number>;
-  close(): Promise<void>;
-  screenUrl(id: string): string;
+type VcHub = {
+  cards: { cards(): Card[]; canUseTool(tool: string, input: unknown, opts: unknown): Promise<unknown> };
+  connect(client: { send(m: unknown): void }): void;
+  disconnect(client: { send(m: unknown): void }): void;
 };
-type VcHub = { cards: { cards(): Card[]; canUseTool(tool: string, input: unknown, opts: unknown): Promise<unknown> } };
 
-describe("card-watcher.ts against a real vc server", () => {
-  let server: VcServer;
-  let hub: VcHub;
-
-  beforeEach(async () => {
-    const { AppServer } = await vcModule("src/server/http/http.ts");
+describe("card-watcher.ts against vc's real Hub over its host port", () => {
+  async function session() {
     const { Hub } = await vcModule("src/server/session/hub.ts");
     const { SessionFiles } = await vcModule("src/server/session/session-files.ts");
+    const { connectHostPort } = await vcModule("src/server/host-port.ts");
     const root = mkdtempSync(join(tmpdir(), "kladler-test-"));
-    const web = join(root, "web-dist");
-    const runtime = join(root, "runtime-dist");
-    mkdirSync(web, { recursive: true });
-    mkdirSync(runtime, { recursive: true });
-    writeFileSync(join(web, "index.html"), "<!DOCTYPE html><div id=root></div>");
-    writeFileSync(join(runtime, "runtime.js"), "");
-    writeFileSync(join(runtime, "frame.css"), "");
-    hub = new Hub({
+    const hub: VcHub = new Hub({
       files: new SessionFiles(root, "app-session"),
       context: { cwd: "/repo", forkOf: null, sessionId: null },
-      screenUrl: (id: string) => server.screenUrl(id),
+      screenUrl: (id: string) => id,
       graceMs: 30,
     });
-    server = new AppServer({ hub, screenCap: "c".repeat(32), webDist: web, runtimeDist: runtime });
-    await server.listen(0);
-  });
-
-  afterEach(async () => {
-    await server.close();
-  });
-
-  /** The main process's socket: Node's `ws`, which sends no Origin. */
-  const connect = () =>
-    new Promise<WebSocket>((resolve, reject) => {
-      const ws = new WebSocket(wsUrlOf(server.url));
-      ws.once("open", () => resolve(ws));
-      ws.once("error", reject);
+    // The two ends of the utilityProcess's port: vc's parentPort and main's UtilityProcess.
+    const main = new FakePort();
+    let toHost: ((e: { data: unknown }) => void) | undefined;
+    main.postMessage = (msg) => toHost?.({ data: structuredClone(msg) });
+    connectHostPort(hub, {
+      postMessage: (msg: HostMsg) => main.host(structuredClone(msg)),
+      on: (_event: "message", fn: (e: { data: unknown }) => void) => {
+        toHost = fn;
+      },
     });
+    return { hub, main };
+  }
 
-  const signal = () => new AbortController().signal;
-  const ask = () =>
+  const ask = (hub: VcHub) =>
     hub.cards.canUseTool(
       "AskUserQuestion",
       {
@@ -135,49 +123,44 @@ describe("card-watcher.ts against a real vc server", () => {
           },
         ],
       },
-      { signal: signal(), toolUseID: "t" },
+      { signal: new AbortController().signal, toolUseID: "t" },
     );
 
   it("answers a question card from the main process", async () => {
     const opened: Card[] = [];
     const closed: string[] = [];
-    const ws = await connect();
-    const w = new CardWatcher(ws, { opened: (c) => opened.push(c), closed: (id) => closed.push(id) });
-    await expect.poll(() => hub.cards.cards().length === 0 && opened.length === 0).toBe(true);
-    const result = ask();
+    const s = await session();
+    const w = new CardWatcher(s.main, { opened: (c) => opened.push(c), closed: (id) => closed.push(id) }, () => {});
+    // The list posted on connect came before the watcher here; vc's real host posts it after main listens.
+    const result = ask(s.hub);
     await expect.poll(() => opened.length).toBe(1);
-    expect(w.answer(answerFor(opened[0]!, 1)!)).toBe(true);
+    const first = opened[0];
+    const msg = first ? answerFor(first, 1) : null;
+    expect(msg && w.answer(msg)).toBe(true);
     expect(await result).toMatchObject({
       behavior: "allow",
       updatedInput: { answers: { "Which layout?": "Rail right" } },
     });
-    await expect.poll(() => closed).toEqual([opened[0]!.id]);
-    w.close();
+    await expect.poll(() => closed).toEqual([first?.id]);
   });
 
   it("keeps a card open while only the main process is connected (window closed or hidden)", async () => {
-    const tab = await connect();
-    const ws = await connect();
-    const w = new CardWatcher(ws, { opened: () => {}, closed: () => {} });
+    const s = await session();
+    const tab = { send: () => {} };
+    s.hub.connect(tab);
+    const w = new CardWatcher(s.main, { opened: () => {}, closed: () => {} }, () => {});
     let settled = false;
-    const result = ask().then((r) => {
+    const result = ask(s.hub).then((r) => {
       settled = true;
       return r;
     });
     await expect.poll(() => w.cards.length).toBe(1);
-    tab.close();
+    s.hub.disconnect(tab);
     await new Promise((r) => setTimeout(r, 120));
     expect(settled).toBe(false);
-    w.answer(answerFor(w.cards[0]!, 0)!);
+    const open = w.cards[0];
+    const msg = open ? answerFor(open, 0) : null;
+    if (msg) w.answer(msg);
     expect(await result).toMatchObject({ behavior: "allow" });
-    w.close();
-  });
-
-  it("without it, the last tab going denies the card (the case the main process's socket prevents)", async () => {
-    const tab = await connect();
-    const result = ask();
-    await expect.poll(() => hub.cards.cards().length).toBe(1);
-    tab.close();
-    expect(await result).toMatchObject({ behavior: "deny" });
   });
 });

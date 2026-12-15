@@ -26,12 +26,6 @@ export function vcUrlFrom(stdout: string): string | null {
   return port > 0 && port < 65536 ? url : null;
 }
 
-/** The WebSocket the main process opens beside the window: vc's own `/ws`, the same Host. */
-export function wsUrlOf(appUrl: string): string {
-  const u = new URL(appUrl);
-  return `ws://${u.host}/ws`;
-}
-
 /** vc's arguments: the window replaces the browser, so always `--no-open`, then the user's own (`--continue`, …). */
 export function vcArgs(extra: readonly string[] = []): string[] {
   return ["--no-open", ...extra.filter((a) => a !== "--no-open")];

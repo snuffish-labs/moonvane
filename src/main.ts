@@ -1,26 +1,15 @@
-// Klådler: an Electron window around vc. The main process runs vc's session host (`vc --no-open`) in a
-// utilityProcess in a project folder,
-// loads its URL, and keeps a socket of its own to vc so that cards reach the user as notifications
-// while the window is hidden, minimised or behind another app.
+// Klådler: an Electron window around vc. The main process runs vc's session (`vc --no-open`) in a utilityProcess in a
+// project folder, loads its URL, and follows its cards over the process's port so that they reach the user as
+// notifications while the window is hidden, minimised or behind another app.
 
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, Menu, Notification, shell, type UtilityProcess, utilityProcess } from "electron";
-import WebSocket from "ws";
 import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
-import {
-  onWindowClose,
-  opensExternally,
-  shouldNotify,
-  staysInWindow,
-  vcArgs,
-  vcBin,
-  vcUrlFrom,
-  wsUrlOf,
-} from "./shell.js";
+import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom } from "./shell.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,7 +37,6 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 
 let win: BrowserWindow | null = null;
 let vc: UtilityProcess | null = null;
-let watcher: CardWatcher | null = null;
 let quitting = false;
 /** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
 const notices = new Map<string, Notification>();
@@ -83,6 +71,8 @@ function startVc(cwd: string, extra: string[]): Promise<string> {
     },
   );
   vc = child;
+  // Before the first message: the session posts its open cards as soon as it listens.
+  watchCards(child);
   child.once("spawn", () => log.info(`vc started in ${cwd} (pid ${child.pid})`));
   const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
   if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
@@ -160,46 +150,46 @@ function clearNotices(): void {
   notices.clear();
 }
 
-function watchCards(url: string): void {
-  const socket = new WebSocket(wsUrlOf(url));
-  const w = new CardWatcher(socket, {
-    opened(card) {
-      if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-        return;
-      // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
-      app.dock?.bounce("informational");
-      if (!Notification.isSupported()) return;
-      const notice = noticeFor(card);
-      const n = new Notification({
-        title: notice.title,
-        body: notice.body,
-        actions: notice.actions.map((text) => ({ type: "button" as const, text })),
-      });
-      n.on("failed", (_e, error) => log.error("notification failed", error));
-      n.on("click", () => showWindow());
-      n.on("action", (_e, index) => {
-        const open = w.card(card.id);
-        const msg = open ? answerFor(open, index) : null;
-        if (!msg || !w.answer(msg)) showWindow();
-      });
-      notices.set(card.id, n);
-      n.show();
+function watchCards(child: UtilityProcess): void {
+  const w = new CardWatcher(
+    child,
+    {
+      opened(card) {
+        if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
+          return;
+        // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
+        app.dock?.bounce("informational");
+        if (!Notification.isSupported()) return;
+        const notice = noticeFor(card);
+        const n = new Notification({
+          title: notice.title,
+          body: notice.body,
+          actions: notice.actions.map((text) => ({ type: "button" as const, text })),
+        });
+        n.on("failed", (_e, error) => log.error("notification failed", error));
+        n.on("click", () => showWindow());
+        n.on("action", (_e, index) => {
+          const open = w.card(card.id);
+          const msg = open ? answerFor(open, index) : null;
+          if (!msg || !w.answer(msg)) showWindow();
+        });
+        notices.set(card.id, n);
+        n.show();
+      },
+      closed(id) {
+        notices.get(id)?.close();
+        notices.delete(id);
+      },
+      count(n) {
+        app.setBadgeCount(n);
+      },
     },
-    closed(id) {
-      notices.get(id)?.close();
-      notices.delete(id);
-    },
-    count(n) {
-      app.setBadgeCount(n);
-    },
-  });
-  socket.on("error", (err) => log.error("card socket", err));
-  watcher = w;
+    (data) => log.warn(`ignored a message from vc's session: ${JSON.stringify(data).slice(0, 200)}`),
+  );
 }
 
 app.on("before-quit", () => {
   quitting = true;
-  watcher?.close();
   clearNotices();
   // kill() is SIGTERM on POSIX: vc denies open cards and closes Claude Code (src/server/cli/lifecycle.ts).
   vc?.kill();
@@ -229,7 +219,6 @@ app.whenReady().then(async () => {
   try {
     const url = await startVc(dir, vcPassThrough(argv));
     win = createWindow(url);
-    watchCards(url);
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

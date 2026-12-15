@@ -1,6 +1,6 @@
+import type { Card, QuestionCard } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
 import { answerFor, MAX_NOTICE_ACTIONS, noticeFor } from "../src/cards.js";
-import type { Card, QuestionCard } from "../src/vc-protocol.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 0): QuestionCard => ({

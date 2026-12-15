@@ -1,37 +1,47 @@
-// Klådler: the main process's own connection to vc, which keeps the open cards and answers them.
+// Klådler: the main process's view of a session's open cards, over the port of the utilityProcess it runs in.
 
-import type { AnswerMsg, Card, CardServerMsg } from "./vc-protocol.js";
+import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
 
-/** The part of a WebSocket the watcher uses: `ws`'s client and a test fake both fit. */
-export type CardSocket = {
-  send(data: string): void;
-  close(): void;
+/** The part of a session's utilityProcess the watcher uses: Electron's `UtilityProcess` and a test fake both fit. */
+export type CardPort = {
+  postMessage(msg: MainMsg): void;
   on(event: "message", fn: (data: unknown) => void): unknown;
-  on(event: "close", fn: () => void): unknown;
+  on(event: "exit", fn: () => void): unknown;
 };
 
 export type CardEvents = {
-  /** A card opened that this watcher had not seen (a hello's cards count too). */
+  /** A card opened that this watcher had not seen (the first list's cards count too). */
   opened(card: Card): void;
-  /** A card was answered here or in the window, or denied by the server. */
+  /** A card was answered here or in the window, or denied by the session. */
   closed(id: string): void;
   /** How many cards are open now, after each change. */
   count?(n: number): void;
 };
 
+/** A message from the session host, checked where it enters; null for anything else. */
+function hostMsgOf(data: unknown): HostMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type === "cards" && Array.isArray(m.cards)) return { type: "cards", cards: m.cards as Card[] };
+  if (m.type === "card" && typeof m.card === "object" && m.card !== null) return { type: "card", card: m.card as Card };
+  if (m.type === "card-closed" && typeof m.id === "string") return { type: "card-closed", id: m.id };
+  return null;
+}
+
 /**
- * Follows `hello`, `card` and `card-closed` on one socket. vc counts the socket as a tab, so while it is
- * open a hidden or minimised window does not end the open cards (`tab-lost` waits for the last tab).
+ * Follows the open cards of one session (plan 0d2). The session counts main as a tab, so a hidden or closed window
+ * does not end its cards; when the process exits, every card closes.
  */
 export class CardWatcher {
   private open = new Map<string, Card>();
 
   constructor(
-    private socket: CardSocket,
+    private port: CardPort,
     private events: CardEvents,
+    private onBadMessage: (data: unknown) => void,
   ) {
-    socket.on("message", (data) => this.onMessage(data));
-    socket.on("close", () => this.reset([]));
+    port.on("message", (data) => this.onMessage(data));
+    port.on("exit", () => this.reset([]));
   }
 
   get cards(): Card[] {
@@ -43,29 +53,21 @@ export class CardWatcher {
   }
 
   /** Sends an answer for an open card; false when the card is gone (answered elsewhere first). */
-  answer(msg: AnswerMsg): boolean {
+  answer(msg: MainMsg): boolean {
     if (!this.open.has(msg.id)) return false;
-    this.socket.send(JSON.stringify(msg));
+    this.port.postMessage(msg);
     return true;
   }
 
-  close(): void {
-    this.socket.close();
-  }
-
   private onMessage(data: unknown): void {
-    let msg: CardServerMsg;
-    try {
-      msg = JSON.parse(String(data)) as CardServerMsg;
-    } catch {
-      return;
-    }
-    if (msg.type === "hello" && "cards" in msg) this.reset(msg.cards);
-    else if (msg.type === "card" && "card" in msg) this.add(msg.card);
-    else if (msg.type === "card-closed" && "id" in msg) this.remove(msg.id);
+    const msg = hostMsgOf(data);
+    if (!msg) this.onBadMessage(data);
+    else if (msg.type === "cards") this.reset(msg.cards);
+    else if (msg.type === "card") this.add(msg.card);
+    else this.remove(msg.id);
   }
 
-  /** A hello is the whole list: cards it lacks closed while we were away. */
+  /** A list is the whole set: cards it lacks closed meanwhile. */
   private reset(cards: Card[]): void {
     const ids = new Set(cards.map((c) => c.id));
     for (const id of [...this.open.keys()]) if (!ids.has(id)) this.remove(id);

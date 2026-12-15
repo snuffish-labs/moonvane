@@ -43,13 +43,18 @@ export {
   toUIMessages,
 } from "./history.js";
 export type {
+  ApprovalAnswer,
   ApprovalCard,
   BashResult,
   Card,
+  CardAnswer,
   EffortLevel,
+  HostMsg,
   ImageInput,
+  MainMsg,
   ModelOption,
   Question,
+  QuestionAnswer,
   QuestionCard,
   QuestionOption,
   RateLimit,
@@ -59,6 +64,7 @@ export type {
   SubagentInfo,
   SubagentStatus,
   SubagentStep,
+  TrustAnswer,
   TrustCard,
   UsageInfo,
 } from "./protocol.js";
