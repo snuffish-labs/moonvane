@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { missingBuild } from "./args.js";
 import { resolveChrome } from "../screens/browser.js";
-import { loadToken, STRIPPED_CREDENTIALS } from "./env.js";
+import { loadToken, STRIPPED_CREDENTIALS } from "@kladler/core";
 import { browserCommand } from "./open.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";

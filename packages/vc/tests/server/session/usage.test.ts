@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rateLimitReading, sumModelUsage } from "../../../src/server/agent/agent.js";
+import { rateLimitReading, sumModelUsage } from "@kladler/core";
 import { Hub } from "../../../src/server/session/hub.js";
 import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";

@@ -1,6 +1,6 @@
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { Agent, buildOptions, type AgentConfig } from "../../../src/server/agent/agent.js";
+import { Agent, type AgentConfig, buildOptions } from "@kladler/core";
 import { bashContext, bashWriteTargets, capOutput, runShell } from "../../../src/server/agent/bash.js";
 import { rewindPoint, toUIMessages } from "../../../src/server/session/history.js";
 import { Hub, type AgentLike, type Client, type SwitchTarget } from "../../../src/server/session/hub.js";
@@ -257,7 +257,7 @@ describe("rewind", () => {
   });
 
   it("the agent resumes the fork at the cut and stamps its own message ids", () => {
-    const cfg = { claudePath: "c", env: {}, cwd: "/w", forkOf: SID, resumeAt: "r1", trusted: true, appendPrompt: "", mcp: {} as never, canUseTool: (async () => ({})) as never, threadId: "t" } as AgentConfig;
+    const cfg = { claudePath: "c", env: {}, cwd: "/w", forkOf: SID, resumeAt: "r1", trusted: true, appendPrompt: "", mcpServers: {}, canUseTool: (async () => ({})) as never, threadId: "t" } as AgentConfig;
     expect(buildOptions(cfg)).toMatchObject({ resume: SID, forkSession: true, resumeSessionAt: "r1" });
     expect(buildOptions({ ...cfg, resumeAt: null })).not.toHaveProperty("resumeSessionAt");
 

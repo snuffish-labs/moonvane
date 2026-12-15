@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildSdkEnv, loadToken } from "../../src/server/cli/env.js";
+import { buildSdkEnv, loadToken } from "@kladler/core";
 import { claudePath } from "../../src/server/cli/main.js";
 
 /**
