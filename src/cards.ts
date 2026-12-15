@@ -1,0 +1,53 @@
+// Klådler: what a vc card looks like as a desktop notification, and the answer each of its buttons sends.
+// No Electron import here, so Vitest runs it in plain Node.
+
+import type { AnswerMsg, Card } from "./vc-protocol.js";
+
+/** A notification for one card. `actions[i]` is the button text; `answer(i)` is what pressing it sends. */
+export type CardNotice = {
+  cardId: string;
+  title: string;
+  body: string;
+  actions: string[];
+};
+
+/** macOS shows at most a handful of buttons before it folds them away; past this, the window answers. */
+export const MAX_NOTICE_ACTIONS = 4;
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * The notice for a card. Buttons only where one press is a whole answer: Allow and Deny on an approval
+ * (Always adds a rule, so it stays in the window), and the options of a card with one single-select
+ * question. A trust prompt, several questions or a multi-select question open the window instead.
+ */
+export function noticeFor(card: Card): CardNotice {
+  if (card.kind === "approval") {
+    return { cardId: card.id, title: `Claude wants to use ${card.tool}`, body: cut(card.detail, 200), actions: ["Allow", "Deny"] };
+  }
+  if (card.kind === "trust") {
+    return { cardId: card.id, title: "Trust this folder?", body: cut(card.cwd, 200), actions: [] };
+  }
+  const [first] = card.questions;
+  if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
+  const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;
+  const body = card.questions.length > 1 ? `${cut(first.question, 160)} (+${card.questions.length - 1} more)` : cut(first.question, 200);
+  return {
+    cardId: card.id,
+    title: first.header ? cut(first.header, 60) : "Claude has a question",
+    body,
+    actions: oneTap ? first.options.map((o) => cut(o.label, 40)) : [],
+  };
+}
+
+/** The message that answers `card` with notice button `index`; null when that button does not exist. */
+export function answerFor(card: Card, index: number): AnswerMsg | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (card.kind === "approval") {
+    if (index > 1) return null;
+    return { type: "answer", id: card.id, answer: { decision: index === 0 ? "allow" : "deny" } };
+  }
+  if (card.kind !== "question" || noticeFor(card).actions.length <= index) return null;
+  const q = card.questions[0]!;
+  return { type: "answer", id: card.id, answer: { answers: { [q.question]: q.options[index]!.label } } };
+}

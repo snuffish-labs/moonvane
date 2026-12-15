@@ -1,0 +1,178 @@
+// Klådler: an Electron window around vc. The main process starts `vc --no-open` in a project folder,
+// loads its URL, and keeps a socket of its own to vc so that cards reach the user as notifications
+// while the window is hidden, minimised or behind another app.
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { app, BrowserWindow, dialog, Notification, shell } from "electron";
+import WebSocket from "ws";
+import { answerFor, noticeFor } from "./cards.js";
+import { CardWatcher } from "./card-watcher.js";
+import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom, wsUrlOf } from "./shell.js";
+
+/** This repository: main.js runs from dist/. */
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+let win: BrowserWindow | null = null;
+let vc: ChildProcess | null = null;
+let watcher: CardWatcher | null = null;
+let quitting = false;
+/** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
+const notices = new Map<string, Notification>();
+
+/** `--dir <path>` or KLADLER_DIR, else ask. Everything after `--` goes to vc. */
+async function projectDir(argv: string[]): Promise<string | null> {
+  const i = argv.indexOf("--dir");
+  if (i >= 0 && argv[i + 1]) return argv[i + 1]!;
+  if (process.env.KLADLER_DIR) return process.env.KLADLER_DIR;
+  const r = await dialog.showOpenDialog({ title: "Open a project in Klådler", properties: ["openDirectory"] });
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+function vcPassThrough(argv: string[]): string[] {
+  const i = argv.indexOf("--");
+  return i >= 0 ? argv.slice(i + 1) : [];
+}
+
+/**
+ * Starts vc and resolves its URL. vc runs on Electron's own Node (ELECTRON_RUN_AS_NODE), so a Finder
+ * launch needs no Node on PATH; KLADLER_NODE names another Node binary.
+ */
+function startVc(cwd: string, extra: string[]): Promise<string> {
+  const node = process.env.KLADLER_NODE ?? process.execPath;
+  const env = { ...process.env, ...(process.env.KLADLER_NODE ? {} : { ELECTRON_RUN_AS_NODE: "1" }) };
+  const child = spawn(node, [vcBin(root, process.env), ...vcArgs(extra)], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  vc = child;
+  let err = "";
+  child.stderr?.on("data", (d: Buffer) => {
+    process.stderr.write(d);
+    err = (err + d.toString()).slice(-2000);
+  });
+  return new Promise((resolve, reject) => {
+    let out = "";
+    child.stdout?.on("data", (d: Buffer) => {
+      process.stdout.write(d);
+      out += d.toString();
+      const url = vcUrlFrom(out);
+      if (url) resolve(url);
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      vc = null;
+      reject(new Error(err.trim() || `vc exited (${code}) before it printed its URL`));
+      if (!quitting) app.quit();
+    });
+  });
+}
+
+function createWindow(url: string): BrowserWindow {
+  const w = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    title: "Klådler",
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
+      // the moment it is shown again.
+      backgroundThrottling: false,
+    },
+  });
+  w.once("ready-to-show", () => w.show());
+  w.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (opensExternally(target)) void shell.openExternal(target);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (e, target) => {
+    if (staysInWindow(target, url)) return;
+    e.preventDefault();
+    if (opensExternally(target)) void shell.openExternal(target);
+  });
+  w.on("close", (e) => {
+    if (onWindowClose(process.platform, quitting) === "hide") {
+      e.preventDefault();
+      w.hide();
+    }
+  });
+  w.on("closed", () => (win = null));
+  // Showing the window answers nothing; the user answers in the card there.
+  w.on("focus", () => clearNotices());
+  void w.loadURL(url);
+  return w;
+}
+
+function showWindow(): void {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function clearNotices(): void {
+  for (const n of notices.values()) n.close();
+  notices.clear();
+}
+
+function watchCards(url: string): void {
+  const socket = new WebSocket(wsUrlOf(url));
+  const w = new CardWatcher(socket, {
+    opened(card) {
+      if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() })) return;
+      // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
+      app.dock?.bounce("informational");
+      if (!Notification.isSupported()) return;
+      const notice = noticeFor(card);
+      const n = new Notification({
+        title: notice.title,
+        body: notice.body,
+        actions: notice.actions.map((text) => ({ type: "button" as const, text })),
+      });
+      n.on("failed", (_e, error) => process.stderr.write(`Klådler: notification failed: ${error}\n`));
+      n.on("click", () => showWindow());
+      n.on("action", (_e, index) => {
+        const open = w.card(card.id);
+        const msg = open ? answerFor(open, index) : null;
+        if (!msg || !w.answer(msg)) showWindow();
+      });
+      notices.set(card.id, n);
+      n.show();
+    },
+    closed(id) {
+      notices.get(id)?.close();
+      notices.delete(id);
+    },
+    count(n) {
+      app.setBadgeCount(n);
+    },
+  });
+  socket.on("error", (err) => process.stderr.write(`Klådler: card socket: ${err.message}\n`));
+  watcher = w;
+}
+
+app.on("before-quit", () => {
+  quitting = true;
+  watcher?.close();
+  clearNotices();
+  // vc denies open cards and closes Claude Code on SIGTERM (src/server/cli/lifecycle.ts).
+  vc?.kill("SIGTERM");
+});
+
+app.on("activate", () => showWindow());
+app.on("window-all-closed", () => app.quit());
+
+app.whenReady().then(async () => {
+  const argv = process.argv.slice(app.isPackaged ? 1 : 2);
+  const dir = await projectDir(argv);
+  if (!dir) return app.quit();
+  try {
+    const url = await startVc(dir, vcPassThrough(argv));
+    win = createWindow(url);
+    watchCards(url);
+  } catch (err) {
+    dialog.showErrorBox("Klådler could not start vc", err instanceof Error ? err.message : String(err));
+    app.quit();
+  }
+});

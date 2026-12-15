@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom, wsUrlOf } from "../src/shell.js";
+
+describe("shell.ts", () => {
+  it("finds vc's URL line once it is complete, loopback only", () => {
+    expect(vcUrlFrom("Visual Companion: http://127.0.0.1:5173")).toBeNull();
+    expect(vcUrlFrom("Warning: x\nVisual Companion: http://127.0.0.1:5173/\nOpen the URL")).toBe("http://127.0.0.1:5173/");
+    expect(vcUrlFrom("Visual Companion: http://evil.example:80/\n")).toBeNull();
+    expect(vcUrlFrom("Visual Companion: http://127.0.0.1:99999/\n")).toBeNull();
+  });
+
+  it("finds vc in VC_HOME, else in a visual-companion checkout next to this one", () => {
+    expect(vcBin("/p/kladler", {})).toBe("/p/visual-companion/bin/vc");
+    expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" })).toBe("/opt/vc/bin/vc");
+  });
+
+  it("opens the card socket on vc's own /ws", () => {
+    expect(wsUrlOf("http://127.0.0.1:5173/")).toBe("ws://127.0.0.1:5173/ws");
+  });
+
+  it("always passes --no-open, once", () => {
+    expect(vcArgs()).toEqual(["--no-open"]);
+    expect(vcArgs(["--continue", "--no-open"])).toEqual(["--no-open", "--continue"]);
+  });
+
+  it("keeps only vc's origin in the window and hands http(s) links out", () => {
+    const app = "http://127.0.0.1:5173/";
+    expect(staysInWindow("http://127.0.0.1:5173/?x=1", app)).toBe(true);
+    expect(staysInWindow("http://127.0.0.1:5174/", app)).toBe(false);
+    expect(staysInWindow("not a url", app)).toBe(false);
+    expect(opensExternally("https://example.com/")).toBe(true);
+    expect(opensExternally("file:///etc/passwd")).toBe(false);
+    expect(opensExternally("javascript:alert(1)")).toBe(false);
+  });
+
+  it("notifies unless the window is shown, restored and focused", () => {
+    expect(shouldNotify({ visible: true, minimized: false, focused: true })).toBe(false);
+    expect(shouldNotify({ visible: true, minimized: true, focused: false })).toBe(true);
+    expect(shouldNotify({ visible: false, minimized: false, focused: false })).toBe(true);
+    expect(shouldNotify({ visible: true, minimized: false, focused: false })).toBe(true);
+  });
+
+  it("closing hides on macOS until the app quits, and quits elsewhere", () => {
+    expect(onWindowClose("darwin", false)).toBe("hide");
+    expect(onWindowClose("darwin", true)).toBe("quit");
+    expect(onWindowClose("win32", false)).toBe("quit");
+    expect(onWindowClose("linux", false)).toBe("quit");
+  });
+});
