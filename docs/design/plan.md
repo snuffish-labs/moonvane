@@ -111,5 +111,5 @@ every test green. Steps 2 onwards build on it.
 
 ## Open questions
 
-- Signing and packaging stay Snuffish's call; until then notifications stay off and the Dock carries the state.
+- Packaging (picked 2026-12-15): an ad-hoc signed macOS `.app` and a Linux AppImage, no auto-update yet. A Developer ID and notarization can follow without redoing it. Until it lands, notifications stay off on the Mac and the Dock carries the state.
 - Whether approving a review in Klådler should also push and update the PR is a Settings choice, off by default.

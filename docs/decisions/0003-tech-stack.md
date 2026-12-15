@@ -22,6 +22,7 @@ sets the core in code, the stack is written down so agents don't reopen it PR by
 | Storage | SQLite for history and search; plain JSON for settings a person can edit; Claude Code's own files read where they live, never copied | History needs full-text search; settings should stay hand-editable. The SQLite binding (Node's built-in `node:sqlite` or a native module) is picked in the History step against the Electron version of the day. |
 | Repo and tooling | npm workspaces (from phase 0b), Biome, Knip, Vitest, Playwright | Already in place (0001); workspaces come when vc and the core share code. |
 | Platforms | macOS and Linux | Snuffish's two machines. Windows is not a target. |
+| Packaging | An ad-hoc signed macOS `.app` and a Linux AppImage; no auto-update yet | Free, and fixes notifications on the Mac. A Developer ID and notarization can come later on the same packaging. |
 
 ## Consequences
 
