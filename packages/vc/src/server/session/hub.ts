@@ -10,7 +10,7 @@ import type { FoundScreens } from "../screens/screen-log.js";
 import { headSha } from "../util/git.js";
 import { ContractStore } from "../decisions/contract.js";
 import { decisionLog } from "../decisions/decision-log.js";
-import type { EditInput } from "../agent/agent.js";
+import type { EditInput } from "../agent/hooks.js";
 import type { HubCore } from "./hub-core.js";
 import { ScreenController } from "./screen-controller.js";
 import { SettingsController } from "./settings-controller.js";

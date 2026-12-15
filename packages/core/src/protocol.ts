@@ -1,5 +1,5 @@
-// The shapes the core shares with a page: cards, subagents and transcript messages. No runtime imports, so a browser bundle and its
-// typecheck can use it (`@kladler/core/protocol`).
+// The shapes the core shares with a page: cards, subagents, transcript messages, the session's model and usage, and
+// past sessions. No runtime imports, so a browser bundle and its typecheck can use it (`@kladler/core/protocol`).
 
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
@@ -65,3 +65,64 @@ export const NOTICE_FLAG = "vcNotice";
 /** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */
 export const BASH_FLAG = "vcBash";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
+
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+/** A model the session can switch to, from the SDK's supportedModels(). */
+export type ModelOption = {
+  value: string;
+  displayName: string;
+  description: string;
+  resolvedModel: string | null;
+  efforts: EffortLevel[];
+};
+
+/** A plan rate-limit window (claude.ai subscription), from the SDK's rate_limit_event. */
+export type RateLimit = {
+  window: string;
+  utilization: number | null;
+  resetsAt: number | null;
+  status: "allowed" | "allowed_warning" | "rejected";
+};
+
+/** Session usage for the top-bar meter. Costs are the SDK's API-price estimates, not a bill. */
+export type UsageInfo = {
+  model: string | null;
+  /** How full the context window is, from getContextUsage. */
+  context: { tokens: number; max: number; percent: number } | null;
+  costUsd: number;
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  turns: number;
+  lastTurnMs: number | null;
+  /** Latest reading per window (five_hour, seven_day, ...). */
+  rateLimits: RateLimit[];
+};
+
+export const EMPTY_USAGE: UsageInfo = {
+  model: null,
+  context: null,
+  costUsd: 0,
+  tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  turns: 0,
+  lastTurnMs: null,
+  rateLimits: [],
+};
+
+/** A slash command or skill the session offers, for the composer's `/` menu. */
+export type SlashCommandInfo = { name: string; description: string; argumentHint: string };
+
+/** A past Claude Code session from its stored transcript. */
+export type StoredSession = {
+  sessionId: string;
+  title: string;
+  cwd: string;
+  lastModified: number;
+  gitBranch: string | null;
+};
+
+/** A past session whose conversation mentions the searched words, with the words in context. */
+export type SessionMatch = { sessionId: string; snippet: string };
+
+/** Shortest query the content search runs for; shorter ones match almost every session. */
+export const SEARCH_MIN = 2;

@@ -1,13 +1,18 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findTranscript, sessionCwd } from "../../../src/server/session/cwd.js";
-import { tempDir } from "../helpers.js";
+import { findTranscript, sessionCwd } from "../src/cwd.js";
+
+const tempDir = () => mkdtempSync(join(tmpdir(), "core-cwd-"));
 
 const ID = "3f21c524-468e-4cbf-aa17-2f754f1e0709";
 
-describe("server/cwd.ts", () => {
-  function projects(dirs: string[], lines: string[] = [JSON.stringify({ type: "queue-operation" }), JSON.stringify({ cwd: "/tmp/wt-with-dash/x" })]) {
+describe("cwd.ts", () => {
+  function projects(
+    dirs: string[],
+    lines: string[] = [JSON.stringify({ type: "queue-operation" }), JSON.stringify({ cwd: "/tmp/wt-with-dash/x" })],
+  ) {
     const root = tempDir();
     for (const d of dirs) {
       mkdirSync(join(root, d));

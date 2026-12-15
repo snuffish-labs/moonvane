@@ -16,9 +16,10 @@ export function findTranscript(id: string, root = PROJECTS_ROOT): string {
     .filter((d) => d.isDirectory())
     .map((d) => join(root, d.name, `${id}.jsonl`))
     .filter((f) => existsSync(f));
-  if (hits.length === 0) throw new Error(`No transcript for session ${id} under ${root}`);
-  if (hits.length > 1) throw new Error(`Session ${id} has ${hits.length} transcripts: ${hits.join(", ")}`);
-  return hits[0]!;
+  const [hit, ...more] = hits;
+  if (hit === undefined) throw new Error(`No transcript for session ${id} under ${root}`);
+  if (more.length) throw new Error(`Session ${id} has ${hits.length} transcripts: ${hits.join(", ")}`);
+  return hit;
 }
 
 /** cwd of the first record that has one. */

@@ -24,7 +24,9 @@ export function loadToken(file = DEFAULT_TOKEN_FILE): string {
   try {
     mode = statSync(file).mode & 0o777;
   } catch {
-    throw new AuthError(`Token file ${file} not found. Run \`claude setup-token\` and put the token in its env.CLAUDE_CODE_OAUTH_TOKEN.`);
+    throw new AuthError(
+      `Token file ${file} not found. Run \`claude setup-token\` and put the token in its env.CLAUDE_CODE_OAUTH_TOKEN.`,
+    );
   }
   if (mode & 0o077) throw new AuthError(`Token file ${file} must be private: run chmod 600 ${file}`);
   let token: unknown;
@@ -53,7 +55,11 @@ export function buildSdkEnv(parent: NodeJS.ProcessEnv, token: string): Record<st
  */
 export function assertAccount(info: { tokenSource?: unknown; apiKeySource?: unknown; apiProvider?: unknown }): void {
   const keyOk = info.apiKeySource === undefined || info.apiKeySource === "none";
-  if (info.tokenSource !== "CLAUDE_CODE_OAUTH_TOKEN" || !keyOk || (info.apiProvider !== undefined && info.apiProvider !== "firstParty")) {
+  if (
+    info.tokenSource !== "CLAUDE_CODE_OAUTH_TOKEN" ||
+    !keyOk ||
+    (info.apiProvider !== undefined && info.apiProvider !== "firstParty")
+  ) {
     throw new AuthError(
       `Refusing to run: Claude Code would not use your subscription token (token source ${String(info.tokenSource)}, API key source ${String(info.apiKeySource)}).`,
     );
@@ -66,6 +72,8 @@ export function assertAccount(info: { tokenSource?: unknown; apiKeySource?: unkn
  */
 export function assertSubscription(init: { apiKeySource?: unknown }): void {
   if (init.apiKeySource !== "none") {
-    throw new AuthError(`Refusing to run: Claude Code is using an API key (${String(init.apiKeySource)}), not your subscription.`);
+    throw new AuthError(
+      `Refusing to run: Claude Code is using an API key (${String(init.apiKeySource)}), not your subscription.`,
+    );
   }
 }

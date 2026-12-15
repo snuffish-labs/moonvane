@@ -2,7 +2,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import type { ClientMsg, ScreenDiffResult, ServerMsg } from "../../shared/protocol.js";
-import { insideProject, writeTargets, type EditInput } from "../agent/agent.js";
+import { insideProject, writeTargets, type EditInput } from "../agent/hooks.js";
 import type { CardBroker } from "@kladler/core";
 import { GENERATED_SCREEN, type ContractStore } from "../decisions/contract.js";
 import { saveDecision } from "../decisions/decision-record.js";

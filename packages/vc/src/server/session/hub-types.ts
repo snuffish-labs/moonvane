@@ -5,8 +5,7 @@ import type { BackTo, EffortLevel, ScreenResult, Handover, ImageInput, ModelOpti
 import type { CroppedDrawings } from "../screens/drawings.js";
 import type { SessionFiles } from "./session-files.js";
 
-/** One reading from the agent: fields to overwrite, and/or one rate-limit window. */
-export type UsageUpdate = { fields?: Partial<Omit<UsageInfo, "rateLimits">>; rateLimit?: RateLimit };
+export type { UsageUpdate } from "@kladler/core";
 
 export type Client = { send: (msg: ServerMsg) => void };
 
