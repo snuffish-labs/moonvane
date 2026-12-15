@@ -52,11 +52,15 @@ function vcPassThrough(argv: string[]): string[] {
 function startVc(cwd: string, extra: string[]): Promise<string> {
   const node = process.env.KLADLER_NODE ?? process.execPath;
   const env = { ...process.env, ...(process.env.KLADLER_NODE ? {} : { ELECTRON_RUN_AS_NODE: "1" }) };
-  const child = spawn(node, [vcBin(root, process.env), ...vcArgs(extra)], {
-    cwd,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    node,
+    [vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null), ...vcArgs(extra)],
+    {
+      cwd,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   vc = child;
   let err = "";
   child.stderr?.on("data", (d: Buffer) => {

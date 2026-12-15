@@ -1,0 +1,50 @@
+# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds both
+# apps first; vc must have only its production dependencies installed (`npm run vc:prune`) before it runs.
+appId: com.snuffish.kladler
+productName: Klådler
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+asar: true
+# vc runs as its own process from outside the asar; Electron's Node starts it (ELECTRON_RUN_AS_NODE).
+extraResources:
+  - from: packages/vc
+    to: vc
+    filter:
+      - bin/**
+      - dist/**
+      # vc reads its prompt, MCP instructions and bundled plugin from src/ at run time.
+      - src/**
+      - package.json
+  # electron-builder drops node_modules from a filtered folder, so vc's dependencies are their own entry.
+  - from: packages/vc/node_modules
+    to: vc/node_modules
+    filter:
+      - "**/*"
+      # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
+      - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
+electronFuses:
+  # Stays on until phase 0d, when sessions run in utilityProcess and vc no longer needs Electron as Node.
+  runAsNode: true
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+mac:
+  category: public.app-category.developer-tools
+  icon: assets/icons/icon.icns
+  # "-" is an ad-hoc signature: free, enough for notifications and a stable bundle id; macOS warns on first open.
+  identity: "-"
+  hardenedRuntime: false
+  target: [zip]
+linux:
+  category: Development
+  # Ties the running window to the AppImage's .desktop entry.
+  executableName: kladler
+  icon: assets/icons/icon.png
+  target: [AppImage]
+# No auto-update yet (decision 0003), so nothing is published.
+publish: null

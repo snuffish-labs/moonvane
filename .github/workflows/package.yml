@@ -1,0 +1,73 @@
+name: Package
+
+# The ad-hoc signed macOS app and the Linux AppImage (decision 0003), built from main and kept as run artifacts.
+on:
+  push:
+    branches: [main]
+  # A PR that changes the packaging builds it too, so a broken package shows before merge.
+  pull_request:
+    paths:
+      - electron-builder.yml
+      - .github/workflows/package.yml
+      - package.json
+      - package-lock.json
+      - src/main.ts
+      - src/shell.ts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: --mac
+            exe: release/mac-arm64/Klådler.app/Contents/MacOS/Klådler
+            resources: release/mac-arm64/Klådler.app/Contents/Resources
+          - os: ubuntu-latest
+            target: --linux
+            exe: release/linux-unpacked/kladler
+            resources: release/linux-unpacked/resources
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/vc/package-lock.json
+      - run: npm ci
+      - run: npm run vc:install && npm run vc:build && npm run vc:prune
+      - run: npm run package -- ${{ matrix.target }}
+      # The packaged app starts vc from its resources on its own Electron as Node; check that pair starts.
+      - name: Packaged vc starts
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+          RES: ${{ matrix.resources }}
+        run: |
+          home=$(mktemp -d); mkdir -p "$home/.claude" "$home/project"
+          echo '{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"smoke-test-placeholder-token"}}' > "$home/.claude/settings.api-key.json"
+          chmod 600 "$home/.claude/settings.api-key.json"
+          exe=$(pwd)/$EXE; vc=$(pwd)/$RES/vc/bin/vc
+          cd "$home/project"
+          (HOME=$home ELECTRON_RUN_AS_NODE=1 "$exe" "$vc" --no-open > "$home/out" 2>&1 &) ; sleep 20
+          cat "$home/out"
+          grep -q '^Visual Companion: http://127.0.0.1:' "$home/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kladler-${{ runner.os }}
+          path: |
+            release/*.zip
+            release/*.AppImage
+          retention-days: 14
