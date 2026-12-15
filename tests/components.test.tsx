@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button } from "../src/ui/components/Button.js";
+import { QuestionCard } from "../src/ui/components/QuestionCard.js";
+import { StatusPill } from "../src/ui/components/StatusPill.js";
+import { StatusRing } from "../src/ui/components/StatusRing.js";
+
+afterEach(cleanup);
+
+const options = [
+  { label: "Tokens first (recommended)", description: "Start with the theme" },
+  { label: "Spark first" },
+];
+
+function question(props: Partial<Parameters<typeof QuestionCard>[0]> = {}) {
+  const onAnswer = vi.fn();
+  const onSkip = vi.fn();
+  render(
+    <QuestionCard
+      session="kladler"
+      question="Where to start?"
+      options={options}
+      onAnswer={onAnswer}
+      onSkip={onSkip}
+      {...props}
+    />,
+  );
+  return { onAnswer, onSkip, answer: () => screen.getByRole("button", { name: /Answer/ }) };
+}
+
+describe("QuestionCard", () => {
+  it("preselects nothing, so Answer waits for a choice", () => {
+    const { answer, onAnswer } = question();
+    expect(screen.getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
+    expect(answer()).toHaveProperty("disabled", true);
+    fireEvent.click(answer());
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("answers with the chosen option, by click or ⌘↵", () => {
+    const { answer, onAnswer } = question();
+    fireEvent.click(screen.getByLabelText(/Spark first/));
+    fireEvent.click(answer());
+    expect(onAnswer).toHaveBeenLastCalledWith(["Spark first"]);
+    fireEvent.keyDown(screen.getByLabelText(/Spark first/), { key: "Enter", metaKey: true });
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+  });
+
+  it("collects several options when multiSelect, and drops one clicked twice", () => {
+    const { answer, onAnswer } = question({ multiSelect: true });
+    for (const label of [/Tokens first/, /Spark first/, /Tokens first/, /Tokens first/]) {
+      fireEvent.click(screen.getByLabelText(label));
+    }
+    fireEvent.click(answer());
+    expect(onAnswer).toHaveBeenCalledWith(["Spark first", "Tokens first (recommended)"]);
+  });
+
+  it("skips, and collapses to the chosen label once answered", () => {
+    const { onSkip } = question();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onSkip).toHaveBeenCalled();
+    cleanup();
+    question({ answered: "Spark first" });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Spark first")).toBeDefined();
+  });
+});
+
+describe("Button", () => {
+  it("shows its shortcut as a key chip, as the last child", () => {
+    const html = renderToStaticMarkup(
+      <Button variant="primary" kbd="⌘↵">
+        Answer
+      </Button>,
+    );
+    expect(html).toMatch(/Answer<kbd class="kd-kbd">⌘↵<\/kbd><\/button>$/);
+  });
+});
+
+describe("status marks", () => {
+  it("draws each ring state as its own shape, so it reads without colour", () => {
+    const shapes = (["idle", "waiting", "working", "done"] as const).map((state) =>
+      renderToStaticMarkup(<StatusRing state={state} size={14} />).replace(/data-state="\w+"/, ""),
+    );
+    expect(new Set(shapes).size).toBe(4);
+  });
+
+  it("uses Orbit at 12px and Twinkle at 14px for working", () => {
+    expect(renderToStaticMarkup(<StatusRing state="working" size={12} />)).toContain('data-spinner="orbit"');
+    expect(renderToStaticMarkup(<StatusRing state="working" size={14} />)).toContain('data-spinner="twinkle"');
+  });
+
+  it("gives an error pill ✗ and a word instead of a ring", () => {
+    const html = renderToStaticMarkup(<StatusPill state="error" />);
+    expect(html).toContain("✗");
+    expect(html).toContain("stopped");
+    expect(html).not.toContain("kd-ring");
+    expect(renderToStaticMarkup(<StatusPill state="waiting" count={2} />)).toContain("waiting 2");
+  });
+});

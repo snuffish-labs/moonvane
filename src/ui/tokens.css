@@ -137,7 +137,8 @@
   --focus-width: 2px;
   --focus-offset: 2px;
 
-  /* The Spark's spinners */
+  /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
+  --motion-state: 200ms;
   --spin-twinkle: 1.6s;
   --spin-orbit: 1.6s;
   --spin-breathe: 3.2s;
