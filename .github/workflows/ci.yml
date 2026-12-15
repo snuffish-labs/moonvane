@@ -65,6 +65,9 @@ jobs:
         working-directory: packages/vc
         run: |
           google-chrome --version
+          # packages.microsoft.com answers 403 for the runner's Ubuntu 26.04 list, which fails apt-get update and so the
+          # install; ripgrep comes from Ubuntu's own archive.
+          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update && sudo apt-get install -y ripgrep
           npm run test:e2e
 
