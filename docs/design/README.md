@@ -8,7 +8,7 @@ Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**, ic
 
 ## The model
 
-- **One window, many sessions.** A session is Claude Code working in one folder. Klådler runs one vc per session and owns the chrome around it: title bar, sidebar, Needs you, palette, Settings. vc keeps the session view (chat, stage, screens).
+- **One window, many sessions.** A session is Claude Code working in one folder. Klådler runs every session itself (the Agent SDK, one process per session) and owns the chat, cards and chrome: title bar, sidebar, Needs you, palette, Settings. vc is a feature a session can use: screens, compare, Live and decisions in the stage beside the chat ([decision 0002](../decisions/0002-kladler-orchestrates.md)).
 - **Needs you is the home of attention.** Every question, approval and screen review from every session lands there, least sure first, then oldest. The Dock badge, the bounce and the menu-bar ring all point at it.
 - **Nothing leaves without you.** Answers have an Undo window, Claude's draft PR comments stay drafts until you post, teammates' PRs are read-only for Claude, and no option is ever picked for you.
 
@@ -62,3 +62,4 @@ Canvas board names are in *italics*.
 | 2026-12-15 | The ⌘N sheet is not the only way to start a session; the home composer is the main one. |
 | 2026-12-15 | Reviewing changes works like a PR page in-app, so Azure DevOps is optional. |
 | 2026-12-15 | Teammates' Azure DevOps PRs can be reviewed in-app with Claude's help; Claude only drafts. |
+| 2026-12-15 | Klådler orchestrates every session (Agent SDK); vc becomes a feature of it and no longer runs on its own ([0002](../decisions/0002-kladler-orchestrates.md)). |

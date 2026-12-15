@@ -1,6 +1,6 @@
 # Build plan
 
-How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. Klådler-side PRs go to `snuffish/kladler`; vc-side PRs go to `snuffish/visual-companion` and are noted as such.
+How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
 **Status:** approved by Snuffish on 2026-12-15. Step 1 is in progress; finished items are marked ✓.
 
@@ -14,18 +14,33 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
 - Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 
+## Phase 0: Klådler takes over orchestration
+
+From [decision 0002](../decisions/0002-kladler-orchestrates.md). Four PRs, each leaving vc and Klådler working with
+every test green. Steps 2 onwards build on it.
+
+- **0a. One repository.** vc moves in as `packages/vc` with its history; its CI (unit and end-to-end) runs here.
+  No code changes.
+- **0b. The core.** vc's orchestration (SDK session, transcript, permissions and cards, runner, switcher, history,
+  settings) moves to `packages/core` behind one session API. vc's server uses it, so vc behaves exactly as before.
+- **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
+  `/vc:*` skills register with a session as MCP servers, hooks, a prompt append, a plugin folder and panes. Written
+  for vc only.
+- **0d. Klådler runs sessions.** Main starts each session in a `utilityProcess` with the core and the vc feature;
+  the renderer shows Klådler's chat and cards with vc's panes. `CardWatcher` and `vc-protocol.ts` retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
+
 ## 2. The window and many sessions
 
 - A Klådler renderer (React, matching vc) for the chrome: hidden-inset title bar, 240px sidebar, home composer, footer.
-- A session manager in the main process: one `vc --no-open` per session, each in its own `WebContentsView`, with start, stop, restart and crash handling. CardWatcher becomes one per session, feeding a shared state store.
+- A session manager in the main process on top of phase 0: one `utilityProcess` per session, with start, stop, restart and crash handling, feeding a shared state store.
 - Session rows (three lines, ⌘1–9), the home view and first run (setup checks, folders from `~/.claude/projects`).
 - Architecture doc updated for the multi-vc model.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
 
-## 3. vc changes (visual-companion)
+## 3. vc's panes in Klådler
 
-- A theme hook so Klådler can hand vc the Mocka role values (and screens Claude makes pick them up).
-- An embedded mode that hides vc's own chrome where Klådler replaces it.
+- vc's panes on Mocka role tokens, and screens Claude makes pick them up (replaces the theme hook and embedded mode:
+  vc's panes now render in Klådler's renderer).
 - The docked inspector and one pane model; `⌘L` for the message box.
 
 ## 4. Needs you, palette and the Dock
