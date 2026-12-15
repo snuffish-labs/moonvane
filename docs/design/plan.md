@@ -52,8 +52,10 @@ changed.
 
 ### 3. vc's panes in Klådler
 
-- vc's panes on Mocka role tokens, and screens Claude makes pick them up (replaces the theme hook and embedded mode:
-  vc's panes now render in Klådler's renderer).
+- ✓ 3a. vc's panes on Mocka role tokens: vc's web app imports `src/ui/tokens.css`, Figtree and JetBrains Mono, and
+  maps ui-sdk's roles onto Mocka's. CSS only.
+- Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
+  Klådler's renderer).
 - One pane model; `⌘L` for the message box.
 
 ### 4. Needs you
