@@ -27,12 +27,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
-// Named here, not left to Electron: on Linux it takes userData (and so the logs) to be ~/.config itself when the
-// app's name has a letter like å.
+// On Linux, Electron takes userData to be ~/.config itself when the app's name has a letter like å, and Chromium's
+// profile (cookies, local storage, caches) lands loose in ~/.config. An ASCII folder of its own keeps it together.
+if (process.platform !== "darwin") app.setPath("userData", join(app.getPath("appData"), "kladler"));
 app.setAppLogsPath(
   process.platform === "darwin"
     ? join(app.getPath("home"), "Library", "Logs", app.getName())
-    : join(app.getPath("appData"), app.getName(), "logs"),
+    : join(app.getPath("userData"), "logs"),
 );
 const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
