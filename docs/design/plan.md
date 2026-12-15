@@ -65,7 +65,13 @@ every test green. M1 builds on it.
         vc's view (`createSession`, `mountSessionView(el, session)`); vc's own page makes its own. The code stays in
         vc's web folder until 0d4c2 and 0d4c3 move the views that read it.
       - **0d4c2. The chat in Klådler.** The message list and composer (`⌘L`) render from Klådler beside vc's stage,
-        on Mocka components; vc's view stops drawing its chat column.
+        on Mocka components; vc's view stops drawing its chat column. vc's chat is about 1,300 lines that must pass
+        Klådler's stricter tsconfig, Biome and Knip as they move, so three PRs:
+        - **0d4c2a. Messages.** A message, its markdown, code blocks, images, tool progress and notices as Klådler
+          components in `src/renderer/chat`, with tests and gallery entries; nothing uses them in the window yet.
+        - **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
+        - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
+          stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
         `Card` and `QuestionCard`, answered over the same session; vc's card views go.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
