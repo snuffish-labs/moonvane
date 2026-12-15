@@ -41,6 +41,8 @@
   --primary-active: light-dark(#6c00cc, #a581cf);
   --on-primary: light-dark(#eff1f5, #11111b);
   --primary-disabled: light-dark(#ccd0da, #313244);
+  /* The Spark's moon: Catppuccin sky. Decorative, never text. */
+  --spark-moon: light-dark(#04a5e5, #89dceb);
 
   /* States. Each -surface is the state mixed into base. */
   --waiting: light-dark(#9f5200, #fab387);
@@ -134,6 +136,12 @@
   --rule: 1px;
   --focus-width: 2px;
   --focus-offset: 2px;
+
+  /* The Spark's spinners */
+  --spin-twinkle: 1.6s;
+  --spin-orbit: 1.6s;
+  --spin-breathe: 3.2s;
+  --spin-ripple: 1.2s;
 }
 
 [data-theme="mocha"] {
