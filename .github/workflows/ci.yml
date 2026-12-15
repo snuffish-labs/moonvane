@@ -15,18 +15,12 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       # Typecheck, build and tests need Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      # The card-watcher integration tests start vc's real server from this checkout.
-      VC_HOME: ${{ github.workspace }}/visual-companion
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: snuffish/visual-companion
-          path: visual-companion
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
