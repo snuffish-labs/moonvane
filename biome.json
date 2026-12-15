@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!package-lock.json", "!**/*.md", "!visual-companion"]
+    "includes": ["**", "!package-lock.json", "!**/*.md", "!packages/vc"]
   },
   "formatter": {
     "enabled": true,

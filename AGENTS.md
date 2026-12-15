@@ -14,10 +14,14 @@ for the full life cycle of a change.
 
 ## Commands
 
-- `npm run check` runs everything CI runs: typecheck, lint (Biome and Knip) and tests. Run it before you push.
+- `npm run check` runs typecheck, lint (Biome and Knip) and tests for Klådler, and vc's typecheck and unit tests.
+  Run it before you push. CI also builds vc and runs its end-to-end tests.
 - `npm run format` fixes formatting and import order. Never hand-format.
-- `VC_HOME=../visual-companion npm test` also runs the tests against vc's real server (CI always does).
-- `npm start -- --dir <folder>` runs the app. It needs a built visual-companion checkout next to this one.
+- `npm run vc:install` once: vc in `packages/vc` keeps its own dependencies until plan phase 0b. With them,
+  `npm test` also runs Klådler's tests against vc's real server.
+- `npm start -- --dir <folder>` runs the app. It needs vc built (`npm run vc:build`).
+- Working inside `packages/vc` follows its own `CLAUDE.md` and `AGENTS.md` too. Biome, Knip and the stricter
+  tsconfig don't cover it yet; that comes as its code moves into Klådler's core.
 
 ## Rules
 

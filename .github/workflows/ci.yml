@@ -33,14 +33,26 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            visual-companion/package-lock.json
+            packages/vc/package-lock.json
       - run: npm ci
-      - run: npm ci
-        working-directory: visual-companion
+      # vc keeps its own dependencies until the core is shared (plan phase 0b). Klådler's card-watcher tests
+      # start vc's real server from it.
+      - run: npm run vc:install
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: vc typecheck, unit tests and build
+        working-directory: packages/vc
+        run: npm run typecheck && npm test && npm run build
+      # The runner image ships Google Chrome; vc's end-to-end tests fail (not skip) in CI without it.
+      # The /vc:onboard e2e runs `rg`, which the runner image lacks; the /vc:api e2e uses curl.
+      - name: vc end-to-end tests
+        working-directory: packages/vc
+        run: |
+          google-chrome --version
+          sudo apt-get update && sudo apt-get install -y ripgrep
+          npm run test:e2e
 
   pr-size:
     if: github.event_name == 'pull_request'

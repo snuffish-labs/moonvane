@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,10 +10,16 @@ import { wsUrlOf } from "../src/shell.js";
 import type { Card, CardServerMsg } from "../src/vc-protocol.js";
 
 /**
- * A visual-companion checkout with `npm ci` run in it: the integration tests start its real AppServer and
- * Hub from source. Without VC_HOME they are skipped; CI sets it.
+ * vc with its dependencies installed (`npm run vc:install`): the integration tests start its real AppServer and
+ * Hub from source. VC_HOME names another copy. Without installed dependencies they are skipped; CI installs them.
  */
-const VC_HOME = process.env.VC_HOME ? resolve(process.env.VC_HOME) : null;
+function vcHome(): string | null {
+  const home = process.env.VC_HOME
+    ? resolve(process.env.VC_HOME)
+    : resolve(import.meta.dirname, "..", "packages", "vc");
+  return existsSync(join(home, "node_modules")) ? home : null;
+}
+const VC_HOME = vcHome();
 const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME!, path)).href);
 
 /** A socket the test drives by hand. */
