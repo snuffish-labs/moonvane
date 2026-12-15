@@ -5,7 +5,19 @@
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, Menu, Notification, shell, type UtilityProcess, utilityProcess } from "electron";
+import type { MainMsg } from "@kladler/core/protocol";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  MessageChannelMain,
+  Notification,
+  shell,
+  type UtilityProcess,
+  utilityProcess,
+} from "electron";
 import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
@@ -34,6 +46,10 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
     dialog.showErrorBox("Klådler hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
   });
 }
+
+/** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
+const SESSION_CONNECT = "session:connect";
+const SESSION_PORT = "session:port";
 
 let win: BrowserWindow | null = null;
 let vc: UtilityProcess | null = null;
@@ -107,6 +123,7 @@ function createWindow(url: string): BrowserWindow {
     title: "Klådler",
     show: false,
     webPreferences: {
+      preload: join(root, "dist", "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -188,6 +205,26 @@ function watchCards(child: UtilityProcess): void {
   );
 }
 
+/**
+ * Gives vc's page a port to its session (plan 0d3): main keeps neither end. Each ask makes a new tab, so a reloaded
+ * page asks again. Only the window's top frame on vc's origin may ask; vc's screens are frames on other ports.
+ */
+function connectSession(appUrl: string): void {
+  ipcMain.on(SESSION_CONNECT, (e) => {
+    const frame = e.senderFrame;
+    const fromPage = win !== null && e.sender === win.webContents && frame === win.webContents.mainFrame;
+    if (!fromPage || !frame || !staysInWindow(frame.url, appUrl) || !vc) {
+      log.warn(`refused a session port to ${frame?.url ?? "a frame that is gone"}`);
+      // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
+      e.sender.postMessage(SESSION_PORT, null);
+      return;
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    vc.postMessage({ type: "tab" } satisfies MainMsg, [port1]);
+    e.sender.postMessage(SESSION_PORT, null, [port2]);
+  });
+}
+
 app.on("before-quit", () => {
   quitting = true;
   clearNotices();
@@ -218,6 +255,7 @@ app.whenReady().then(async () => {
   if (!dir) return app.quit();
   try {
     const url = await startVc(dir, vcPassThrough(argv));
+    connectSession(url);
     win = createWindow(url);
   } catch (err) {
     const id = log.error("starting vc", err);

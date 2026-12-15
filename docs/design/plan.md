@@ -44,8 +44,9 @@ every test green. M1 builds on it.
     feature) with `utilityProcess.fork` instead of spawning `bin/vc`. The window and cards work as before.
   - ✓ **0d2. Cards over a `MessagePort`.** The host posts core `Card`s to main and takes answers back on a port; the
     `CardWatcher` WebSocket and `vc-protocol.ts` retire.
-  - **0d3. The session API.** A core `Session` (agent, transcript, cards, settings, switching) comes out of vc's Hub;
-    the Hub becomes vc's WebSocket adapter on top of it.
+  - ✓ **0d3. The session API.** The window's page reaches its session over a port from main (`MessageChannelMain`)
+    instead of a WebSocket, carrying the Hub's own typed messages. Snuffish chose to reuse the Hub's protocol over a
+    new core `Session` class (2026-12-15); one comes only if a second caller needs it.
   - **0d4. Klådler's renderer.** A React renderer with a typed preload bridge to the session; it shows the chat and
     cards (moved from vc's `web/chat`) and vc's panes, which join the feature contract. The window loads it instead
     of vc's URL. Screens keep their own loopback ports (decision 0002). Split further when it is planned.

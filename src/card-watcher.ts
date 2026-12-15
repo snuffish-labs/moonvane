@@ -1,6 +1,6 @@
 // Klådler: the main process's view of a session's open cards, over the port of the utilityProcess it runs in.
 
-import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, Card, HostMsg, MainMsg } from "@kladler/core/protocol";
 
 /** The part of a session's utilityProcess the watcher uses: Electron's `UtilityProcess` and a test fake both fit. */
 export type CardPort = {
@@ -53,7 +53,7 @@ export class CardWatcher {
   }
 
   /** Sends an answer for an open card; false when the card is gone (answered elsewhere first). */
-  answer(msg: MainMsg): boolean {
+  answer(msg: AnswerMsg): boolean {
     if (!this.open.has(msg.id)) return false;
     this.port.postMessage(msg);
     return true;

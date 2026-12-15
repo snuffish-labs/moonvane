@@ -4,12 +4,13 @@
     ".": {
       "entry": [
         "src/main.ts",
+        "src/preload.cts",
         "src/ui/gallery/main.tsx",
         "tests/smoke/**/*.smoke.test.ts",
         "tests/visual/**/*.visual.test.ts",
         "scripts/hooks/*.mjs"
       ],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx,cts}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
     },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]

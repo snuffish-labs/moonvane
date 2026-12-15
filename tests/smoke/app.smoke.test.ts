@@ -58,6 +58,20 @@ describe("the built app", () => {
     ]);
   });
 
+  it("gives vc's page its session over a port from main, not a WebSocket, also after a reload", async () => {
+    const page = await app.firstWindow();
+    const sockets: string[] = [];
+    page.on("websocket", (ws) => sockets.push(ws.url()));
+    // Listens beside the page's own socket: the first thing the session sends any tab is its hello.
+    await page.addInitScript(`addEventListener("message", (e) => {
+      if (e.data?.type !== "kladler:session-port" || !e.data.port) return;
+      e.data.port.addEventListener("message", (m) => (window.sessionFirst ??= JSON.parse(m.data).type));
+    })`);
+    await page.reload();
+    await expect.poll(() => page.evaluate("window.sessionFirst"), { timeout: 15_000 }).toBe("hello");
+    expect(sockets).toEqual([]);
+  });
+
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
     expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);

@@ -1,4 +1,5 @@
 import type { ClientMsg, ServerMsg } from "../../shared/protocol";
+import { dialSession, type Socket } from "./socket";
 
 const MIN_RECONNECT_MS = 500;
 const MAX_RECONNECT_MS = 30_000;
@@ -11,12 +12,12 @@ export type Dropped = { reason: "session-changed" | "outbox-full"; count: number
 type Queued = { msg: ClientMsg; thread: string | null };
 
 /**
- * WebSocket to the app server with backoff reconnect (helper.js:77-119). The cookie carries the key.
+ * WebSocket to the app server (or, in Klådler's window, the session's port) with backoff reconnect (helper.js:77-119). The cookie carries the key.
  * Messages sent while offline wait for the next hello, and go out only if the session is still the one
  * they were typed in: another tab may have switched sessions in the meantime.
  */
 export class Connection {
-  private ws: WebSocket | null = null;
+  private ws: Socket | null = null;
   private delay = MIN_RECONNECT_MS;
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** close() was called: never reconnect. */
@@ -40,7 +41,7 @@ export class Connection {
 
   open(): void {
     if (this.stopped) return;
-    const ws = new WebSocket(`ws://${location.host}/ws`);
+    const ws = dialSession();
     this.ws = ws;
     let opened = false;
     ws.onopen = () => {
@@ -96,7 +97,7 @@ export class Connection {
     this.ws?.close();
   }
 
-  private hello(ws: WebSocket, threadId: string): void {
+  private hello(ws: Socket, threadId: string): void {
     this.thread = threadId;
     this.ready = true;
     const queued = this.outbox.splice(0);

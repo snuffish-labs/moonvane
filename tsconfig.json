@@ -25,6 +25,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.cts",
     "src/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",

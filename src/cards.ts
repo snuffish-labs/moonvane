@@ -1,7 +1,7 @@
 // Klådler: what a vc card looks like as a desktop notification, and the answer each of its buttons sends.
 // No Electron import here, so Vitest runs it in plain Node.
 
-import type { Card, MainMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, Card } from "@kladler/core/protocol";
 
 /** A notification for one card. `actions[i]` is the button text; `answer(i)` is what pressing it sends. */
 export type CardNotice = {
@@ -49,7 +49,7 @@ export function noticeFor(card: Card): CardNotice {
 }
 
 /** The message that answers `card` with notice button `index`; null when that button does not exist. */
-export function answerFor(card: Card, index: number): MainMsg | null {
+export function answerFor(card: Card, index: number): AnswerMsg | null {
   if (!Number.isInteger(index) || index < 0) return null;
   if (card.kind === "approval") {
     if (index > 1) return null;
