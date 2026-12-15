@@ -38,7 +38,7 @@ function useCopy(): [string, (text: string) => void] {
 }
 
 /** A code block with Preview and Copy in its corner. */
-function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
+export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const ref = useRef<HTMLPreElement>(null);
   const [copyLabel, copy] = useCopy();
   // The text last previewed stays after close, so the dialog can finish closing and give focus back.

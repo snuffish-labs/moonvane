@@ -298,3 +298,104 @@
   margin-top: var(--space-1);
   padding-left: var(--space-4);
 }
+
+/* The user's side, and notes from the session. */
+.kd-msg-user {
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-msg-user[data-command] {
+  color: var(--warning);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-msg-user .kd-code-block {
+  margin: var(--space-1) 0;
+  white-space: normal;
+}
+.kd-msg-user .kd-code-block pre {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  white-space: pre;
+}
+.kd-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+  white-space: normal;
+}
+.kd-thumb {
+  padding: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: none;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.kd-thumb:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-thumb > img {
+  display: block;
+  max-width: var(--thumb-w);
+  max-height: var(--thumb-h);
+}
+.kd-image-viewer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: calc(100vw - 2 * var(--space-8));
+  height: fit-content;
+  margin: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  overflow: hidden;
+}
+.kd-image-viewer-img {
+  display: block;
+  max-width: calc(100vw - 2 * var(--space-8));
+  max-height: calc(100dvh - 2 * var(--space-8) - var(--bar-h));
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.kd-command {
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+}
+.kd-command[data-failed] {
+  border-color: var(--error);
+}
+.kd-command-output {
+  max-height: var(--output-h);
+  margin: 0;
+  overflow: auto;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-command-problem {
+  margin-top: var(--space-1);
+  color: var(--error);
+  font-size: var(--text-xs);
+}
+.kd-notice {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}

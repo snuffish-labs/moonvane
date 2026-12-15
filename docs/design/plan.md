@@ -74,7 +74,7 @@ every test green. M1 builds on it.
             dialog, on ui-sdk's Dialog and Tabs (decision 0004) and TanStack Markdown.
           - [x] **0d4c2a2. Claude's turn.** Claude's side of a message from the session's chat stream: replies
             (the final one with Preview), thinking, and tool lines with their status marks, three or more folded.
-          - **0d4c2a3. The user's message.** The user's text with its code blocks, pasted images and their viewer,
+          - [x] **0d4c2a3. The user's message.** The user's text with its code blocks, pasted images and their viewer,
             `!` command output and notices.
         - **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
         - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
