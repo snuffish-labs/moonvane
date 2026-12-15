@@ -69,6 +69,11 @@ every test green. M1 builds on it.
         Klådler's stricter tsconfig, Biome and Knip as they move, so three PRs:
         - **0d4c2a. Messages.** A message, its markdown, code blocks, images, tool progress and notices as Klådler
           components in `src/renderer/chat`, with tests and gallery entries; nothing uses them in the window yet.
+          Two PRs:
+          - [x] **0d4c2a1. Chat text.** Claude's Markdown, code blocks with Preview and Copy, and the file preview
+            dialog, on ui-sdk's Dialog and Tabs (decision 0004) and TanStack Markdown.
+          - **0d4c2a2. The message.** One message from the session's chat stream: the user's text and images,
+            Claude's replies, thinking, tool lines and groups, `!` command output and notices.
         - **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
         - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
           stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d.
