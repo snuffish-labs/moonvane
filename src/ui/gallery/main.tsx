@@ -1,5 +1,5 @@
 // A page of every component in both modes, for screenshots and /design-review. Not shipped in the app.
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../fonts.js";
 import "../tokens.css";
@@ -9,6 +9,7 @@ import "../../renderer/chat/chat.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
+import { Composer } from "../../renderer/chat/Composer.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
@@ -113,6 +114,28 @@ const stopped: UIMessage = {
   parts: [{ type: "text", content: "Stopped." }],
   metadata: { vcNotice: true },
 };
+
+const commands = [
+  { name: "review", description: "Review the current diff", argumentHint: "" },
+  { name: "compact", description: "Free up context", argumentHint: "[focus]" },
+  { name: "code-review", description: "Review a pull request for bugs", argumentHint: "[effort] [target]" },
+];
+
+/** The message box with its own draft; sending empties it. */
+function GalleryComposer({ start }: { start: string }) {
+  const [value, setValue] = useState(start);
+  return (
+    <Composer
+      value={value}
+      onChange={setValue}
+      onSend={() => setValue("")}
+      onEscape={() => undefined}
+      disabled={false}
+      commands={commands}
+      history={["Read the shell first"]}
+    />
+  );
+}
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
@@ -293,6 +316,11 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <UserMessage message={command} />
         <SessionNote message={output} />
         <SessionNote message={stopped} />
+      </div>
+      <h2 className="gallery-caps">MESSAGE BOX</h2>
+      <div className="gallery-composers">
+        <GalleryComposer start="" />
+        <GalleryComposer start="! npm run lint" />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">

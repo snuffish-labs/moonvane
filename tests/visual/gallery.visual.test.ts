@@ -39,6 +39,19 @@ describe("the component gallery", () => {
     await theme.screenshot({ path: resolve(shots, `gallery-${mode}.png`) });
   });
 
+  it("lists the slash commands that match what's typed, prefix matches first", async () => {
+    const box = page.locator('[data-theme="mocha"] .kd-composer-box').first();
+    await box.fill("/re");
+    const menu = page.getByRole("listbox", { name: "Slash commands" });
+    expect(await menu.getByRole("option").allTextContents()).toEqual([
+      "/reviewReview the current diff",
+      "/code-review[effort] [target]Review a pull request for bugs",
+    ]);
+    await page.screenshot({ path: resolve(shots, "slash-menu.png") });
+    await box.press("Escape");
+    await box.fill("");
+  });
+
   it("has no serious or critical axe issues in either mode", async () => {
     await page.addScriptTag({ content: axe.source });
     // A string script: tests typecheck without the DOM lib's window.axe.
