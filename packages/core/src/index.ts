@@ -43,6 +43,7 @@ export {
   toUIMessages,
 } from "./history.js";
 export type {
+  AnswerMsg,
   ApprovalAnswer,
   ApprovalCard,
   BashResult,

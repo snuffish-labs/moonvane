@@ -58,6 +58,24 @@ describe("the built app", () => {
     ]);
   });
 
+  it("gives vc's page its session over a port from main, not a WebSocket, also after a reload", async () => {
+    const page = await app.firstWindow();
+    const sockets: string[] = [];
+    page.on("websocket", (ws) => sockets.push(ws.url()));
+    await page.reload();
+    await page.waitForLoadState("domcontentloaded");
+    // A port of its own: the first thing the session sends any tab is its hello.
+    const first = page.evaluate(`new Promise((resolve) => {
+      addEventListener("message", (e) => {
+        if (e.data?.type !== "kladler:session-port") return;
+        e.data.port.onmessage = (m) => resolve(JSON.parse(m.data).type);
+      });
+      window.kladler.connect();
+    })`);
+    expect(await first).toBe("hello");
+    expect(sockets).toEqual([]);
+  });
+
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
     expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);

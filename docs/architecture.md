@@ -12,10 +12,13 @@ flowchart LR
     Watch["CardWatcher<br/>src/card-watcher.ts"]
     Main --> Win
     Main --> Watch
+    Pre["Preload<br/>src/preload.cts"]
+    Win --- Pre
   end
   VC["vc --no-open<br/>(utilityProcess, 127.0.0.1)"]
   Main -->|"utilityProcess.fork, read URL line"| VC
-  Win <-->|"/ws (the app's own tab)"| VC
+  Pre -->|"session:connect (IPC)"| Main
+  Win <-->|"MessageChannelMain port: the Hub's messages (the page's own tab)"| VC
   Watch <-->|"utilityProcess port (cards, answers)"| VC
   Watch -->|"Notification + actions"| OS["macOS Notification Center"]
 ```
@@ -27,6 +30,7 @@ flowchart LR
 | Main process | `src/main.ts` | Picks the project folder (`--dir`, `KLADLER_DIR`, else a folder dialog), starts vc, opens the window on vc's URL, starts the card watcher, and stops vc when the app quits. The only file that imports Electron. |
 | Starting vc | `src/shell.ts` (`vcBin`, `vcArgs`, `vcUrlFrom`) | Runs `$VC_HOME/bin/vc`, else `packages/vc/bin/vc`, always with `--no-open`; arguments after `--` go to vc. vc runs in a `utilityProcess` (`serviceName` "vc session") on Electron's own Node, so a launch from Finder needs no Node on `PATH`, and Electron reaps it when the app quits. The URL comes from vc's `Visual Companion: http://127.0.0.1:<port>/` line, loopback only. If vc exits first, the error dialog shows its stderr (a missing token, say). |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts` (`staysInWindow`, `opensExternally`, `onWindowClose`) | `contextIsolation`, `sandbox`, no Node in the page. Top-level navigation stays on vc's origin; `http(s)` links and `window.open` go to the system browser, other schemes nowhere. Screens, the Live pane and surfaces are frames, so they keep vc's own port isolation. `backgroundThrottling: false` keeps the page's timers and socket at full speed while hidden or minimised. |
+| Session port | `src/main.ts` (`connectSession`), `src/preload.cts`; vc's `src/server/host-port.ts` (`connectTab`), `src/web/state/socket.ts` | Plan 0d3: the page talks to its session over a port, not a WebSocket. The preload gives the page only `kladler.connect()`, which asks main over IPC (`session:connect`). Main checks that the ask comes from the window's top frame on vc's origin, makes a `MessageChannelMain`, posts one end to vc's process with a `tab` message and the other to the page (`session:port`); it keeps neither end. The preload posts the port to the page's own origin, and vc makes it a tab of the Hub. Both ways carry the Hub's own messages as JSON text, the same as the socket's (decision: reuse the Hub's protocol, no new session API). Each ask is a new tab, so a reloaded page asks again; the tab leaves when the page's end closes. vc's browser app outside Klådler still uses `/ws`. |
 | Minimise and close | `onWindowClose` | Minimising changes nothing for vc. On macOS, closing the window hides it: vc, Claude Code and open cards keep running, and the Dock icon (`activate`) shows it again. Cmd+Q (`before-quit`) sends vc's process SIGTERM, which denies open cards and stops Claude Code. Elsewhere closing quits. |
 | Cards from the main process | `src/card-watcher.ts`, `src/cards.ts`; vc's `src/server/host-port.ts` | vc's session, run in a utilityProcess, connects its parent port to the Hub as one more tab (`connectHostPort`) and posts the open cards to main as typed messages (`HostMsg` in `@kladler/core/protocol`: the list, `card`, `card-closed`). The `CardWatcher` checks each message where it enters, keeps the open cards, sets the Dock badge to their count, bounces the Dock when a card opens unseen, and posts a `MainMsg` answer for a card that is still open. When the process exits, every card closes. |
 | Notifications | `src/cards.ts` (`noticeFor`, `answerFor`), `shouldNotify` | A card notifies unless the window is shown, restored and focused. Buttons only where one press is a whole answer: Allow and Deny on an approval (Always adds a permission rule, so it stays in the window), and the options of a card with one single-select question of at most 4 options. A trust prompt, several questions or a multi-select question only open the window. Clicking a notification shows the window; a card closed anywhere closes its notification; focusing the window clears them all. A button for a card answered meanwhile opens the window instead. |
@@ -36,7 +40,7 @@ flowchart LR
 
 ## Why main is a tab
 
-vc counts each WebSocket as a tab. When the last tab has been gone for 30 s it settles `tab-lost`: open
+vc counts each WebSocket, and each port from Klådler's window, as a tab. When the last tab has been gone for 30 s it settles `tab-lost`: open
 approval and question cards are denied and a waiting screen is cancelled
 (`src/server/session/pending-work.ts` in vc). The main process's port is a tab that lives as long as the
 session's process, so a hidden window, a minimised window or a page reload never ends the user's open cards. The

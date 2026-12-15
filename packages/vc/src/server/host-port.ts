@@ -1,11 +1,19 @@
-import type { HostMsg, MainMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, HostMsg } from "@kladler/core/protocol";
 import type { Client, Hub } from "./session/hub.js";
 import type { ServerMsg } from "../shared/protocol.js";
+
+/** A port Klådler's main process hands the session for its window (Electron's MessagePortMain), or a test's stand-in. */
+export type TabPort = {
+  postMessage(text: string): void;
+  on(event: "message", fn: (e: { data: unknown }) => void): unknown;
+  on(event: "close", fn: () => void): unknown;
+  start(): void;
+};
 
 /** The parent port of an Electron utilityProcess (`process.parentPort`), or a test's stand-in. */
 export type HostPort = {
   postMessage(msg: HostMsg): void;
-  on(event: "message", fn: (e: { data: unknown }) => void): unknown;
+  on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
 };
 
 /** The card messages of the Hub's stream, as Klådler's main process reads them; null for the rest. */
@@ -16,12 +24,42 @@ function hostMsgOf(msg: ServerMsg): HostMsg | null {
   return null;
 }
 
-/** A message from main, checked where it enters; null when it is not an answer. */
-function mainMsgOf(data: unknown): MainMsg | null {
+/** An answer from main, checked where it enters; null when the message is not one. */
+function answerOf(data: unknown): AnswerMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
   if (m.type !== "answer" || typeof m.id !== "string" || typeof m.answer !== "object" || m.answer === null) return null;
-  return { type: "answer", id: m.id, answer: m.answer as MainMsg["answer"] };
+  return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
+}
+
+/** True for main's `tab` message, whose port then becomes a tab of the Hub. */
+function isTab(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "tab";
+}
+
+/**
+ * Klådler's window as a tab of the Hub (plan 0d3), over a port from main instead of a WebSocket: the same messages
+ * as the socket's, as JSON text, checked by the Hub as a socket's are. The tab leaves when the window's end closes.
+ */
+export function connectTab(hub: Hub, port: TabPort): void {
+  const client: Client = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
+  hub.connect(client);
+  port.on("message", (e) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(String(e.data));
+    } catch {
+      process.stderr.write(`vc: ignored a message from Klådler's window that is not JSON: ${String(e.data).slice(0, 200)}\n`);
+      return;
+    }
+    try {
+      hub.handle(client, parsed);
+    } catch (err) {
+      client.send({ type: "error", message: (err as Error).message });
+    }
+  });
+  port.on("close", () => hub.disconnect(client));
+  port.start();
 }
 
 /**
@@ -38,8 +76,10 @@ export function connectHostPort(hub: Hub, port: HostPort): void {
   };
   hub.connect(client);
   port.on("message", (e) => {
-    const msg = mainMsgOf(e.data);
-    if (msg) hub.handle(client, msg);
-    else process.stderr.write(`vc: ignored a message from Klådler that is not an answer: ${JSON.stringify(e.data).slice(0, 200)}\n`);
+    const tab = isTab(e.data) ? e.ports?.[0] : undefined;
+    const msg = answerOf(e.data);
+    if (tab) connectTab(hub, tab);
+    else if (msg) hub.handle(client, msg);
+    else process.stderr.write(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
 }

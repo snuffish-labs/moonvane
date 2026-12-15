@@ -25,8 +25,13 @@ export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
 /** What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change. */
 export type HostMsg =
   { type: "cards"; cards: Card[] } | { type: "card"; card: Card } | { type: "card-closed"; id: string };
-/** What Klådler's main process sends a session host: an answer from a notification. */
-export type MainMsg = { type: "answer"; id: string; answer: CardAnswer };
+/**
+ * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
+ * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.
+ */
+export type MainMsg = AnswerMsg | { type: "tab" };
+/** An answer to an open card, from a notification. */
+export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 
 /** One step of a subagent's work: a tool call with its status, or text it wrote. */
 export type SubagentStep =

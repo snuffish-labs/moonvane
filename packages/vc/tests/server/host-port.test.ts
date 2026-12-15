@@ -1,6 +1,6 @@
 import type { HostMsg } from "@kladler/core/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { connectHostPort, type HostPort } from "../../src/server/host-port.js";
+import { connectHostPort, type HostPort, type TabPort } from "../../src/server/host-port.js";
 import { Hub } from "../../src/server/session/hub.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "./helpers.js";
@@ -8,14 +8,28 @@ import { tempDir } from "./helpers.js";
 /** The utilityProcess's parent port, driven by hand. */
 function port() {
   const sent: HostMsg[] = [];
-  let listener: ((e: { data: unknown }) => void) | undefined;
+  let listener: ((e: { data: unknown; ports?: TabPort[] }) => void) | undefined;
   const p: HostPort = {
     postMessage: (msg) => void sent.push(msg),
     on: (_event, fn) => {
       listener = fn;
     },
   };
-  return { p, sent, fromMain: (data: unknown) => listener?.({ data }) };
+  return { p, sent, fromMain: (data: unknown, ports?: TabPort[]) => listener?.(ports ? { data, ports } : { data }) };
+}
+
+/** The session's end of a port main hands it for the window (Electron's MessagePortMain), driven by hand. */
+function tabPort() {
+  const sent: unknown[] = [];
+  const on: { message?: (e: { data: unknown }) => void; close?: () => void } = {};
+  const p: TabPort = {
+    postMessage: (text) => void sent.push(JSON.parse(text)),
+    on: (event: "message" | "close", fn: never) => {
+      on[event] = fn;
+    },
+    start: () => {},
+  };
+  return { p, sent, fromWindow: (data: unknown) => on.message?.({ data }), close: () => on.close?.() };
 }
 
 function hub() {
@@ -70,6 +84,46 @@ describe("server/host-port.ts connectHostPort", () => {
     fromMain("answer");
     expect(handle).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledTimes(2);
+    err.mockRestore();
+  });
+
+  it("makes a port that comes with a tab message a tab of the session: the Hub's messages as JSON both ways", async () => {
+    const h = hub();
+    const main = port();
+    connectHostPort(h, main.p);
+    const tab = tabPort();
+    main.fromMain({ type: "tab" }, [tab.p]);
+    expect(tab.sent[0]).toMatchObject({ type: "hello" });
+    const result = ask(h);
+    await expect.poll(() => tab.sent.some((m) => (m as { type: string }).type === "card")).toBe(true);
+    const card = tab.sent.find((m) => (m as { type: string }).type === "card") as { card: { id: string } };
+    tab.fromWindow(JSON.stringify({ type: "answer", id: card.card.id, answer: { answers: { "Which layout?": "Rail left" } } }));
+    expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail left" } } });
+  });
+
+  it("drops the tab when the window's end of its port closes", () => {
+    const h = hub();
+    const disconnect = vi.spyOn(h, "disconnect");
+    const main = port();
+    connectHostPort(h, main.p);
+    const tab = tabPort();
+    main.fromMain({ type: "tab" }, [tab.p]);
+    expect(disconnect).not.toHaveBeenCalled();
+    tab.close();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores text from the window that is not JSON, and says so", () => {
+    const h = hub();
+    const main = port();
+    connectHostPort(h, main.p);
+    const tab = tabPort();
+    main.fromMain({ type: "tab" }, [tab.p]);
+    const handle = vi.spyOn(h, "handle");
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    tab.fromWindow("{not json");
+    expect(handle).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledTimes(1);
     err.mockRestore();
   });
 });
