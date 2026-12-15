@@ -41,6 +41,18 @@ jobs:
         run: |
           node node_modules/electron/install.js
           xvfb-run -a npm run test:smoke
+      # Screenshots of the component gallery in Mocha and Latte, and axe over it: serious or critical issues fail.
+      - name: Visual and accessibility checks
+        run: |
+          npm run gallery
+          CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: dist/screenshots
+          if-no-files-found: ignore
       # High-severity advisories in what ships fail the build. vc is held to critical until the @a2ui/web_core
       # zod 3 advisory (GHSA-mrhx-c7xc-m3w5, no fix on zod 3) is gone; see docs/development.md.
       - name: Dependency audit
