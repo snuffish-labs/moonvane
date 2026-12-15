@@ -73,9 +73,10 @@ changed.
 
 ### 7. Logs and crashes
 
-- One log file per process: main, and each session's process, rotated by size. A "Reveal logs" menu item.
-- Errors that reach the user carry a short id that is also in the log.
-- A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
+- ✓ **7a.** One log file per process, rotated by size, and a "Reveal logs" menu item: main and vc so far
+  ([decision 0005](../decisions/0005-own-log-files.md)). Each session's process gets its own file in 7b.
+- ✓ **7a.** Errors that reach the user carry a short id that is also in the log.
+- **7b.** A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
   the same way vc's pending work is today.
 
 ## M2 · Comfort

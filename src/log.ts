@@ -1,0 +1,55 @@
+// Log files: one per process, rotated by size, so that a bug report can say what happened. An error the user sees
+// carries a short id that is also in the log, so the two can be matched.
+
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+export interface Log {
+  readonly path: string;
+  info(text: string): void;
+  warn(text: string): void;
+  /** Writes the error under a new short id and returns the id. */
+  error(context: string, err: unknown): string;
+}
+
+/** Rotated files kept beside the current one: `<name>.1.log` is the newest. */
+const KEEP = 2;
+
+/** Opens `<dir>/<name>.log` for appending. Before a line would take it past `maxBytes`, the file is rotated. */
+export function openLog(dir: string, name: string, maxBytes: number): Log {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${name}.log`);
+  const rotated = (n: number) => join(dir, `${name}.${n}.log`);
+  let size = existsSync(path) ? statSync(path).size : 0;
+
+  // Synchronous on purpose: the lines before a crash are the ones that matter, and the main process logs little.
+  function write(level: string, text: string): void {
+    const line = `${new Date().toISOString()} ${level} ${text}\n`;
+    const bytes = Buffer.byteLength(line);
+    if (size > 0 && size + bytes > maxBytes) {
+      rmSync(rotated(KEEP), { force: true });
+      for (let n = KEEP - 1; n >= 1; n--) if (existsSync(rotated(n))) renameSync(rotated(n), rotated(n + 1));
+      renameSync(path, rotated(1));
+      size = 0;
+    }
+    appendFileSync(path, line);
+    size += bytes;
+  }
+
+  return {
+    path,
+    info: (text) => write("info", text),
+    warn: (text) => write("warn", text),
+    error(context, err) {
+      const id = randomBytes(3).toString("hex");
+      write("error", `[${id}] ${context}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+      return id;
+    },
+  };
+}
+
+/** The text of an error dialog: the message, then the id to look for in the log. */
+export function withErrorId(message: string, id: string): string {
+  return `${message}\n\nError id ${id}. It is in the log: Help › Reveal logs.`;
+}
