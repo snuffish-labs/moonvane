@@ -29,7 +29,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const LOG_BYTES = 1_000_000;
 // On Linux, Electron takes userData to be ~/.config itself when the app's name has a letter like å, and Chromium's
 // profile (cookies, local storage, caches) lands loose in ~/.config. An ASCII folder of its own keeps it together.
-if (process.platform !== "darwin") app.setPath("userData", join(app.getPath("appData"), "kladler"));
+if (process.platform === "linux") app.setPath("userData", join(app.getPath("appData"), "kladler"));
 app.setAppLogsPath(
   process.platform === "darwin"
     ? join(app.getPath("home"), "Library", "Logs", app.getName())
