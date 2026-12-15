@@ -38,6 +38,16 @@ describe("the built app", () => {
     await expect.poll(() => page.locator("#root").count(), { timeout: 30_000 }).toBe(1);
   }, 60_000);
 
+  it("runs vc's session in a utility process of its own", async () => {
+    const utilities = await app.evaluate(({ app }) =>
+      app
+        .getAppMetrics()
+        .filter((m) => m.type === "Utility")
+        .map((m) => m.name),
+    );
+    expect(utilities).toContain("vc session");
+  });
+
   it("gives vc's page no Node: no require, no process", async () => {
     const page = await app.firstWindow();
     // A string script: tests typecheck without the DOM lib.

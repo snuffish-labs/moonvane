@@ -1,12 +1,12 @@
-// Klådler: an Electron window around vc. The main process starts `vc --no-open` in a project folder,
+// Klådler: an Electron window around vc. The main process runs vc's session host (`vc --no-open`) in a
+// utilityProcess in a project folder,
 // loads its URL, and keeps a socket of its own to vc so that cards reach the user as notifications
 // while the window is hidden, minimised or behind another app.
 
-import { type ChildProcess, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, Menu, Notification, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, Notification, shell, type UtilityProcess, utilityProcess } from "electron";
 import WebSocket from "ws";
 import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
@@ -47,7 +47,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 }
 
 let win: BrowserWindow | null = null;
-let vc: ChildProcess | null = null;
+let vc: UtilityProcess | null = null;
 let watcher: CardWatcher | null = null;
 let quitting = false;
 /** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
@@ -69,23 +69,21 @@ function vcPassThrough(argv: string[]): string[] {
 }
 
 /**
- * Starts vc and resolves its URL. vc runs on Electron's own Node (ELECTRON_RUN_AS_NODE), so a Finder
- * launch needs no Node on PATH; KLADLER_NODE names another Node binary.
+ * Starts vc's session host in a utilityProcess (plan 0d1) and resolves its URL. It runs on Electron's own Node, so a
+ * Finder launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
 function startVc(cwd: string, extra: string[]): Promise<string> {
-  const node = process.env.KLADLER_NODE ?? process.execPath;
-  const env = { ...process.env, ...(process.env.KLADLER_NODE ? {} : { ELECTRON_RUN_AS_NODE: "1" }) };
-  const child = spawn(
-    node,
-    [vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null), ...vcArgs(extra)],
+  const child = utilityProcess.fork(
+    vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null),
+    vcArgs(extra),
     {
       cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: "pipe",
+      serviceName: "vc session",
     },
   );
   vc = child;
-  log.info(`vc started in ${cwd} (pid ${child.pid})`);
+  child.once("spawn", () => log.info(`vc started in ${cwd} (pid ${child.pid})`));
   const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
   if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
   if (child.stderr) createInterface({ input: child.stderr }).on("line", (line) => vcLog.warn(line));
@@ -102,7 +100,7 @@ function startVc(cwd: string, extra: string[]): Promise<string> {
       const url = vcUrlFrom(out);
       if (url) resolve(url);
     });
-    child.once("error", reject);
+    child.once("error", (type, location) => reject(new Error(`vc's process failed (${type} at ${location})`)));
     child.once("exit", (code) => {
       vc = null;
       log.info(`vc exited (${code})`);
@@ -203,8 +201,8 @@ app.on("before-quit", () => {
   quitting = true;
   watcher?.close();
   clearNotices();
-  // vc denies open cards and closes Claude Code on SIGTERM (src/server/cli/lifecycle.ts).
-  vc?.kill("SIGTERM");
+  // kill() is SIGTERM on POSIX: vc denies open cards and closes Claude Code (src/server/cli/lifecycle.ts).
+  vc?.kill();
 });
 
 app.on("activate", () => showWindow());
