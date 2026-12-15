@@ -120,14 +120,17 @@ function watchCards(url: string): void {
   const socket = new WebSocket(wsUrlOf(url));
   const w = new CardWatcher(socket, {
     opened(card) {
-      if (!win || !Notification.isSupported()) return;
-      if (!shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() })) return;
+      if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() })) return;
+      // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
+      app.dock?.bounce("informational");
+      if (!Notification.isSupported()) return;
       const notice = noticeFor(card);
       const n = new Notification({
         title: notice.title,
         body: notice.body,
         actions: notice.actions.map((text) => ({ type: "button" as const, text })),
       });
+      n.on("failed", (_e, error) => process.stderr.write(`Klådler: notification failed: ${error}\n`));
       n.on("click", () => showWindow());
       n.on("action", (_e, index) => {
         const open = w.card(card.id);
