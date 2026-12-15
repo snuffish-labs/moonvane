@@ -45,11 +45,13 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
 | App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc | The window doesn't open on vc's loopback page, or the page can reach Node |
+| Visual and accessibility | `npm run test:visual`: Playwright opens the built component gallery at 1440×900 with reduced motion, saves a screenshot of the Mocha and the Latte half to `dist/screenshots` (uploaded as the `screenshots` artifact), and runs axe-core over the page | A serious or critical axe issue in either mode |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-Visual and accessibility gates arrive with the UI they check: the contrast test in plan step 1, and screenshot and
-axe checks of the renderer in step 2. Until then they are part of the definition of done, not CI.
+Visual and accessibility gates grow with the UI they check: the contrast test from plan step 1, and screenshots and
+axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step
+2b). Comparing a screenshot with the canvas stays a person's or `/design-review`'s job; CI only produces them.
 
 ## Agent hooks
 

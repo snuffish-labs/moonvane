@@ -29,6 +29,7 @@
     "tests/**/*.tsx",
     "vitest.config.ts",
     "vitest.smoke.config.ts",
+    "vitest.visual.config.ts",
     "vite.config.ts",
     "scripts/**/*.ts"
   ]
