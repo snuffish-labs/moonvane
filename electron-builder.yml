@@ -8,7 +8,7 @@ files:
   - dist/**
   - package.json
 asar: true
-# vc runs as its own process from outside the asar; Electron's Node starts it (ELECTRON_RUN_AS_NODE).
+# vc runs from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:
   - from: packages/vc
     to: vc
