@@ -24,7 +24,7 @@ The foundation below was agreed with Snuffish before plan step 1.
 - **No coverage threshold.** A percentage invites tests written to hit lines. The rule is a test that fails without
   the change, checked in review.
 - **PR size gate** at 1000 changed lines, with a `Large PR:` escape hatch that has to say why.
-- **`master` is protected:** the `check` job must pass, no force-pushes, squash-merge only, merged branches deleted.
+- **`main` is protected:** the `check` job must pass, no force-pushes, squash-merge only, merged branches deleted. The default branch was renamed from `master` to `main` the same day.
   No required approving review, since Snuffish merges their own agents' PRs and GitHub doesn't let an author approve.
 - **Dependabot** weekly, grouped.
 - **Visual and accessibility gates** come with the UI: the contrast test in plan step 1, screenshots and axe in step 2.

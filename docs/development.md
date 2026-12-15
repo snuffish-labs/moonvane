@@ -1,6 +1,6 @@
 # Development
 
-How a change gets from an idea to `master`. The short rules for agents are in [`AGENTS.md`](../AGENTS.md); this is
+How a change gets from an idea to `main`. The short rules for agents are in [`AGENTS.md`](../AGENTS.md); this is
 the why and the order.
 
 ## The life cycle of a change
@@ -8,7 +8,7 @@ the why and the order.
 1. **Start from the plan.** Work comes from a step in [`design/plan.md`](design/plan.md), or a bug. A new idea goes
    on the redesign canvas and into [`design/README.md`](design/README.md) first, then into the plan. Nothing is built
    that the design base doesn't describe.
-2. **Branch from `master`.** One branch and one PR per step, or per part of a step if the step is big.
+2. **Branch from `main`.** One branch and one PR per step, or per part of a step if the step is big.
 3. **Open a draft PR early** with the template filled in: which step, what changes, what is left out.
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
@@ -17,7 +17,7 @@ the why and the order.
    with the canvas board for that view, and keyboard-only use of what you added.
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` against
    `DESIGN.md`. Say in the PR what each found and what you changed.
-8. **Mark it ready.** CI must be green. Snuffish reads it and squash-merges. Nothing merges red: `master` is
+8. **Mark it ready.** CI must be green. Snuffish reads it and squash-merges. Nothing merges red: `main` is
    protected and needs the `check` job to pass.
 
 ## Definition of done
@@ -49,10 +49,10 @@ axe checks of the renderer in step 2. Until then they are part of the definition
 
 ## Commits and branches
 
-- Squash-merge only, so `master` has one commit per PR. The PR title is that commit's subject: a plain imperative
+- Squash-merge only, so `main` has one commit per PR. The PR title is that commit's subject: a plain imperative
   sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
 - Agent branches are named by the session (`claude/…`); a person's branches by topic.
-- No force-pushes to `master`. Merged branches are deleted.
+- No force-pushes to `main`. Merged branches are deleted.
 
 ## Dependencies
 

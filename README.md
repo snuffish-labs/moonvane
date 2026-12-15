@@ -26,5 +26,5 @@ npm run format                                 # fix formatting and import order
 VC_HOME=../visual-companion npm test           # also runs the tests against vc's real server
 ```
 
-How a change gets from the plan to `master`, the definition of done and what CI checks are in
+How a change gets from the plan to `main`, the definition of done and what CI checks are in
 [docs/development.md](docs/development.md). Rules for agents are in [AGENTS.md](AGENTS.md).
