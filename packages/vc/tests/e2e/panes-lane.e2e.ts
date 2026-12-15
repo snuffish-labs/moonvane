@@ -145,18 +145,20 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     expect(r).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which empty state?": "Checklist" } } });
   });
 
-  it("view bar: one tab stop per group, arrows inside it, tools and widths pick as they move", async () => {
+  it("view bar: one tab stop, arrows move and Enter picks a width, draw tools pick as they move", async () => {
     app = await openApp();
     const { hub, page } = app;
     void hub.screens.show("first.html", PICK);
     await frame(page).getByText("Plain").waitFor();
     const bar = page.getByRole("toolbar", { name: "View" });
-    // The toolbar's own items (zoom, Dark) share one tab stop.
-    const stops = () => bar.locator("[data-slot=toolbar-button]").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").length);
+    // The whole bar is one tab stop (its groups included), as the ARIA toolbar pattern asks.
+    const stops = () => bar.locator("[tabindex]").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").length);
     expect(await stops()).toBe(1);
-    // Widths: one group; the arrow key moves and picks, and the frame follows.
+    // Widths: the arrow key moves without picking, Enter picks, and the frame follows.
     await bar.getByRole("radio", { name: "Fit" }).focus();
     await page.keyboard.press("ArrowRight");
+    expect(await checked(app, "Viewport width")).toEqual(["true", "false", "false", "false"]);
+    await page.keyboard.press("Enter");
     await expect.poll(() => checked(app!, "Viewport width")).toEqual(["false", "true", "false", "false"]);
     await expect.poll(() => page.locator("iframe.screen-frame").evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)).toBe(360);
 

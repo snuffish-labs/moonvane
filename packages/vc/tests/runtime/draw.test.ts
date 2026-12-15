@@ -11,6 +11,15 @@ const SCREEN = `
   <section id="grid"><p id="p1">one</p><p id="p2">two</p><p id="p3">three</p></section>
 </main>`;
 
+/**
+ * The tests send synthetic pointer events, so no real pointer is active, and jsdom (like a browser) throws when such
+ * an id is captured. Capture only matters for a pointer that leaves the frame, which these tests don't do.
+ */
+function ignorePointerCapture(win: Window & typeof globalThis) {
+  win.Element.prototype.setPointerCapture = () => {};
+}
+ignorePointerCapture(window);
+
 /** jsdom has no layout: give elements boxes by id. */
 const boxes: Record<string, [number, number, number, number]> = {
   "vc-screen": [0, 0, 1000, 800],
@@ -139,6 +148,7 @@ function fresh(html = SCREEN, rects: Record<string, Rect> = byId(boxes)) {
   document.body.appendChild(iframe);
   const win = iframe.contentWindow! as Window & typeof globalThis;
   const doc = iframe.contentDocument!;
+  ignorePointerCapture(win);
   doc.body.innerHTML = html;
   const rectOf = new Map<Element, Rect>();
   for (const [sel, r] of Object.entries(rects)) for (const el of Array.from(doc.querySelectorAll(sel))) rectOf.set(el, r);

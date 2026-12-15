@@ -9,7 +9,9 @@ import {
   type AppHotkeyId,
   type CustomHotkeys,
   type Hotkey,
+  type PlatformHotkeys,
   type RecorderRejection,
+  resolvePlatformHotkey,
 } from "@tanstack/react-hotkeys";
 import { useState, type ReactNode } from "react";
 import { DOUBLE_ESC_MS } from "../../shared/frame-protocol";
@@ -93,10 +95,13 @@ const KEY_SYMBOLS: Record<string, string> = { Shift: "⇧" };
  * The platform label for a hotkey, packed tight as the key chips show it: Ctrl⇧E and Alt← on
  * Windows and Linux, ⇧⌘E on macOS, and sequence steps apart (G G).
  */
-export function useKeyLabel(): (hotkey: Hotkey) => string {
+export function useKeyLabel(): (hotkey: Hotkey | PlatformHotkeys<Hotkey>) => string {
   const format = useFormatForDisplay();
   return (hotkey) => {
-    const parts = format(hotkey, { parts: true }) as string[] | string[][];
+    // A binding can differ per platform; show the one for this platform.
+    const binding = resolvePlatformHotkey(hotkey);
+    if (!binding) return "";
+    const parts = format(binding, { parts: true }) as string[] | string[][];
     const chord = (keys: string[]) => keys.map((k) => KEY_SYMBOLS[k] ?? k).join("");
     return parts.length > 0 && Array.isArray(parts[0]) ? (parts as string[][]).map(chord).join(" ") : chord(parts as string[]);
   };
@@ -107,13 +112,14 @@ export function useKeyLabel(): (hotkey: Hotkey) => string {
  * shows one: pass the app hotkey (so a rebinding shows) or the view's own key. Hidden from screen
  * readers, so the button's name stays its words.
  */
-export function Kbd({ hotkey }: { hotkey: AppHotkey | Hotkey | null | undefined }) {
+export function Kbd({ hotkey }: { hotkey: AppHotkey | Hotkey | PlatformHotkeys<Hotkey> | null | undefined }) {
   const format = useKeyLabel();
-  const binding = typeof hotkey === "object" && hotkey !== null && "~appHotkey" in hotkey ? hotkey.hotkey : (hotkey as Hotkey | null | undefined);
-  if (!binding) return null;
+  const binding = typeof hotkey === "object" && hotkey !== null && "~appHotkey" in hotkey ? hotkey.hotkey : hotkey;
+  const label = binding ? format(binding) : "";
+  if (!label) return null;
   return (
     <kbd className="kbd" aria-hidden="true">
-      {format(binding)}
+      {label}
     </kbd>
   );
 }

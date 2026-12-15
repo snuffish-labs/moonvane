@@ -96,7 +96,9 @@ export function RailSplit({
         className="splitter"
         aria-label="Resize chat"
         title="Drag to resize · double-click to reset"
-        onDoubleClick={() => {
+        onDoubleClick={(event) => {
+          // ui-sdk's own double-click puts the divider back where the page loaded it; ours resets to the default.
+          event.preventDefault();
           split.controller.resize(RAIL_ID, `${RAIL_DEFAULT}px`);
           saveRailWidth(RAIL_DEFAULT);
         }}
