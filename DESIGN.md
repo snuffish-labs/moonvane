@@ -2,7 +2,7 @@
 
 Klådler's look is **Mocka**: the [Catppuccin](https://catppuccin.com) palettes worn by Visual Companion's app shell. **Mocha** is the dark theme and **Latte** the light one, so Klådler matches a terminal and editor that already run Catppuccin. Mauve is the brand. Peach (Mocha) and amber (Latte) mean *a question is waiting*, blue means *working*, green means *done*. The theme words are *soft, cosy, pastel night*.
 
-Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). The tokens are in [`src/ui/tokens.css`](src/ui/tokens.css); the components are not built yet. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
+Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [Klådler visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). The tokens are in [`src/ui/tokens.css`](src/ui/tokens.css); the base components are in [`src/ui/components`](src/ui/components), styled by `src/ui/components.css`, and `npm run gallery` builds a page of them in both modes. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
 
 ## How it relates to vc
 
@@ -220,7 +220,7 @@ A card for an `AskUserQuestion` or an approval.
 
 ### Diff and review
 
-- Diff lines: mono `--text-sm`, 22px rows, line numbers in `--fg-3`. Added lines on `--done-surface` with a `+` in `--done`; removed on `--error-surface` with `−` in `--error`. Split view puts old and new side by side with a `--line` divider.
+- Diff lines: mono `--text-sm`, 22px rows, line numbers in `--fg-3` (`--fg-2` on added and removed rows, where Latte's `--fg-3` falls under 4.5:1). Added lines on `--done-surface` with a `+` in `--done`; removed on `--error-surface` with `−` in `--error`. Split view puts old and new side by side with a `--line` divider.
 - Syntax colours are Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
 
 | Role | Catppuccin | Mocha | Latte |

@@ -1,0 +1,421 @@
+/* The base components in DESIGN.md ("Base components"). Role tokens only; containers set gap. */
+
+.kd-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border: var(--rule) solid currentColor;
+  border-radius: var(--radius-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: var(--leading-xs);
+}
+@media (pointer: coarse) {
+  .kd-kbd {
+    display: none;
+  }
+}
+
+.kd-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-button[data-variant="primary"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.kd-button[data-variant="primary"]:hover {
+  background: var(--primary-hover);
+}
+.kd-button[data-variant="primary"]:active {
+  background: var(--primary-active);
+}
+.kd-button[data-variant="secondary"] {
+  border-color: var(--line-control);
+}
+.kd-button[data-variant="quiet"] {
+  color: var(--fg-2);
+}
+.kd-button[data-variant="secondary"]:hover,
+.kd-button[data-variant="quiet"]:hover {
+  background: var(--surface-high);
+}
+/* Disabled is a colour shift, not opacity. */
+.kd-button:disabled,
+.kd-button:disabled:hover {
+  background: transparent;
+  border-color: var(--line-disabled);
+  color: var(--fg-disabled);
+  cursor: default;
+}
+.kd-button[data-variant="primary"]:disabled {
+  background: var(--primary-disabled);
+  border-color: transparent;
+}
+.kd-button[data-variant="quiet"]:disabled {
+  border-color: transparent;
+}
+
+.kd-ring {
+  flex: none;
+  fill: none;
+  stroke-width: 1.5;
+}
+.kd-ring[data-state="idle"] {
+  stroke: var(--fg-2);
+}
+.kd-ring[data-state="waiting"] {
+  fill: var(--waiting);
+  stroke: none;
+}
+.kd-ring[data-state="done"] {
+  stroke: var(--done);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kd-ring {
+    transition:
+      fill var(--motion-state),
+      stroke var(--motion-state);
+  }
+}
+
+.kd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--pill-h);
+  padding: 0 var(--space-2) 0 5px;
+  border-radius: var(--radius-full);
+  font: 600 var(--text-xs) / 1 var(--font-mono);
+}
+.kd-pill[data-state="waiting"] {
+  background: var(--waiting-surface);
+  color: var(--waiting);
+}
+.kd-pill[data-state="working"] {
+  background: var(--working-surface);
+  color: var(--working);
+}
+.kd-pill[data-state="done"] {
+  background: var(--done-surface);
+  color: var(--done);
+}
+.kd-pill[data-state="error"] {
+  background: var(--error-surface);
+  color: var(--error);
+}
+
+.kd-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-card-label,
+.kd-question-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+
+.kd-question-head {
+  float: left;
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--waiting);
+}
+.kd-question-text {
+  clear: both;
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-question-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-option:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-option:has(input:checked) {
+  border-color: var(--primary);
+}
+.kd-option input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-option-label {
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-option-desc {
+  grid-column: 2;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--fg-2);
+}
+.kd-question-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.kd-question-answered {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 600;
+  color: var(--done);
+}
+
+.kd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kd-session {
+  display: grid;
+  grid-template-columns: var(--ring-md) minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  align-items: center;
+  width: var(--sidebar);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: var(--rule) solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-session:hover,
+.kd-session[aria-current="true"] {
+  background: var(--surface-high);
+}
+.kd-session:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-session .kd-kbd {
+  color: var(--fg-2);
+}
+.kd-session-name {
+  overflow: hidden;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-session-status,
+.kd-session-path {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-session-status {
+  color: var(--fg-2);
+}
+.kd-session-path {
+  color: var(--fg-3);
+}
+/* --fg-3 never sits on --surface-high. */
+.kd-session:hover .kd-session-path,
+.kd-session[aria-current="true"] .kd-session-path {
+  color: var(--fg-2);
+}
+
+.kd-pane {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-0);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-pane-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--bar-h);
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-pane-meta,
+.kd-pane-contract {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+.kd-pane-title {
+  margin: 0;
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-pane-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.kd-pane-contract {
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+}
+.kd-pane-stage {
+  flex: 1;
+  padding: var(--space-4);
+  background-color: var(--surface);
+  background-image: radial-gradient(circle, var(--line-frame) 1px, transparent 1px);
+  background-size: var(--space-4) var(--space-4);
+}
+
+.kd-diff-line {
+  display: grid;
+  grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
+  align-items: center;
+  height: var(--diff-row);
+  padding-right: var(--space-2);
+  font: 400 var(--text-sm) / var(--diff-row) var(--font-mono);
+  color: var(--fg);
+}
+.kd-diff-line[data-kind="add"] {
+  background: var(--done-surface);
+}
+.kd-diff-line[data-kind="del"] {
+  background: var(--error-surface);
+}
+.kd-diff-no {
+  padding-right: var(--space-1);
+  color: var(--fg-3);
+  text-align: right;
+}
+/* Latte's --fg-3 falls under 4.5:1 on the added and removed surfaces. */
+.kd-diff-line[data-kind="add"] .kd-diff-no,
+.kd-diff-line[data-kind="del"] .kd-diff-no {
+  color: var(--fg-2);
+}
+.kd-diff-line[data-kind="add"] .kd-diff-sign {
+  color: var(--done);
+}
+.kd-diff-line[data-kind="del"] .kd-diff-sign {
+  color: var(--error);
+}
+.kd-diff-code {
+  overflow: hidden;
+  font: inherit;
+  white-space: pre;
+}
+.kd-code[data-kind="keyword"] {
+  color: var(--code-keyword);
+}
+.kd-code[data-kind="tag"] {
+  color: var(--code-tag);
+}
+.kd-code[data-kind="component"] {
+  color: var(--code-component);
+}
+.kd-code[data-kind="attr"] {
+  color: var(--code-attr);
+}
+.kd-code[data-kind="string"] {
+  color: var(--code-string);
+}
+.kd-code[data-kind="number"] {
+  color: var(--code-number);
+}
+.kd-code[data-kind="punct"] {
+  color: var(--code-punct);
+}
+.kd-code[data-kind="comment"] {
+  color: var(--code-comment);
+}
+
+.kd-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--review-files);
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+.kd-file input {
+  margin: 0;
+  accent-color: var(--done);
+}
+.kd-file-status,
+.kd-file-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.kd-file-status {
+  color: var(--fg-2);
+}
+.kd-file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-file-changed {
+  background: var(--waiting-surface);
+  color: var(--waiting);
+}
+.kd-file-count[data-kind="add"] {
+  color: var(--done);
+}
+.kd-file-count[data-kind="del"] {
+  color: var(--error);
+}
+
+.kd-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: calc(var(--rule) * 2) solid var(--accent);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-comment-head {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+.kd-draft {
+  border: var(--rule) dashed var(--accent);
+  border-radius: var(--radius-2);
+}

@@ -4,8 +4,18 @@ import { createRoot } from "react-dom/client";
 import "../fonts.js";
 import "../tokens.css";
 import "../spark.css";
+import "../components.css";
 import "./gallery.css";
+import { Button } from "../components/Button.js";
+import { Card } from "../components/Card.js";
+import { Comment, DraftComment } from "../components/Comment.js";
+import { Code, DiffLine, FileRow } from "../components/Diff.js";
+import { Pane } from "../components/Pane.js";
+import { QuestionCard } from "../components/QuestionCard.js";
+import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
+import { StatusPill } from "../components/StatusPill.js";
+import { StatusRing } from "../components/StatusRing.js";
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
@@ -32,6 +42,149 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             <span className="gallery-caps">{use}</span>
           </figure>
         ))}
+      </div>
+      <h2 className="gallery-caps">BUTTONS</h2>
+      <div className="gallery-row">
+        <Button variant="primary" kbd="⌘↵">
+          Answer
+        </Button>
+        <Button variant="secondary">Skip</Button>
+        <Button variant="quiet" kbd="⌘K">
+          Search
+        </Button>
+        <Button variant="primary" disabled>
+          Answer
+        </Button>
+        <Button variant="secondary" disabled>
+          Skip
+        </Button>
+      </div>
+      <h2 className="gallery-caps">STATUS RINGS AND PILLS</h2>
+      <div className="gallery-row gallery-sizes">
+        {(["idle", "waiting", "working", "done"] as const).map((state) =>
+          ([12, 14, 16] as const).map((size) => <StatusRing key={`${state}${size}`} state={state} size={size} />),
+        )}
+        <StatusPill state="waiting" count={2} />
+        <StatusPill state="working" />
+        <StatusPill state="done" />
+        <StatusPill state="error" />
+      </div>
+      <h2 className="gallery-caps">CARDS</h2>
+      <div className="gallery-cards">
+        <Card label="TOOL · Edit src/ui/tokens.css" ring="done">
+          <p className="gallery-text">Card body text on the raised surface.</p>
+        </Card>
+        <QuestionCard
+          session="kladler"
+          question="Which part of step 1 should come next?"
+          options={[
+            { label: "Base components (recommended)", description: "Buttons, cards and status marks" },
+            { label: "Icon assets", description: "The Dock and menu-bar images" },
+          ]}
+          onAnswer={() => undefined}
+          onSkip={() => undefined}
+        />
+        <QuestionCard
+          session="kladler"
+          question="Done already"
+          options={[]}
+          answered="Base components (recommended)"
+          onAnswer={() => undefined}
+          onSkip={() => undefined}
+        />
+      </div>
+      <h2 className="gallery-caps">SESSIONS</h2>
+      <div>
+        <SessionRow
+          name="kladler"
+          state="waiting"
+          status="Question"
+          age="2m"
+          path="~/src/kladler"
+          selected
+          index={1}
+          onSelect={() => undefined}
+        />
+        <SessionRow
+          name="visual-companion"
+          state="working"
+          status="Working"
+          age="40s"
+          path="~/src/visual-companion"
+          selected={false}
+          index={2}
+          onSelect={() => undefined}
+        />
+        <SessionRow
+          name="dotfiles"
+          state="idle"
+          status="Idle"
+          age="3h"
+          path="~/dotfiles"
+          selected={false}
+          onSelect={() => undefined}
+        />
+      </div>
+      <h2 className="gallery-caps">PANE</h2>
+      <Pane
+        title="Spark spinners"
+        meta="3 steps · 2 topics"
+        contract="v1"
+        actions={<Button variant="quiet">Draw</Button>}
+      >
+        <Card label="SCREEN">
+          <p className="gallery-text">A screen on the stage.</p>
+        </Card>
+      </Pane>
+      <h2 className="gallery-caps">REVIEW</h2>
+      <div className="gallery-cards">
+        <div>
+          <FileRow
+            status="M"
+            name="src/ui/tokens.css"
+            adds={12}
+            dels={3}
+            viewed={false}
+            changed
+            onToggleViewed={() => undefined}
+          />
+          <FileRow
+            status="A"
+            name="src/ui/components/Spark.tsx"
+            adds={58}
+            dels={0}
+            viewed
+            changed={false}
+            onToggleViewed={() => undefined}
+          />
+        </div>
+        <div>
+          <DiffLine kind="ctx" oldNo={11} newNo={11}>
+            <Code kind="keyword">export</Code> <Code kind="keyword">function</Code> Spark(
+            <Code kind="punct">{"{"}</Code> size <Code kind="punct">{"}"}</Code>)
+          </DiffLine>
+          <DiffLine kind="del" oldNo={12}>
+            {"  "}
+            <Code kind="keyword">return</Code> <Code kind="tag">{"<svg"}</Code> <Code kind="attr">width</Code>=
+            <Code kind="string">"16"</Code>
+          </DiffLine>
+          <DiffLine kind="add" newNo={12}>
+            {"  "}
+            <Code kind="keyword">return</Code> <Code kind="component">{"<Spark"}</Code> <Code kind="attr">size</Code>=
+            <Code kind="punct">{"{"}</Code>
+            <Code kind="number">16</Code>
+            <Code kind="punct">{"}"}</Code>
+          </DiffLine>
+          <DiffLine kind="ctx" oldNo={13} newNo={13}>
+            <Code kind="comment">{"// the moon circles once per two cycles"}</Code>
+          </DiffLine>
+        </div>
+        <Comment author="anna" when="10m">
+          Should Orbit run at 12px only?
+        </Comment>
+        <DraftComment onAdd={() => undefined} onEdit={() => undefined} onDiscard={() => undefined}>
+          Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
+        </DraftComment>
       </div>
     </section>
   );
