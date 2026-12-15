@@ -1,0 +1,65 @@
+import type { ReactNode } from "react";
+
+type CodeRole = "keyword" | "tag" | "component" | "attr" | "string" | "number" | "punct" | "comment";
+
+/** One syntax-coloured token in a diff line. */
+export function Code({ kind, children }: { kind: CodeRole; children: string }) {
+  return (
+    <span className="kd-code" data-kind={kind}>
+      {children}
+    </span>
+  );
+}
+
+interface DiffLineProps {
+  kind: "add" | "del" | "ctx";
+  oldNo?: number;
+  newNo?: number;
+  children: ReactNode;
+}
+
+const signs = { add: ["+", "added"], del: ["−", "removed"], ctx: [" ", ""] } as const;
+
+/** A 22px mono row. Added and removed lines say so in words for screen readers, not only by colour. */
+export function DiffLine({ kind, oldNo, newNo, children }: DiffLineProps) {
+  const [sign, word] = signs[kind];
+  return (
+    <div className="kd-diff-line" data-kind={kind}>
+      <span className="kd-diff-no">{oldNo}</span>
+      <span className="kd-diff-no">{newNo}</span>
+      <span className="kd-diff-sign" aria-hidden="true">
+        {sign}
+      </span>
+      {word && <span className="kd-sr-only">{word}: </span>}
+      <code className="kd-diff-code">{children}</code>
+    </div>
+  );
+}
+
+interface FileRowProps {
+  status: "A" | "M" | "D";
+  name: string;
+  adds: number;
+  dels: number;
+  viewed: boolean;
+  /** The file changed after it was marked viewed. */
+  changed: boolean;
+  onToggleViewed: () => void;
+}
+
+export function FileRow({ status, name, adds, dels, viewed, changed, onToggleViewed }: FileRowProps) {
+  return (
+    <div className="kd-file">
+      <input type="checkbox" aria-label={`Viewed ${name}`} checked={viewed} onChange={onToggleViewed} />
+      <span className="kd-file-status">{status}</span>
+      <span className="kd-file-name">{name}</span>
+      {changed && <span className="kd-pill kd-file-changed">changed</span>}
+      <span className="kd-file-count" data-kind="add">
+        +{adds}
+      </span>
+      <span className="kd-file-count" data-kind="del">
+        −{dels}
+      </span>
+    </div>
+  );
+}
