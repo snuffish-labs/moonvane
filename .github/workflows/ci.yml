@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -29,7 +29,7 @@ jobs:
           path: visual-companion
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -38,5 +38,34 @@ jobs:
       - run: npm ci
         working-directory: visual-companion
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run build
       - run: npm test
+
+  pr-size:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Keep PRs reviewable
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          changed=$(git diff --numstat "$BASE...$HEAD" -- . ':(exclude)package-lock.json' ':(exclude)*.md' \
+            | awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }')
+          echo "Changed lines (without lockfiles and Markdown): $changed"
+          if [ "$changed" -gt 1000 ]; then
+            if printf '%s' "$BODY" | grep -q '^Large PR:'; then
+              echo "::warning::$changed changed lines; the description says why (Large PR:)."
+            else
+              echo "::error::$changed changed lines. Split the PR, or add a 'Large PR:' line to the description saying why it can't be."
+              exit 1
+            fi
+          elif [ "$changed" -gt 400 ]; then
+            echo "::warning::$changed changed lines. Aim for under 400 so the PR stays reviewable."
+          fi

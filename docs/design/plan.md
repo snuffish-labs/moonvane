@@ -1,6 +1,6 @@
 # Build plan
 
-How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and ends with tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. Klådler-side PRs go to `snuffish/kladler`; vc-side PRs go to `snuffish/visual-companion` and are noted as such.
+How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. Klådler-side PRs go to `snuffish/kladler`; vc-side PRs go to `snuffish/visual-companion` and are noted as such.
 
 **Status:** waiting for Snuffish's approval. No production code starts before this plan is approved (gate D of the redesign).
 
@@ -8,6 +8,7 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 
 - `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows `nativeTheme`, with the manual override.
 - A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
+- A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
 - Figtree and JetBrains Mono bundled with `@fontsource`.
 - The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
 - Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
@@ -19,6 +20,7 @@ How the [design base](README.md) gets built, as a series of pull requests. Each 
 - A session manager in the main process: one `vc --no-open` per session, each in its own `WebContentsView`, with start, stop, restart and crash handling. CardWatcher becomes one per session, feeding a shared state store.
 - Session rows (three lines, ⌘1–9), the home view and first run (setup checks, folders from `~/.claude/projects`).
 - Architecture doc updated for the multi-vc model.
+- A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
 
 ## 3. vc changes (visual-companion)
 

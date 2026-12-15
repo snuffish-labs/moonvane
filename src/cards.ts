@@ -23,7 +23,12 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
  */
 export function noticeFor(card: Card): CardNotice {
   if (card.kind === "approval") {
-    return { cardId: card.id, title: `Claude wants to use ${card.tool}`, body: cut(card.detail, 200), actions: ["Allow", "Deny"] };
+    return {
+      cardId: card.id,
+      title: `Claude wants to use ${card.tool}`,
+      body: cut(card.detail, 200),
+      actions: ["Allow", "Deny"],
+    };
   }
   if (card.kind === "trust") {
     return { cardId: card.id, title: "Trust this folder?", body: cut(card.cwd, 200), actions: [] };
@@ -31,7 +36,10 @@ export function noticeFor(card: Card): CardNotice {
   const [first] = card.questions;
   if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
   const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;
-  const body = card.questions.length > 1 ? `${cut(first.question, 160)} (+${card.questions.length - 1} more)` : cut(first.question, 200);
+  const body =
+    card.questions.length > 1
+      ? `${cut(first.question, 160)} (+${card.questions.length - 1} more)`
+      : cut(first.question, 200);
   return {
     cardId: card.id,
     title: first.header ? cut(first.header, 60) : "Claude has a question",
@@ -48,6 +56,8 @@ export function answerFor(card: Card, index: number): AnswerMsg | null {
     return { type: "answer", id: card.id, answer: { decision: index === 0 ? "allow" : "deny" } };
   }
   if (card.kind !== "question" || noticeFor(card).actions.length <= index) return null;
-  const q = card.questions[0]!;
-  return { type: "answer", id: card.id, answer: { answers: { [q.question]: q.options[index]!.label } } };
+  const q = card.questions[0];
+  const option = q?.options[index];
+  if (!q || !option) return null;
+  return { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } };
 }

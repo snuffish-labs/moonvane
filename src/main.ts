@@ -2,14 +2,23 @@
 // loads its URL, and keeps a socket of its own to vc so that cards reach the user as notifications
 // while the window is hidden, minimised or behind another app.
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, Notification, shell } from "electron";
 import WebSocket from "ws";
-import { answerFor, noticeFor } from "./cards.js";
 import { CardWatcher } from "./card-watcher.js";
-import { onWindowClose, opensExternally, shouldNotify, staysInWindow, vcArgs, vcBin, vcUrlFrom, wsUrlOf } from "./shell.js";
+import { answerFor, noticeFor } from "./cards.js";
+import {
+  onWindowClose,
+  opensExternally,
+  shouldNotify,
+  staysInWindow,
+  vcArgs,
+  vcBin,
+  vcUrlFrom,
+  wsUrlOf,
+} from "./shell.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,7 +33,8 @@ const notices = new Map<string, Notification>();
 /** `--dir <path>` or KLADLER_DIR, else ask. Everything after `--` goes to vc. */
 async function projectDir(argv: string[]): Promise<string | null> {
   const i = argv.indexOf("--dir");
-  if (i >= 0 && argv[i + 1]) return argv[i + 1]!;
+  const dir = i >= 0 ? argv[i + 1] : undefined;
+  if (dir) return dir;
   if (process.env.KLADLER_DIR) return process.env.KLADLER_DIR;
   const r = await dialog.showOpenDialog({ title: "Open a project in Klådler", properties: ["openDirectory"] });
   return r.canceled ? null : (r.filePaths[0] ?? null);
@@ -42,7 +52,11 @@ function vcPassThrough(argv: string[]): string[] {
 function startVc(cwd: string, extra: string[]): Promise<string> {
   const node = process.env.KLADLER_NODE ?? process.execPath;
   const env = { ...process.env, ...(process.env.KLADLER_NODE ? {} : { ELECTRON_RUN_AS_NODE: "1" }) };
-  const child = spawn(node, [vcBin(root, process.env), ...vcArgs(extra)], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(node, [vcBin(root, process.env), ...vcArgs(extra)], {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   vc = child;
   let err = "";
   child.stderr?.on("data", (d: Buffer) => {
@@ -120,7 +134,8 @@ function watchCards(url: string): void {
   const socket = new WebSocket(wsUrlOf(url));
   const w = new CardWatcher(socket, {
     opened(card) {
-      if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() })) return;
+      if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
+        return;
       // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
       app.dock?.bounce("informational");
       if (!Notification.isSupported()) return;
