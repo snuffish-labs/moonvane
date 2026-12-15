@@ -19,8 +19,8 @@ the why and the order.
    `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
    red, since `main` is protected. The agent keeps it mergeable (merges `main` in, fixes conflicts and failures).
-   Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings, CI secrets, security, signing,
-   or a decision not made yet.
+   Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
+   included) or a decision not made yet.
 
 ## Definition of done
 

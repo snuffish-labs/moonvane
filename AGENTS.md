@@ -83,5 +83,6 @@ Squash-merge only; the PR title becomes the commit, so write it as a plain sente
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
 turn on squash auto-merge; it merges by itself once CI is green. Keep it mergeable: when `main` moves, merge it in,
 fix conflicts and failures yourself. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
-thread) when it changes repository settings, CI permissions or secrets, security (the window's isolation, IPC
-checks, permissions Claude gets) or signing, or acts on a decision Snuffish hasn't made.
+thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision Snuffish
+hasn't made. Security and signing changes auto-merge like the rest, so their PR description says plainly what they
+change (the window's isolation, IPC checks, permissions Claude gets, signing).
