@@ -33,6 +33,7 @@
     "vitest.smoke.config.ts",
     "vitest.visual.config.ts",
     "vite.config.ts",
+    "vite.renderer.config.ts",
     "scripts/**/*.ts"
   ]
 }

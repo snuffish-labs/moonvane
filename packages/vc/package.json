@@ -7,6 +7,12 @@
   "bin": {
     "vc": "bin/vc"
   },
+  "exports": {
+    "./session-view": {
+      "types": "./src/web/session-view.api.d.ts",
+      "default": "./src/web/session-view.tsx"
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p desktop/tsconfig.json",
     "test": "vitest run",

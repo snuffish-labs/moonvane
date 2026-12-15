@@ -54,9 +54,9 @@ every test green. M1 builds on it.
       with the same content security policy vc sends, instead of vc's loopback URL; vc's server keeps only screens,
       Live and `vc show`. The Live port today lets in only same-site frames from 127.0.0.1, so it learns to trust
       Klådler's page by a per-launch key that main puts on the page's own frame loads. Smoke test: the page's origin is `app://`, chat, a screen and Live still work.
-    - **0d4b. Klådler's renderer root.** `src/renderer` is Klådler's own React app on Mocka components; it mounts
-      vc's session view as a component that `packages/vc` exports, inside Klådler's window chrome (title bar). The
-      chrome is ready for step 2's sidebar, but shows one session.
+    - ✓ **0d4b. Klådler's renderer root.** `src/renderer` is Klådler's own build, served on `app://kladler`; it mounts
+      vc's session view, which `packages/vc` exports as `visual-companion/session-view`. The window keeps its native
+      title bar until step 2 draws Klådler's chrome.
     - **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
       vc's `web/chat` into the renderer, on the base components from step 1. vc's view keeps its panes.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
