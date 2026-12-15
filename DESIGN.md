@@ -249,6 +249,13 @@ A card for an `AskUserQuestion` or an approval.
 - Notices ("Stopped.") are centred `--text-xs` in `--fg-2`.
 - Tool lines: mono `--text-xs` in `--fg-2`, `tool · detail` cut at 120 characters, after a 12px mark: the done or idle ring, the still Spark while running (the Working line holds the region's one spinner), `✗` and `--error` text when it failed. Three or more calls in a row fold into `n tool calls · Read 2, Bash`, with failures and the running call in the summary.
 
+### Chat log
+
+- The conversation, oldest first, `--space-3` between messages and around them, then the session's cards, then the Working line. It follows new output only while the reader is within 48px of the bottom.
+- An empty chat offers starter chips as secondary buttons.
+- The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
+- The Working line: the 14px Twinkle Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+
 ### Message box
 
 - On `--surface` under a `--line` rule, inset `--space-2` `--space-3` `--space-3`. The box: `--surface-raised`, 1px `--line-control` edge, `--radius-1`, at least two control heights tall, growing to `--composer-h`; focus is the 2px `--focus` outline inside the edge. Placeholder "Message Claude…" in `--fg-3`.

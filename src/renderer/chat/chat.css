@@ -523,3 +523,52 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* The conversation (DESIGN.md "Chat log"). */
+.kd-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+.kd-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-working {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-working-time {
+  font-variant-numeric: tabular-nums;
+}
+.kd-working-stop {
+  margin-left: auto;
+}
+.kd-msg-user {
+  position: relative;
+}
+/* Shown on hover or focus, so it doesn't sit over every message; always shown under a coarse pointer. */
+.kd-rewind {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  opacity: 0;
+  white-space: normal;
+}
+.kd-msg-user:hover .kd-rewind,
+.kd-msg-user .kd-rewind:focus-within {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .kd-rewind {
+    opacity: 1;
+  }
+}

@@ -86,7 +86,7 @@ every test green. M1 builds on it.
           stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d. vc still
           lays out the window until 0d4d (drawer, phone tabs, the screen's Send sharing the draft), so the column
           goes into vc's layout through one slot rather than beside it. Two PRs:
-          - **0d4c2c1. The chat log.** The message list from a session's messages (`ClaudeTurn`, `UserMessage`,
+          - [x] **0d4c2c1. The chat log.** The message list from a session's messages (`ClaudeTurn`, `UserMessage`,
             `SessionNote`), following new output only while the reader is at the bottom, the Working line (the
             region's one Twinkle spinner, phase, elapsed time and Stop) and the empty chat's starter chips, as
             Klådler components with tests and gallery entries.
