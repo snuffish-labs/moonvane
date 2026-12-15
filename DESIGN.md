@@ -77,6 +77,7 @@ vc's rules carry over unchanged. In short:
 | `--done` / `-surface` | `#a6e3a1` green / `#343e40` | `#047600` ‡ / `#dae7dd` | The turn ended, unseen |
 | `--error` / `-surface` | `#f38ba8` red / `#402f42` | `#c3002d` ‡ / `#ecd6de` | Stopped, failed |
 | `--info` / `-surface` | `#94e2d5` teal / `#313d49` | `#006f76` ‡ / `#d5e6ea` | Neutral notices |
+| `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Spark's moon; decorative, never text |
 | `--scrim` | crust at 60% | text at 40% | Behind dialogs |
 
 ‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
@@ -161,14 +162,14 @@ Errors are not a ring: they are `✗` plus text. Waiting never animates, so anyt
 
 ## The Spark and its spinners
 
-The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in Catppuccin sky.
+The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
 | Spinner | Motion | Where |
 |---|---|---|
 | **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
-| Orbit | The Spark holds still, the moon circles. | 12–16px: pills, menu bar (frames swapped by the main process) |
+| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
-| Ripple | Two rings leave the Spark and fade. One-shot. | A card just arrived in Needs you |
+| Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |
 
 Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
 
