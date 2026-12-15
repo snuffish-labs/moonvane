@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { answerFor, MAX_NOTICE_ACTIONS, noticeFor } from "../src/cards.js";
+import type { Card, QuestionCard } from "../src/vc-protocol.js";
+
+const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
+const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 0): QuestionCard => ({
+  id: "q1",
+  kind: "question",
+  questions: [
+    { question: "Which layout?", header: "Layout", multiSelect: false, options: [{ label: "Rail left", description: "" }, { label: "Rail right", description: "" }], ...over },
+    ...Array.from({ length: more }, (_, i) => ({ question: `Extra ${i}?`, header: "", multiSelect: false, options: [{ label: "Yes", description: "" }] })),
+  ],
+});
+
+describe("cards.ts noticeFor", () => {
+  it("an approval gets Allow and Deny, never Always", () => {
+    expect(noticeFor(approval)).toEqual({ cardId: "a1", title: "Claude wants to use Bash", body: "npm test", actions: ["Allow", "Deny"] });
+  });
+
+  it("one single-select question gets a button per option", () => {
+    const n = noticeFor(question());
+    expect(n.title).toBe("Layout");
+    expect(n.body).toBe("Which layout?");
+    expect(n.actions).toEqual(["Rail left", "Rail right"]);
+  });
+
+  it("multi-select, several questions, too many options and trust open the window instead", () => {
+    expect(noticeFor(question({ multiSelect: true })).actions).toEqual([]);
+    const two = noticeFor(question({}, 1));
+    expect(two.actions).toEqual([]);
+    expect(two.body).toBe("Which layout? (+1 more)");
+    const many = Array.from({ length: MAX_NOTICE_ACTIONS + 1 }, (_, i) => ({ label: `O${i}`, description: "" }));
+    expect(noticeFor(question({ options: many })).actions).toEqual([]);
+    expect(noticeFor({ id: "t", kind: "trust", cwd: "/repo" })).toMatchObject({ title: "Trust this folder?", body: "/repo", actions: [] });
+  });
+
+  it("cuts long text", () => {
+    const n = noticeFor({ ...approval, detail: "x".repeat(500) });
+    expect(n.body).toHaveLength(200);
+    expect(n.body.endsWith("…")).toBe(true);
+  });
+});
+
+describe("cards.ts answerFor", () => {
+  it("maps approval buttons to allow and deny", () => {
+    expect(answerFor(approval, 0)).toEqual({ type: "answer", id: "a1", answer: { decision: "allow" } });
+    expect(answerFor(approval, 1)).toEqual({ type: "answer", id: "a1", answer: { decision: "deny" } });
+    expect(answerFor(approval, 2)).toBeNull();
+  });
+
+  it("answers a question with the option's full label, keyed by the question text", () => {
+    expect(answerFor(question(), 1)).toEqual({ type: "answer", id: "q1", answer: { answers: { "Which layout?": "Rail right" } } });
+  });
+
+  it("has no answer for a button the notice did not show", () => {
+    expect(answerFor(question(), 2)).toBeNull();
+    expect(answerFor(question(), -1)).toBeNull();
+    expect(answerFor(question({ multiSelect: true }), 0)).toBeNull();
+    expect(answerFor({ id: "t", kind: "trust", cwd: "/" }, 0)).toBeNull();
+  });
+});

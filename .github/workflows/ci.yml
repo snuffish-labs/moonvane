@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Typecheck, build and tests need Electron's types, not its binary.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      # The card-watcher integration tests start vc's real server from this checkout.
+      VC_HOME: ${{ github.workspace }}/visual-companion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: snuffish/visual-companion
+          path: visual-companion
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            visual-companion/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: visual-companion
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
