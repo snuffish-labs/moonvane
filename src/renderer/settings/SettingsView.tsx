@@ -538,9 +538,7 @@ type Projects = Project[] | { error: string } | null;
 
 /** Projects whose name or path match a search: all of them without one. */
 const projectsFor = (projects: Projects, query: string): Projects =>
-  projects && !("error" in projects)
-    ? projects.filter((p) => `${p.name} ${p.path}`.toLowerCase().includes(query))
-    : projects;
+  projects && !("error" in projects) ? projects.filter((p) => fuzzyMatches(query, `${p.name} ${p.path}`)) : projects;
 
 const anyProject = (projects: Projects) => Array.isArray(projects) && projects.length > 0;
 
@@ -568,14 +566,14 @@ type Props = {
 function rulesFor(settings: SettingsSnapshot, query: string): Record<RuleList, string[]> | { error: string } {
   if ("error" in settings.claude) return settings.claude;
   const { rules } = settings.claude;
-  const keep = (list: string[]) => list.filter((r) => r.toLowerCase().includes(query));
+  const keep = (list: string[]) => list.filter((r) => fuzzyMatches(query, r));
   return query ? { allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) } : rules;
 }
 
 /** Folders the trust card remembered, A to Z, that match a search. */
 const foldersFor = (settings: SettingsSnapshot, query: string) =>
   Object.keys(settings.trustedFolders)
-    .filter((cwd) => cwd.toLowerCase().includes(query))
+    .filter((cwd) => fuzzyMatches(query, cwd))
     .sort();
 
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>

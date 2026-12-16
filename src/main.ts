@@ -331,6 +331,20 @@ function vcPassThrough(argv: string[]): string[] {
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
+/** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
+function fromHost(id: string, child: SessionProcess, data: unknown): void {
+  const msg = hostMsgOf(data);
+  if (msg?.type === "turn") void reviews.turnStarted(id);
+  // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+  if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+    followTurn(id, msg.type === "turn");
+  if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  // Only a session that runs a plan has a phase to check.
+  if (msg?.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  // The popover reads the same file, so a failure here shows there.
+  if (msg?.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+}
+
 function sessionsFor(host: string, extra: string[]): Sessions {
   const all: Sessions = new Sessions(
     (cwd, start) => {
@@ -353,17 +367,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.watch(id, child);
         describeFrom(all, id, child);
         turnsFrom.set(id, child);
-        child.on("message", (data) => {
-          const msg = hostMsgOf(data);
-          if (msg?.type === "turn") void reviews.turnStarted(id);
-          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
-          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
-            followTurn(id, msg.type === "turn");
-          if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
-          // The popover reads the same file, so a failure here shows there.
-          if (msg?.type === "spent")
-            spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
-        });
+        child.on("message", (data) => fromHost(id, child, data));
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -394,11 +398,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
 }
 
 /**
- * Brings back the sessions open when Klådler last ran, and starts one in `--dir` unless one already works there; with
- * neither, asks for a folder. Resolves with the session the page shows first, or null when none started. A session
- * that doesn't come back is in `failures`, and the rest start anyway.
+ * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in `--dir`
+ * unless one of those works there; with neither, asks for a folder. Resolves with the session the page shows first,
+ * or null when there is none, and `failures`, which resolves once every session has started or failed, with why each
+ * one that didn't come back failed.
  */
-async function openSessions(sessions: Sessions, argv: string[], failures: string[]): Promise<string | null> {
+async function openSessions(
+  sessions: Sessions,
+  argv: string[],
+): Promise<{ first: string | null; failures: Promise<string[]> }> {
+  const failures: string[] = [];
   const fail = (what: string, err: unknown) => {
     const id = log.error(what, err);
     failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
@@ -407,23 +416,34 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(
-    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
-  );
-  resumed.forEach((r, i) => {
-    if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
-  });
-  const ids = resumed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  const dir = projectDir(argv) ?? (ids.length > 0 ? null : await askProjectDir());
-  if (!dir) return ids[0] ?? null;
+  const back = sessions.bringBack(saved).map((s) => ({
+    ...s,
+    back: s.ready.then(
+      () => true,
+      (err: unknown) => {
+        fail(`Resuming the session in ${s.cwd}`, err);
+        return false;
+      },
+    ),
+  }));
+  const settled = (...more: Promise<unknown>[]) =>
+    Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
+  const dir = projectDir(argv) ?? (back.length > 0 ? null : await askProjectDir());
+  if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
   const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = sessions.list().find((s) => s.cwd === cwd && ids.includes(s.id));
-  if (there) return there.id;
+  const there = back.find((s) => s.cwd === cwd);
+  if (there) {
+    // Should it not come back, the launch folder gets a new session all the same.
+    const fresh = there.back.then((ok) =>
+      ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
+    );
+    return { first: there.id, failures: settled(fresh) };
+  }
   try {
-    return await sessions.start(cwd, null);
+    return { first: await sessions.start(cwd, null), failures: settled() };
   } catch (err) {
     fail(`Starting a session in ${cwd}`, err);
-    return ids[0] ?? null;
+    return { first: back[0]?.id ?? null, failures: settled() };
   }
 }
 
@@ -1069,7 +1089,7 @@ async function checkPhase(id: string, phase: number): Promise<void> {
     phase,
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
-    ticked: true,
+    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
     tests: lastTestRun(transcript),
     uncommitted: checks.uncommitted,
     pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
@@ -2015,16 +2035,26 @@ app.whenReady().then(async () => {
         withErrorId(err instanceof Error ? err.message : String(err), id),
       );
     });
-    sessions = sessionsFor(host, vcPassThrough(argv));
-    const failures: string[] = [];
-    const first = await openSessions(sessions, argv, failures);
-    if (failures.length > 0) {
-      dialog.showErrorBox(
-        first ? "Some sessions didn't come back" : "Klådler could not start vc",
-        [...failures, "Klådler won't try these again on the next launch."].join("\n\n"),
-      );
+    const all = sessionsFor(host, vcPassThrough(argv));
+    sessions = all;
+    const { first, failures } = await openSessions(all, argv);
+    const showFailures = (title: string, list: string[]) => {
+      // Quitting stops the sessions still starting: that is no failure to show.
+      if (list.length === 0 || quitting) return;
+      dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
+    };
+    if (!first) {
+      showFailures("Klådler could not start vc", await failures);
+      return app.quit();
     }
-    if (!first) return app.quit();
+    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
+    // back it stays open, so a session can be started again or a new one started from it.
+    void failures.then((list) =>
+      showFailures(
+        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
+        list,
+      ),
+    );
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);

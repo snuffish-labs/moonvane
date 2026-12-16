@@ -36,7 +36,7 @@ function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
 /** Each check as a line: whether it passed, and what Klådler found. A check that couldn't run has no line. */
 function checksOf(done: PhaseDone, now: number): Line[] {
   return [
-    { ok: done.ticked, text: `${done.file} ticks phase ${done.phase}` },
+    { ok: done.ticked, text: `${done.file} ${done.ticked ? "ticks" : "doesn't tick"} phase ${done.phase}` },
     testsLine(done.tests, now),
     ...gitLines(done.uncommitted, done.pull),
   ];

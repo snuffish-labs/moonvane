@@ -132,7 +132,7 @@ export class PlanRuns {
     if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
     return {
       phase: phase.number,
-      message: `Do phase ${phase.number} of ${relative(cwd, file)}: ${phase.name}. Tick its checkboxes in the file as you finish them.`,
+      message: `Do phase ${phase.number} of ${relative(cwd, file)}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`,
     };
   }
 
@@ -235,6 +235,21 @@ export class PlanRuns {
   }
 
   /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
+  /**
+   * Claude called phase_done in a session: its phase is told now, unless it was told already. A phase the file doesn't
+   * tick yet is told again when the file ticks it, so the card's checks catch up. False when the session runs no plan.
+   */
+  calledDone(id: string): boolean {
+    const running = this.#running.get(id);
+    if (!running) return false;
+    const key = `${running.run.file}#${running.phase}`;
+    if (this.#told.has(key)) return true;
+    const plan = this.#followed.get(running.run.file)?.plan;
+    if (plan?.phases.find((p) => p.number === running.phase)?.done) this.#told.add(key);
+    this.#done(id, running.phase);
+    return true;
+  }
+
   view(id: string): PlanView | null {
     const running = this.#running.get(id);
     const followed = running && this.#followed.get(running.run.file);

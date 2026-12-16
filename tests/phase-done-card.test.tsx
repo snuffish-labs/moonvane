@@ -34,10 +34,10 @@ describe("the Phase done card", () => {
   });
 
   it("says what isn't done, and leaves out a pull request nothing could tell", () => {
-    const failing = { ...done, tests: null, uncommitted: 3, pull: null };
+    const failing = { ...done, ticked: false, tests: null, uncommitted: 3, pull: null };
     render(<PhaseDoneCard done={failing} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
     expect(lines()).toEqual([
-      "✓Passed: plan.md ticks phase 2",
+      "✗Not passed: plan.md doesn't tick phase 2",
       "✗Not passed: No test run in this session",
       "✗Not passed: 3 paths uncommitted",
     ]);

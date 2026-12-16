@@ -68,6 +68,9 @@ describe("the component gallery", () => {
       await page.screenshot({ path: resolve(shots, `slash-menu-${mode}.png`) });
       await box.press("ArrowDown");
       expect(await highlighted(menu, "[data-highlighted]")).toEqual({ text: names[0], inSight: true });
+      // The menu lists and steps through the fuzzy matches alone, so /cr finds code-review (issue 363).
+      await box.fill("/cr");
+      expect(await highlighted(menu, "[data-highlighted]")).toEqual({ text: "/code-review", inSight: true });
       await box.press("Escape");
       await box.fill("");
     },
