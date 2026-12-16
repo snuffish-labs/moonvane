@@ -6,7 +6,7 @@ import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
-import { PullsView, pullsCount } from "../src/renderer/pulls/PullsView.js";
+import { nextToReview, PullsView, pullsCount, sourceOf } from "../src/renderer/pulls/PullsView.js";
 
 afterEach(() => {
   cleanup();
@@ -116,16 +116,23 @@ describe("the pull request inbox", () => {
       pull(2, "updated", { draft: true }),
     ]);
     view(inbox);
-    const groups = screen.getAllByRole("region").filter((r) => r.closest(".kd-pulls-main"));
-    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
-      "Waiting on you",
-      "Updated since your review",
-      "You reviewed",
-      "Yours",
-    ]);
+    const groups = () =>
+      screen
+        .getAllByRole("region")
+        .filter((r) => r.closest(".kd-pulls-main"))
+        .map((g) => g.getAttribute("aria-label"));
+    // Assigned to me first, as on the board: yours wait behind Mine and All active.
+    expect(groups()).toEqual(["Waiting on you", "Updated since your review", "You reviewed"]);
+    const updated = within(screen.getByRole("region", { name: "Updated since your review" }));
+    expect(updated.getByText("draft")).toBeTruthy();
+    expect(updated.getByText("updated since your review")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Mine · 1" }));
+    expect(groups()).toEqual(["Yours"]);
     expect(within(screen.getByRole("region", { name: "Yours" })).getByText(/^You · web-shop/)).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Updated since your review" })).getByText("draft")).toBeTruthy();
-    expect(screen.getByText("Azure DevOps · synced 2m ago")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "All active · 4" }));
+    expect(groups()).toEqual(["Waiting on you", "Updated since your review", "You reviewed", "Yours"]);
+    expect(screen.getByRole("radio", { name: "Assigned to me · 3" })).toBeTruthy();
+    expect(screen.getByText("Azure DevOps · contoso/Shop · synced 2m ago")).toBeTruthy();
     cleanup();
     view(synced([], { at: "2026-12-16T11:59:40Z" }));
     expect(screen.getByText("Azure DevOps · synced just now")).toBeTruthy();
@@ -148,7 +155,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(second);
     expect(second.getAttribute("aria-pressed")).toBe("true");
     expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
-    expect(within(preview).getByRole("link", { name: "Open in Azure DevOps ↗" }).getAttribute("href")).toBe(
+    expect(within(preview).getByRole("link", { name: "Open in DevOps ↗" }).getAttribute("href")).toBe(
       "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/2",
     );
   });
@@ -167,8 +174,33 @@ describe("the pull request inbox", () => {
     expect(within(preview).getByText("Build failed · 1 of 2 required policies pass")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     expect(within(preview).getByText("No build policy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Mine/ }));
     fireEvent.click(screen.getByRole("button", { name: /Change 3/ }));
     expect(within(preview).getByText("Couldn't read the checks: 403")).toBeTruthy();
+  });
+
+  it("opens the next pull request that waits on you with Review next, or Enter on the picked row", () => {
+    view(synced([pull(3, "reviewed"), pull(2, "updated"), pull(1, "waiting")]));
+    fireEvent.click(screen.getByRole("button", { name: "Review next" }));
+    expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
+    cleanup();
+    view(synced([pull(3, "reviewed"), pull(2, "updated")]));
+    const row = screen.getByRole("button", { name: /Change 3/ });
+    // The first Enter picks the row (a button's click); one on the picked row starts its review.
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(screen.getByRole("region", { name: "Review !3" })).toBeTruthy();
+    expect(nextToReview([pull(3, "reviewed"), pull(2, "updated")])?.id).toBe(2);
+    expect(nextToReview([pull(3, "reviewed"), pull(4, "yours")])).toBeUndefined();
+  });
+
+  it("names the one project the pull requests come from, else how many, and says when a tab hides them all", () => {
+    expect(sourceOf([pull(1, "waiting"), pull(2, "yours")])).toBe("contoso/Shop");
+    expect(sourceOf([pull(1, "waiting"), pull(2, "yours", { project: "Infra" })])).toBe("2 projects");
+    expect(sourceOf([])).toBeNull();
+    view(synced([pull(1, "yours")]));
+    expect(screen.getByText("None here. All active shows them all.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review next" })).toBeNull();
   });
 
   it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
@@ -218,7 +250,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /!2/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
 
     const review = screen.getByRole("region", { name: "Review !2" });
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
@@ -337,7 +369,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const files = await screen.findByRole("navigation", { name: "Changed files" });
     expect(
       within(files)
@@ -359,7 +391,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the changes: TF401019: no access to web-shop",
     );
@@ -412,7 +444,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(threads).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1 });
 
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
@@ -459,7 +491,7 @@ describe("the pull request inbox", () => {
       post: noPost,
     };
     render(<PullsView inbox={synced([pull(1, "waiting")])} {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // Old line 3 is the unchanged "pay(card)", new line 4.
     expect((await within(file).findByRole("region", { name: "Thread 1" })).textContent).toContain("Left side of pay");
@@ -484,7 +516,7 @@ describe("the pull request inbox", () => {
       />
     );
     const { rerender } = render(view("2026-12-16T11:58:00Z"));
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(await screen.findByText("First")).toBeTruthy();
     threads.mockImplementation(() =>
       Promise.resolve([thread(1, null, null, "First"), thread(2, null, null, "Second")]),
@@ -507,7 +539,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the comments: Azure DevOps refused the sign-in",
     );
@@ -526,7 +558,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/drafts.ts" });
     fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3, removed" }));
     const box = within(file).getByRole("textbox", { name: "Comment on src/drafts.ts line 3" });
@@ -539,7 +571,7 @@ describe("the pull request inbox", () => {
 
     // Back in the inbox and in again: the draft is still there.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const again = await screen.findByRole("article", { name: "src/drafts.ts" });
     expect(within(again).getByText("Why not retry here?")).toBeTruthy();
 
@@ -560,7 +592,7 @@ describe("the pull request inbox", () => {
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
     const open = async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
       return screen.findByRole("article", { name: "src/pay.ts" });
     };
     render(
@@ -618,7 +650,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(within(file).getByRole("button", { name: /Edit/ }));
     const box = within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" });
@@ -641,7 +673,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3" }));
     fireEvent.keyDown(within(file).getByRole("textbox"), { key: "Escape" });
@@ -659,7 +691,7 @@ describe("the pull request inbox", () => {
       post: noPost,
     };
     const first = render(<PullsView inbox={synced([pull(7, "waiting")])} {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3" }));
     fireEvent.change(within(file).getByRole("textbox"), { target: { value: "Log the retry" } });
@@ -668,7 +700,7 @@ describe("the pull request inbox", () => {
 
     // A reload, after the author pushed: the draft's line may hold other code now, so it waits above the files.
     render(<PullsView inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
     expect(others.textContent).toContain("Log the retry");
@@ -691,7 +723,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't read your drafts: /);
   });
 });
@@ -715,7 +747,7 @@ describe("posting a review", () => {
         post={post}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
     return screen.findByRole("dialog", { name: "Post your review of !1" });
@@ -803,7 +835,7 @@ describe("posting a review", () => {
         post={post}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const talk = await screen.findByRole("region", { name: "Thread 41" });
     fireEvent.click(within(talk).getByRole("button", { name: "Reply" }));
     const box = within(talk).getByRole("textbox", { name: "Reply in thread 41" });
@@ -848,7 +880,7 @@ describe("posting a review", () => {
         post={post}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("Reply in a thread that isn't shown");
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
