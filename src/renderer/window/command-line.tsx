@@ -57,8 +57,10 @@ const opensLine = (e: KeyboardEvent) =>
   !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
 
 /**
- * : opens the line. It listens as the key bubbles, so a : the Space leader or the hints took never gets here. Closing
- * puts focus back where it was. Returns whether the line is open, how to open it (Space :), and how to close it.
+ * : opens the line. It listens on the document as the key goes down, after the window's own capture listeners: a :
+ * the Space leader or the hints took never gets here, and no listener in the page that stops the key can keep it from
+ * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. Returns whether
+ * the line is open, how to open it (Space :), and how to close it.
  */
 export function useCommandLine(): [boolean, () => void, () => void] {
   const [open, setOpen] = useState(false);
@@ -77,8 +79,14 @@ export function useCommandLine(): [boolean, () => void, () => void] {
       e.preventDefault();
       show();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // vc hands a : from a screen frame to the window itself, where the document never sees it.
+    const onPassed = (e: KeyboardEvent) => !(e.target instanceof Node) && onKey(e);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onPassed);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onPassed);
+    };
   }, [show]);
   return [open, show, close];
 }
