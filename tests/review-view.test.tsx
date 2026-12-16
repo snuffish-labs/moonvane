@@ -165,6 +165,33 @@ describe("ReviewView", () => {
     expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
   });
 
+  it("shows old and new side by side in Split, and a comment still goes to its side's line", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("button", { name: "Split" }).getAttribute("aria-pressed")).toBe("true");
+    const hunk = document.querySelector(".kd-review-hunk[data-split]");
+    // keep | keep, then old line | new line: four cells, in reading order.
+    expect([...(hunk?.querySelectorAll(".kd-diff-code") ?? [])].map((c) => c.textContent)).toEqual([
+      "keep",
+      "keep",
+      "old line",
+      "new line",
+    ]);
+    // A context line takes one comment, not one per side.
+    expect(screen.getAllByRole("button", { name: "Comment on line 4" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5, removed" }));
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" })).toBeTruthy();
+  });
+
   it("brings back a viewed file that changed since, marked changed", async () => {
     let now = changed;
     render(

@@ -243,7 +243,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   search over titles, transcripts and screens, reopen and continue.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
