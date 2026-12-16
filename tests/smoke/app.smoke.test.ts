@@ -206,6 +206,12 @@ describe("the built app", () => {
     await expect(page.evaluate(`window.kladler.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
   });
 
+  it("posts a review only for a pull request in the inbox", async () => {
+    const page = await app.firstWindow();
+    const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
+    await expect(page.evaluate(`kladler.pulls.post(${pull}, [], "approve")`)).rejects.toThrow(/isn't in the inbox/);
+  });
+
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
     const seen: Record<string, string | undefined> = {};
     const server = createServer((req, res) => {

@@ -123,7 +123,7 @@ async function getJson(url: string, auth: string, get: typeof fetch): Promise<Re
   const json = res.headers.get("content-type")?.includes("application/json");
   if (res.status === 401 || res.status === 203 || (res.ok && !json)) {
     throw new Error(
-      "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read) and Build (Read).",
+      "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write) and Build (Read).",
     );
   }
   if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
