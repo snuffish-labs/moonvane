@@ -15,6 +15,7 @@ import "./window/window.css";
 import "./needs-you/needs-you.css";
 import "./review/review.css";
 import "./home/home.css";
+import "./usage/usage.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
@@ -26,6 +27,8 @@ import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
+import { LimitBanner } from "./usage/LimitBanner.js";
+import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
@@ -36,6 +39,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
+const reviewRevert = bridge().review.revert;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -120,16 +124,32 @@ const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 /** Sidebar entries that show a view of the window's own instead of a session. */
 const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY;
 
+/** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
+function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id: string) => void] {
+  const [picked, setPicked] = useState<string | null>(null);
+  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
+  return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
+}
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
-  const [picked, setPicked] = useState<string | null>(null);
-  // What the user picked while it is there; else the first session.
-  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
-  const selected = there ? picked : (sessions[0]?.info.id ?? null);
+  const [selected, setPicked] = useSelected(sessions);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
+  // The session whose chat asked for its Review tab on This turn, until that view has switched.
+  const [askTurn, setAskTurn] = useState<string | null>(null);
+  const turnShown = useCallback(() => setAskTurn(null), []);
+  useEffect(
+    () =>
+      views.onReview((id) => {
+        setPicked(id);
+        setReviewing(true);
+        setAskTurn(id);
+      }),
+    [views, setPicked],
+  );
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -148,7 +168,7 @@ function App({ views }: { views: SessionViews }) {
         setOpenCard(to.cardId);
         setPicked(NEEDS_YOU);
       });
-  }, [showing]);
+  }, [showing, setPicked]);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -196,6 +216,13 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
+      banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
+      meters={
+        <UsageMeters
+          sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
+          now={now}
+        />
+      }
     >
       {selected === HISTORY && <HistoryView history={bridge().history} now={now} onReopened={setPicked} />}
       {selected === NEEDS_YOU && (
@@ -220,6 +247,10 @@ function App({ views }: { views: SessionViews }) {
             reviewed={reviewed}
             send={(text) => views.send(session, text)}
             lines={reviewLines}
+            revert={reviewRevert}
+            askTurn={askTurn === session}
+            onTurnShown={turnShown}
+            approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
           />
         </div>
       )}

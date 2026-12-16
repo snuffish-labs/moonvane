@@ -149,19 +149,17 @@ changed.
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
-- ✓ **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
+- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
-  - ✓ **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
+  - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
-  - ✓ **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
+  - **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
     then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
     while another shows, so switching keeps screens and chat as they were.
-  - ✓ **2b3. The home composer.** "What should Claude work on?" with the folder chip (⌘O) and Start (⌘↵, once
-    there is a folder and a message); folders from the Claude Code history; shown whenever no session is open.
-    Starts a session through 2a and sends it the message. Mode and model chips wait for `start` to take them;
-    Resume a CLI session (⇧⌘O), the sidebar's drop target and setup checks are in Ideas' "more ways in".
+  - **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
+    (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
 
@@ -225,7 +223,8 @@ changed.
   - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
     (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
     now the default scope. `ReviewView` takes the session's `send`.
-  - **6c2. From the chat.** The in-chat approval card opens this view scoped to This turn, once the window mounts it.
+  - ✓ **6c2. From the chat.** The in-chat approval card's Review this turn opens this view scoped to This turn; drafts
+    and viewed marks stay.
 
 ### 7. Logs and crashes
 
@@ -251,7 +250,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     This project), Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); revert hunk.
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
@@ -261,8 +260,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     `~/.claude/settings.json` (its other keys and file mode kept).
   - ✓ **S2b.** Permissions: Claude Code's user rules (allowed without asking, always ask, never allowed), searchable,
     with Remove. Project rules and the default effort (Claude Code keeps it per model) are left for later.
-  - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
-    folder's settings, and listed under Permissions › Trusted folders.
+  - ✓ **S3a.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
+    folder's settings ([decision 0011](../decisions/0011-remembered-trust.md)).
+  - ✓ **S3b.** Permissions › Trusted folders: the remembered folders, with Forget.
   - ✓ **S4.** The `?` shortcuts sheet: the window's keys and the session view's (as the user bound them), by
     where they work, with search. Rebinding stays in vc's own sheet (the session's ⌨) until Settings › Keyboard.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
@@ -270,9 +270,15 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
+  - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest
+    window wins), opening a popover with reset times and each session's tokens and estimated spend.
+  - ✓ **U2.** The limit banner, across the window under the title bar: at a refused window, sessions pause until it resets; reading, reviewing and answering
+    still work.
+  - **U3.** The warning threshold in Settings, and spend per day kept by main across launches.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
-- **Sessions that survive:** ✓ open sessions come back on launch, each resumed in place with `--resume`, kept in
-  `open-sessions.json` in the profile; copy-diagnostics.
+- ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
+  `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
+  main's log).
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 

@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blobLines, branchBase, diffSince, snapshot } from "../src/diff.js";
+import { blobLines, branchBase, diffSince, hunkOf, revertHunk, snapshot } from "../src/diff.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -187,5 +187,56 @@ describe("branchBase", () => {
     const cwd = repo({ "a.txt": "a\n" });
     git(cwd, "branch", "-M", "work");
     await expect(branchBase(cwd)).rejects.toThrow(/No main branch/);
+  });
+});
+
+describe("revertHunk", () => {
+  const read = (cwd: string, name: string) => readFileSync(join(cwd, name), "utf8");
+
+  it("takes one hunk back out and leaves the file's other changes", async () => {
+    const cwd = repo({ "a.txt": `${lines(30)}\n` });
+    writeFileSync(join(cwd, "a.txt"), `${lines(30).replace("line 3", "three").replace("line 27", "twenty-seven")}\n`);
+    const [file] = await diffSince(cwd, "HEAD");
+    expect(file?.hunks).toHaveLength(2);
+    await revertHunk(cwd, "a.txt", hunkOf(file?.hunks[1]));
+    expect(read(cwd, "a.txt")).toBe(`${lines(30).replace("line 3", "three")}\n`);
+  });
+
+  it("leaves what the user staged as it was", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    git(cwd, "add", "a.txt");
+    const [file] = await diffSince(cwd, "HEAD");
+    await revertHunk(cwd, "a.txt", hunkOf(file?.hunks[0]));
+    expect(read(cwd, "a.txt")).toBe("a\n");
+    expect(git(cwd, "diff", "--cached", "--name-only").trim()).toBe("a.txt");
+  });
+
+  it("works on a path git quotes, a file without a last newline, and from a folder below the top", async () => {
+    const cwd = repo({ "smörgås bord.txt": "one\ntwo" });
+    mkdirSync(join(cwd, "sub"));
+    writeFileSync(join(cwd, "smörgås bord.txt"), "one\nTWO");
+    const [file] = await diffSince(cwd, "HEAD");
+    await revertHunk(join(cwd, "sub"), "smörgås bord.txt", hunkOf(file?.hunks[0]));
+    expect(read(cwd, "smörgås bord.txt")).toBe("one\ntwo");
+  });
+
+  it("refuses a hunk the file has moved on from, and changes nothing", async () => {
+    const cwd = repo({ "a.txt": `${lines(5)}\n` });
+    writeFileSync(join(cwd, "a.txt"), `${lines(5).replace("line 3", "three")}\n`);
+    const [file] = await diffSince(cwd, "HEAD");
+    writeFileSync(join(cwd, "a.txt"), `${lines(5).replace("line 3", "THREE")}\n`);
+    await expect(revertHunk(cwd, "a.txt", hunkOf(file?.hunks[0]))).rejects.toThrow(/no longer matches a\.txt/);
+    expect(read(cwd, "a.txt")).toBe(`${lines(5).replace("line 3", "THREE")}\n`);
+  });
+
+  it("refuses a path outside the repository and a hunk it can't read", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "add", text: "a" }] };
+    await expect(revertHunk(cwd, "../a.txt", hunkOf(hunk))).rejects.toThrow("Not a path in the repository");
+    await expect(revertHunk(cwd, "/etc/hosts", hunkOf(hunk))).rejects.toThrow("Not a path in the repository");
+    expect(() => hunkOf({ ...hunk, oldStart: -1 })).toThrow("can't read");
+    expect(() => hunkOf({ ...hunk, lines: [{ kind: "add", text: "a\n+b" }] })).toThrow("can't read");
+    expect(() => hunkOf(null)).toThrow("can't read");
   });
 });

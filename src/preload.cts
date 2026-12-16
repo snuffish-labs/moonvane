@@ -40,6 +40,7 @@ const bridge: KladlerBridge = {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
+    revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
   },
   settings: {
     onChange(fn) {
@@ -50,6 +51,7 @@ const bridge: KladlerBridge = {
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
+    forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);

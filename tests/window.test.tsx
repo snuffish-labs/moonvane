@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ const idle: SessionState = {
   cards: [],
   inbox: [],
   context: { cwd: "/Users/snuffish/Projects/kladler" },
+  usage: EMPTY_USAGE,
 };
 
 const entry = (id: string, name: string): SessionEntry => ({
@@ -46,6 +48,8 @@ function win(
       onNew={onNew}
       onShortcuts={onShortcuts}
       selected="a"
+      meters={null}
+      banner={null}
       onSelect={onSelect}
       footer={["Ready", "2 sessions"]}
     >

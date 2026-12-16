@@ -9,9 +9,11 @@ body,
 
 .kd-window {
   display: grid;
-  grid-template: var(--bar-h) minmax(0, 1fr) var(--control-md) / var(--sidebar) minmax(0, 1fr);
+  /* The banner row is empty, and so takes no height, unless a plan limit is reached. */
+  grid-template: var(--bar-h) auto minmax(0, 1fr) var(--control-md) / var(--sidebar) minmax(0, 1fr);
   grid-template-areas:
     "title title"
+    "banner banner"
     "side main"
     "foot foot";
   height: 100%;
