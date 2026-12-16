@@ -123,7 +123,7 @@ every test green. M1 builds on it.
       retires them; `docs/architecture.md` and vc's docs say so. Mostly deletions, so four PRs by what goes:
       - [x] **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
         handed its cards to a running vc through `vc show`'s route. First, because it uses that route.
-      - **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
+      - [x] **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
         `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:
         the session's own tools and panes use them.
       - **0d5c3. The browser page and the launcher go.** vc's `main.tsx`, `index.html` and app build, the app
