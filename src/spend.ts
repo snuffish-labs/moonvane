@@ -2,7 +2,7 @@
 // what a turn cost, and main adds it to the day's total in spend.json in the profile, so it outlives the sessions and
 // the app. No Electron import, so tests use real files.
 
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** One day's spend; `day` is the local date, "2026-12-16". */
 export type DaySpend = { day: string; usd: number };
@@ -26,19 +26,9 @@ function lastWeek(totals: Record<string, number>, now: number): DaySpend[] {
 }
 
 async function readTotals(file: string): Promise<Record<string, number>> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
-  const ok =
-    typeof data === "object" &&
-    data !== null &&
-    !Array.isArray(data) &&
-    Object.values(data).every((v) => typeof v === "number" && Number.isFinite(v));
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  const ok = isObject(data) && Object.values(data).every((v) => typeof v === "number" && Number.isFinite(v));
   if (!ok) throw new Error(`${file} is not a map of day to dollars`);
   return data as Record<string, number>;
 }
@@ -61,9 +51,7 @@ export function spendFile(file: string) {
         const day = dayOf(now);
         totals[day] = (totals[day] ?? 0) + usd;
         const kept = Object.fromEntries(lastWeek(totals, now).map((d) => [d.day, d.usd]));
-        const tmp = `${file}.tmp`;
-        await writeFile(tmp, `${JSON.stringify(kept, null, 2)}\n`);
-        await rename(tmp, file);
+        await writeJsonAtomic(file, kept);
       }),
     days: (now: number) => inTurn(async () => lastWeek(await readTotals(file), now)),
   };

@@ -48,7 +48,7 @@ function Working({ messages, results, since, onStop }: WorkingProps) {
   const secs = Math.max(0, Math.floor((now - since) / 1000));
   return (
     <div className="kd-working">
-      <Spark size={14} spinner="twinkle" />
+      <Spark size={14} spinner="working" />
       <span role="status">{phaseOf(messages, results, now - lastChange)}…</span>
       {secs >= 2 && <span className="kd-working-time">{elapsed(secs)}</span>}
       <span className="kd-working-stop">
