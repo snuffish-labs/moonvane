@@ -394,7 +394,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     to Z.
     - [x] K4a. vc's maximize moves from F to Z.
     - [x] K4b. f shows hints.
-  - [ ] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
+  - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 

@@ -59,6 +59,11 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     open: (p) => p.getByRole("dialog", { name: "Space: what comes next" }).waitFor(),
   },
   { name: "hints", keys: ["Escape", "f"], open: (p) => p.locator(".kd-hint").first().waitFor() },
+  {
+    name: "command",
+    keys: ["Escape", ":", "s", "e"],
+    open: (p) => p.getByRole("listbox", { name: "Commands" }).waitFor(),
+  },
 ];
 
 beforeAll(async () => {

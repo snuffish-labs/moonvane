@@ -780,6 +780,108 @@ describe("hints", () => {
   });
 });
 
+describe("the command line", () => {
+  function lineWin(view: ReactNode = <button type="button">elsewhere</button>) {
+    const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
+    render(
+      <Window
+        mac={true}
+        sessions={[entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")]}
+        waiting={0}
+        pulls={0}
+        review={null}
+        onReview={vi.fn()}
+        onNext={vi.fn()}
+        onNew={vi.fn()}
+        onShortcuts={vi.fn()}
+        onPalette={vi.fn()}
+        onRename={vi.fn()}
+        onArchive={vi.fn()}
+        selected="a"
+        meters={null}
+        setup={null}
+        banner={null}
+        onFeedback={vi.fn()}
+        onDropFolder={vi.fn()}
+        notice={null}
+        {...props}
+      >
+        {view}
+      </Window>,
+    );
+    return props;
+  }
+  const line = () => screen.queryByRole("combobox", { name: "Command" });
+  const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
+  const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
+  const typeLine = (text: string) => fireEvent.change(line() as HTMLElement, { target: { value: text } });
+  const key = (k: string) => fireEvent.keyDown(line() as HTMLElement, { key: k });
+
+  it("opens on : at the status bar, says COMMAND, lists what starts with what you type, and runs it on ↵", () => {
+    const props = lineWin();
+    const from = screen.getByRole("button", { name: "elsewhere" });
+    from.focus();
+    fireEvent.keyDown(from, { key: ":" });
+    expect([document.activeElement, mode()]).toEqual([line(), "COMMAND"]);
+    typeLine("se");
+    expect([...document.querySelectorAll(".kd-cmd-name")].map((n) => n.textContent)).toEqual([
+      ":session",
+      ":settings",
+      ":search",
+      ":send-feedback",
+    ]);
+    key("ArrowDown");
+    key("Enter");
+    expect([props.onSettings.mock.calls.length, line(), mode(), document.activeElement]).toEqual([
+      1,
+      null,
+      "NORMAL",
+      from,
+    ]);
+  });
+
+  it("completes with Tab, and :session goes to the session whose name holds what follows", () => {
+    const props = lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("ses");
+    key("Tab");
+    expect((line() as HTMLInputElement).value).toBe("session ");
+    typeLine("session DOT");
+    expect(rows()).toEqual([":session dotfiles"]);
+    key("Enter");
+    expect(props.onSelect).toHaveBeenCalledWith("b");
+    // A whole name wins over an earlier session that only holds it.
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("session kladler");
+    key("Enter");
+    expect(props.onSelect).toHaveBeenLastCalledWith("a");
+  });
+
+  it("says why on ↵ when nothing runs, and Esc closes without running", () => {
+    const props = lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("xyz");
+    key("Enter");
+    expect(screen.getByRole("alert").textContent).toBe('No command "xyz"');
+    typeLine("session nowhere");
+    key("Enter");
+    expect(screen.getByRole("alert").textContent).toBe('No session named "nowhere"');
+    key("Escape");
+    expect([line(), props.onSelect.mock.calls]).toEqual([null, []]);
+  });
+
+  it("leaves : to a text field, and Space : opens it", () => {
+    const props = lineWin(<textarea aria-label="box" />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "box" }), { key: ":" });
+    expect(line()).toBeNull();
+    fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("theme");
+    key("Enter");
+    expect(props.onTheme).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a session row's status", () => {
   it("puts what needs you before a running turn", () => {
     const question = { id: "q", kind: "question" as const, questions: [] };

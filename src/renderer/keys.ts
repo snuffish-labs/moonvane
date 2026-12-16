@@ -73,6 +73,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: "gg / G", name: "Go to the list's first or last row" },
         { keys: "Space", name: "Show the keys that can follow, at the view's foot" },
         { keys: "F", name: "Label what you can click; type a label to click it" },
+        { keys: ":", name: "Open the command line at the status bar" },
       ],
     },
     {
@@ -164,7 +165,10 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
         row(",", "Settings", modKey(mac, ",")),
       ],
     },
-    { title: "More", rows: [row("f", "Send feedback", modKey(mac, "F", true)), row("?", "Every key")] },
+    {
+      title: "More",
+      rows: [row(":", "Command line"), row("f", "Send feedback", modKey(mac, "F", true)), row("?", "Every key")],
+    },
   ];
 }
 
