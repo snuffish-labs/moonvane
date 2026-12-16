@@ -47,7 +47,8 @@ export function markHandedOver(artifactRoot: string, sessionId: string): void {
   if (last && last.sessionId === sessionId) writeLastSession(artifactRoot, { ...last, handedOver: true, at: Date.now() });
 }
 
-export type ContinueTarget = { sessionId: string; cwd: string; trusted: boolean; fork: boolean; note: string | null };
+/** `trusted` null: not known, so vc asks again. */
+export type ContinueTarget = { sessionId: string; cwd: string; trusted: boolean | null; fork: boolean; note: string | null };
 
 /**
  * What `--continue` resumes. Sessions are kept per folder, so another folder is refused.
@@ -66,6 +67,16 @@ export function continueTarget(last: LastSession | null, cwd: string, force: boo
     };
   }
   return { sessionId: last.sessionId, cwd, trusted: last.trusted, fork: false, note: null };
+}
+
+/**
+ * What `--resume <id>` resumes: that session in place, as Klådler restarts a session whose process ended (plan 7b).
+ * Another session of the folder may have been stored since, so the stored trust answer and hand-over count only when
+ * they are this session's.
+ */
+export function resumeTarget(sessionId: string, last: LastSession | null, cwd: string): ContinueTarget {
+  if (last?.sessionId === sessionId && last.cwd === cwd) return continueTarget(last, cwd, false);
+  return { sessionId, cwd, trusted: null, fork: false, note: null };
 }
 
 /** The line vc prints when it stops, so the session can be picked up again. */

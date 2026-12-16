@@ -37,7 +37,8 @@ export type SessionEvents = {
   died(info: SessionInfo): void;
 };
 
-type Entry = { info: SessionInfo; child: SessionProcess | null; stopping: boolean };
+/** `resume`: the Claude Code session its process last ran, which a restart resumes; null until it has one. */
+type Entry = { info: SessionInfo; child: SessionProcess | null; stopping: boolean; resume: string | null };
 
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
@@ -47,7 +48,8 @@ export class Sessions {
   private nextId = 1;
 
   constructor(
-    private fork: (cwd: string) => SessionProcess,
+    /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
+    private fork: (cwd: string, resume: string | null) => SessionProcess,
     private events: SessionEvents,
   ) {}
 
@@ -64,7 +66,12 @@ export class Sessions {
   /** Starts a session in `cwd`; resolves with its id once it is ready, rejects if its process ends first. */
   async start(cwd: string): Promise<string> {
     const id = String(this.nextId++);
-    const entry: Entry = { info: { id, cwd, state: "starting", startedAt: 0 }, child: null, stopping: false };
+    const entry: Entry = {
+      info: { id, cwd, state: "starting", startedAt: 0 },
+      child: null,
+      stopping: false,
+      resume: null,
+    };
     this.entries.set(id, entry);
     await this.spawn(entry);
     return id;
@@ -82,7 +89,10 @@ export class Sessions {
     return exited;
   }
 
-  /** Stops a session if it runs and starts it again in the same folder, under the same id. */
+  /**
+   * Stops a session if it runs and starts it again in the same folder, under the same id. Its conversation goes on
+   * where it was, also after its process died (plan 7b).
+   */
   async restart(id: string): Promise<void> {
     const entry = this.entry(id);
     await this.stop(id);
@@ -109,7 +119,7 @@ export class Sessions {
     entry.info = { id, cwd, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      child = this.fork(cwd);
+      child = this.fork(cwd, entry.resume);
     } catch (err) {
       entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
       this.changed();
@@ -124,7 +134,10 @@ export class Sessions {
     });
     return new Promise((resolve, reject) => {
       child.on("message", (data) => {
-        if (hostMsgOf(data)?.type !== "ready" || entry.child !== child) return;
+        const msg = hostMsgOf(data);
+        if (entry.child !== child) return;
+        if (msg?.type === "session") entry.resume = msg.id;
+        if (msg?.type !== "ready") return;
         entry.info = { ...entry.info, state: "running" };
         this.changed();
         resolve();
