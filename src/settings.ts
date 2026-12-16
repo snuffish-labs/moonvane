@@ -105,6 +105,9 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   throw new Error(`There is no setting "${String(key)}"`);
 }
 
+/** The title bar's switch: the theme that isn't showing, whether the one showing was picked or the system's. */
+export const otherTheme = (dark: boolean): Theme => (dark ? "latte" : "mocha");
+
 /** Electron's `nativeTheme.themeSource` for a theme: it sets `prefers-color-scheme` in every window and frame. */
 export function themeSource(theme: Theme): "system" | "dark" | "light" {
   return theme === "mocha" ? "dark" : theme === "latte" ? "light" : "system";

@@ -17,9 +17,6 @@ const MODE_NAMES: Record<string, string> = {
   auto: "Auto",
 };
 
-/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
-const OWN_MODE = "Your default mode";
-
 /** What a mode changes about the approvals the user sees. */
 const MODE_NOTES: Record<string, string> = {
   default: "Claude asks before each tool.",
@@ -50,11 +47,19 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
   return EFFORT_LEVELS.filter((e) => s.models.some((m) => m.efforts.includes(e)));
 }
 
-/** The trigger's words: `Opus 5.5 · high · Ask`. */
-export function menuLabel(s: SessionSettings, current: string | null): string {
+/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
+const OWN_MODE = "Your default mode";
+
+/**
+ * The trigger's words in the status bar: `Opus 5.5 · high · ctx 41%`. Ask goes unsaid; any other mode shows, and so
+ * does the user's own default, which may be one that edits without asking.
+ */
+export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
   const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
-  const mode = s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
-  return [model, s.effort, mode].filter(Boolean).join(" · ");
+  const mode = s.mode === "default" ? null : s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
+  return [model, s.effort, mode, context === null ? null : `ctx ${Math.round(context.percent)}%`]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -114,6 +119,8 @@ export function SessionMenu(props: {
   settings: SessionSettings;
   /** The model the session runs, from its usage: what Default means. */
   current: string | null;
+  /** How full the context window is; null before the first turn. */
+  context: { percent: number } | null;
   /** Off while the session isn't running: it can't take a change. */
   live: boolean;
   change: (msg: SettingMsg) => void;
@@ -146,9 +153,9 @@ export function SessionMenu(props: {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
         <span className="kd-sr-only">Model, effort and mode:</span>
-        {menuLabel(settings, current)}
+        {menuLabel(settings, current, props.context)}
       </PopoverTrigger>
-      <PopoverContent className="kd-session-menu" side="bottom" align="end" sideOffset={4}>
+      <PopoverContent className="kd-session-menu" side="top" align="end" sideOffset={4}>
         <PopoverTitle className="kd-session-menu-title">This session</PopoverTitle>
         <Choice
           name="Model"

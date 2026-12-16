@@ -185,6 +185,8 @@ export type KladlerBridge = {
    * row's label, plan M2 P2).
    */
   openSettings(find?: string): Promise<void>;
+  /** The title bar's switch: the other of Mocha and Latte from the one showing, kept as Settings' Theme. */
+  toggleTheme(): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one: what the session menu's Reset goes back to.
