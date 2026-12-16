@@ -102,6 +102,40 @@ const phaseHello = {
   },
 };
 
+/** The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty. */
+const nextSessions: SessionInfo[] = phaseSessions.map((s, i) =>
+  i === 0
+    ? {
+        ...s,
+        handoff: {
+          file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+          phase: 2,
+          tokens: 2100,
+          from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+          at: now - 3 * 60_000,
+        },
+      }
+    : s,
+);
+const nextHello = {
+  ...phaseHello,
+  threadId: "phase-3",
+  messages: [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          content:
+            "I have the handoff and the four files. Starting with the cart summary, then the payment step on `PaymentGateway.confirm()`.",
+        },
+      ],
+    },
+  ],
+  usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
+};
+
 /** The I-Handoff board's handoff, as main writes it from phase 2. */
 const handoff: WrittenHandoff = {
   title: "Checkout rewrite",
@@ -418,6 +452,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [phaseHello] },
       handoff,
+    },
+  },
+  {
+    board: "I-Next",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("Started from the phase 2 handoff").waitFor(),
+    data: {
+      past,
+      sessions: nextSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [nextHello] },
     },
   },
   {
