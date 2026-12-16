@@ -14,7 +14,8 @@
       "project": ["src/**/*.{ts,tsx,cts}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
     },
     "packages/core": {
-      "project": ["src/**/*.ts", "tests/**/*.ts"]
+      "project": ["src/**/*.ts", "tests/**/*.ts"],
+      "entry": ["src/first-read-host.ts"]
     },
     "packages/azure-devops": {
       "entry": ["src/sync.ts"],

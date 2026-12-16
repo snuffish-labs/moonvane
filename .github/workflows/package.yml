@@ -74,6 +74,16 @@ jobs:
           out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/azure-devops/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as Klådler's utilityProcess" <<< "$out"
+      # Claude's first read runs from core's build in vc's staged dependencies, with the Agent SDK beside it.
+      - name: Packaged first read loads
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+          RES: ${{ matrix.resources }}
+        run: |
+          out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/vc/node_modules/@kladler/core/dist/first-read-host.js" 2>&1 || true)
+          echo "$out"
+          grep -q "first read runs only as Klådler's utilityProcess" <<< "$out"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}

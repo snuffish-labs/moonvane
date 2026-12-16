@@ -162,7 +162,8 @@ changed.
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
-  The Settings window joined it: each section, with a stub of main's bridge.
+  The Settings window joined it (each section), then the main window with no session running: home, Needs you,
+  Pull requests, History, the palette and the shortcuts sheet, each over a typed stub of main's bridge.
 
 ### 3. vc's panes in Klådler
 
@@ -351,10 +352,13 @@ Post.
      - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
-   - **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
+   - ✓ **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
      PR's source commit.
    - **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
-     file order it hands back as data.
+     file order it hands back as data. It runs on its own for each PR that waits on you, once per push, one at a time
+     (Snuffish, 2026-12-16).
+     - ✓ **F2a.** The read itself (`@kladler/core` `firstRead`) and its process (`first-read-host`).
+     - **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
    - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
    - ✓ **T1.** Teammates' threads in the review view: each under the line it is on, the rest (the whole pull
