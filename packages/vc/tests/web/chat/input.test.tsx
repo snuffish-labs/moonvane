@@ -7,6 +7,7 @@ import { App } from "../../../src/web/App";
 import { lastUserImages } from "../../../src/web/state/chat-connection";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { appendQuote, quoteBlock } from "../../../src/web/chat/Quote";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -25,7 +26,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -56,7 +57,7 @@ describe("Markdown replies", () => {
 describe("usage meter", () => {
   it("shows context and the fullest plan limit, with details on click", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello);
     await s.push({
@@ -97,7 +98,7 @@ describe("quotes", () => {
 describe("pasted images", () => {
   it("a pasted image shows as a thumbnail and goes out with the message", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello);
     await tick();
@@ -118,7 +119,7 @@ describe("pasted images", () => {
 
   it("Enter while a screen waits sends the pasted image with the screen and clears it", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();
@@ -136,7 +137,7 @@ describe("pasted images", () => {
 
   it("a second Send while the screen's picks are on their way sends nothing more", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();

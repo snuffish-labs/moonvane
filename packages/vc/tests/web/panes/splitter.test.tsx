@@ -2,9 +2,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../src/web/App";
-import { Session } from "../../../src/web/state/session";
 import "../setup-ui-sdk";
 import { clampRail, RAIL_DEFAULT, RAIL_MIN, savedRailWidth } from "../../../src/web/panes/Splitter";
+import { testSession } from "../session";
 
 describe("chat rail splitter", () => {
   beforeEach(() => localStorage.clear());
@@ -17,7 +17,7 @@ describe("chat rail splitter", () => {
   });
 
   it("the divider is a named vertical separator that controls the chat rail", () => {
-    const { container } = render(<App session={new Session()} />);
+    const { container } = render(<App session={testSession()} />);
     const handle = screen.getByRole("separator", { name: "Resize chat" });
     expect(handle.getAttribute("aria-orientation")).toBe("vertical");
     expect(container.querySelector(".rail-panel")?.id).toBe("chat-rail");

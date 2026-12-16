@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import type { ChatSlotProps } from "../../../src/web/chat-slot";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -21,7 +22,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -47,6 +48,7 @@ describe("the chat slot", () => {
     let last: ChatSlotProps | undefined;
     render(
       <App
+        session={testSession()}
         chat={(props) => {
           last = props;
           return <p>Klådler's column with {props.messages.length} messages</p>;

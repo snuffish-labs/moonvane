@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerMsg } from "../../../src/shared/protocol";
 import { Connection } from "../../../src/web/state/connection";
-import { PORT_MESSAGE } from "../../../src/web/state/socket";
+import { dialSession, PORT_MESSAGE } from "../../../src/web/state/socket";
 
 /** Klådler's preload: on connect, main's end of a fresh channel stays here and the page gets the other end. */
 function kladler() {
@@ -25,16 +25,13 @@ afterEach(() => {
 });
 
 describe("src/web/state/socket.ts in Klådler's window", () => {
-  it("talks to the session over the port main hands the page, not a WebSocket", async () => {
-    const ws = Object.assign(vi.fn(), { OPEN: 1 });
-    vi.stubGlobal("WebSocket", ws);
+  it("talks to the session over the port main hands the page", async () => {
     const sessions = kladler();
     const got: ServerMsg[] = [];
     const states: boolean[] = [];
     const c = new Connection((m) => got.push(m), (ok) => states.push(ok));
     c.open();
     await vi.waitFor(() => expect(states).toEqual([true]));
-    expect(ws).not.toHaveBeenCalled();
     const session = sessions[0];
     if (!session) throw new Error("no port");
     const sent = nextMessage(session);
@@ -85,5 +82,8 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: port2 }, source: window, origin: "http://evil.example" }));
     expect(states).toEqual([]);
     port2.close();
+  });
+  it("refuses to dial outside Klådler's window, where there is no bridge", () => {
+    expect(() => dialSession()).toThrow(/runs only in Klådler's window/);
   });
 });

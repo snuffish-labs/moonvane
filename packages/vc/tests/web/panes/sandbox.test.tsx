@@ -13,6 +13,7 @@ import { HandoverPage } from "../../../src/web/chrome/HandoverPage";
 import { liveMessage, previewDoc, screenMessage, screenOrigin } from "../../../src/shared/frame-protocol";
 import { QuestionPane, QuestionPrompt } from "../../../src/web/panes/QuestionPane";
 import { ScreenPane } from "../../../src/web/panes/ScreenPane";
+import { stubSocket, testSession } from "../session";
 
 afterEach(cleanup);
 
@@ -91,8 +92,8 @@ describe("web sandbox", () => {
         });
       });
     });
-    vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
-    const { container } = render(<App />);
+    stubSocket(ws);
+    const { container } = render(<App session={testSession()} />);
     await act(() => new Promise((r) => setTimeout(r, 10)));
     const frame = container.querySelector("iframe")!;
     act(() => {
@@ -117,9 +118,9 @@ describe("web sandbox", () => {
         });
       });
     });
-    vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+    stubSocket(ws);
     try {
-      const { container } = render(<App />);
+      const { container } = render(<App session={testSession()} />);
       await act(() => new Promise((r) => setTimeout(r, 10)));
       const frame = container.querySelector("iframe")!;
       const body = container.querySelector(".body")!;
@@ -159,12 +160,12 @@ describe("web sandbox", () => {
         push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false });
       });
     });
-    vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+    stubSocket(ws);
     const errors: unknown[] = [];
     const onError = (e: ErrorEvent) => errors.push(e.error);
     window.addEventListener("error", onError);
     try {
-      render(<App />);
+      render(<App session={testSession()} />);
       await act(() => new Promise((r) => setTimeout(r, 10)));
       const snapshot = (...texts: string[]) => ({
         type: "agui",
@@ -199,14 +200,14 @@ describe("web sandbox", () => {
         push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false });
       });
     });
-    vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+    stubSocket(ws);
     const snapshot = (...texts: string[]) => ({
       type: "agui",
       chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages: texts.map((t, i) => ({ id: `a${i}`, role: "assistant", parts: [{ type: "text", content: t }] })) },
     });
     const flush = () => act(() => new Promise((r) => setTimeout(r, 10)));
     try {
-      const { container } = render(<App />);
+      const { container } = render(<App session={testSession()} />);
       await flush();
       const chat = container.querySelector(".chat") as HTMLDivElement;
       const at = (scrollTop: number) => {
