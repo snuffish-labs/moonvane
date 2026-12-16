@@ -452,8 +452,9 @@ Snuffish on 2026-12-16. Each item is one PR.
   channels `src/preload.cts` uses.
 - D4b. Reference out of `architecture.md`: `docs/reference/` for settings and profile files, leaving
   `architecture.md` to explain the processes.
-- D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
-  `src/settings.ts`, the IPC page against the shared IPC module.
+- ✓ D5a. `docs/reference/keys.md`: the window's keys, and a test that it matches `shortcutGroups` in
+  `src/renderer/keys.ts`.
+- D5b. The settings page (from D4b) tested against `src/settings.ts`. (The IPC page is tested since D4a.)
 - ✓ D6a. A getting-started tutorial (`docs/guide/getting-started.md`): from a fresh clone to a reviewed change.
 - ✓ D6b. How-tos in `docs/guide/`: start a session, answer from Needs you, review Claude's changes.
 - ✓ D6c. Pictures in the guide, made by a script from the build (as vc's `docs:screenshots` does), so they can be
