@@ -60,6 +60,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "K"), name: "Jump with the palette" },
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
+        { keys: modKey(mac, "P", true), name: "Show pull requests" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },

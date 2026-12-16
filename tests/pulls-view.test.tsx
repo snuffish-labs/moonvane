@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Inbox, InboxPull } from "../src/ipc.js";
+import { PullsView, pullsCount } from "../src/renderer/pulls/PullsView.js";
+
+afterEach(cleanup);
+
+const NOW = Date.parse("2026-12-16T12:00:00Z");
+
+const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = {}): InboxPull => ({
+  organization: "contoso",
+  project: "Shop",
+  repository: "web-shop",
+  projectId: "p-shop",
+  repositoryId: "r-web-shop",
+  id,
+  title: `Change ${id}`,
+  author: { id: "anna", name: "Anna Lind" },
+  created: "2026-12-16T10:00:00Z",
+  draft: false,
+  source: `feature/${id}`,
+  target: "main",
+  head: "abc",
+  reviewers: [
+    { id: "me", name: "Sam K", vote: 0, required: true },
+    { id: "jonas", name: "Jonas B", vote: 5, required: false },
+  ],
+  checks: { build: "passed", policies: { passed: 1, required: 2 } },
+  url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
+  group,
+  ...over,
+});
+
+const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synced" }>> = {}): Inbox => ({
+  state: "synced",
+  at: "2026-12-16T11:58:00Z",
+  pulls,
+  failures: [],
+  error: null,
+  ...more,
+});
+
+const view = (inbox: Inbox, onSignIn = vi.fn()) => {
+  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} />);
+  return onSignIn;
+};
+
+describe("the pull request inbox", () => {
+  it("groups the pull requests by what they want from you, and counts the ones that wait on you", () => {
+    const inbox = synced([
+      pull(4, "yours", { author: { id: "me", name: "Sam K" } }),
+      pull(1, "waiting"),
+      pull(3, "reviewed"),
+      pull(2, "updated", { draft: true }),
+    ]);
+    view(inbox);
+    const groups = screen.getAllByRole("region").filter((r) => r.closest(".kd-pulls-main"));
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Waiting on you",
+      "Updated since your review",
+      "You reviewed",
+      "Yours",
+    ]);
+    expect(within(screen.getByRole("region", { name: "Yours" })).getByText(/^You · web-shop/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Updated since your review" })).getByText("draft")).toBeTruthy();
+    expect(screen.getByText("Azure DevOps · synced 2m ago")).toBeTruthy();
+    cleanup();
+    view(synced([], { at: "2026-12-16T11:59:40Z" }));
+    expect(screen.getByText("Azure DevOps · synced just now")).toBeTruthy();
+    expect(pullsCount(inbox)).toBe(2);
+    expect(pullsCount({ state: "signed-out" })).toBe(0);
+  });
+
+  it("previews the first pull request, then the one clicked, with its reviewers' votes and a link to Azure DevOps", () => {
+    view(synced([pull(1, "waiting"), pull(2, "reviewed", { title: "Paginate users" })]));
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(within(preview).getByRole("heading", { name: "Change 1" })).toBeTruthy();
+    expect(within(preview).getByText("No vote yet").textContent).toBe("No vote yet");
+    expect(within(preview).getByText("Sam K (required)")).toBeTruthy();
+    expect(within(preview).getByText("Approved with suggestions")).toBeTruthy();
+    const second = screen.getByRole("button", { name: /Paginate users/ });
+    // Pointing or tabbing past a row leaves the preview, so its link stays the one you picked.
+    fireEvent.focus(second);
+    fireEvent.mouseEnter(second);
+    expect(within(preview).getByRole("heading", { name: "Change 1" })).toBeTruthy();
+    fireEvent.click(second);
+    expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
+    expect(within(preview).getByRole("link", { name: "Open in Azure DevOps ↗" }).getAttribute("href")).toBe(
+      "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/2",
+    );
+  });
+
+  it("tags each row with its build, and says the policies or why the checks can't be read in the preview", () => {
+    view(
+      synced([
+        pull(1, "waiting", { checks: { build: "failed", policies: { passed: 1, required: 2 } } }),
+        pull(2, "waiting", { checks: { build: "none", policies: { passed: 0, required: 0 } } }),
+        pull(3, "yours", { checks: { error: "403" } }),
+      ]),
+    );
+    expect(within(screen.getByRole("button", { name: /Change 1/ })).getByText("✕ build")).toBeTruthy();
+    expect(within(screen.getByRole("button", { name: /Change 2/ })).queryByText(/build/)).toBeNull();
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(within(preview).getByText("Build failed · 1 of 2 required policies pass")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
+    expect(within(preview).getByText("No build policy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Change 3/ }));
+    expect(within(preview).getByText("Couldn't read the checks: 403")).toBeTruthy();
+  });
+
+  it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
+    const onSignIn = view({ state: "signed-out" });
+    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+    expect(onSignIn).toHaveBeenCalledOnce();
+    cleanup();
+    view({ state: "syncing" });
+    expect(screen.getByText("Reading your pull requests from Azure DevOps…")).toBeTruthy();
+    cleanup();
+    view({ state: "failed", error: "getaddrinfo ENOTFOUND dev.azure.com" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Couldn't read your pull requests from Azure DevOps: getaddrinfo ENOTFOUND dev.azure.com",
+    );
+    cleanup();
+    view(synced([]));
+    expect(screen.getByText("No open pull request waits on you, and you have none open.")).toBeTruthy();
+  });
+
+  it("keeps the last list when a sync fails, and says why, and which organizations it couldn't read", () => {
+    view(
+      synced([pull(1, "waiting")], {
+        error: "401 Unauthorized",
+        failures: [{ organization: "fabrikam", error: "404" }],
+      }),
+    );
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      "The latest sync failed, so this is the list from before: 401 Unauthorized",
+      "Couldn't read fabrikam: 404",
+    ]);
+    expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
+  });
+});
