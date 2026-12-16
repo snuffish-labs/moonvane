@@ -21,24 +21,23 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
 
 interface View {
   session: Session;
-  /** The element vc's view renders into; mounted the first time it is shown. */
-  stage: HTMLElement;
-  mounted: boolean;
   snap: SessionSnapshot;
   unsubscribe: () => void;
 }
 
 /**
- * Every session's vc `Session` and view (plan 2b2), made the first time main lists the session and closed when it
- * leaves the list. Each view stays mounted in the window, hidden when another session is shown, so its screens and
- * chat keep their state. A store for useSyncExternalStore: a new snapshot array on every change.
+ * Every session's vc `Session` (plan 2b2), made the first time main lists the session and closed when it leaves the
+ * list. Only the shown session's view is mounted: vc's hotkeys, title updates and notifications act on the whole
+ * page. A session is connected only while main reports its process running, so a restart dials again at once.
+ * A store for useSyncExternalStore: a new snapshot array on every change.
  */
 export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
   private snapshot: readonly SessionSnapshot[] = [];
-  private host: HTMLElement | null = null;
+  private stage: HTMLElement | null = null;
   private shown: string | null = null;
+  private mounted: { id: string; unmount: () => void } | null = null;
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
@@ -47,20 +46,29 @@ export class SessionViews {
       if (ids.has(id)) continue;
       view.unsubscribe();
       view.session.close();
-      view.stage.remove();
       this.views.delete(id);
     }
     for (const info of list) {
-      const view = this.views.get(info.id) ?? this.make(info);
+      const known = this.views.get(info.id);
+      const view = known ?? this.make(info);
+      const wasRunning = known?.snap.info.state === "running";
+      if (info.state !== "running") view.session.close();
+      else if (!wasRunning) {
+        view.session.close();
+        view.session.open();
+      }
       view.snap = this.snapOf(view, info);
     }
     this.place();
     this.emit();
   }
 
-  /** Where the views go: the window's main area. */
+  /** Where the shown view goes: the window's main area. */
   attach(host: HTMLElement): void {
-    this.host = host;
+    const stage = document.createElement("div");
+    stage.className = "kd-window-stage";
+    host.append(stage);
+    this.stage = stage;
     this.place();
   }
 
@@ -70,17 +78,17 @@ export class SessionViews {
     this.place();
   }
 
-  /** A view mounts the first time it is shown in the page, so its divider measures the space it has. */
+  /** The view mounts once its stage is in the page, so its divider measures the space it has. */
   private place(): void {
-    const host = this.host;
-    if (!host) return;
-    for (const [id, view] of this.views) {
-      if (view.stage.parentElement !== host) host.append(view.stage);
-      view.stage.hidden = id !== this.shown;
-      if (id !== this.shown || view.mounted) continue;
-      view.mounted = true;
-      mountSessionView(view.stage, view.session, (props) => <ChatColumn {...props} />);
-    }
+    const stage = this.stage;
+    if (!stage) return;
+    const view = this.shown === null ? undefined : this.views.get(this.shown);
+    if (this.mounted && this.mounted.id === this.shown && view) return;
+    this.mounted?.unmount();
+    this.mounted = null;
+    if (!(view && this.shown)) return;
+    const unmount = mountSessionView(stage, view.session, (props) => <ChatColumn {...props} />);
+    this.mounted = { id: this.shown, unmount };
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -92,12 +100,8 @@ export class SessionViews {
 
   private make(info: SessionInfo): View {
     const session = createSession(info.id);
-    const stage = document.createElement("div");
-    stage.className = "kd-window-stage";
     const view: View = {
       session,
-      stage,
-      mounted: false,
       snap: { info, connected: false, unreachable: false, since: Date.now(), ring: "idle", status: "" },
       unsubscribe: () => undefined,
     };
@@ -109,7 +113,6 @@ export class SessionViews {
       view.snap = snap;
       this.emit();
     });
-    session.open();
     return view;
   }
 

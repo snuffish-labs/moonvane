@@ -23,13 +23,16 @@ export function createSession(id?: string): Session {
 /**
  * vc's session view (cards and panes) rendered into `el` by Klådler's renderer (plan 0d4b), which imports it as
  * `visual-companion/session-view` and passes the window's `session` and its own chat column (`chat`, plan 0d4c2c2).
+ * Returns the unmount: the view's hotkeys and title updates act on the whole page, so only the shown one is mounted.
  */
-export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): void {
+export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): () => void {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
-  createRoot(el).render(
+  const root = createRoot(el);
+  root.render(
     <StrictMode>
       <App session={session} chat={chat} />
     </StrictMode>,
   );
+  return () => root.unmount();
 }

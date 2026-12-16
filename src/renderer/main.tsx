@@ -105,7 +105,7 @@ function App({ views }: { views: SessionViews }) {
           }}
         />
       )}
-      {/* Each session's view stays mounted here, hidden while another or Needs you shows. */}
+      {/* The shown session's view mounts here; Needs you hides it. */}
       <div ref={host} className="kd-window-stage" hidden={selected === NEEDS_YOU} />
     </Window>
   );

@@ -59,8 +59,9 @@ export declare interface ChatSlotProps {
   subagents: ReactNode;
 }
 
+/** Returns the unmount. */
 export declare function mountSessionView(
   el: HTMLElement,
   session: Session,
   chat: (props: ChatSlotProps) => ReactNode,
-): void;
+): () => void;
