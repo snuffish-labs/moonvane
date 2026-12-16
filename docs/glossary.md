@@ -23,6 +23,7 @@ do.
 | Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
+| Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
 | Session | Claude Code working in one folder. Each session runs in a process of its own. |
 | Spark | Klådler's icon and the shape of its spinners. Twinkle is the working spinner. |

@@ -73,6 +73,7 @@ function win(
       onDropFolder={vi.fn()}
       notice={null}
       vim={VIM}
+      messages={[]}
       {...over}
     >
       <p>stage</p>
@@ -109,6 +110,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onDropFolder={vi.fn()}
       notice={null}
       vim={vim}
+      messages={[]}
     >
       {view}
     </Window>
@@ -517,6 +519,7 @@ describe("the Space leader", () => {
         onDropFolder={vi.fn()}
         notice={null}
         vim={VIM}
+        messages={[]}
         {...props}
         {...over}
       >
@@ -719,6 +722,7 @@ describe("hints", () => {
         onDropFolder={vi.fn()}
         notice={null}
         vim={VIM}
+        messages={[]}
       >
         {view}
       </Window>,
@@ -848,6 +852,7 @@ describe("the command line", () => {
         onDropFolder={vi.fn()}
         notice={null}
         vim={VIM}
+        messages={[]}
         {...props}
       >
         {view}

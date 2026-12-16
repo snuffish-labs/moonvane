@@ -77,6 +77,19 @@ const phaseSessions: SessionInfo[] = [
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
+/** The board's plan: five phases, the first two done, phase 2 this session's. */
+const phasePlan = {
+  file: "docs/plan.md",
+  title: "Checkout rewrite",
+  phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
+    number: i + 1,
+    name,
+    done: i < 2,
+  })),
+  current: 2,
+  error: null,
+};
+
 /** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
 const phaseHello = {
   type: "hello",
@@ -472,6 +485,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
     },
   },
   {
@@ -485,16 +499,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
       handoff,
     },
   },
   {
     board: "I-Next",
     keys: ["Meta+1"],
-    open: (p) => p.getByText("Started from the phase 2 handoff").waitFor(),
+    // The board shows an answer from phase 2 under the chat, so ask it the board's question.
+    open: async (p) => {
+      await p.getByRole("button", { name: "Ask phase 2" }).click();
+      await p.getByLabel("Question for phase 2").fill("Which error kinds can confirm() throw?");
+      await p.getByRole("button", { name: "Ask", exact: true }).click();
+      await p.getByRole("button", { name: "Add to this chat" }).waitFor();
+    },
     data: {
       past,
       sessions: nextSessions,
+      answer: "Three: card_declined, requires_action and network. Only network is retried.",
       waiting: [],
       inbox: { state: "signed-out" },
       diffs: [],

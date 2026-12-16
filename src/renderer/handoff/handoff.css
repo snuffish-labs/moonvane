@@ -196,3 +196,68 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+
+/* Ask phase N (board I · 3): the question to an earlier phase's fork and its answer, dashed as a draft is. */
+.kd-handoff-ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-3);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+}
+.kd-handoff-ask-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-handoff-ask-head b {
+  flex: 1;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-handoff-ask-head span {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-handoff-ask-icon {
+  flex: none;
+  stroke: var(--fg-2);
+  stroke-width: 1.4;
+}
+.kd-handoff-ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-handoff-ask-input {
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-handoff-ask-input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-handoff-ask-line {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: pre-wrap;
+}
+.kd-handoff-ask-line > span,
+.kd-handoff-ask-wait {
+  color: var(--fg-2);
+}
+.kd-handoff-ask-actions {
+  display: flex;
+  gap: var(--space-2);
+}

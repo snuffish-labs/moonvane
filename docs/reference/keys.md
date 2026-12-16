@@ -23,7 +23,7 @@ In the session view, Z maximizes the screen.
 : opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that match what
 you type, best first, each with its ⌘ key. It matches as the palette does ([decision 0018](../decisions/0018-fuzzy-search.md)),
 so `ny` finds `needs-you`. `session` and a session's name, or letters from it, goes to that session, and the rest are
-the palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
+the palette's commands (`settings`, `search`, `send-feedback`, `theme`, `messages` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
 and Esc closes; when nothing runs, the line says why.
 
 Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and G do nothing, and the mode chip goes;
@@ -110,5 +110,6 @@ last; the arrows follow it too.
 | T | Light or dark |
 | , | Settings |
 | : | Command line |
+| E | Earlier messages |
 | F | Send feedback |
 | ? | Every key |
