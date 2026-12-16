@@ -1,3 +1,4 @@
+import type { ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
@@ -6,6 +7,7 @@ import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ageOf } from "../window/sessions.js";
+import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
 import "./pulls.css";
 
@@ -17,11 +19,19 @@ const GROUPS: { group: InboxGroup; title: string }[] = [
   { group: "yours", title: "Yours" },
 ];
 
-/** The inbox's filter tabs (board V-PRs): pull requests others asked you to review, yours, or every one. */
+/**
+ * The inbox's filter tabs (board V-PRs): pull requests others asked you to review, yours, or every one. `counts` is
+ * what the tab's number counts; Assigned to me still lists Yours below the others, as README's inbox has it.
+ */
 const FILTERS = [
-  { value: "assigned", label: "Assigned to me", fits: (p: InboxPull) => p.group !== "yours" },
-  { value: "mine", label: "Mine", fits: (p: InboxPull) => p.group === "yours" },
-  { value: "all", label: "All active", fits: () => true },
+  { value: "assigned", label: "Assigned to me", counts: (p: InboxPull) => p.group !== "yours", fits: () => true },
+  {
+    value: "mine",
+    label: "Mine",
+    counts: (p: InboxPull) => p.group === "yours",
+    fits: (p: InboxPull) => p.group === "yours",
+  },
+  { value: "all", label: "All active", counts: () => true, fits: () => true },
 ] as const;
 type PullFilter = (typeof FILTERS)[number]["value"];
 
@@ -113,8 +123,16 @@ function syncedWhen(at: string, now: number): string {
   return age === "now" ? "synced just now" : `synced ${age} ago`;
 }
 
-function Row(props: { pull: InboxPull; now: number; picked: boolean; onPick: () => void; onReview: () => void }) {
-  const { pull, now, picked, onPick, onReview } = props;
+function Row(props: {
+  pull: InboxPull;
+  now: number;
+  picked: boolean;
+  /** Waiting on you and not opened here yet. */
+  fresh: boolean;
+  onPick: () => void;
+  onReview: () => void;
+}) {
+  const { pull, now, picked, fresh, onPick, onReview } = props;
   // Enter on the picked row starts its review, as the preview's Start review ↵ says.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -133,6 +151,11 @@ function Row(props: { pull: InboxPull; now: number; picked: boolean; onPick: () 
           <span className="kd-pulls-line">
             <span className="kd-pulls-id">!{pull.id}</span>
             <span className="kd-pulls-name">{pull.title}</span>
+            {fresh && (
+              <span className="kd-pulls-tag" data-new="">
+                new
+              </span>
+            )}
             {pull.draft && <span className="kd-pulls-tag">draft</span>}
             {tag && (
               <span className="kd-pulls-tag" data-group={pull.group}>
@@ -159,6 +182,24 @@ function Row(props: { pull: InboxPull; now: number; picked: boolean; onPick: () 
   );
 }
 
+/** The first read's tags (board V-PRs): about how long a review takes, likely bugs, tests. */
+function ReadTags({ signals }: { signals: ReadSignals }) {
+  const { minutes, likelyBugs, testsAdded } = signals;
+  return (
+    <p className="kd-pulls-read-tags">
+      <span className="kd-pulls-tag">~{minutes} min review</span>
+      {likelyBugs > 0 && (
+        <span className="kd-pulls-tag" data-tone="error">
+          {likelyBugs} likely {likelyBugs === 1 ? "bug" : "bugs"}
+        </span>
+      )}
+      <span className="kd-pulls-tag" data-tone={testsAdded ? "success" : undefined}>
+        {testsAdded ? "tests added" : "no tests added"}
+      </span>
+    </p>
+  );
+}
+
 /** Claude's first read of this push (plan M3 F2/F3): where it is, or its summary and the order to read the files in. */
 function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
   if (!firstRead) return null;
@@ -175,6 +216,7 @@ function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
       {firstRead.state === "read" && (
         <>
           <p className="kd-pulls-summary">{firstRead.read.summary}</p>
+          {firstRead.read.signals && <ReadTags signals={firstRead.read.signals} />}
           <ol className="kd-pulls-order" aria-label="Suggested order">
             {firstRead.read.order.map((o) => (
               <li key={o.path}>
@@ -302,7 +344,7 @@ function Head(props: {
             // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
             <label key={f.value} className="kd-segment">
               <Radio value={f.value} className="kd-sr-only" />
-              {f.label} · {all.filter(f.fits).length}
+              {f.label} · {all.filter(f.counts).length}
             </label>
           ))}
         </RadioGroup>
@@ -349,6 +391,7 @@ export function PullsView({
   // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [filter, setFilter] = useState<PullFilter>("assigned");
+  const [opened, setOpened] = useState(readOpened);
   const all =
     inbox.state === "synced" ? GROUPS.flatMap(({ group }) => inbox.pulls.filter((p) => p.group === group)) : [];
   const fits = FILTERS.find((f) => f.value === filter)?.fits ?? (() => true);
@@ -356,8 +399,15 @@ export function PullsView({
   const shown = pulls.find((p) => keyOf(p) === picked) ?? pulls[0];
   const reviewed = all.find((p) => keyOf(p) === reviewing);
   const next = nextToReview(all);
-  const review = (p: InboxPull) => {
+  const open = (p: InboxPull) => {
     setPicked(keyOf(p));
+    if (opened.has(keyOf(p))) return;
+    const next = new Set(opened).add(keyOf(p));
+    setOpened(next);
+    writeOpened(next, all.map(keyOf));
+  };
+  const review = (p: InboxPull) => {
+    open(p);
     setReviewing(keyOf(p));
   };
   // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
@@ -417,7 +467,8 @@ export function PullsView({
                     pull={p}
                     now={now}
                     picked={p === shown}
-                    onPick={() => setPicked(keyOf(p))}
+                    fresh={p.group === "waiting" && !opened.has(keyOf(p))}
+                    onPick={() => open(p)}
                     onReview={() => review(p)}
                   />
                 ))}

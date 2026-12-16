@@ -30,7 +30,12 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   group: "waiting",
   ...extra,
 });
-const readOf = (p: Pull): FirstRead => ({ summary: `Read ${p.id} at ${p.head}`, order: [], comments: [] });
+const readOf = (p: Pull): FirstRead => ({
+  summary: `Read ${p.id} at ${p.head}`,
+  order: [],
+  comments: [],
+  signals: null,
+});
 
 /** A read that ends when the test says so, and the pull requests it was asked for, in order. */
 function reader() {
@@ -132,18 +137,32 @@ describe("Claude's first reads", () => {
     const comments = [{ path: "a", line: 3, text: "Why?" }];
     expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }], comments } })).toEqual({
       type: "read",
-      read: { summary: "s", order: [{ path: "a", why: "b" }], comments },
+      read: { summary: "s", order: [{ path: "a", why: "b" }], comments, signals: null },
     });
     expect(() => replyOf({ type: "read", read: { summary: "s", order: [{ path: 1 }] } })).toThrow(/not a read/);
     const badComment = { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] };
     expect(() => replyOf({ type: "read", read: badComment })).toThrow(/not a read/);
   });
 
-  it("reads kept before suggested comments as reads with none", async () => {
+  it("reads kept before suggested comments and tags as reads with none, and keeps the tags of newer ones", async () => {
     const at = file();
-    writeFileSync(at, JSON.stringify({ "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } } }));
+    const signals = { minutes: 25, likelyBugs: 1, testsAdded: true };
+    writeFileSync(
+      at,
+      JSON.stringify({
+        "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } },
+        "shop/r1/2": { head: "c1", read: { summary: "New", order: [], comments: [], signals } },
+      }),
+    );
     const reads = new FirstReads(at, reader().read, () => undefined);
     await reads.load();
-    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { summary: "Old", order: [], comments: [] } });
+    expect(reads.stateOf(pull(1))).toEqual({
+      state: "read",
+      read: { summary: "Old", order: [], comments: [], signals: null },
+    });
+    expect(reads.stateOf({ ...pull(2), head: "c1" })).toEqual({
+      state: "read",
+      read: { summary: "New", order: [], comments: [], signals },
+    });
   });
 });

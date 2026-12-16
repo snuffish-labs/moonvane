@@ -452,6 +452,7 @@ const inboxSample: Inbox = {
             { path: "src/checkout/PaymentError.tsx", why: "What the shopper sees while it retries." },
           ],
           comments: [],
+          signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         },
       },
     },
@@ -865,6 +866,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   },
                   { path: "src/ui/components/Spark.tsx", line: 40, text: "Is the reduced-motion case covered?" },
                 ],
+                signals: null,
               },
             },
           }}

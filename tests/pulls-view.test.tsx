@@ -124,8 +124,8 @@ describe("the pull request inbox", () => {
         .getAllByRole("region")
         .filter((r) => r.closest(".kd-pulls-main"))
         .map((g) => g.getAttribute("aria-label"));
-    // Assigned to me first, as on the board: yours wait behind Mine and All active.
-    expect(groups()).toEqual(["Waiting on you", "Updated since your review", "You reviewed"]);
+    // Assigned to me first, as on the board: it counts what others asked of you, and lists Yours below them.
+    expect(groups()).toEqual(["Waiting on you", "Updated since your review", "You reviewed", "Yours"]);
     const updated = within(screen.getByRole("region", { name: "Updated since your review" }));
     expect(updated.getByText("draft")).toBeTruthy();
     expect(updated.getByText("updated since your review")).toBeTruthy();
@@ -236,9 +236,25 @@ describe("the pull request inbox", () => {
     expect(sourceOf([pull(1, "waiting"), pull(2, "yours")])).toBe("contoso/Shop");
     expect(sourceOf([pull(1, "waiting"), pull(2, "yours", { project: "Infra" })])).toBe("2 projects");
     expect(sourceOf([])).toBeNull();
-    view(synced([pull(1, "yours")]));
+    view(synced([pull(1, "waiting")]));
+    fireEvent.click(screen.getByRole("radio", { name: "Mine · 0" }));
     expect(screen.getByText("None here. All active shows them all.")).toBeTruthy();
+    cleanup();
+    view(synced([pull(1, "yours")]));
     expect(screen.queryByRole("button", { name: "Review next" })).toBeNull();
+  });
+
+  it("tags a pull request that waits on you as new until you open it here, and remembers that", () => {
+    localStorage.removeItem("kladler.pullsOpened");
+    const inbox = synced([pull(1, "waiting"), pull(2, "waiting", { title: "Paginate users" }), pull(3, "reviewed")]);
+    view(inbox);
+    const fresh = () => screen.queryAllByText("new").map((t) => t.closest("button")?.textContent?.match(/!\d+/)?.[0]);
+    expect(fresh()).toEqual(["!1", "!2"]);
+    fireEvent.click(screen.getByRole("button", { name: /Paginate users/ }));
+    expect(fresh()).toEqual(["!1"]);
+    cleanup();
+    view(inbox);
+    expect(fresh()).toEqual(["!1"]);
   });
 
   it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
@@ -342,6 +358,7 @@ describe("the pull request inbox", () => {
       summary: "Adds retries to payments.",
       order: [{ path: "src/pay.ts", why: "The change itself." }],
       comments: [],
+      signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -378,6 +395,7 @@ describe("the pull request inbox", () => {
     expect(preview().textContent).toContain("Claude couldn't read this push: Claude is not signed in");
     show({ state: "read", read });
     expect(preview().textContent).toContain("Adds retries to payments.");
+    expect(preview().querySelector(".kd-pulls-read-tags")?.textContent).toBe("~25 min review1 likely bugtests added");
     const order = within(preview()).getByRole("list", { name: "Suggested order" });
     expect(order.textContent).toBe("src/pay.tsThe change itself.");
   });
@@ -394,6 +412,7 @@ describe("the pull request inbox", () => {
           { path: "a.ts", why: "" },
         ],
         comments: [],
+        signals: null,
       },
     };
     render(
@@ -626,6 +645,7 @@ describe("the pull request inbox", () => {
         { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
         { path: "src/pay.ts", line: 40, text: "Log the retry count." },
       ],
+      signals: null,
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -676,7 +696,12 @@ describe("the pull request inbox", () => {
   });
 
   it("adds a suggested comment as you edited it", async () => {
-    const read = { summary: "s", order: [], comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }] };
+    const read = {
+      summary: "s",
+      order: [],
+      comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }],
+      signals: null,
+    };
     render(
       <PullsView
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
