@@ -11,7 +11,7 @@ A feature of Klådler: the stage beside a session's chat. Screens, questions wit
 
 ## Run it
 
-vc has no launcher, page or command of its own: Klådler starts vc's session host for the folder it opens and shows vc's view in its window, next to its own chat. At the repository root, run `npm run vc:install` once and `npm run vc:build`, then `npm start -- --dir <folder>`. Builds are not committed: `node_modules` and `dist` are git-ignored, so each machine builds its own. Started outside Klådler, the host prints that it runs only inside Klådler and exits.
+vc has no launcher, page or command of its own: Klådler starts vc's session host for the folder it opens and shows vc's view in its window, next to its own chat. At the repository root, run `npm ci` once and `npm run vc:build`, then `npm start -- --dir <folder>`. Builds are not committed: `node_modules` and `dist` are git-ignored, so each machine builds its own. Started outside Klådler, the host prints that it runs only inside Klådler and exits.
 
 Auth uses your Claude subscription. Run `claude setup-token` and save the token in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "…"}}`, mode 0600. vc reads it from there, because Claude Code never passes that variable to the commands it runs. vc refuses to start if Claude Code would bill an API key instead.
 
