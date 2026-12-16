@@ -6,6 +6,8 @@ const settings: SettingsSnapshot = {
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
   file: "~/.config/kladler/settings.json",
   launchAtLogin: false,
+  keyMap: { leader: "Space", hints: "f", command: ":" },
+  keysFile: "~/.config/kladler/keys.json",
   claude: {
     model: "opus",
     defaultMode: "plan",

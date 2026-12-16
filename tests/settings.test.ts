@@ -47,7 +47,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -76,6 +76,8 @@ describe("Klådler's settings", () => {
       ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
+      ['{"phaseEnd":"never"}', /At the end of a phase must be one of auto, ask, off/],
+      ['{"handoffAt":80}', /Suggest a handoff at must be one of 50, 60, 70%/],
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
       ['{"statusRing":0}', /"statusRing" is not true or false/],
       ['{"archivedSessions":"abc"}', /"archivedSessions" is not a list of session ids/],
@@ -116,6 +118,10 @@ describe("Klådler's settings", () => {
     expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
     expect(changeOf("undoWindow", "15", now)).toEqual({ undoWindow: 15 });
     expect(changeOf("queueOrder", "oldest", now)).toEqual({ queueOrder: "oldest" });
+    expect(changeOf("phaseEnd", "ask", now)).toEqual({ phaseEnd: "ask" });
+    expect(() => changeOf("phaseEnd", "always", now)).toThrow(/At the end of a phase must be one of auto, ask, off/);
+    expect(changeOf("handoffAt", "70", now)).toEqual({ handoffAt: 70 });
+    expect(() => changeOf("handoffAt", "65", now)).toThrow(/Suggest a handoff at must be one of 50, 60, 70%/);
     expect(changeOf("sound", "chime", now)).toEqual({ sound: "chime" });
     expect(changeOf("quietHours", "22:00-08:00", now)).toEqual({ quietHours: "22:00-08:00" });
     expect(() => changeOf("quietHours", "20:00-06:00", now)).toThrow(/Quiet hours must be one of/);

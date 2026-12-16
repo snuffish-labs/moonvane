@@ -404,7 +404,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
     - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
     - [x] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
-    - [ ] K6e. Rebind the leader, hint and command keys, and the key map file
+    - [x] K6e. Rebind the leader, hint and command keys, and the key map file
       ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
@@ -493,7 +493,7 @@ first.
   - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
     From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
 - **HO4 · Hands off on its own.**
-  - **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
+  - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish/kladler/issues/304)).
   - **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
   - **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).

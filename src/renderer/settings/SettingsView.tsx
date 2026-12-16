@@ -2,10 +2,10 @@
 // the right. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
-import { DEFAULT_KEY_MAP } from "../../key-map.js";
+import { KEY_ROWS, type KeyRow } from "../../key-map.js";
 import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -20,13 +20,21 @@ import { TextSizeControl } from "./TextSizeControl.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
-type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
+/** `claude`: the row lives in Claude Code's own settings file, not Klådler's, and says so beside its label. */
+type Row = {
+  key: SettingKey;
+  label: string;
+  note: string;
+  options: { value: string | null; label: string }[];
+  claude?: true;
+};
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
  * `advanced`: the section shows the troubleshooting actions.
  * `accounts`: the section is the Azure DevOps sign-in. `projects`: the section lists the folders Claude Code worked in.
- * `vc`: the section is Visual Companion's own screen preferences, which vc keeps.
+ * `vc`: the section is Visual Companion's own screen preferences, which vc keeps. `keyMap`: the section ends with Your
+ * key map's Open and Reset to defaults.
  */
 type Section = {
   id: string;
@@ -38,6 +46,7 @@ type Section = {
   accounts?: boolean;
   projects?: boolean;
   vc?: boolean;
+  keyMap?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -55,7 +64,7 @@ const ON_OFF = [
 ];
 
 /** Advanced's actions: each one a button that does something now, not a setting. */
-type Action = "revealLogs" | "copyDiagnostics";
+type Action = "revealLogs" | "copyDiagnostics" | "openKeyMap" | "resetKeyMap";
 const ACTIONS: { action: Action; label: string; note: string; button: string }[] = [
   {
     action: "revealLogs",
@@ -196,7 +205,6 @@ export const SECTIONS: Section[] = [
   {
     id: "sessions",
     title: "Sessions",
-    claude: true,
     groups: [
       {
         title: "Defaults for new sessions",
@@ -205,6 +213,7 @@ export const SECTIONS: Section[] = [
             key: "model",
             label: "Model",
             note: "The model a session starts with. Claude Code and the CLI share it.",
+            claude: true,
             options: [
               { value: null, label: "Claude Code's default" },
               { value: "opus", label: "Opus" },
@@ -216,12 +225,38 @@ export const SECTIONS: Section[] = [
             key: "defaultMode",
             label: "Permission mode",
             note: "What a session may do without an approval card, unless you pick another mode when you start it.",
+            claude: true,
             options: [
               { value: null, label: "Claude Code's default" },
               { value: "default", label: "Ask first" },
               { value: "acceptEdits", label: "Accept edits" },
               { value: "plan", label: "Plan only" },
               { value: "auto", label: "Auto" },
+            ],
+          },
+        ],
+      },
+      {
+        title: "Handoffs between phases",
+        rows: [
+          {
+            key: "phaseEnd",
+            label: "At the end of a phase",
+            note: "What happens when a plan's phase is done. Handoffs are saved in the repository's docs/handoffs/, which git ignores.",
+            options: [
+              { value: "auto", label: "Start the next on its own" },
+              { value: "ask", label: "Ask" },
+              { value: "off", label: "Off" },
+            ],
+          },
+          {
+            key: "handoffAt",
+            label: "Suggest a handoff at",
+            note: "How full a plan session's context gets before the meter turns peach and Klådler suggests handing off.",
+            options: [
+              { value: "50", label: "50%" },
+              { value: "60", label: "60%" },
+              { value: "70", label: "70%" },
             ],
           },
         ],
@@ -376,6 +411,7 @@ export const SECTIONS: Section[] = [
   {
     id: "vim",
     title: "Vim",
+    keyMap: true,
     groups: [
       {
         title: "Vim keys",
@@ -409,6 +445,12 @@ export const SECTIONS: Section[] = [
         title: "Leader and command line",
         rows: [
           {
+            key: "leaderKey",
+            label: "Leader key",
+            note: "Starts a two-key command; the panel lists what comes next.",
+            options: [],
+          },
+          {
             key: "leaderPause",
             label: "Show what comes next after",
             note: "Keys typed before the panel opens still work.",
@@ -417,11 +459,23 @@ export const SECTIONS: Section[] = [
               ...LEADER_PAUSES.filter((n) => n > 0).map((n) => ({ value: String(n), label: `${n} ms` })),
             ],
           },
+          {
+            key: "commandKey",
+            label: "Command line",
+            note: "Opens the : line at the bottom. Tab completes, ↵ runs.",
+            options: [],
+          },
         ],
       },
       {
         title: "Hints",
         rows: [
+          {
+            key: "hintKey",
+            label: "Hint key",
+            note: "Puts a letter on everything you can click. In a session view it replaces F (maximize), which moves to Z.",
+            options: [],
+          },
           {
             key: "hintLetters",
             label: "Hint letters",
@@ -513,9 +567,10 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
+const isKeyRow = (key: SettingKey): key is KeyRow => key in KEY_ROWS;
 
 /** Rows drawn with their own control, as the board does, not the segmented one. */
-const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent"];
+const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent", "leaderKey", "hintKey", "commandKey"];
 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
@@ -533,6 +588,7 @@ const AS_IS = [
   "dockBounce",
   "openAt",
   "queueOrder",
+  "phaseEnd",
   "sound",
   "quietHours",
   "hintLetters",
@@ -540,21 +596,28 @@ const AS_IS = [
   "hlPanes",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
+/** Settings the rows pick as text but the file keeps as numbers. */
+const AS_TEXT = ["textSize", "handoffAt"] as const;
+const isAsText = (key: SettingKey): key is (typeof AS_TEXT)[number] => AS_TEXT.some((k) => k === key);
 
 /** A number a row offers Off for: 0 is Off. */
 const offAtZero = (n: number) => (n === 0 ? "off" : String(n));
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (isAsIs(key)) return { value: settings[key] };
-  if (key === "textSize") return { value: String(settings.textSize) };
+  if (isAsText(key)) return { value: String(settings[key]) };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if (key === "undoWindow") return { value: offAtZero(settings.undoWindow) };
   if (key === "leaderPause") return { value: offAtZero(settings.leaderPause) };
+  if (isKeyRow(key)) return { value: settings.keyMap[KEY_ROWS[key]] };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }
+
+/** What a search finds Your key map by, since it isn't a Settings row. */
+const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults";
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations where it goes terms";
@@ -568,8 +631,10 @@ type ProjectKey = "model" | "defaultMode";
 const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
   const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
   if (!row) throw new Error(`Sessions has no ${key} row`);
+  // A project's rows save to its own .claude/settings.local.json, so they carry no ~/.claude chip.
+  const { claude: _, ...shared } = row;
   return {
-    ...row,
+    ...shared,
     key,
     note: key === "model" ? "Its sessions start with this model." : "Its sessions start in this mode.",
     options: row.options.map((o) => (o.value === null ? { value: null, label: "Not set" } : o)),
@@ -656,7 +721,7 @@ export function SettingsView({
 
   const q = query.trim().toLowerCase();
   // Klådler's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
-  const keys = shortcutGroups(mac, [], DEFAULT_KEY_MAP);
+  const keys = shortcutGroups(mac, [], settings.keyMap);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
     ? SECTIONS.map((s) => ({
@@ -672,7 +737,8 @@ export function SettingsView({
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && ACCOUNT_WORDS.includes(q)) ||
             (s.projects && anyProject(projectsFor(projects, q))) ||
-            (s.vc && vcRows(q).length > 0),
+            (s.vc && vcRows(q).length > 0) ||
+            (s.keyMap && fuzzyMatches(q, KEY_MAP_WORDS)),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -769,6 +835,9 @@ export function SettingsView({
               />
             )}
             {s.vc && <VcPreferences rows={vcRows(q)} />}
+            {s.keyMap && (!q || fuzzyMatches(q, KEY_MAP_WORDS)) && (
+              <KeyMapFile file={settings.keysFile} run={(a) => shownError(onAction(a))} />
+            )}
             {s.projects && (
               <ProjectList
                 projects={projectsFor(projects, q)}
@@ -802,6 +871,11 @@ function SettingRow({
       <div className="kd-settings-text">
         <span className="kd-settings-label" id={labelId}>
           {row.label}
+          {row.claude && (
+            <span className="kd-settings-feature" aria-hidden="true">
+              ~/.claude
+            </span>
+          )}
         </span>
         <span className="kd-settings-note">{row.note}</span>
         {other && <span className="kd-settings-note">Set to “{value}” outside Klådler. A pick here replaces it.</span>}
@@ -890,6 +964,9 @@ function RowControl({
         </select>
       </span>
     );
+  }
+  if (isKeyRow(row.key)) {
+    return <KeyControl label={row.label} value={value ?? ""} onPick={(v) => onPick(row.key, v)} />;
   }
   if (MENUS.includes(row.key)) {
     return (
@@ -1177,4 +1254,84 @@ function Actions({ actions, run }: { actions: typeof ACTIONS; run: (action: Acti
 function spinnerOf(value: string | null): Spinner {
   const known = (["turn", "twinkle", "arc", "orbit"] as const).find((s) => s === value);
   return known ?? "none";
+}
+
+/** Keys Change leaves alone: modifiers on their way to a key, and Tab, which moves on and cancels. */
+const PASSED = ["Shift", "Meta", "Control", "Alt", "Tab"];
+
+/**
+ * A key the key map binds, in a chip, and Change: focus moves to the chip, the next key pressed there becomes the
+ * key, and Esc, Cancel or moving away keeps the one there. A key with ⌘, Ctrl or ⌥ is a shortcut, not a key to bind.
+ * Main refuses a key that something else holds, and Settings shows why.
+ */
+function KeyControl({ label, value, onPick }: { label: string; value: string; onPick: (key: string) => void }) {
+  const [listening, setListening] = useState(false);
+  const chip = useRef<HTMLInputElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (listening) chip.current?.focus();
+  }, [listening]);
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (PASSED.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setListening(false);
+    change.current?.focus();
+    if (e.key !== "Escape") onPick(e.key === " " ? "Space" : e.key);
+  };
+  return (
+    <span className="kd-settings-rebind">
+      {listening ? (
+        <input
+          ref={chip}
+          readOnly
+          className="kd-settings-bound"
+          aria-label={`Press the new ${label.toLowerCase()}, or Esc to keep ${value}`}
+          value="Press a key"
+          onKeyDown={onKey}
+          onBlur={() => setListening(false)}
+        />
+      ) : (
+        <span className="kd-settings-bound">{value}</span>
+      )}
+      <button
+        ref={change}
+        type="button"
+        className="kd-settings-change"
+        aria-label={listening ? `Keep the ${label.toLowerCase()}` : `Change ${label.toLowerCase()}`}
+        // While listening, a press here mustn't take focus from the chip first, or its blur would end it twice.
+        onPointerDown={(e) => listening && e.preventDefault()}
+        onClick={() => setListening((l) => !l)}
+      >
+        {listening ? "Cancel" : "Change"}
+      </button>
+    </span>
+  );
+}
+
+/** Your key map: where keys.json is, Open to edit it, and Reset to defaults. */
+function KeyMapFile({ file, run }: { file: string; run: (action: Action) => Promise<boolean> }) {
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Your key map</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label">Remap keys</span>
+            <span className="kd-settings-note">
+              <span className="kd-settings-file">{file}</span> · read again when you save it
+            </span>
+          </div>
+          <span className="kd-settings-buttons">
+            <Button variant="secondary" onClick={() => void run("openKeyMap")}>
+              Open
+            </Button>
+            <Button variant="secondary" onClick={() => void run("resetKeyMap")}>
+              Reset to defaults
+            </Button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 }

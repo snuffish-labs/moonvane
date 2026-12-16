@@ -663,12 +663,14 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
   await page.screenshot({ path });
 }
 
-/** The Settings boards, drawn in Mocha only on the canvas: each opens its section of the Settings page. */
+/** The Settings boards, each in the one mode the canvas draws it: each opens its section of the Settings page. */
 const SETTINGS_BOARDS = [
-  { board: "F-Set-General", section: "General" },
-  { board: "Settings", section: "Appearance" },
-  { board: "K-settings", section: "Vim" },
-];
+  { board: "F-Set-General", section: "General", mode: "mocha" },
+  { board: "Settings", section: "Appearance", mode: "mocha" },
+  { board: "K-settings", section: "Vim", mode: "mocha" },
+  // The canvas draws Sessions in Latte only.
+  { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
+] as const;
 
 beforeAll(async () => {
   server = await preview({
@@ -718,13 +720,13 @@ describe.each([
   );
 });
 
-describe("the Settings boards beside the build in mocha", () => {
+describe("the Settings boards beside the build", () => {
   it.each(SETTINGS_BOARDS)(
     "writes $board beside its board",
-    async ({ board, section }) => {
+    async ({ board, section, mode }) => {
       const page = await browser.newPage({
         viewport: { width: 1440, height: 900 },
-        colorScheme: "dark",
+        colorScheme: mode === "mocha" ? "dark" : "light",
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
@@ -736,8 +738,8 @@ describe("the Settings boards beside the build in mocha", () => {
       await page.getByRole("button", { name: section, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: section }).waitFor();
       const build = await page.screenshot();
-      const render = readFileSync(resolve(boards, `${board}-mocha.png`));
-      await sideBySide(page, `${board} · mocha`, render, build, resolve(out, `${board}-mocha.png`));
+      const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
+      await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
       await page.close();
       expect(errors).toEqual([]);
     },
