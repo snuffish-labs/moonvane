@@ -162,6 +162,16 @@ const bridge: KladlerBridge = {
     save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
     start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
   },
+  plan: {
+    run: (cwd, mode, model) => ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null }),
+    watch(id, fn) {
+      type View = Parameters<typeof fn>[0];
+      const listener = (_e: unknown, from: string, view: View) => from === id && fn(view);
+      ipcRenderer.on("plan:changed", listener);
+      void ipcRenderer.invoke("plan:get", id).then(fn);
+      return () => ipcRenderer.off("plan:changed", listener);
+    },
+  },
   settings: {
     onChange(fn) {
       const listener = (_e: unknown, settings: Parameters<typeof fn>[0]) => fn(settings);
