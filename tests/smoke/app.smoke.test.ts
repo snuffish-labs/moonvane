@@ -120,7 +120,7 @@ describe("the built app", () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
     expect(logs).toMatch(/\/\.config\/kladler\/logs$/);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
-    expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(" info Visual Companion: http://127.0.0.1:");
+    expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(" info Visual Companion: screens on http://127.0.0.1:");
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()
         ?.items.find((item) => item.role === "help")
