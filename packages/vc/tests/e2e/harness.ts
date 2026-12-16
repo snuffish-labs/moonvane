@@ -7,6 +7,7 @@ import { newSecret } from "../../src/server/http/auth.js";
 import { CompareBrowser, resolveChrome, type ShootFn } from "../../src/server/screens/browser.js";
 import { AppServer } from "../../src/server/http/http.js";
 import { Hub, type HubOptions } from "../../src/server/session/hub.js";
+import { connectTab, type TabPort } from "../../src/server/host-port.js";
 import { diffScreens } from "../../src/server/screens/screen-diff.js";
 import { cliShow } from "../../src/server/screens/cli-show.js";
 import { cropDrawings } from "../../src/server/screens/drawings.js";
@@ -15,11 +16,13 @@ import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "../server/helpers.js";
 
 export const ROOT = join(import.meta.dirname, "..", "..");
-const BUILT = existsSync(join(ROOT, "dist", "web", "index.html")) && existsSync(join(ROOT, "dist", "runtime", "runtime.js"));
+/** Klådler's page (`npm run build` at the repository root), which shows vc's session view with Klådler's chat and cards. */
+const PAGE = join(ROOT, "..", "..", "dist", "renderer");
+const BUILT = existsSync(join(PAGE, "index.html")) && existsSync(join(ROOT, "dist", "runtime", "runtime.js"));
 
 /** The Chrome the end-to-end tests drive; null skips them locally. In CI a missing Chrome or build is an error. */
 export const CHROME = resolveChrome(process.env);
-if (process.env.CI && (!CHROME || !BUILT)) throw new Error(`End-to-end tests need ${CHROME ? "" : "Chrome (set VC_CHROME) "}${BUILT ? "" : "a build (npm run build)"}`);
+if (process.env.CI && (!CHROME || !BUILT)) throw new Error(`End-to-end tests need ${CHROME ? "" : "Chrome (set VC_CHROME) "}${BUILT ? "" : "a build (npm run build at the root and in packages/vc)"}`);
 export const canRun = Boolean(CHROME && BUILT);
 
 let shared: Browser | null = null;
@@ -66,7 +69,7 @@ export async function openApp(opts: Partial<HubOptions> = {}, app: { cliToken?: 
   const cli = app.cliToken
     ? { token: app.cliToken, pid: process.pid, handle: (body: unknown, signal: AbortSignal) => cliShow({ broker: hub.screens, files, notice: (t) => hub.notice(t), stopped: () => hub.isStopped }, body, signal) }
     : undefined;
-  server = new AppServer({ hub, screenCap: newSecret(), webDist: join(ROOT, "dist", "web"), runtimeDist: join(ROOT, "dist", "runtime"), ...(cli ? { cliShow: cli } : {}) });
+  server = new AppServer({ hub, screenCap: newSecret(), webDist: PAGE, runtimeDist: join(ROOT, "dist", "runtime"), ...(cli ? { cliShow: cli } : {}) });
   await server.listen(0);
   // The Live pane as main.ts wires it; the origin card is answered by `askOrigin` (allow by default).
   hub.live.configure({
@@ -78,6 +81,7 @@ export async function openApp(opts: Partial<HubOptions> = {}, app: { cliToken?: 
   hub.setAuth("subscription");
   hub.attachAgent({ sessionId: null, isClosed: false, send: () => {}, interrupt: async () => {}, close: () => {} } as never);
   const page = await (await browser()).newPage({ viewport: { width: 1440, height: 900 } });
+  await bridgeSession(page, hub);
   await page.goto(server.url);
   await page.waitForLoadState("networkidle");
   return {
@@ -93,6 +97,40 @@ export async function openApp(opts: Partial<HubOptions> = {}, app: { cliToken?: 
       await server!.close();
     },
   };
+}
+
+/**
+ * Klådler's preload in a plain browser: `kladler.connect()` hands the page a port whose other end is a tab of the Hub,
+ * as main's session port does (`connectTab`), carried over a Playwright binding instead of Electron's IPC.
+ */
+async function bridgeSession(page: Page, hub: Hub): Promise<void> {
+  // One tab per connect(): a reload connects again, and the earlier tab closes.
+  let current: { message: (text: string) => void; close: () => void } | null = null;
+  await page.exposeBinding("__kladlerToHub", (_source, text: string) => current?.message(text));
+  await page.exposeBinding("__kladlerConnect", () => {
+    current?.close();
+    let onMessage: (e: { data: unknown }) => void = () => {};
+    let onClose: () => void = () => {};
+    const tab: TabPort = {
+      // A message the Hub sends while the test closes the page has nowhere to go.
+      postMessage: (text) => void page.evaluate(`window.__kladlerPort?.postMessage(${JSON.stringify(text)})`).catch(() => {}),
+      on: ((event: "message" | "close", fn: never) => {
+        if (event === "message") onMessage = fn;
+        else onClose = fn;
+      }) as TabPort["on"],
+      start() {},
+    };
+    connectTab(hub, tab);
+    current = { message: (text) => onMessage({ data: text }), close: () => onClose() };
+  });
+  await page.addInitScript(`window.kladler = {
+    connect() {
+      const channel = new MessageChannel();
+      window.__kladlerPort = channel.port1;
+      channel.port1.onmessage = (e) => window.__kladlerToHub(e.data);
+      window.__kladlerConnect().then(() => window.postMessage({ type: "kladler:session-port", port: channel.port2 }, location.origin, [channel.port2]));
+    },
+  };`);
 }
 
 /** The live screen frame (the first iframe in the pane). */

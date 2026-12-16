@@ -50,6 +50,10 @@ describe("ReplyMarkdown", () => {
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")?.textContent).toBe("Title");
     expect(screen.getByRole("tab", { name: "Code" })).toBeTruthy();
+    // Closing keeps the dialog mounted while it leaves; its tabs must not lose their root and crash the page.
+    fireEvent.click(screen.getByRole("button", { name: /Close/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Preview" })).toBeTruthy();
   });
 
   it("previews other code as code only", async () => {

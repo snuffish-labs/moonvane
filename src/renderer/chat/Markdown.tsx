@@ -85,7 +85,8 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const renderable = lang === null || MARKDOWN_LANGS.has(lang);
   const [mode, setMode] = useState<Mode>(lang !== null && renderable ? "preview" : "code");
   const [copyLabel, copy] = useCopy();
-  const parsed = useMemo(() => (renderable && open ? parseFile(text) : null), [renderable, open, text]);
+  // Not gated on `open`: the dialog stays mounted while it closes, and its tabs list needs the Tabs root till then.
+  const parsed = useMemo(() => (renderable ? parseFile(text) : null), [renderable, text]);
   const code = <pre className="kd-preview-src">{text}</pre>;
   const bar = (
     <div className="kd-preview-bar">

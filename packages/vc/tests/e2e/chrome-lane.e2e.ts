@@ -85,19 +85,8 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
   it("an error toast stays with a close button that clears it", async () => {
     app = await openApp();
     const { page } = app;
-    // Stopping a subagent that does not exist makes the server answer this page with an error.
-    await page.addInitScript(`(() => {
-      const Native = window.WebSocket;
-      window.WebSocket = class extends Native {
-        constructor(...args) {
-          super(...args);
-          window.__ws = this;
-        }
-      };
-    })()`);
-    await page.reload();
-    await page.waitForLoadState("networkidle");
-    await page.evaluate(`window.__ws.send(JSON.stringify({ type: "stop-subagent", id: "nope" }))`);
+    // Stopping a subagent that does not exist makes the session answer this page with an error.
+    await page.evaluate(`window.__kladlerToHub(JSON.stringify({ type: "stop-subagent", id: "nope" }))`);
     const region = page.getByRole("region", { name: "Notifications" });
     await expect.poll(() => region.textContent()).toContain("No such subagent.");
     await page.waitForTimeout(7000);

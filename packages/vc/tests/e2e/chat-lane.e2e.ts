@@ -42,7 +42,7 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     ]);
     // A reset starts a new session: until it is ready the connecting overlay covers the chat.
     app.hub.setAuth("subscription");
-    const trigger = page.locator(".code-actions").getByRole("button", { name: "Preview" });
+    const trigger = page.locator(".kd-code-actions").getByRole("button", { name: "Preview" });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "File preview" });
     await expect.poll(() => dialog.count()).toBe(1);
@@ -52,7 +52,7 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     await preview.focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => code.getAttribute("aria-selected")).toBe("true");
-    expect(await dialog.locator(".code-preview-src").textContent()).toBe("# Heading\n\nSome text.");
+    expect(await dialog.locator(".kd-preview-src").textContent()).toBe("# Heading\n\nSome text.");
     await page.keyboard.press("ArrowLeft");
     await expect.poll(() => preview.getAttribute("aria-selected")).toBe("true");
     await page.keyboard.press("Escape");
@@ -105,12 +105,11 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     })()`);
     const thumb = page.getByRole("button", { name: "View Pasted image 1" });
     await expect.poll(() => thumb.count()).toBe(1);
-    const t = (await page.locator(".thumb").boundingBox())!;
-    const x = (await page.getByRole("button", { name: "Remove image 1" }).boundingBox())!;
-    expect(t.width).toBe(56);
-    expect(x.width).toBe(18);
+    const t = (await page.locator(".kd-attachment").boundingBox())!;
+    const x = (await page.getByRole("button", { name: "Remove pasted image 1" }).boundingBox())!;
     expect(x.x + x.width).toBeLessThanOrEqual(t.x + t.width);
-    if (shotsDir) await page.locator(".compose").screenshot({ path: join(shotsDir, "composer-thumb.png") });
+    expect(x.y).toBeGreaterThanOrEqual(t.y);
+    if (shotsDir) await page.locator(".kd-composer").screenshot({ path: join(shotsDir, "composer-thumb.png") });
     await thumb.click();
     const dialog = page.getByRole("dialog", { name: "Pasted image 1" });
     await expect.poll(() => dialog.count()).toBe(1);
