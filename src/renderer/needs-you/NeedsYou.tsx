@@ -1,6 +1,6 @@
 import type { Card, CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -19,12 +19,31 @@ const FILTERS = [
   { value: "questions", label: "Questions" },
   { value: "approvals", label: "Approvals" },
 ] as const;
-type Filter = (typeof FILTERS)[number]["value"];
+export type Filter = (typeof FILTERS)[number]["value"];
 
+/** Whether the filter shows the card. */
+export const fits = (card: Card, filter: Filter) =>
+  filter === "all" || (card.kind === "question") === (filter === "questions");
+
+/** The cards the filter shows, in the queue's order. */
 function filtered(queue: readonly Waiting[], filter: Filter): readonly Waiting[] {
-  if (filter === "all") return queue;
-  const questions = filter === "questions";
-  return queue.filter((w) => (w.card.kind === "question") === questions);
+  return filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
+}
+
+/**
+ * ⌘J's card: the one after the card Needs you shows (none when it isn't shown, so the oldest), among the cards the
+ * filter shows, or among every waiting card when it shows none.
+ */
+export function nextCard(
+  waiting: readonly Waiting[],
+  filter: Filter,
+  open: string | null,
+  inView: boolean,
+): Waiting | undefined {
+  const fitting = filtered(waiting, filter);
+  const walk = fitting.length > 0 ? fitting : waiting;
+  const showing = inView ? shownCard(walk, open) : undefined;
+  return walk[(showing ? walk.indexOf(showing) + 1 : 0) % walk.length];
 }
 
 /** The card Needs you shows open: the picked one while it waits, else the oldest. */
@@ -49,6 +68,9 @@ interface NeedsYouProps {
   sessionName: (sessionId: string) => string;
   /** A sheet is open over the view: its keys are the sheet's. */
   covered?: boolean;
+  /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
 }
 
 /** A key typed into a field is text, not a shortcut. */
@@ -69,8 +91,7 @@ function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, w
  * An answer waits in the window's outbox, folded with Undo (U), before it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
-  const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false } = props;
-  const [filter, setFilter] = useState<Filter>("all");
+  const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false, filter, onFilter } = props;
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
   const current = shownCard(shown, open);
   const newest = sending.at(-1)?.card.id;
@@ -115,7 +136,7 @@ export function NeedsYou(props: NeedsYouProps) {
         className="kd-segmented"
         aria-label="Show"
         value={filter}
-        onValueChange={(v) => setFilter(FILTERS.find((f) => f.value === v)?.value ?? "all")}
+        onValueChange={(v) => onFilter(FILTERS.find((f) => f.value === v)?.value ?? "all")}
       >
         {FILTERS.map((f) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.

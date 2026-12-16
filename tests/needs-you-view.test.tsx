@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
-import { NeedsYou, shownCard, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
+import {
+  type Filter,
+  fits,
+  nextCard,
+  shownCard,
+  summaryOf,
+  NeedsYou as View,
+} from "../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../src/renderer/needs-you/outbox.js";
 
 afterEach(cleanup);
@@ -31,6 +39,12 @@ const question: Waiting = {
   },
 };
 const name = (id: string) => `session ${id}`;
+
+/** Needs you with the filter held as the window holds it. */
+function NeedsYou(props: Omit<Parameters<typeof View>[0], "filter" | "onFilter">) {
+  const [filter, setFilter] = useState<Filter>("all");
+  return <View {...props} filter={filter} onFilter={setFilter} />;
+}
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
   const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
@@ -114,6 +128,22 @@ describe("Needs you", () => {
     expect(shownCard([trust, approval], null)).toBe(trust);
     expect(shownCard([trust, approval], "answered")).toBe(trust);
     expect(shownCard([], null)).toBeUndefined();
+  });
+
+  it("⌘J walks the cards the filter shows, or every waiting card when it shows none", () => {
+    const queue = [trust, question, approval];
+    expect(nextCard(queue, "approvals", null, true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "t", true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "a", true)?.card.id).toBe("t");
+    // Outside Needs you nothing is shown there, so ⌘J opens the oldest that fits.
+    expect(nextCard(queue, "approvals", "t", false)?.card.id).toBe("t");
+    expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("a");
+    expect(nextCard([], "all", null, true)).toBeUndefined();
+  });
+
+  it("counts a trust prompt as an approval", () => {
+    expect([trust, question, approval].map((w) => fits(w.card, "approvals"))).toEqual([true, false, true]);
+    expect(fits(question.card, "all")).toBe(true);
   });
 
   it("folds a card to what it asks", () => {

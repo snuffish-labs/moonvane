@@ -24,7 +24,7 @@ import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Home } from "../../renderer/home/Home.js";
-import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
+import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
@@ -317,6 +317,7 @@ function WindowSample() {
 }
 
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
+  const [needsFilter, setNeedsFilter] = useState<Filter>("all");
   return (
     <section className="gallery-theme" data-theme={mode}>
       <h2 className="gallery-caps">{mode.toUpperCase()} · THE SPARK</h2>
@@ -437,6 +438,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         answer={() => undefined}
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
+        filter={needsFilter}
+        onFilter={setNeedsFilter}
       />
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
