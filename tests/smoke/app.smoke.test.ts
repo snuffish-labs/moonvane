@@ -253,22 +253,25 @@ describe("the built app", () => {
 });
 
 describe("the built app, launched again", () => {
-  it("remembers a trusted folder when its card asks to", async () => {
+  it("remembers a trusted folder when its card asks to, from the outbox even when the app quits first", async () => {
     const page = await app.firstWindow();
-    await page.evaluate(`new Promise((resolve) => {
+    const held = await page.evaluate(`new Promise((resolve) => {
       const off = window.kladler.needsYou.onQueue(async (queue) => {
         const trust = queue.find((w) => w.card.kind === "trust");
         if (!trust) return;
         off();
         const answer = { type: "answer", id: trust.card.id, answer: { trusted: true, remember: true } };
-        resolve(await window.kladler.needsYou.answer(trust.sessionId, answer));
+        resolve(await window.kladler.needsYou.hold(trust.sessionId, answer));
       });
     })`);
+    expect(held).toBe(true);
+    await app.close();
     const file = join(home, ".config", "kladler", "settings.json");
-    await expect
-      .poll(() => JSON.parse(readFileSync(file, "utf8")).trustedFolders)
-      .toEqual({ [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/) });
-  }, 30_000);
+    expect(JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({
+      [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
+  }, 60_000);
 
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(home, ".config", "kladler", "open-sessions.json");

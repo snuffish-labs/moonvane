@@ -29,9 +29,11 @@ interface NeedsYouProps {
   onOpen: (cardId: string) => void;
   /** Puts an answer in the outbox. */
   answer: (item: Waiting, answer: CardAnswer) => void;
-  /** Takes an answer back out of the outbox. */
+  /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
+  /** A sheet is open over the view: its keys are the sheet's. */
+  covered?: boolean;
 }
 
 /** A key typed into a field is text, not a shortcut. */
@@ -43,20 +45,22 @@ const typing = (e: KeyboardEvent) =>
  * row. Skip opens the next one. An answer waits in the window's outbox, folded with Undo (U), before it is sent; each
  * step is announced.
  */
-export function NeedsYou({ queue, sending, said, open, onOpen, answer, undo, sessionName }: NeedsYouProps) {
+export function NeedsYou(props: NeedsYouProps) {
+  const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false } = props;
   const current = shownCard(queue, open);
   const newest = sending.at(-1)?.card.id;
   // U undoes the newest answer still in the outbox.
   useEffect(() => {
-    if (newest === undefined) return;
+    if (newest === undefined || covered) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "u" || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      // A held U would undo one answer after another.
+      if (e.key !== "u" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
       e.preventDefault();
       undo(newest);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [newest, undo]);
+  }, [newest, undo, covered]);
   const skip = (item: Waiting) => {
     const after = queue[(queue.indexOf(item) + 1) % queue.length];
     if (after && after !== item) onOpen(after.card.id);

@@ -7,21 +7,33 @@ import { type CardPort, CardWatcher } from "./card-watcher.js";
 /** One card waiting on the user, and the session it blocks. */
 export type Waiting = { sessionId: string; card: Card };
 
+/**
+ * How long an answer from the window waits in the outbox before it leaves, so Undo can take it back
+ * (docs/design/README.md, "Needs you"). Main holds it, not the window, so quitting or closing can't lose it.
+ */
+export const OUTBOX_MS = 8000;
+
+type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout> };
+
 export type NeedsYouEvents = {
   /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
   opened(item: Waiting, first: boolean): void;
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
-  /** The whole queue, oldest first, after each change. */
-  changed(queue: readonly Waiting[]): void;
+  /** After each change: the cards still waiting, and the answered ones in the outbox, each oldest first. */
+  changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
 };
 
 /**
  * Follows each session's cards through its own CardWatcher and keeps one queue of them. A session is watched again
- * when it restarts under the same id, and the old process's cards and messages no longer count.
+ * when it restarts under the same id, and the old process's cards and messages no longer count. An answer from the
+ * window waits OUTBOX_MS in an outbox first; its card stays open in its session until then, and leaving the queue
+ * (answered in the chat, its session ended) takes the held answer with it.
  */
 export class NeedsYou {
   private items: Waiting[] = [];
+  /** Answers in the outbox, by card id, oldest first. */
+  private held = new Map<string, Held>();
   private watchers = new Map<string, CardWatcher>();
 
   constructor(
@@ -43,23 +55,78 @@ export class NeedsYou {
     this.watchers.set(sessionId, watcher);
   }
 
-  get queue(): readonly Waiting[] {
-    return this.items;
+  /** The cards still waiting, oldest first: the queue less the answers in the outbox. */
+  get waiting(): readonly Waiting[] {
+    return this.items.filter((w) => !this.held.has(w.card.id));
+  }
+
+  /** The answered cards in the outbox, oldest answer first. */
+  get sending(): readonly Waiting[] {
+    return [...this.held.values()].map((h) => h.item);
   }
 
   card(sessionId: string, cardId: string): Card | undefined {
     return this.watchers.get(sessionId)?.card(cardId);
   }
 
-  /** ⌘J: the card after `cardId` in the queue, round to the oldest; the oldest when `cardId` is not given or gone. */
+  /** ⌘J: the waiting card after `cardId`, round to the oldest; the oldest when `cardId` is not given or gone. */
   next(cardId?: string): Waiting | undefined {
-    const i = cardId === undefined ? -1 : this.items.findIndex((w) => w.card.id === cardId);
-    return this.items[(i + 1) % this.items.length];
+    const waiting = this.waiting;
+    const i = cardId === undefined ? -1 : waiting.findIndex((w) => w.card.id === cardId);
+    return waiting[(i + 1) % waiting.length];
   }
 
-  /** Sends an answer to the card's session; false when the card is gone (answered elsewhere first). */
+  /** Sends an answer to the card's session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): boolean {
     return this.watchers.get(sessionId)?.answer(msg) ?? false;
+  }
+
+  /** Puts an answer in the outbox, to leave after OUTBOX_MS; false when its card no longer waits. */
+  hold(sessionId: string, msg: AnswerMsg): boolean {
+    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
+    if (!item || this.held.has(msg.id)) return false;
+    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), OUTBOX_MS) });
+    this.changed();
+    return true;
+  }
+
+  /** Takes an answer back out of the outbox; false when it has left already. */
+  undo(cardId: string): boolean {
+    const h = this.held.get(cardId);
+    if (!h) return false;
+    clearTimeout(h.timer);
+    this.held.delete(cardId);
+    this.changed();
+    return true;
+  }
+
+  /**
+   * Sends every held answer now, for quitting, and resolves once their cards have closed or `waitMs` has passed: a
+   * session stopped before it reads its answer would deny the card instead.
+   */
+  flush(waitMs: number): Promise<void> {
+    const ids = [...this.held.keys()];
+    for (const id of ids) this.send(id);
+    const open = () => ids.some((id) => this.items.some((w) => w.card.id === id));
+    if (!open()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const poll = setInterval(() => {
+        if (open() && Date.now() - started < waitMs) return;
+        clearInterval(poll);
+        resolve();
+      }, 50);
+    });
+  }
+
+  private send(cardId: string): void {
+    const h = this.held.get(cardId);
+    if (!h) return;
+    clearTimeout(h.timer);
+    this.held.delete(cardId);
+    // The card is open (leaving the queue drops its held answer), so its session takes the answer and closes it.
+    this.answer(h.item.sessionId, h.msg);
+    this.changed();
   }
 
   private current(sessionId: string, watcher: CardWatcher): boolean {
@@ -76,14 +143,21 @@ export class NeedsYou {
     const first = this.items.length === 0;
     this.items = [...this.items, item];
     this.events.opened(item, first);
-    this.events.changed(this.items);
+    this.changed();
   }
 
   private remove(sessionId: string, cardId: string): void {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId);
     if (!item) return;
     this.items = this.items.filter((w) => w !== item);
+    const h = this.held.get(cardId);
+    if (h) clearTimeout(h.timer);
+    this.held.delete(cardId);
     this.events.closed(item);
-    this.events.changed(this.items);
+    this.changed();
+  }
+
+  private changed(): void {
+    this.events.changed(this.waiting, this.sending);
   }
 }

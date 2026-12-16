@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
 import type { Card, CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
 import { NeedsYou, shownCard, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
-import { OUTBOX_MS, useOutbox } from "../src/renderer/needs-you/outbox.js";
+import { useOutbox } from "../src/renderer/needs-you/outbox.js";
 
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+afterEach(cleanup);
 
 const trust: Waiting = {
   sessionId: "1",
@@ -58,6 +55,16 @@ describe("Needs you", () => {
     expect(undo.mock.calls).toEqual([["t"], ["t"]]);
   });
 
+  it("leaves U to a sheet open over it, and ignores a held U", () => {
+    const undo = vi.fn();
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo, said: "", open: null, sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[]} sending={[trust]} covered {...props} />);
+    fireEvent.keyDown(window, { key: "u" });
+    rerender(<NeedsYou queue={[]} sending={[trust]} {...props} />);
+    fireEvent.keyDown(window, { key: "u", repeat: true });
+    expect(undo).not.toHaveBeenCalled();
+  });
+
   it("says when nothing waits", () => {
     view([]);
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
@@ -85,85 +92,47 @@ describe("Needs you", () => {
   });
 });
 
-describe("the outbox", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  function outbox(queue: Waiting[], ok: boolean | Error = true) {
-    const send = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
-      if (ok instanceof Error) throw ok;
-      return ok;
+describe("the window's side of the outbox", () => {
+  function outbox(held: boolean | Error = true, undone = true) {
+    const hold = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
+      if (held instanceof Error) throw held;
+      return held;
     });
+    const undo = vi.fn(async (_id: string) => undone);
     const onFailure = vi.fn();
-    const hook = renderHook(({ q }) => useOutbox(q, send, name, onFailure), { initialProps: { q: queue } });
-    return { hook, send, onFailure };
+    const hook = renderHook(() => useOutbox({ hold, undo }, name, onFailure));
+    return { hook, hold, undo, onFailure };
   }
-  const wait = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
 
-  it("holds an answer 8s, then sends it and keeps its card hidden until main's queue drops it", async () => {
-    const { hook, send } = outbox([trust, approval]);
-    act(() => hook.result.current.put(trust, { trusted: true }));
+  it("puts an answer in main's outbox and says when it leaves", async () => {
+    const { hook, hold } = outbox();
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
     expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
-    expect(hook.result.current.waiting).toEqual([approval]);
-    await wait(OUTBOX_MS - 1);
-    expect(send).not.toHaveBeenCalled();
-    await wait(1);
-    expect(send).toHaveBeenCalledWith(trust, { trusted: true });
-    expect(hook.result.current.said).toBe("Answered in session 1.");
-    expect(hook.result.current.pending).toEqual([]);
-    expect(hook.result.current.waiting).toEqual([approval]);
-    hook.rerender({ q: [approval] });
-    expect(hook.result.current.waiting).toEqual([approval]);
   });
 
-  it("takes an answer back, which never leaves", async () => {
-    const { hook, send } = outbox([trust]);
-    act(() => hook.result.current.put(trust, { trusted: true }));
-    let reopened = false;
-    act(() => {
-      reopened = hook.result.current.undo("t");
+  it("says why, here and in the footer, when main didn't take the answer", async () => {
+    const gone = outbox(false);
+    await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
+    expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
+    const refused = outbox(new Error("Klådler got an answer it can't read."));
+    await act(async () => refused.hook.result.current.put(trust, { trusted: true }));
+    expect(refused.hook.result.current.said).toBe("Not sent: Klådler got an answer it can't read.");
+  });
+
+  it("takes an answer back, or says it is too late", async () => {
+    const { hook, undo } = outbox();
+    let back = false;
+    await act(async () => {
+      back = await hook.result.current.undo("t");
     });
-    expect(reopened).toBe(true);
-    expect(hook.result.current.waiting).toEqual([trust]);
-    await wait(OUTBOX_MS);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("drops a held answer whose card left the queue, and says so", async () => {
-    const { hook, send, onFailure } = outbox([trust]);
-    act(() => hook.result.current.put(trust, { trusted: true }));
-    hook.rerender({ q: [] });
-    const why = "Not sent: the card in session 1 closed before your answer left.";
-    expect(onFailure).toHaveBeenCalledWith(why);
-    expect(hook.result.current.said).toBe(why);
-    await wait(OUTBOX_MS);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("shows the card again with why, when main didn't take the answer", async () => {
-    const { hook, onFailure } = outbox([trust], false);
-    act(() => hook.result.current.put(trust, { trusted: true }));
-    await wait(OUTBOX_MS);
-    const why = "Not sent: the card in session 1 was already answered or closed.";
-    expect(onFailure).toHaveBeenCalledWith(why);
-    expect(hook.result.current.waiting).toEqual([trust]);
-  });
-
-  it("says why when main could not send the answer", async () => {
-    const { hook, onFailure } = outbox([trust], new Error("Klådler got an answer it can't read."));
-    act(() => hook.result.current.put(trust, { trusted: true }));
-    await wait(OUTBOX_MS);
-    expect(onFailure).toHaveBeenCalledWith("Not sent: Klådler got an answer it can't read.");
-  });
-
-  it("sends what is held when the window closes", () => {
-    const { hook, send } = outbox([trust]);
-    act(() => hook.result.current.put(trust, { trusted: true }));
-    window.dispatchEvent(new Event("pagehide"));
-    expect(send).toHaveBeenCalledWith(trust, { trusted: true });
+    expect([back, undo.mock.calls]).toEqual([true, [["t"]]]);
+    expect(hook.result.current.said).toBe("Undone. The card is open again.");
+    const late = outbox(true, false);
+    await act(async () => {
+      back = await late.hook.result.current.undo("t");
+    });
+    expect(back).toBe(false);
+    expect(late.onFailure).toHaveBeenCalledWith("Too late to undo: that answer has left.");
   });
 });

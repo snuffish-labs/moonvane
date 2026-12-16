@@ -53,10 +53,12 @@ function footerState(shown: SessionSnapshot | undefined): string {
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
-/** Every session's open cards, as main's Needs you queue has them. */
-function useQueue(): readonly Waiting[] {
-  const [queue, setQueue] = useState<readonly Waiting[]>([]);
-  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
+type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
+
+/** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
+function useQueue(): Queue {
+  const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [] });
+  useEffect(() => bridge().needsYou.onQueue((waiting, sending) => setQueue({ waiting, sending })), []);
   return queue;
 }
 
@@ -150,17 +152,20 @@ function App({ views }: { views: SessionViews }) {
     return s ? folderName(s.info.cwd) : `Session ${id}`;
   };
   const outbox = useOutbox(
-    queue,
-    (item, a: CardAnswer) => bridge().needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer: a }),
+    {
+      hold: (item, a: CardAnswer) =>
+        bridge().needsYou.hold(item.sessionId, { type: "answer", id: item.card.id, answer: a }),
+      undo: (cardId) => bridge().needsYou.undo(cardId),
+    },
     sessionName,
     setNotice,
   );
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest. Answers in the outbox are
   // skipped: their cards are folded.
-  const showing = selected === NEEDS_YOU ? shownCard(outbox.waiting, openCard)?.card.id : undefined;
+  const showing = selected === NEEDS_YOU ? shownCard(queue.waiting, openCard)?.card.id : undefined;
   const next = () => {
-    const at = outbox.waiting.findIndex((w) => w.card.id === showing);
-    const to = outbox.waiting[(at + 1) % outbox.waiting.length];
+    const at = queue.waiting.findIndex((w) => w.card.id === showing);
+    const to = queue.waiting[(at + 1) % queue.waiting.length];
     if (!to) return;
     setOpenCard(to.card.id);
     setPicked(NEEDS_YOU);
@@ -200,7 +205,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       sessions={entries}
-      waiting={queue.length}
+      waiting={queue.waiting.length}
       selected={selected}
       onSelect={setPicked}
       onNext={next}
@@ -221,15 +226,16 @@ function App({ views }: { views: SessionViews }) {
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
-          queue={outbox.waiting}
-          sending={outbox.pending}
+          queue={queue.waiting}
+          sending={queue.sending}
           said={outbox.said}
           open={openCard}
           onOpen={setOpenCard}
           answer={outbox.put}
           undo={(id) => {
-            if (outbox.undo(id)) setOpenCard(id);
+            void outbox.undo(id).then((back) => back && setOpenCard(id));
           }}
+          covered={starting}
           sessionName={sessionName}
         />
       )}

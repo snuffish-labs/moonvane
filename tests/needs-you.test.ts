@@ -1,7 +1,7 @@
 import type { Card, MainMsg } from "@kladler/core/protocol";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardPort } from "../src/card-watcher.js";
-import { NeedsYou, type Waiting } from "../src/needs-you.js";
+import { NeedsYou, OUTBOX_MS, type Waiting } from "../src/needs-you.js";
 
 /** A session's utilityProcess, driven by hand. */
 class FakePort implements CardPort {
@@ -33,17 +33,19 @@ function needsYou() {
   const log: string[] = [];
   const bad: string[] = [];
   let queue: readonly Waiting[] = [];
+  let sending: readonly Waiting[] = [];
   const q = new NeedsYou(
     {
       opened: (w, first) => log.push(`+${w.sessionId}/${w.card.id}${first ? " first" : ""}`),
       closed: (w) => log.push(`-${w.sessionId}/${w.card.id}`),
-      changed: (next) => {
-        queue = next;
+      changed: (waiting, held) => {
+        queue = waiting;
+        sending = held;
       },
     },
     (sessionId) => bad.push(sessionId),
   );
-  return { q, log, bad, queue: () => ids(queue) };
+  return { q, log, bad, queue: () => ids(queue), sending: () => ids(sending) };
 }
 
 describe("needs-you.ts", () => {
@@ -124,5 +126,81 @@ describe("needs-you.ts", () => {
     expect(q.card("s2", "y")?.id).toBe("y");
     b.closed("y");
     expect(q.answer("s2", msg)).toBe(false);
+  });
+});
+
+describe("the outbox", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const msg = (id: string) => ({ type: "answer" as const, id, answer: { decision: "allow" as const } });
+  function held() {
+    vi.useFakeTimers();
+    const n = needsYou();
+    const port = new FakePort();
+    n.q.watch("s1", port);
+    port.card("x");
+    port.card("y");
+    return { ...n, port };
+  }
+
+  it("holds an answer 8s with its card out of the waiting list, then sends it", () => {
+    const { q, port, queue, sending } = held();
+    expect(q.hold("s1", msg("x"))).toBe(true);
+    expect([queue(), sending()]).toEqual([["s1/y"], ["s1/x"]]);
+    expect(q.next()?.card.id).toBe("y");
+    vi.advanceTimersByTime(OUTBOX_MS - 1);
+    expect(port.sent).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(port.sent).toEqual([msg("x")]);
+    expect(sending()).toEqual([]);
+  });
+
+  it("takes an answer back before it leaves, and not after", () => {
+    const { q, port, queue } = held();
+    q.hold("s1", msg("x"));
+    expect(q.undo("x")).toBe(true);
+    expect(queue()).toEqual(["s1/x", "s1/y"]);
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(port.sent).toEqual([]);
+    q.hold("s1", msg("x"));
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(q.undo("x")).toBe(false);
+  });
+
+  it("refuses a card that no longer waits, and drops a held answer whose card closes", () => {
+    const { q, port, sending } = held();
+    expect(q.hold("s1", msg("gone"))).toBe(false);
+    expect(q.hold("s2", msg("x"))).toBe(false);
+    q.hold("s1", msg("x"));
+    port.closed("x");
+    expect(sending()).toEqual([]);
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(port.sent).toEqual([]);
+  });
+
+  it("sends what is held at once for quitting, and waits until the sessions have closed those cards", async () => {
+    const { q, port } = held();
+    q.hold("s1", msg("x"));
+    let done = false;
+    const flushed = q.flush(3000).then(() => {
+      done = true;
+    });
+    expect(port.sent).toEqual([msg("x")]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(done).toBe(false);
+    port.closed("x");
+    await vi.advanceTimersByTimeAsync(100);
+    await flushed;
+    expect(done).toBe(true);
+  });
+
+  it("gives up waiting on a session that doesn't close the card", async () => {
+    const { q } = held();
+    q.hold("s1", msg("x"));
+    const flushed = q.flush(3000);
+    await vi.advanceTimersByTimeAsync(3100);
+    await expect(flushed).resolves.toBeUndefined();
   });
 });
