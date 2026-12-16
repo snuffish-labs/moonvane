@@ -183,6 +183,9 @@ changed.
 ### 5. Starting a session
 
 - ⌘N sheet and the trust prompt for a folder with hooks.
+  ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
+  servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
+  settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
 
 ### 6. Reviewing Claude's changes
 
@@ -192,8 +195,11 @@ changed.
 - **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
   - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `kladler.review.diff` for Whole
     session and Branch vs main.
-  - **6b2. The view.** File list and a unified diff with syntax colours, and the scope picker.
-  - **6b3. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
+  - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
+    scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
+    selected session with ⇧⌘R once it shows several sessions.
+  - **6b3. Syntax colours** in the diff's lines.
+  - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
     each review.
 - **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
   in-chat approval card opens this view.

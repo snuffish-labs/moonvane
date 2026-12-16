@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
@@ -32,6 +34,24 @@ describe("SessionRunner", () => {
     });
     return { hub, runner, started, lock, released, here };
   }
+
+  it("asks to trust a folder with project settings, showing its hooks, and asks nothing of a folder without any", async () => {
+    const { hub, runner, started, here } = setup();
+    mkdirSync(join(here, ".claude"));
+    writeFileSync(join(here, ".claude", "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "make setup" }] }] } }));
+    const run = runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    await vi.waitFor(() => expect(hub.cards.cards()).toHaveLength(1));
+    const card = hub.cards.cards()[0]!;
+    expect(card).toMatchObject({ kind: "trust", settings: { files: [".claude/settings.json"], hooks: [{ event: "SessionStart", command: "make setup" }] } });
+    hub.cards.answer(card.id, { trusted: true });
+    await run;
+    expect(started[0]!.spec).toMatchObject({ trusted: true });
+
+    const bare = setup();
+    await bare.runner.start({ cwd: bare.here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    expect(bare.hub.cards.cards()).toEqual([]);
+    expect(bare.started[0]!.spec).toMatchObject({ trusted: false });
+  });
 
   it("a fork stops the old agent, makes its events stale, takes the lock and starts the copy", async () => {
     const { hub, runner, started, lock, here } = setup();

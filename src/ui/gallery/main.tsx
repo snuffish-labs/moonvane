@@ -7,8 +7,10 @@ import "../spark.css";
 import "../components.css";
 import "../../renderer/chat/chat.css";
 import "../../renderer/window/window.css";
+import "../../renderer/review/review.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import type { FileDiff } from "../../diff.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
@@ -17,6 +19,7 @@ import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
@@ -127,6 +130,50 @@ const commands = [
 ];
 
 /** The message box with its own draft and pasted images; sending empties both. */
+const changes: FileDiff[] = [
+  {
+    path: "src/ui/components/Spark.tsx",
+    status: "modified",
+    binary: false,
+    added: 2,
+    removed: 1,
+    hunks: [
+      {
+        oldStart: 11,
+        oldLines: 3,
+        newStart: 11,
+        newLines: 4,
+        section: "export function Spark({ size }: SparkProps) {",
+        lines: [
+          { kind: "context", text: "  const d = sparkPath(size);", old: 11, new: 11 },
+          { kind: "del", text: "  return <svg width={size}>{d}</svg>;", old: 12 },
+          { kind: "add", text: '  const label = "Claude is working";', new: 12 },
+          { kind: "add", text: "  return <svg width={size} aria-label={label}>{d}</svg>;", new: 13 },
+          { kind: "context", text: "}", old: 13, new: 14 },
+        ],
+      },
+    ],
+  },
+  {
+    path: "docs/spinner.md",
+    status: "added",
+    binary: false,
+    added: 1,
+    removed: 0,
+    hunks: [
+      {
+        oldStart: 0,
+        oldLines: 0,
+        newStart: 1,
+        newLines: 1,
+        section: "",
+        lines: [{ kind: "add", text: "# The spinners", new: 1 }],
+      },
+    ],
+  },
+  { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, hunks: [] },
+];
+
 function GalleryComposer({ start }: { start: string }) {
   const [value, setValue] = useState(start);
   const [problem, setProblem] = useState("");
@@ -349,6 +396,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
         </DraftComment>
       </div>
+      <h2 className="gallery-caps">REVIEW TAB</h2>
+      <div className="gallery-review">
+        <ReviewView sessionId="1" diff={() => Promise.resolve(changes)} />
+      </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>
       <div className="gallery-chat">
         <ReplyMarkdown source={reply} />
@@ -398,7 +449,25 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           onAnswer={() => undefined}
         />
-        <FolderTrust card={{ id: "t", kind: "trust", cwd: "~/Projects/shop" }} onAnswer={() => undefined} />
+        <FolderTrust
+          card={{
+            id: "t",
+            kind: "trust",
+            cwd: "~/Projects/shop",
+            settings: {
+              files: [".claude/settings.json", ".mcp.json", "CLAUDE.md", ".claude/skills"],
+              hooks: [
+                { event: "SessionStart", matcher: null, command: "npm ci --silent" },
+                { event: "PreToolUse", matcher: "Bash", command: "./scripts/guard.sh" },
+              ],
+              mcpServers: [
+                { name: "postgres", run: "npx @modelcontextprotocol/server-postgres postgres://localhost/shop" },
+              ],
+              unreadable: [],
+            },
+          }}
+          onAnswer={() => undefined}
+        />
         <Question
           card={{
             id: "q",
