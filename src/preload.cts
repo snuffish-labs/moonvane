@@ -36,6 +36,15 @@ const bridge: KladlerBridge = {
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
   },
+  settings: {
+    onChange(fn) {
+      const listener = (_e: unknown, settings: Parameters<typeof fn>[0]) => fn(settings);
+      ipcRenderer.on("settings:changed", listener);
+      void ipcRenderer.invoke("settings:get").then(fn);
+      return () => ipcRenderer.off("settings:changed", listener);
+    },
+    set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
+  },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);
 

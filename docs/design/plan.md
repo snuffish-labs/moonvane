@@ -176,7 +176,7 @@ changed.
   - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
     compare, Live, surfaces, decisions and the rest.
   - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
-  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+  - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
@@ -198,8 +198,9 @@ changed.
   servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
   settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
   ✓ **5b. The ⌘N sheet:** `NewSessionSheet` (`src/renderer/new-session/`): recent projects on 1–4, Other folder… (the
-  system picker), the first message and Start (⌘↵); the bridge's `pickFolder()` and `recentFolders()`. The window
-  mounts it with ⌘N and the sidebar's New session.
+  system picker), the first message and Start (⌘↵); the bridge's `pickFolder()` and `recentFolders()`.
+  ✓ **5b2. In the window:** ⌘N and the sidebar's New session open the sheet; the new session is selected once it
+  runs, and the first message goes to it.
   ✓ **5c. Mode:** the sheet's mode (your default, ask first, accept edits, plan only, auto) goes to `start(folder, mode)`
   and the session's vc as `--permission-mode`, kept across restarts. The model stays in the session's model menu.
 
@@ -246,6 +247,15 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
+  - ✓ **S1.** Klådler's `settings.json`, the Settings window (⌘,) with its section list and search, and its first
+    row: Appearance › Theme (System, Mocha, Latte).
+  - **S2.** Sessions and Permissions: default model, effort and permission mode, and the always-allow rules, read
+    from and written to Claude Code's own settings files.
+  - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
+    folder's settings, and listed under Permissions › Trusted folders.
+  - **S4.** The `?` shortcuts sheet.
+  - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
+    Advanced, Accounts).
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.

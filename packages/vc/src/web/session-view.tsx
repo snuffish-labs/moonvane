@@ -23,16 +23,19 @@ export function createSession(id?: string): Session {
 /**
  * vc's session view (cards and panes) rendered into `el` by Klådler's renderer (plan 0d4b), which imports it as
  * `visual-companion/session-view` and passes the window's `session` and its own chat column (`chat`, plan 0d4c2c2).
- * Returns the unmount: the view's hotkeys and title updates act on the whole page, so only the shown one is mounted.
+ * Klådler keeps one per session and shows one (plan 3b4): `show(false)` keeps the view, its screens and Live loaded,
+ * but turns its page-wide hotkeys and alerts off.
  */
-export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): () => void {
+export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): { show(visible: boolean): void; unmount(): void } {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
   const root = createRoot(el);
-  root.render(
-    <StrictMode>
-      <App session={session} chat={chat} />
-    </StrictMode>,
-  );
-  return () => root.unmount();
+  const render = (visible: boolean) =>
+    root.render(
+      <StrictMode>
+        <App session={session} chat={chat} visible={visible} />
+      </StrictMode>,
+    );
+  render(true);
+  return { show: render, unmount: () => root.unmount() };
 }

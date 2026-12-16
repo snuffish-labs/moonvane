@@ -261,6 +261,7 @@ function WindowSample() {
         review={false}
         onReview={() => undefined}
         onNext={() => undefined}
+        onNew={() => undefined}
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}

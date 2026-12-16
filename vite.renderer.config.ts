@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -9,6 +10,13 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
+    // The main window's page and the Settings window's (plan M2), sharing chunks.
+    rollupOptions: {
+      input: {
+        index: resolve(import.meta.dirname, "src/renderer/index.html"),
+        settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
+      },
+    },
     // The page's CSP allows scripts from 'self' only; keep everything in files.
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },

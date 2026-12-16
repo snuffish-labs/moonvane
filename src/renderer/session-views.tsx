@@ -1,4 +1,4 @@
-import { createSession, mountSessionView, type Session } from "visual-companion/session-view";
+import { createSession, mountSessionView, type Session, type SessionViewHandle } from "visual-companion/session-view";
 import type { SessionInfo } from "../sessions.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
 import { rowStatus, type SessionStatus } from "./window/sessions.js";
@@ -23,12 +23,15 @@ interface View {
   session: Session;
   snap: SessionSnapshot;
   unsubscribe: () => void;
+  /** Its view, from the first time it was shown until the session leaves the list. */
+  mounted?: { el: HTMLElement; handle: SessionViewHandle };
 }
 
 /**
  * Every session's vc `Session` (plan 2b2), made the first time main lists the session and closed when it leaves the
- * list. Only the shown session's view is mounted: vc's hotkeys, title updates and notifications act on the whole
- * page. A session is connected only while main reports its process running, so a restart dials again at once.
+ * list. A session's view mounts the first time it is shown and then stays, hidden behind the shown one (plan 3b4), so
+ * switching keeps its screens and Live loaded; a hidden view takes no keys and raises no alerts.
+ * A session is connected only while main reports its process running, so a restart dials again at once.
  * A store for useSyncExternalStore: a new snapshot array on every change.
  */
 export class SessionViews {
@@ -37,13 +40,14 @@ export class SessionViews {
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
-  private mounted: { id: string; unmount: () => void } | null = null;
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
+      view.mounted?.handle.unmount();
+      view.mounted?.el.remove();
       view.unsubscribe();
       view.session.close();
       this.views.delete(id);
@@ -63,12 +67,9 @@ export class SessionViews {
     this.emit();
   }
 
-  /** Where the shown view goes: the window's main area. */
+  /** Where the views go: the window's main area. */
   attach(host: HTMLElement): void {
-    const stage = document.createElement("div");
-    stage.className = "kd-window-stage";
-    host.append(stage);
-    this.stage = stage;
+    this.stage = host;
     this.place();
   }
 
@@ -87,17 +88,22 @@ export class SessionViews {
     view.session.send({ type: "send", text });
   }
 
-  /** The view mounts once its stage is in the page, so its divider measures the space it has. */
+  /** A view mounts once its stage is in the page, so its divider measures the space it has. */
   private place(): void {
-    const stage = this.stage;
-    if (!stage) return;
+    const host = this.stage;
+    if (!host) return;
     const view = this.shown === null ? undefined : this.views.get(this.shown);
-    if (this.mounted && this.mounted.id === this.shown && view) return;
-    this.mounted?.unmount();
-    this.mounted = null;
-    if (!(view && this.shown)) return;
-    const unmount = mountSessionView(stage, view.session, (props) => <ChatColumn {...props} />);
-    this.mounted = { id: this.shown, unmount };
+    if (view && !view.mounted) {
+      const el = document.createElement("div");
+      el.className = "kd-window-stage";
+      host.append(el);
+      view.mounted = { el, handle: mountSessionView(el, view.session, (props) => <ChatColumn {...props} />) };
+    }
+    for (const v of this.views.values()) {
+      if (!v.mounted) continue;
+      v.mounted.el.hidden = v !== view;
+      v.mounted.handle.show(v === view);
+    }
   }
 
   subscribe = (fn: () => void): (() => void) => {
