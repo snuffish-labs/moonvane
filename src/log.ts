@@ -3,6 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { access, appendFile, mkdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface Log {
@@ -45,6 +46,102 @@ export function openLog(dir: string, name: string, maxBytes: number): Log {
       const id = randomBytes(3).toString("hex");
       write("error", `[${id}] ${context}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
       return id;
+    },
+  };
+}
+
+/** A log of plain lines that the main thread never waits on, for a process that talks a lot, such as a session. */
+export interface LineLog {
+  readonly path: string;
+  info(text: string): void;
+  warn(text: string): void;
+  /** Resolves once every line logged so far is in the file, or has failed. */
+  flushed(): Promise<void>;
+}
+
+/**
+ * Opens `<dir>/<name>.log` for appending off the main thread: lines wait in memory and go out in order, in batches,
+ * and the file rotates as `openLog`'s does. A batch that can't be written goes to `failed`, and the lines after it are
+ * still tried.
+ */
+export function openLineLog(dir: string, name: string, maxBytes: number, failed: (err: unknown) => void): LineLog {
+  const path = join(dir, `${name}.log`);
+  const rotated = (n: number) => join(dir, `${name}.${n}.log`);
+  /** The file's size after the last batch; null before the first, or after one failed. */
+  let size: number | null = null;
+  let pending: string[] = [];
+  let draining: Promise<void> | null = null;
+
+  async function sizeNow(): Promise<number> {
+    await mkdir(dir, { recursive: true });
+    return stat(path).then(
+      (s) => s.size,
+      (err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return 0;
+        throw err;
+      },
+    );
+  }
+
+  async function rotate(): Promise<void> {
+    await rm(rotated(KEEP), { force: true });
+    for (let n = KEEP - 1; n >= 1; n--) {
+      const from = rotated(n);
+      const there = await access(from).then(
+        () => true,
+        () => false,
+      );
+      if (there) await rename(from, rotated(n + 1));
+    }
+    await rename(path, rotated(1));
+  }
+
+  /** Appends `lines`, rotating before one that would take the file past `maxBytes`; resolves with the size then. */
+  async function append(lines: string[]): Promise<number> {
+    let written = size ?? (await sizeNow());
+    let chunk = "";
+    for (const line of lines) {
+      const bytes = Buffer.byteLength(line);
+      if (written > 0 && written + bytes > maxBytes) {
+        if (chunk) await appendFile(path, chunk);
+        chunk = "";
+        await rotate();
+        written = 0;
+      }
+      chunk += line;
+      written += bytes;
+    }
+    if (chunk) await appendFile(path, chunk);
+    return written;
+  }
+
+  async function drain(): Promise<void> {
+    try {
+      while (pending.length > 0) {
+        const lines = pending;
+        pending = [];
+        size = await append(lines).catch((err: unknown) => {
+          failed(err);
+          return null;
+        });
+      }
+    } finally {
+      // Also when `failed` throws: the next line starts a new drain.
+      draining = null;
+    }
+  }
+
+  function write(level: string, text: string): void {
+    pending.push(`${new Date().toISOString()} ${level} ${text}\n`);
+    draining ??= drain();
+  }
+
+  return {
+    path,
+    info: (text) => write("info", text),
+    warn: (text) => write("warn", text),
+    async flushed() {
+      while (draining !== null) await draining;
     },
   };
 }
