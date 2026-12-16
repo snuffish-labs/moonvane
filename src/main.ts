@@ -93,7 +93,7 @@ import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
-import { type SessionProcess, Sessions } from "./sessions.js";
+import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
 import {
   archiveChange,
   changeOf,
@@ -424,6 +424,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => sessionLog.warn(l));
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
+      },
+      killed(id, pid) {
+        // SIGKILL skips vc's own shutdown, which closes Claude Code: say so, in case that one outlives it.
+        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid}); its Claude Code may still be running`;
+        log.warn(`session ${id} ${said}`);
+        sessionLogOf(id).warn(said);
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
@@ -843,7 +849,6 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   });
 }
 
-/** The usage popover's spend per day (plan M2 "Cost and usage"). */
 /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
 const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
 

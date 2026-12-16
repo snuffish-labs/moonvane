@@ -441,6 +441,15 @@ export const SECTIONS: Section[] = [
             note: "j on the last row of the sidebar, History or Pull requests goes to the first, as ↓ does in the command line.",
             options: ON_OFF,
           },
+          {
+            key: "hlPanes",
+            label: "h and l between panes",
+            note: "After Space keeps h and l free inside a view.",
+            options: [
+              { value: "after-space", label: "After Space" },
+              { value: "always", label: "Always" },
+            ],
+          },
         ],
       },
     ],
@@ -527,6 +536,7 @@ const AS_IS = [
   "quietHours",
   "hintLetters",
   "leaveField",
+  "hlPanes",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
