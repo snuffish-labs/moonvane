@@ -307,6 +307,9 @@ describe("Sessions", () => {
       await vi.advanceTimersByTimeAsync(READY_MS);
       await failed;
       expect(last().killed).toBe(true);
+      // A ready that comes too late doesn't bring it back.
+      last().ready();
+      await vi.advanceTimersByTimeAsync(0);
       expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
       expect(sessions.open()).toEqual([]);
       expect(died).toEqual([]);
@@ -315,7 +318,7 @@ describe("Sessions", () => {
     }
   });
 
-  it("brings back the last launch's sessions without waiting for them, and reports each that fails", async () => {
+  it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
     const { sessions, forked } = setup();
     const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
       cwd,
@@ -325,21 +328,19 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
     }));
-    const { ids, failures } = sessions.bringBack(saved);
+    const back = sessions.bringBack(saved);
     // At once, while none is ready yet: the window shows them starting.
-    expect(ids).toEqual(["1", "2", "3"]);
+    expect(back.map((s) => [s.id, s.cwd])).toEqual([
+      ["1", "/work/a"],
+      ["2", "/work/b"],
+      ["3", "/work/c"],
+    ]);
     expect(sessions.list().map((s) => s.state)).toEqual(["starting", "starting", "starting"]);
-    let settled = false;
-    void failures.then(() => {
-      settled = true;
-    });
     forked[0]?.ready();
     forked[2]?.exit(1);
-    await new Promise((r) => setImmediate(r));
-    expect(settled).toBe(false);
-    forked[1]?.ready();
-    expect(await failures).toEqual([{ cwd: "/work/c", error: expect.any(Error) }]);
-    expect(sessions.list().map((s) => s.state)).toEqual(["running", "running", "stopped"]);
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[2]?.ready).rejects.toThrow("vc exited (1) before it was ready");
+    expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
   });
 
   it("errors on a session it doesn't know", async () => {

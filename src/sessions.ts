@@ -125,21 +125,12 @@ export class Sessions {
   }
 
   /**
-   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: answers with their ids
-   * at once, so the window can show them as they start, and `failures`, which resolves once each one is ready or has
-   * failed, with the folder and error of each that failed.
+   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: answers at once with
+   * each one's id and folder, so the window can show them as they start, and `ready`, which resolves once it is ready
+   * and rejects as `start` does.
    */
-  bringBack(saved: OpenSession[]): { ids: string[]; failures: Promise<{ cwd: string; error: unknown }[]> } {
-    const starts = saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff) }));
-    const failures = Promise.all(
-      starts.map((s) =>
-        s.ready.then(
-          () => [],
-          (error: unknown) => [{ cwd: s.cwd, error }],
-        ),
-      ),
-    ).then((each) => each.flat());
-    return { ids: starts.map((s) => s.id), failures };
+  bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
+    return saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff) }));
   }
 
   /**
@@ -303,15 +294,17 @@ export class Sessions {
       err = (err + d.toString()).slice(-ERROR_TAIL);
     });
     return new Promise((resolve, reject) => {
-      // A host that hangs without exiting would otherwise keep its start, and the launch waiting on it, forever.
-      const late = setTimeout(() => {
-        if (entry.child !== child) return;
-        const error = `vc didn't say it was ready within ${READY_MS / 1000} s, so Klådler stopped it`;
-        entry.child = null;
-        entry.info = { ...entry.info, state: "stopped", error };
+      // A host that hangs without exiting would otherwise keep its start, and the launch waiting on it, forever. It
+      // keeps its process until that exits, so a restart waits for it rather than running two on one conversation.
+      let late: string | null = null;
+      const timer = setTimeout(() => {
+        late = `vc didn't say it was ready within ${READY_MS / 1000} s, so Klådler stopped it`;
+        entry.info = { ...entry.info, state: "stopped", error: late };
+        // Stopped on purpose, so its exit keeps this error.
+        entry.stopping = true;
         child.kill();
         this.changed();
-        reject(new Error(error));
+        reject(new Error(late));
       }, READY_MS);
       child.on("message", (data) => {
         const msg = hostMsgOf(data);
@@ -323,15 +316,15 @@ export class Sessions {
           entry.model = null;
           this.changed();
         }
-        if (msg?.type !== "ready") return;
-        clearTimeout(late);
+        if (msg?.type !== "ready" || late !== null) return;
+        clearTimeout(timer);
         entry.info = { ...entry.info, state: "running" };
         this.changed();
         resolve();
       });
       child.on("exit", (code) => {
         if (entry.child !== child) return;
-        clearTimeout(late);
+        clearTimeout(timer);
         const wasReady = entry.info.state === "running";
         entry.child = null;
         entry.info = { ...entry.info, state: "stopped", exitCode: code };

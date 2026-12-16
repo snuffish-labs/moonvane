@@ -412,21 +412,34 @@ async function openSessions(
     fail("Reading the open sessions", err);
     return [];
   });
-  const back = sessions.bringBack(saved);
-  const settled = back.failures.then((list) => {
-    for (const f of list) fail(`Resuming the session in ${f.cwd}`, f.error);
-    return failures;
-  });
-  const dir = projectDir(argv) ?? (back.ids.length > 0 ? null : await askProjectDir());
-  if (!dir) return { first: back.ids[0] ?? null, failures: settled };
+  const back = sessions.bringBack(saved).map((s) => ({
+    ...s,
+    back: s.ready.then(
+      () => true,
+      (err: unknown) => {
+        fail(`Resuming the session in ${s.cwd}`, err);
+        return false;
+      },
+    ),
+  }));
+  const settled = (...more: Promise<unknown>[]) =>
+    Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
+  const dir = projectDir(argv) ?? (back.length > 0 ? null : await askProjectDir());
+  if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
   const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = sessions.list().find((s) => s.cwd === cwd && s.state !== "stopped" && back.ids.includes(s.id));
-  if (there) return { first: there.id, failures: settled };
+  const there = back.find((s) => s.cwd === cwd);
+  if (there) {
+    // Should it not come back, the launch folder gets a new session all the same.
+    const fresh = there.back.then((ok) =>
+      ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
+    );
+    return { first: there.id, failures: settled(fresh) };
+  }
   try {
-    return { first: await sessions.start(cwd, null), failures: settled };
+    return { first: await sessions.start(cwd, null), failures: settled() };
   } catch (err) {
     fail(`Starting a session in ${cwd}`, err);
-    return { first: back.ids[0] ?? null, failures: settled };
+    return { first: back[0]?.id ?? null, failures: settled() };
   }
 }
 
@@ -2018,20 +2031,23 @@ app.whenReady().then(async () => {
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const { first, failures } = await openSessions(all, argv);
-    const showFailures = (list: string[]) => {
+    const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
-      dialog.showErrorBox(
-        all.list().some((s) => s.state !== "stopped") ? "Some sessions didn't come back" : "Klådler could not start vc",
-        [...list, "Klådler won't try these again on the next launch."].join("\n\n"),
-      );
+      dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
     };
     if (!first) {
-      showFailures(await failures);
+      showFailures("Klådler could not start vc", await failures);
       return app.quit();
     }
-    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready.
-    void failures.then(showFailures);
+    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
+    // back it stays open, so a session can be started again or a new one started from it.
+    void failures.then((list) =>
+      showFailures(
+        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
+        list,
+      ),
+    );
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
