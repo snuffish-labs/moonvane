@@ -401,7 +401,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     [#332](https://github.com/snuffish/kladler/issues/332)).
     - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
       ([#327](https://github.com/snuffish/kladler/issues/327)).
-    - [ ] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
+    - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
     - [ ] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
     - [ ] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
     - [ ] K6e. Rebind the leader, hint and command keys, and the key map file

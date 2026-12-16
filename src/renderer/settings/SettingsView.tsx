@@ -391,6 +391,17 @@ export const SECTIONS: Section[] = [
             note: "NORMAL, INSERT, SPACE, HINTS or COMMAND at the status bar's left.",
             options: ON_OFF,
           },
+          {
+            key: "leaveField",
+            label: "Leave a text field",
+            note: "Esc always works. Pick a second way that never leaves the home row.",
+            options: [
+              { value: "esc", label: "Esc only" },
+              { value: "jk", label: "jk" },
+              { value: "jj", label: "jj" },
+              { value: "ctrl-[", label: "Ctrl-[" },
+            ],
+          },
         ],
       },
       {
@@ -501,6 +512,7 @@ const AS_IS = [
   "sound",
   "quietHours",
   "hintLetters",
+  "leaveField",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 

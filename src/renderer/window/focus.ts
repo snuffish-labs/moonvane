@@ -53,16 +53,56 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
   }, [main, shown]);
 }
 
+/** How soon the second letter of jk or jj must follow the first to leave the field rather than be typed. */
+const PAIR_MS = 300;
+
+/** The text field a key went to, outside a sheet, unless the field used the key itself. */
+function fieldOf(e: KeyboardEvent, main: HTMLElement | null): HTMLElement | null {
+  if (e.defaultPrevented || !main || !typing(e.target) || !(e.target instanceof HTMLElement)) return null;
+  return e.target.closest('[role="dialog"]') ? null : e.target;
+}
+
+/** Takes `letter` back out of the field if it is the one just before the caret, as the pair's first letter is. */
+function takeBack(field: HTMLElement, letter: string): boolean {
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+  const at = field.selectionStart;
+  if (at === null || at === 0 || at !== field.selectionEnd || field.value[at - 1] !== letter) return false;
+  field.setRangeText("", at - 1, at, "end");
+  // A controlled field (the message box) learns of the change from the input event, as from typing.
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+}
+
+/** Whether the key ends Settings › Vim's letter pair (jk, jj) in `field`; `typed` holds when and where its first came. */
+function endsPair(e: KeyboardEvent, field: HTMLElement, pair: string, typed: Typed): boolean {
+  const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
+  const quick = typed.field === field && e.timeStamp - typed.at < PAIR_MS;
+  const ends = plain && e.key === pair[1] && quick && takeBack(field, pair[0] ?? "");
+  typed.field = plain && e.key === pair[0] && !ends ? field : null;
+  typed.at = e.timeStamp;
+  return ends;
+}
+
+/** Whether a key leaves the field: Esc, or with the Vim keys on, Settings › Vim's second way out. */
+function leaves(e: KeyboardEvent, field: HTMLElement, vim: VimSettings, typed: Typed): boolean {
+  if (e.key === "Escape") return true;
+  if (!vim.vimKeys || vim.leaveField === "esc") return false;
+  if (vim.leaveField === "ctrl-[") return e.key === "[" && e.ctrlKey && !e.metaKey && !e.altKey;
+  return endsPair(e, field, vim.leaveField, typed);
+}
+
 /**
  * Esc in a text field outside a sheet leaves it, as Esc leaves insert mode: focus goes to the view's target, or to
- * the main region when the field is the target (the message box). A field that used Esc itself prevents it.
+ * the main region when the field is the target (the message box). A field that used Esc itself prevents it. Settings ›
+ * Vim adds a second way out: jk or jj typed quickly (the first letter taken back out of the text), or Ctrl-[.
  */
-function leaveField(e: KeyboardEvent, main: HTMLElement | null): boolean {
-  if (e.key !== "Escape" || e.defaultPrevented || !main || !typing(e.target)) return false;
-  if (!(e.target instanceof HTMLElement) || e.target.closest('[role="dialog"]')) return false;
+function leaveField(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings, typed: Typed): boolean {
+  const field = fieldOf(e, main);
+  if (!main || !field || !leaves(e, field, vim, typed)) return false;
+  if (e.key !== "Escape") e.preventDefault();
   const target = targetIn(main);
-  e.target.blur();
-  (target && target !== e.target ? target : main).focus({ preventScroll: true });
+  field.blur();
+  (target && target !== field ? target : main).focus({ preventScroll: true });
   return true;
 }
 
@@ -145,14 +185,17 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
   return true;
 }
 
-/** The window's normal-mode keys, before its ⌘ keys: Esc out of a field, then j/k, gg and G in a list. */
+/** When the last key typed into a field came, and the field if it was the first letter of Settings › Vim's pair. */
+export type Typed = { at: number; field: HTMLElement | null };
+
+/** The window's normal-mode keys, before its ⌘ keys: out of a field (Esc, jk…), then j/k, gg and G in a list. */
 export function normalKey(
   e: KeyboardEvent,
   main: HTMLElement | null,
-  lastG: { at: number },
+  memory: { lastG: { at: number }; typed: Typed },
   vim: VimSettings,
 ): boolean {
-  return leaveField(e, main) || listKey(e, main, lastG, vim);
+  return leaveField(e, main, vim, memory.typed) || listKey(e, main, memory.lastG, vim);
 }
 
 /** The window's panes from left to right: the sidebar, then the session's chat and screen, else the view itself. */

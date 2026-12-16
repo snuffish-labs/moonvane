@@ -28,7 +28,8 @@ and Esc closes; when nothing runs, the line says why. Typing picks the best matc
 ↓ move past the rows that fit, and stays picked while sessions come and go under it.
 
 Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and G do nothing, and the mode chip goes;
-the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Hint letters hands labels out from the home row
+the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Leave a text field adds a second way out of a
+field besides Esc: J then K, or J twice, typed within 300 ms (the J is taken back out of the text), or Ctrl-[. Hint letters hands labels out from the home row
 (A, S, D, F…) or from A to Z. Wrap at the ends sends J on a list's last row to its first, and K on its first to its
 last; the arrows follow it too, and so do ↑ and ↓ in the command line.
 
