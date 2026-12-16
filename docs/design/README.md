@@ -21,7 +21,7 @@ Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧�
 Canvas board names are in *italics*.
 
 | View | Board | Must do |
-|---|---|---|
+| --- | --- | --- |
 | First run and home | *First run* | A clean install opens on a composer: "What should Claude work on?", folder chip (⌘O), mode and model chips, Start (⌘↵, disabled until there is text). Below it, folders from the Claude Code history (left out when there is none) and Resume a CLI session (⇧⌘O). The sidebar shows an empty drop target and three setup checks. The same composer is the home view whenever no session is open. |
 | Ways to start a session | *Ways to start a session* | Eight ways in, all ending in a new session row: home composer (⇧⌘N), ⌘N sheet, row right-click or ⌥⌘N (same folder), palette "new", dropping a folder on the window, sidebar or Dock icon, Dock menu "New session in ▸", `kladler .` from a terminal, resume from the CLI. |
 | New session sheet | *Start a session* | Project list (1–4), first message, mode, model. Trust prompt follows if the folder has hooks. |
@@ -62,7 +62,7 @@ Canvas board names are in *italics*.
 ## Decisions log
 
 | Date | Decision |
-|---|---|
+| --- | --- |
 | 2026-12-15 | Layout concept: Queue (sidebar plus a cross-session Needs you queue, ⌘K palette). |
 | 2026-12-15 | Look: Mocka (Catppuccin Mocha and Latte, darkened for AA). |
 | 2026-12-15 | Identity is not built on the "å"; it should still feel like Claude without copying Claude's mark. The state mark is called the status ring. |

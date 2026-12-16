@@ -8,7 +8,8 @@
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "biome ci . && knip",
+    "lint": "biome ci . && knip && npm run lint:docs",
+    "lint:docs": "markdownlint-cli2 && node --experimental-strip-types --no-warnings scripts/check-docs.ts",
     "format": "biome check --write .",
     "build": "npm run core:build && npm run build -w @kladler/azure-devops && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
     "test": "vitest run",
@@ -49,6 +50,7 @@
     "electron-builder": "^26.18.0",
     "jsdom": "^31.3.0",
     "knip": "6.56.0",
+    "markdownlint-cli2": "0.24.2",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",

@@ -29,7 +29,8 @@ goes; this page says how it reads.
 ## Shape
 
 - **Headings** are in sentence case and say what the section holds: "Why main is a tab", not "Background".
-- **Lines** wrap at 120 characters. Tables and links that can't wrap may run longer.
+- **Lines** wrap at 120 characters in new pages. Tables and links that can't wrap may run longer. `DESIGN.md` and the
+  design base keep one paragraph per line, so lint doesn't check line length.
 - **Lists** are for things a reader scans or follows in order. Steps a reader must do in order are numbered; the
   rest are bullets. A bullet that starts with a bold phrase ends that phrase with a full stop.
 - **Tables** hold short facts, one per cell. When a cell needs more than a sentence or two, the detail gets its own

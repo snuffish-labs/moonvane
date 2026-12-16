@@ -443,7 +443,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
 - ✓ D1. The docs index (`docs/README.md`), the style guide (`docs/style.md`), the glossary (`docs/glossary.md`), and
   the README and `architecture.md` intros brought in line with decision 0002.
-- D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
+- ✓ D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
   `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
   the style guide.
 - D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
