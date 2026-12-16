@@ -13,6 +13,8 @@ export interface SessionSnapshot extends SessionStatus {
   since: number;
   /** For the footer's usage meters. */
   usage: UsageInfo;
+  /** The tool of the session's first approval card waiting for an answer, or null. */
+  approval: string | null;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -21,7 +23,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.status === b.status &&
   a.connected === b.connected &&
   a.unreachable === b.unreachable &&
-  a.usage === b.usage;
+  a.usage === b.usage &&
+  a.approval === b.approval;
 
 interface View {
   session: Session;
@@ -41,6 +44,7 @@ interface View {
 export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
+  private reviewers = new Set<(id: string) => void>();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -83,6 +87,12 @@ export class SessionViews {
     this.place();
   }
 
+  /** Calls `fn` with a session's id when its chat asks for its Review tab (an approval card's Review this turn). */
+  onReview(fn: (id: string) => void): () => void {
+    this.reviewers.add(fn);
+    return () => this.reviewers.delete(fn);
+  }
+
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
   send(id: string, text: string): void {
     const view = this.views.get(id);
@@ -101,7 +111,14 @@ export class SessionViews {
       const el = document.createElement("div");
       el.className = "kd-window-stage";
       host.append(el);
-      view.mounted = { el, handle: mountSessionView(el, view.session, (props) => <ChatColumn {...props} />) };
+      const id = view.snap.info.id;
+      const review = () => {
+        for (const fn of this.reviewers) fn(id);
+      };
+      view.mounted = {
+        el,
+        handle: mountSessionView(el, view.session, (props) => <ChatColumn {...props} onReview={review} />),
+      };
     }
     for (const v of this.views.values()) {
       if (!v.mounted) continue;
@@ -129,6 +146,7 @@ export class SessionViews {
         ring: "idle",
         status: "",
         usage: session.getSnapshot().state.usage,
+        approval: null,
       },
       unsubscribe: () => undefined,
     };
@@ -147,6 +165,7 @@ export class SessionViews {
     const state = view.session.getSnapshot().state;
     const { ring, status } = rowStatus(info.state, state);
     const since = status === view.snap.status ? view.snap.since : Date.now();
+    const approval = state.cards.find((c) => c.kind === "approval");
     return {
       info,
       connected: state.connected,
@@ -155,6 +174,7 @@ export class SessionViews {
       status,
       since,
       usage: state.usage,
+      approval: approval?.kind === "approval" ? approval.tool : null,
     };
   }
 

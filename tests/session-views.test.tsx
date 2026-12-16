@@ -6,7 +6,12 @@ import type { SessionInfo } from "../src/sessions.js";
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
 const sent = vi.hoisted(() => [] as unknown[]);
-const mounts = vi.hoisted(() => ({ live: [] as string[], log: [] as string[], visible: new Map<string, boolean>() }));
+const mounts = vi.hoisted(() => ({
+  chats: new Map<string, (props: object) => { props: { onReview: () => void } }>(),
+  live: [] as string[],
+  log: [] as string[],
+  visible: new Map<string, boolean>(),
+}));
 
 vi.mock("visual-companion/session-view", () => ({
   createSession(id: string) {
@@ -31,7 +36,12 @@ vi.mock("visual-companion/session-view", () => ({
       }),
     };
   },
-  mountSessionView(_el: HTMLElement, session: { id: string }) {
+  mountSessionView(
+    _el: HTMLElement,
+    session: { id: string },
+    chat: (props: object) => { props: { onReview: () => void } },
+  ) {
+    mounts.chats.set(session.id, chat);
     mounts.live.push(session.id);
     mounts.log.push(`mount ${session.id}`);
     mounts.visible.set(session.id, true);
@@ -108,5 +118,16 @@ describe("SessionViews", () => {
     views.send("1", "Looks good");
     expect(sent).toEqual([{ id: "1", type: "send", text: "Looks good" }]);
     expect(() => views.send("2", "Hello")).toThrow("isn't running");
+  });
+
+  it("tells its listeners which session's chat asked for the Review tab", () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    views.sync([info("1", "running"), info("2", "running")]);
+    const asked: string[] = [];
+    views.onReview((id) => asked.push(id));
+    views.show("2");
+    mounts.chats.get("2")?.({}).props.onReview();
+    expect(asked).toEqual(["2"]);
   });
 });

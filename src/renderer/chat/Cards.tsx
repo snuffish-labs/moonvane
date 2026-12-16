@@ -41,8 +41,16 @@ export function Question({ card, onAnswer }: { card: QuestionCard; onAnswer: (an
   );
 }
 
-/** A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. */
-export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (answer: ApprovalAnswer) => void }) {
+/**
+ * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
+ * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
+ */
+export function Approval(props: {
+  card: ApprovalCard;
+  onAnswer: (answer: ApprovalAnswer) => void;
+  onReview?: (() => void) | undefined;
+}) {
+  const { card, onAnswer, onReview } = props;
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   const deny = () => onAnswer({ decision: "deny", note });
@@ -78,6 +86,11 @@ export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (an
           </>
         ) : (
           <>
+            {onReview && (
+              <Button variant="quiet" onClick={onReview}>
+                Review this turn
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => setDenying(true)}>
               Deny…
             </Button>
@@ -183,8 +196,15 @@ function TrustList({ title, children }: { title: string; children: ReactNode }) 
 }
 
 /** Any open card, by its kind: in the chat and in Needs you. */
-export function CardView({ card, answer }: { card: AnyCard; answer: (id: string, answer: CardAnswer) => void }) {
-  if (card.kind === "approval") return <Approval card={card} onAnswer={(a) => answer(card.id, a)} />;
+export function CardView(props: {
+  card: AnyCard;
+  answer: (id: string, answer: CardAnswer) => void;
+  /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
+  onReview?: () => void;
+}) {
+  const { card, answer } = props;
+  if (card.kind === "approval")
+    return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
   return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
 }

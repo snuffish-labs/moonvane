@@ -223,7 +223,8 @@ changed.
   - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
     (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
     now the default scope. `ReviewView` takes the session's `send`.
-  - **6c2. From the chat.** The in-chat approval card opens this view scoped to This turn, once the window mounts it.
+  - ✓ **6c2. From the chat.** The in-chat approval card's Review this turn opens this view scoped to This turn; drafts
+    and viewed marks stay.
 
 ### 7. Logs and crashes
 

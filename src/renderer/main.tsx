@@ -125,6 +125,18 @@ function App({ views }: { views: SessionViews }) {
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
+  // The session whose chat asked for its Review tab on This turn, until that view has switched.
+  const [askTurn, setAskTurn] = useState<string | null>(null);
+  const turnShown = useCallback(() => setAskTurn(null), []);
+  useEffect(
+    () =>
+      views.onReview((id) => {
+        setPicked(id);
+        setReviewing(true);
+        setAskTurn(id);
+      }),
+    [views],
+  );
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -220,6 +232,9 @@ function App({ views }: { views: SessionViews }) {
             send={(text) => views.send(session, text)}
             lines={reviewLines}
             revert={reviewRevert}
+            askTurn={askTurn === session}
+            onTurnShown={turnShown}
+            approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
           />
         </div>
       )}
