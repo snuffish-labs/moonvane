@@ -244,9 +244,42 @@ const pastPlan: PastPlan = {
   title: "Checkout rewrite",
   phases: 5,
   ran: [
-    { number: 1, name: "Map the cart", session: planPast[2]?.sessionId ?? "", tokens: 318_000, tokensError: null },
-    { number: 2, name: "Payment service", session: planPast[1]?.sessionId ?? "", tokens: 612_000, tokensError: null },
-    { number: 3, name: "Checkout UI", session: planPast[0]?.sessionId ?? "", tokens: 14_000, tokensError: null },
+    {
+      number: 1,
+      name: "Map the cart",
+      session: planPast[2]?.sessionId ?? "",
+      tokens: 318_000,
+      tokensError: null,
+      handoff: {
+        file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md",
+        name: "docs/handoffs/checkout-rewrite/1-to-2.md",
+        to: 2,
+        tokens: 1600,
+        outline: handoff.outline,
+      },
+    },
+    {
+      number: 2,
+      name: "Payment service",
+      session: planPast[1]?.sessionId ?? "",
+      tokens: 612_000,
+      tokensError: null,
+      handoff: {
+        file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+        name: "docs/handoffs/checkout-rewrite/2-to-3.md",
+        to: 3,
+        tokens: 2100,
+        outline: handoff.outline,
+      },
+    },
+    {
+      number: 3,
+      name: "Checkout UI",
+      session: planPast[0]?.sessionId ?? "",
+      tokens: 14_000,
+      tokensError: null,
+      handoff: null,
+    },
   ],
   error: null,
 };
@@ -535,7 +568,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+y"],
     open: async (p) => {
       await p.getByText("Plans", { exact: true }).click();
-      await p.getByText("Tokens by phase").waitFor();
+      // The board previews the handoff from phase 2 to 3.
+      await p.getByRole("button", { name: /Handoff 2 → 3/ }).hover();
+      await p.getByText("Next: phase 3").waitFor();
     },
     data: {
       past: [...planPast, ...historyPast],

@@ -16,7 +16,12 @@ const bridge: KladlerBridge = {
     return () => ipcRenderer.off("sessions:changed", listener);
   },
   start: (cwd, mode, model) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null }),
-  pathOf: (file) => webUtils.getPathForFile(file),
+  pathOf: (file) => {
+    const path = webUtils.getPathForFile(file);
+    // Main starts sessions only in folders it knows: this is how it learns of one the user dropped.
+    if (path) ipcRenderer.send("folders:dropped", path);
+    return path;
+  },
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),

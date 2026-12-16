@@ -160,6 +160,14 @@ describe("the built app", () => {
     expect(await list()).toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
     const other = join(home, "other");
     mkdirSync(other);
+    // Main starts Claude only in a folder it handed the page: here, the one the picker returns.
+    await expect(page.evaluate(`kladler.start(${JSON.stringify(other)})`)).rejects.toThrow(
+      /isn't a folder you picked, dropped or worked in/,
+    );
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, other);
+    expect(await page.evaluate("kladler.pickFolder()")).toBe(other);
     // The mode is checked where it enters main: the sheet never offers bypassPermissions.
     await expect(page.evaluate(`kladler.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
       /must be one of/,

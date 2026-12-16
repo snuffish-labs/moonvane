@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { handoffMarkdown } from "@kladler/core";
 import { describe, expect, it } from "vitest";
 import { defaultPlanFile, PhasesDone, PlanRuns, type PlanView, runPlan } from "../src/plans.js";
 
@@ -307,12 +308,62 @@ describe("plan runs", () => {
       [join("docs", "plan.md"), "Checkout rewrite", 3, false],
     ]);
     expect(past[0]?.ran).toEqual([
-      { number: 1, name: null, session: THIRD, tokens: null, tokensError: "No transcript for that session" },
+      {
+        number: 1,
+        name: null,
+        session: THIRD,
+        tokens: null,
+        tokensError: "No transcript for that session",
+        handoff: null,
+      },
     ]);
     expect(past[1]?.ran).toEqual([
-      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000, tokensError: null },
-      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000, tokensError: null },
+      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000, tokensError: null, handoff: null },
+      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000, tokensError: null, handoff: null },
     ]);
+    await runs.sync([]);
+  });
+
+  it("lists each phase's handoff for History, read from its file, or why it can't be read", async () => {
+    const { cwd, plan, profile } = folders();
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    const outline = {
+      goal: "Ship checkout",
+      done: "Payments",
+      decisions: ["Keys made in the client"],
+      didntWork: [],
+      next: ["Cart summary"],
+      readFirst: [],
+      questions: [],
+    };
+    const checks = { branch: null, commit: null, uncommitted: 0, tests: null, pull: null, tokens: 612_000 };
+    const file = join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md");
+    mkdirSync(join(cwd, "docs", "handoffs", "checkout-rewrite"), { recursive: true });
+    writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 1, to: 2, outline, checks }));
+    await runs.link("1", plan, cwd, 1);
+    await runs.sync([{ id: "1", claude: CLAUDE }]);
+    await runs.handedOff("1", CLAUDE, file, 612_000);
+    await runs.link("2", plan, cwd, 2);
+    await runs.sync([
+      { id: "1", claude: CLAUDE },
+      { id: "2", claude: OTHER },
+    ]);
+    await runs.handedOff("2", OTHER, join(cwd, "gone.md"), 1);
+    const [past] = await runs.past(async () => null);
+    expect(past?.ran[0]?.handoff).toMatchObject({
+      file,
+      name: join("docs", "handoffs", "checkout-rewrite", "1-to-2.md"),
+      to: 2,
+      outline,
+    });
+    expect(past?.ran[1]?.handoff).toMatchObject({ name: "gone.md", error: expect.stringMatching(/ENOENT/) });
+    expect(runs.handoffSource(file)).toEqual({ cwd, from: CLAUDE });
+    expect(runs.handoffSource(join(cwd, "other.md"))).toBeNull();
     await runs.sync([]);
   });
 });
@@ -340,7 +391,7 @@ describe("runPlan", () => {
         picked.push(folder);
         return pick;
       },
-      home: cwd,
+      folder: (path: string) => path,
     };
     return { cwd, plans, deps, started, picked };
   };

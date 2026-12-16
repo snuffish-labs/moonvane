@@ -57,3 +57,18 @@ that fails has a ✗. If Claude says it's done before the boxes are ticked, the 
 Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
 next phase, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the handoff runs
 the plan's next phase not done, and its first message names it.
+
+## Look back at a plan
+
+History (⌘Y) has a **Plans** filter once a plan has run. Each plan is a group: its phases' sessions in order, each with
+the handoff it wrote. Pick a handoff to read its decisions, what didn't work and its next steps, and see how full each
+phase's session got. From there:
+
+- **Open phase N+1** (↵) reopens the session that started from the handoff.
+- **Reopen phase N** reopens the session that wrote it.
+- **Ask phase N** asks that session one question in a copy of it. **Add to this chat** sends the answer to the phase
+  after it.
+- **Start again from this handoff** (⌘↵) starts a fresh session from it. It doesn't join the plan's run, so the
+  phases already recorded keep their sessions and handoffs.
+
+Search finds a handoff by its words, too.

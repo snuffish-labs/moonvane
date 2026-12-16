@@ -194,7 +194,7 @@ export async function startFromHandoff(
 /** What `Handoffs` needs from the rest of main. */
 type HandoffDeps = {
   sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
-  plans: Pick<PlanRuns, "after" | "handedOff" | "isHandoff" | "link">;
+  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link">;
   /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
   ask<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T>;
   /** The user's own pull requests in Azure DevOps; null while signed out. */
@@ -245,10 +245,20 @@ export class Handoffs {
     return editHandoff(file, outlineOf(outline));
   }
 
-  /** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
+  /**
+   * Start from a handoff main wrote: when the session that wrote it ran a phase of a plan, the new one runs the plan's
+   * next. From one a plan's phase wrote before (History's Start again), the new session starts from it outside the run,
+   * so the phases already recorded keep their sessions and handoffs.
+   */
   async start(file: unknown, mode: unknown, model: unknown): Promise<{ id: string; message: string }> {
-    const source = typeof file === "string" ? this.files.get(file) : undefined;
-    if (typeof file !== "string" || !source) throw new Error("Klådler starts only from handoffs it wrote.");
+    const refused = new Error("Klådler starts only from handoffs it wrote.");
+    if (typeof file !== "string") throw refused;
+    const source = this.files.get(file);
+    if (!source) {
+      const planned = this.deps.plans.handoffSource(file);
+      if (!planned) throw refused;
+      return startFromHandoff(this.deps.sessions, file, planned, modeOf(mode), modelOf(model));
+    }
     const { plans, log } = this.deps;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
     const next = await plans.after(source.from).catch((err: unknown) => {
