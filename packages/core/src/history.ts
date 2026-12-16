@@ -8,7 +8,14 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { PROJECTS_ROOT } from "./cwd.js";
-import { type RecentFolder, SEARCH_MIN, type SessionMatch, type StoredSession } from "./protocol.js";
+import {
+  type PreviewLine,
+  type RecentFolder,
+  SEARCH_MIN,
+  type SessionMatch,
+  type SessionPreview,
+  type StoredSession,
+} from "./protocol.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
 const LIST_LIMIT = 300;
@@ -17,6 +24,9 @@ const MESSAGE_LIMIT = 300;
 const TITLE_LIMIT = 200;
 /** Longest tool output a stored message keeps, cut like live tool output (the page's value cap). */
 const OUTPUT_LIMIT = 2000;
+/** How many messages after the first History's preview shows, and the longest text of each. */
+const PREVIEW_RECENT = 6;
+const PREVIEW_TEXT = 400;
 
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -289,4 +299,30 @@ export async function historyMessages(
 ): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return toUIMessages(await read(id));
+}
+
+/** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */
+function previewLine(m: UIMessage): PreviewLine | null {
+  if (m.role !== "user" && m.role !== "assistant") return null;
+  const text = m.parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .join("\n")
+    .trim();
+  if (!text) return null;
+  return { role: m.role, text: text.length > PREVIEW_TEXT ? `${text.slice(0, PREVIEW_TEXT - 1)}…` : text };
+}
+
+/**
+ * History's preview of a past session (plan M2 H2): the message it started with and the last few after it, as plain
+ * text, so the window gets a few lines rather than the whole conversation.
+ */
+export async function historyPreview(
+  id: string,
+  read: MessagesFn = (i) => getSessionMessages(i),
+): Promise<SessionPreview> {
+  if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
+  const lines = toUIMessages(await read(id), Number.POSITIVE_INFINITY).flatMap((m) => previewLine(m) ?? []);
+  // A session whose first stored message is Claude's (a resumed or compacted one) has no message it started with.
+  const started = lines[0]?.role === "user" ? lines[0] : null;
+  return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };
 }

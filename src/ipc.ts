@@ -1,7 +1,14 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg, PermissionMode, RecentFolder, SessionMatch, StoredSession } from "@kladler/core/protocol";
+import type {
+  AnswerMsg,
+  PermissionMode,
+  RecentFolder,
+  SessionMatch,
+  SessionPreview,
+  StoredSession,
+} from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
@@ -52,6 +59,8 @@ export type HistoryBridge = {
   list(): Promise<StoredSession[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** A past session's preview: the message it started with and its last few, as plain text. */
+  preview(sessionId: string): Promise<SessionPreview>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;
