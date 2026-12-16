@@ -158,8 +158,10 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   (PR 174).
 - ✓ **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
   folder; usage at the sidebar's foot; the dashed drop target (PR 184).
-- [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
-  floating vc toolbars, screens in the app theme.
+- ✓ **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
+  floating vc toolbars, screens in the app theme (PRs 182, 192, 197, 200, 202, 205, 213; the whole chat with no
+  screen, 284). Left: the board's Split ⌘\ waits on its Ideas item, and the stage title is the screen's own title,
+  not the topic's name.
 - ✓ **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
   - ✓ **MM4a. The sheet:** projects with session counts, Claude Code's modes, Cancel and the trust line (PR 186),
     and the model, passed at launch (PR 189).
