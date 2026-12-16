@@ -173,6 +173,14 @@ const showFailure = (title: string, context: string) =>
     if (!quitting) dialog.showErrorBox(title, text);
   });
 
+/** Loads `url` in `w`: a failure is shown, unless the window closed meanwhile, which aborts its load, and is logged. */
+function load(w: BrowserWindow, url: string, title: string, context: string): void {
+  w.loadURL(url).catch((err: unknown) => {
+    if (w.isDestroyed()) log.error(context, err);
+    else showFailure(title, context)(err);
+  });
+}
+
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(event, (err: unknown) => {
     const id = log.error(event, err);
@@ -553,7 +561,7 @@ function createWindow(url: string): BrowserWindow {
   });
   // Showing the window answers nothing; the user answers in the card there.
   w.on("focus", () => clearNotices());
-  w.loadURL(url).catch(showFailure("Klådler's window didn't load", "loading the window's page"));
+  load(w, url, "Klådler's window didn't load", "loading the window's page");
   return w;
 }
 
@@ -702,7 +710,7 @@ function createPanel(): BrowserWindow {
   // A panel, not a window: it goes when the user looks elsewhere.
   w.on("blur", () => w.hide());
   w.on("closed", () => (panel = null));
-  w.loadURL(PANEL_URL).catch(showFailure("The answer panel didn't load", "loading the answer panel"));
+  load(w, PANEL_URL, "The answer panel didn't load", "loading the answer panel");
   return w;
 }
 
@@ -1535,7 +1543,7 @@ function openSettings(find?: string): void {
     settingsWin = null;
     pendingFind = null;
   });
-  w.loadURL(SETTINGS_URL).catch(showFailure("Settings didn't load", "loading Settings"));
+  load(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
   settingsWin = w;
 }
 
