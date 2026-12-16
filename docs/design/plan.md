@@ -382,6 +382,17 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).
+- **Keyboard flow** (canvas page *J · Keyboard flow*: *Space leader*, *Hints*, *Command line*;
+  [decision 0016](../decisions/0016-vim-style-keys.md)): asked for by Snuffish on 2026-12-16, a Neovim user, to move
+  through the window with only the keyboard. Every ⌘ key stays; these add a normal mode on top.
+  - [ ] **K1. Focus goes where you go.** Picking a view puts focus in it (the open card, the first or picked row,
+    the message box); Esc leaves a text field for its view; the status bar's mode chip (NORMAL, INSERT).
+  - [ ] **K2. j/k lists.** j/k (and ↑ ↓), gg/G and ↵ in the sidebar, History and the pull request list.
+  - [ ] **K3. The Space leader.** The which-key panel at the view's foot, its keys, and h/l to focus the pane on the
+    left or right.
+  - [ ] **K4. Hints.** f labels everything you can click in the window or the open sheet; vc's F (maximize) moves
+    to Z.
+  - [ ] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 

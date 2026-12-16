@@ -22,6 +22,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0013. The canvas wins on look; every UI PR shows mockup and build side by side](0013-build-what-the-board-shows.md) | Accepted | 2026-12-16 |
 | [0014. Feedback goes to a local folder and a GitHub issue](0014-feedback-goes-to-a-folder-and-an-issue.md) | Accepted | 2026-12-16 |
 | [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted | 2026-12-16 |
+| [0016. Vim-style keys: a normal mode, a Space leader, hints and a command line](0016-vim-style-keys.md) | Accepted | 2026-12-16 |
 
 ## Adding a record
 
