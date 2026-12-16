@@ -836,7 +836,7 @@ function serveFeedback(appUrl: string): void {
     log.info(`feedback saved in ${saved.folder}`);
     const folder = redact(saved.folder, homedir());
     try {
-      const title = redact(titleOf(report), homedir());
+      const title = titleOf(report, homedir());
       const parts = { ...saved, folder: basename(saved.folder), title, png: pngOf(report.marked) };
       const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
       log.info(`feedback filed as ${issue.url}`);

@@ -146,10 +146,10 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
   );
 }
 
-/** The issue's title: the first line of what happened, else of the first mark's note. */
-export function titleOf(report: FeedbackReport): string {
+/** The issue's title: the first line of what happened, else of the first mark's note, cleaned before it is cut. */
+export function titleOf(report: FeedbackReport, home: string): string {
   const text = report.summary || report.marks.find((m) => m.note.trim())?.note.trim() || "";
-  return text.split("\n")[0]?.slice(0, 80) ?? "";
+  return redact(text.split("\n")[0] ?? "", home).slice(0, 80);
 }
 
 /** The folder's name: the time it was sent, sortable, safe on every file system. */

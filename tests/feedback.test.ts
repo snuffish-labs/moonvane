@@ -150,12 +150,19 @@ describe("saveFeedback", () => {
 });
 
 describe("titleOf", () => {
+  it("cleans the line before it cuts it, so a cut doesn't keep part of a token or the home folder", () => {
+    const summary = `${"x".repeat(60)} /Users/me/a ${"a1".repeat(26)}`;
+    expect(titleOf({ ...report, summary }, "/Users/me")).toBe(`${"x".repeat(60)} ~/a [removed]`);
+  });
+
   it("is the first line of what happened, else of the first mark with a note", () => {
-    expect(titleOf({ ...report, summary: "The count is off by one\nand more" })).toBe("The count is off by one");
+    expect(titleOf({ ...report, summary: "The count is off by one\nand more" }, "/Users/me")).toBe(
+      "The count is off by one",
+    );
     const marks = [
       { ...report.marks[1], note: " " },
       { ...report.marks[2], note: " Too tight\nhere" },
     ] as FeedbackReport["marks"];
-    expect(titleOf({ ...report, summary: "", marks })).toBe("Too tight");
+    expect(titleOf({ ...report, summary: "", marks }, "/Users/me")).toBe("Too tight");
   });
 });
