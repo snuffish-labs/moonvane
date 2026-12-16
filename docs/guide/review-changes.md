@@ -3,7 +3,8 @@
 Each session has a Review tab that shows what Claude changed, like a pull request page. It reads the folder with git,
 so the folder must be a git repository.
 
-![The Review tab: scopes along the top, the file list with "0 of 7 viewed", and a unified diff with Revert hunk on each hunk](images/review.png)
+![The Review tab: scopes along the top, the file list with "0 of 7 viewed", and a unified diff with Revert hunk on each hunk](images/review.png#gh-dark-mode-only)
+![The Review tab: scopes along the top, the file list with "0 of 7 viewed", and a unified diff with Revert hunk on each hunk](images/review-latte.png#gh-light-mode-only)
 
 ## Open it
 

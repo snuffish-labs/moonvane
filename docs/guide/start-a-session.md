@@ -7,7 +7,8 @@ row under `SESSIONS` in the sidebar.
 
 Home shows when no session is open, or press ⇧⌘N.
 
-![Home: the message box, Choose folder, mode and model, Start, and the folders from your Claude Code history](images/home.png)
+![Home: the message box, Choose folder, mode and model, Start, and the folders from your Claude Code history](images/home.png#gh-dark-mode-only)
+![Home: the message box, Choose folder, mode and model, Start, and the folders from your Claude Code history](images/home-latte.png#gh-light-mode-only)
 
 1. Type the task in **What should Claude work on?**
 2. Press **Choose folder…** (⌘O) and pick the project, or press **Start here** on one of the folders listed below
@@ -21,7 +22,8 @@ You can also drop a folder on home to make it the session's folder.
 
 Press ⌘N, or **New session** in the sidebar.
 
-![The New session sheet: recent projects on 1 to 3, Choose another folder, the first message, mode, model and Start](images/new-session.png)
+![The New session sheet: recent projects on 1 to 3, Choose another folder, the first message, mode, model and Start](images/new-session.png#gh-dark-mode-only)
+![The New session sheet: recent projects on 1 to 3, Choose another folder, the first message, mode, model and Start](images/new-session-latte.png#gh-light-mode-only)
 
 1. Pick a recent project (1–4 pick the first four), or press **Choose another folder…**.
 2. Optionally write the first message.

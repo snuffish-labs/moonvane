@@ -62,7 +62,9 @@ builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, 
 because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
 
 The user guide's pictures come from the build: `npm run docs:screenshots` builds the window, takes `npm run compare`'s
-shots with each board's example data, and copies the Mocha ones into `docs/guide/images`. Run it after a change to
+shots with each board's example data, and copies them into `docs/guide/images`: Mocha as `<view>.png`, which GitHub
+shows in dark mode, and Latte as `<view>-latte.png` for light mode (the `#gh-dark-mode-only` and `#gh-light-mode-only`
+ends of the image links). Run it after a change to
 home, Needs you, the New session sheet or Review, and commit the pictures with the change.
 
 When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put

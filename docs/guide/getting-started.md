@@ -31,7 +31,8 @@ npm start
 
 The first time, Klådler asks for a project folder. Press Cancel: this tutorial starts from home instead.
 
-![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png)
+![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
+![Home in Latte: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
 
 You should see **What should Claude work on?** with a message box, and three setup checks at the foot of the sidebar.
 Each check should show a tick:
