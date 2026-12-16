@@ -22,7 +22,7 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   target: "main",
   head: "c1",
   reviewers: [],
-  checks: { build: "none", policies: { passed: 0, required: 0 } },
+  checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
   url: "https://dev.azure.com/shop/Payments/_git/web/pullrequest/1",
   group: "waiting",
   ...extra,
