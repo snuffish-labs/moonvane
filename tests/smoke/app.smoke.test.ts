@@ -351,7 +351,8 @@ describe("the built app", () => {
     const flip = page.getByRole("button", { name: "Switch light or dark" });
     await flip.click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "mocha"');
-    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("dark");
+    // Main writes the file before it applies the theme, so the theme can lag the file by a moment.
+    await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("dark");
     await flip.click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
   });
