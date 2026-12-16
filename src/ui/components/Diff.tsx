@@ -13,8 +13,8 @@ export function Code({ kind, children }: { kind: CodeRole; children: string }) {
 
 interface DiffLineProps {
   kind: "add" | "del" | "ctx";
-  oldNo?: number;
-  newNo?: number;
+  oldNo?: number | undefined;
+  newNo?: number | undefined;
   children: ReactNode;
 }
 
