@@ -145,7 +145,8 @@ export const moreButton = (page: Page) => page.getByRole("button", { name: "More
 /** Opens an item of the ⋯ menu, such as History or Export. */
 export async function fromMore(page: Page, item: RegExp | string): Promise<void> {
   await moreButton(page).click();
-  await page.getByRole("button", { name: item }).click();
+  // Klådler's window has its own History button beside vc's menu, so look only in the menu.
+  await page.locator(".more-action").filter({ hasText: item }).click();
 }
 
 /** Opens the chat drawer if it is closed (it closes when a screen arrives). */
