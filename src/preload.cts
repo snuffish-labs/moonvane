@@ -45,6 +45,7 @@ const bridge: KladlerBridge = {
       return () => ipcRenderer.off("settings:changed", listener);
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
+    removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);

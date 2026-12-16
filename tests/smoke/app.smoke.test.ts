@@ -185,6 +185,9 @@ describe("the built app", () => {
     await expect(page.evaluate(`kladler.settings.set("theme", "mocha")`)).rejects.toThrow(
       /only for the Settings window/,
     );
+    // A rule from the CLI, for the Permissions section to list and remove.
+    const claude = join(home, ".claude", "settings.json");
+    writeFileSync(claude, JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }));
     const opened = app.waitForEvent("window");
     await app.evaluate(({ Menu }) => {
       for (const item of Menu.getApplicationMenu()?.items ?? []) {
@@ -202,9 +205,13 @@ describe("the built app", () => {
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
-    const claude = join(home, ".claude", "settings.json");
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
+    await settings.getByRole("button", { name: "Permissions" }).click();
+    await settings.getByRole("button", { name: "Remove Bash(npm test)" }).click();
+    await expect
+      .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
+      .toEqual({ allow: [], defaultMode: "plan" });
     await settings.close();
   }, 30_000);
 

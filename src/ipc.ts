@@ -2,7 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
-import type { ClaudeDefaults } from "./claude-settings.js";
+import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -33,7 +33,7 @@ export type ReviewBridge = {
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
-export type SettingKey = keyof Settings | keyof ClaudeDefaults;
+export type SettingKey = keyof Settings | "model" | "defaultMode";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -44,6 +44,8 @@ export type SettingsBridge = {
    * Rejects when main doesn't know the setting or its value.
    */
   set(key: SettingKey, value: string | null): Promise<void>;
+  /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
+  removeRule(list: RuleList, rule: string): Promise<void>;
 };
 
 export type KladlerBridge = {
