@@ -3,7 +3,8 @@
 // `fetch` in, and tests fakes of both.
 
 import { execFile } from "node:child_process";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** How Klådler signs in to Azure DevOps. */
 export type DevOpsSignIn = { kind: "token"; token: string } | { kind: "cli" };
@@ -23,16 +24,10 @@ export function signInFile(file: string, crypt: Crypt) {
   return {
     /** The kept sign-in, or null when there is none. Throws on a file that isn't one. */
     async read(): Promise<DevOpsSignIn | null> {
-      let text: string;
-      try {
-        text = await readFile(file, "utf8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw err;
-      }
-      const data: unknown = JSON.parse(text);
-      if (typeof data !== "object" || data === null) throw new Error(`${file} is not an Azure DevOps sign-in`);
-      const { kind, token } = data as Record<string, unknown>;
+      const data = await readJsonFile(file);
+      if (data === undefined) return null;
+      if (!isObject(data)) throw new Error(`${file} is not an Azure DevOps sign-in`);
+      const { kind, token } = data;
       if (kind === "cli") return { kind };
       if (kind === "token" && typeof token === "string") {
         return { kind, token: crypt.decryptString(Buffer.from(token, "base64")) };
@@ -47,9 +42,8 @@ export function signInFile(file: string, crypt: Crypt) {
         signIn.kind === "token"
           ? { kind: "token", token: crypt.encryptString(signIn.token).toString("base64") }
           : { kind: "cli" };
-      // Written whole, then renamed, so a crash never leaves half a file; readable by this user only.
-      await writeFile(`${file}.tmp`, `${JSON.stringify(data)}\n`, { mode: 0o600 });
-      await rename(`${file}.tmp`, file);
+      // Readable by this user only.
+      await writeJsonAtomic(file, data, 0o600);
     },
     clear: () => rm(file, { force: true }),
   };

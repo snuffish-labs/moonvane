@@ -2,17 +2,16 @@
 // a time, once per push, and the reads are kept in first-reads.json in the profile. A read that failed is not tried
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
-import { readFile, rename, writeFile } from "node:fs/promises";
 import type { Pull } from "@kladler/azure-devops/protocol";
 import { type FirstRead, type FirstReadReply, type SuggestedComment, signalsOf } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** The reads kept, by pull request, with the head each one read. */
 type Kept = Record<string, { head: string; read: FirstRead }>;
 
 const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 function readOf(value: unknown): FirstRead | null {
   if (!isObject(value) || typeof value.summary !== "string" || !Array.isArray(value.order)) return null;
@@ -43,15 +42,9 @@ export function replyOf(value: unknown): FirstReadReply {
 }
 
 async function readKept(file: string): Promise<Kept> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
-  if (!isObject(data) || Array.isArray(data)) throw new Error(`${file} is not an object`);
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
   const kept: Kept = {};
   for (const [key, value] of Object.entries(data)) {
     const read = isObject(value) ? readOf(value.read) : null;
@@ -141,8 +134,7 @@ export class FirstReads {
           // Opted out (or Claude's reading turned off) while it ran.
           if (!this.#named.has(reading.key)) return;
           this.#kept[reading.key] = { head: reading.head, read };
-          await writeFile(`${this.#file}.tmp`, `${JSON.stringify(this.#kept, null, 2)}\n`);
-          await rename(`${this.#file}.tmp`, this.#file);
+          await writeJsonAtomic(this.#file, this.#kept);
         },
         (err: unknown) => {
           this.#failed.set(reading.key, {

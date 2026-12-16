@@ -1,7 +1,7 @@
 // Klådler's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { QUIET_HOURS, type QuietHours } from "./quiet-hours.js";
 import { SWITCHES, type Switch } from "./switches.js";
 
@@ -143,16 +143,10 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
 export async function readSettings(file: string): Promise<Settings> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ...DEFAULT_SETTINGS };
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
-  const read = data as Record<string, unknown>;
+  const data = await readJsonFile(file);
+  if (data === undefined) return { ...DEFAULT_SETTINGS };
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  const read = data;
   const {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
@@ -212,9 +206,7 @@ export function archiveChange(id: string, archived: boolean, now: Settings): Pic
 
 /** Replaces the file in one step, so a crash mid-write leaves the old settings, not half a file. */
 export async function writeSettings(file: string, settings: Settings): Promise<void> {
-  const tmp = `${file}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(settings, null, 2)}\n`);
-  await rename(tmp, file);
+  await writeJsonAtomic(file, settings);
 }
 
 /**
