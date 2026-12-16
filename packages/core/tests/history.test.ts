@@ -3,7 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { findInTranscript, historyMessages, listHistory, searchHistory, toUIMessages } from "../src/history.js";
+import {
+  findInTranscript,
+  historyMessages,
+  listHistory,
+  recentFolders,
+  searchHistory,
+  toUIMessages,
+} from "../src/history.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
 
@@ -97,5 +104,20 @@ describe("history.ts", () => {
     const read = vi.fn(async () => []);
     await expect(historyMessages("../../etc/passwd", read)).rejects.toThrow("not a session id");
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("history.ts recentFolders", () => {
+  const s = (cwd: string, lastModified: number) => ({ sessionId: "x", title: "t", cwd, lastModified, gitBranch: null });
+
+  it("lists each folder once, newest first, leaves out folders that are gone, and stops at the limit", () => {
+    const sessions = [s("/w/a", 1), s("/w/b", 5), s("/w/gone", 9), s("/w/a", 7), s("/w/c", 3)];
+    const exists = (p: string) => p !== "/w/gone";
+    expect(recentFolders(sessions, exists, 10)).toEqual([
+      { path: "/w/a", name: "a", lastUsed: 7 },
+      { path: "/w/b", name: "b", lastUsed: 5 },
+      { path: "/w/c", name: "c", lastUsed: 3 },
+    ]);
+    expect(recentFolders(sessions, exists, 2).map((f) => f.path)).toEqual(["/w/a", "/w/b"]);
   });
 });

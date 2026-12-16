@@ -18,6 +18,8 @@ const bridge: KladlerBridge = {
   start: (cwd) => ipcRenderer.invoke("session:start", cwd),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
+  pickFolder: () => ipcRenderer.invoke("folders:pick"),
+  recentFolders: () => ipcRenderer.invoke("folders:recent"),
   needsYou: {
     onQueue(fn) {
       const listener = (_e: unknown, queue: Parameters<typeof fn>[0]) => fn(queue);

@@ -187,6 +187,12 @@ changed.
 ### 5. Starting a session
 
 - ⌘N sheet and the trust prompt for a folder with hooks.
+  ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
+  servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
+  settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
+  ✓ **5b. The ⌘N sheet:** `NewSessionSheet` (`src/renderer/new-session/`): recent projects on 1–4, Other folder… (the
+  system picker), the first message and Start (⌘↵); the bridge's `pickFolder()` and `recentFolders()`. The window
+  mounts it with ⌘N and the sidebar's New session. Mode and model in the sheet wait for `start` to take them.
 
 ### 6. Reviewing Claude's changes
 

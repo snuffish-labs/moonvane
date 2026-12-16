@@ -1,7 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, RecentFolder } from "@kladler/core/protocol";
 import type { FileDiff } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -37,6 +37,10 @@ export type KladlerBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
+  /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
+  pickFolder(): Promise<string | null>;
+  /** Folders Claude Code worked in that are still there, newest first, at most eight. */
+  recentFolders(): Promise<RecentFolder[]>;
   needsYou: NeedsYouBridge;
   review: ReviewBridge;
 };

@@ -181,6 +181,9 @@ export type StoredSession = {
   gitBranch: string | null;
 };
 
+/** A folder Claude Code worked in: its path, its last part as the name, and when it was last used (ms). */
+export type RecentFolder = { path: string; name: string; lastUsed: number };
+
 /** A past session whose conversation mentions the searched words, with the words in context. */
 export type SessionMatch = { sessionId: string; snippet: string };
 

@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { listHistory, recentFolders } from "@kladler/core";
 import type { MainMsg } from "@kladler/core/protocol";
 import {
   app,
@@ -20,6 +21,7 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  type OpenDialogOptions,
   protocol,
   session,
   shell,
@@ -81,6 +83,11 @@ const SESSION_RESTART = "session:restart";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
+/** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
+const FOLDERS_PICK = "folders:pick";
+const FOLDERS_RECENT = "folders:recent";
+/** How many recent folders the New session sheet offers. */
+const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_QUEUE = "needs-you:queue";
@@ -379,6 +386,15 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(FOLDERS_PICK, async () => {
+    const options: OpenDialogOptions = {
+      title: "Start a session in",
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
 }
 
 let sessions: Sessions | null = null;
