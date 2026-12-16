@@ -731,7 +731,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
-  handle(SETTINGS_OPEN, () => openSettings());
+  handle(SETTINGS_OPEN, (find) => {
+    if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
+      throw new Error("A settings search must be a short string");
+    }
+    openSettings(find);
+  });
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
@@ -825,9 +830,15 @@ async function loadSettings(): Promise<void> {
   nativeTheme.themeSource = themeSource(settings.theme);
 }
 
-/** The Settings window (⌘,), one at a time: asking again brings it to the front. */
-function openSettings(): void {
+/** A search the palette asked Settings to open at, until the Settings page takes it. */
+let pendingFind: string | null = null;
+const FIND_MAX = 200;
+
+/** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
+function openSettings(find?: string): void {
+  if (find !== undefined) pendingFind = find;
   if (settingsWin) {
+    if (find !== undefined) settingsWin.webContents.send("settings:find");
     settingsWin.focus();
     return;
   }
@@ -855,7 +866,10 @@ function openSettings(): void {
   });
   // Claude Code's file may have changed in the CLI meanwhile.
   w.on("focus", () => void pushSettings());
-  w.on("closed", () => (settingsWin = null));
+  w.on("closed", () => {
+    settingsWin = null;
+    pendingFind = null;
+  });
   void w.loadURL(SETTINGS_URL);
   settingsWin = w;
 }
@@ -932,6 +946,12 @@ function serveSettings(): void {
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
     return settingsSnapshot();
+  });
+  ipcMain.handle("settings:take-find", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:take-find is only for the Settings window");
+    const find = pendingFind;
+    pendingFind = null;
+    return find;
   });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
@@ -1070,7 +1090,7 @@ function serveDevOps(): void {
 }
 
 function setMenu(): void {
-  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: openSettings };
+  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       // The app menu as Electron builds it, with Settings… where macOS puts it.

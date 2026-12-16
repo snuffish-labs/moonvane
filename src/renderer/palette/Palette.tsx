@@ -38,8 +38,8 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
           aria-expanded="true"
           aria-controls="kd-palette-list"
           aria-activedescendant={current ? `kd-palette-${current.id}` : undefined}
-          aria-label="Jump to a card, a session or a command"
-          placeholder="Jump to a card, a session or a command"
+          aria-label="Jump to a card, a session, a command or a setting"
+          placeholder="Jump to a card, a session, a command or a setting"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);

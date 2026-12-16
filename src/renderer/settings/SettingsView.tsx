@@ -41,7 +41,8 @@ const ON_OFF = [
   { value: "off", label: "Off" },
 ];
 
-const SECTIONS: Section[] = [
+/** Every section and row, in order; the palette lists the rows too (plan M2 P2). */
+export const SECTIONS: Section[] = [
   {
     id: "appearance",
     title: "Appearance",
@@ -191,6 +192,8 @@ type Props = {
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
   mac: boolean;
+  /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
+  find: string;
 };
 
 /** The rules shown for a search: all of them without one. */
@@ -210,9 +213,9 @@ const foldersFor = (settings: SettingsSnapshot, query: string) =>
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
-export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, accounts, mac }: Props) {
+export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, accounts, mac, find }: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(find);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 

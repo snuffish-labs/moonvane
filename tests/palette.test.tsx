@@ -33,11 +33,11 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
 }
 
 const options = () => screen.getAllByRole("option").map((o) => o.querySelector(".kd-palette-label")?.textContent);
-const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session or a command" });
+const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session, a command or a setting" });
 
 describe("the palette", () => {
   it("lists the cards that wait, the sessions, then the commands, each with its key", () => {
-    const items = paletteItems(context());
+    const items = paletteItems(context()).filter((i) => i.group !== "Settings");
     expect(items.map((i) => [i.group, i.label, i.detail ?? "", i.keys ?? ""])).toEqual([
       ["Needs you", "Approve Bash?", "dotfiles", ""],
       ["Sessions", "kladler", "Idle · ~/Projects/kladler", "⌘1"],
@@ -56,6 +56,24 @@ describe("the palette", () => {
     expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
   });
 
+  it("lists every Settings row last, under its section, and opens Settings searching for that row", () => {
+    const c = context();
+    const rows = paletteItems(c).filter((i) => i.group === "Settings");
+    // Other sections gain rows as their features land; these stand for the rest.
+    expect(rows.map((i) => [i.label, i.detail])).toEqual(
+      expect.arrayContaining([
+        ["Theme", "Appearance"],
+        ["Model", "Sessions"],
+        ["Permission mode", "Sessions"],
+        ["Next waiting card from any app", "Keyboard"],
+      ]),
+    );
+    expect(paletteItems(c).at(-1)?.group).toBe("Settings");
+    rows.find((i) => i.label === "Permission mode")?.run();
+    expect(c.settings).toHaveBeenCalledWith("Permission mode");
+    expect(findItems(paletteItems(c), "sessions permission").map((i) => i.label)).toEqual(["Permission mode"]);
+  });
+
   it("finds by every word, in the label or the detail", () => {
     const items = paletteItems(context());
     expect(findItems(items, "dot").map((i) => i.label)).toEqual(["Approve Bash?", "dotfiles"]);
@@ -68,7 +86,9 @@ describe("the palette", () => {
     for (const item of paletteItems(c)) item.run();
     expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", card: approval });
     expect(vi.mocked(c.select).mock.calls).toEqual([["1"], ["2"], [NEEDS_YOU], [HISTORY]]);
-    for (const f of [c.newSession, c.next, c.review, c.shortcuts, c.settings]) expect(f).toHaveBeenCalledOnce();
+    for (const f of [c.newSession, c.next, c.review, c.shortcuts]) expect(f).toHaveBeenCalledOnce();
+    // Open Settings asks for no search; each Settings row asks for its own.
+    expect(vi.mocked(c.settings).mock.calls[0]).toEqual([]);
   });
 
   it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
