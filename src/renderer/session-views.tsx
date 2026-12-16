@@ -199,6 +199,12 @@ export class SessionViews {
                 const file = view.snap.info.handoff?.file;
                 if (file) for (const fn of this.handoffOpeners) fn(file);
               }}
+              askPhase={(question) => {
+                const from = view.snap.info.handoff?.from;
+                return from
+                  ? bridge().handoff.ask(from, question)
+                  : Promise.reject(new Error("This session has no handoff"));
+              }}
             />
           ),
           // The name as it is now: a task Claude Code names later changes it.

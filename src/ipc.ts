@@ -85,6 +85,11 @@ export type HandoffBridge = {
   start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
   /** A session's banner's Open (HO1d): a handoff main wrote or a session started from, read back from its file. */
   read(file: string): Promise<WrittenHandoff>;
+  /**
+   * Ask phase N (HO3c): asks a fork of the Claude Code session `from` one question, leaving that session as it was;
+   * resolves with its answer. The folder is read from the session's own transcript.
+   */
+  ask(from: string, question: string): Promise<string>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */

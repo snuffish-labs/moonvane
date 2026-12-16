@@ -1,12 +1,13 @@
-// The handoff's own process (plan M4, HO1a; decision 0017): main forks it as a utilityProcess for one handoff, sends
-// the session to fork over its parent port, and gets the outline or why it failed; then the process ends.
+// The handoff's own process (plan M4, HO1a and HO3c; decision 0017): main forks it as a utilityProcess for one fork of a
+// session, sends the session (and a question, for Ask phase N) over its parent port, and gets the outline or the answer,
+// or why it failed; then the process ends.
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { buildSdkEnv, loadToken } from "./env.js";
-import { type HandoffReply, type HandoffRequest, writeHandoff } from "./handoff.js";
+import { type AskRequest, askSession, type HandoffReply, type HandoffRequest, writeHandoff } from "./handoff.js";
 
 type ParentPort = {
   postMessage(msg: HandoffReply): void;
@@ -26,19 +27,17 @@ function claudePath(): string {
 }
 
 port.once("message", ({ data }) => {
-  const request = data as HandoffRequest;
-  const run = async () =>
-    writeHandoff(request, {
-      claudePath: claudePath(),
-      env: buildSdkEnv(process.env, loadToken()),
-      query,
-      timeoutMs: HANDOFF_MS,
-    });
+  const request = data as HandoffRequest | AskRequest;
+  const cfg = { claudePath: claudePath(), env: buildSdkEnv(process.env, loadToken()), query, timeoutMs: HANDOFF_MS };
+  const run = async (): Promise<HandoffReply> =>
+    "question" in request
+      ? { type: "answered", answer: await askSession(request, request.question, cfg) }
+      : { type: "written", outline: await writeHandoff(request, cfg) };
   run()
     .then(
-      (outline) => port.postMessage({ type: "written", outline }),
+      (reply) => port.postMessage(reply),
       (err: unknown) => port.postMessage({ type: "failed", error: err instanceof Error ? err.message : String(err) }),
     )
-    // One handoff per process: the port alone would keep it alive.
+    // One fork per process: the port alone would keep it alive.
     .finally(() => process.exit(0));
 });

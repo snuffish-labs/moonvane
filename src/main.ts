@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadRequest, HandoffOutline, HandoffRequest } from "@kladler/core";
+import type { AskRequest, FirstRead, FirstReadRequest, HandoffRequest } from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
@@ -26,6 +26,7 @@ import {
   recentFolders,
   SESSION_ID,
   searchHistory,
+  sessionCwd,
   sessionTitle,
 } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
@@ -74,6 +75,7 @@ import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
+  answerOf,
   contextTokens,
   editHandoff,
   handoffChecks,
@@ -193,6 +195,8 @@ const HANDOFF_SAVE = "handoff:save";
 const HANDOFF_START = "handoff:start";
 /** A session's banner's Open: the handoff it started from, to read (HO1d). */
 const HANDOFF_READ = "handoff:read";
+/** Ask phase N: a question to a fork of an earlier phase's session (HO3c). */
+const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
@@ -918,8 +922,11 @@ function serveReview(appUrl: string): void {
   });
 }
 
-/** One handoff in its own process: a read-only fork of the session answers with the outline once and ends. */
-function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
+/**
+ * One fork in its own process: a read-only fork of the session answers once, with the outline (a handoff) or the
+ * answer to a question (Ask phase N), which `parse` checks; then it ends.
+ */
+function askHandoff<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T> {
   const path = handoffHost(root, app.isPackaged ? process.resourcesPath : null);
   if (!existsSync(path)) throw new Error(`Claude's handoff is not built: ${path} is missing. Run npm run vc:build.`);
   const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's handoff", cwd: request.cwd });
@@ -929,7 +936,7 @@ function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
   return new Promise((resolve, reject) => {
     child.once("message", (value: unknown) => {
       try {
-        resolve(handoffReplyOf(value));
+        resolve(parse(value));
       } catch (err) {
         reject(err);
       }
@@ -951,7 +958,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   if (!sessions || !info) throw new Error(`No session ${id}`);
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-  const outline = await askHandoff({ cwd: info.cwd, sessionId });
+  const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
@@ -987,6 +994,19 @@ function serveHandoffs(appUrl: string): void {
       typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
     if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
     return { ...readHandoff(await readFile(file, "utf8")), file };
+  });
+  ipcMain.handle(HANDOFF_ASK, async (e, from: unknown, question: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_ASK} is only for Klådler's page`);
+    if (typeof from !== "string" || !SESSION_ID.test(from))
+      throw new Error("Ask phase N needs a Claude Code session id.");
+    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
+    // The folder comes from the session's own transcript, never from the page.
+    try {
+      return await askHandoff({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }, answerOf);
+    } catch (err) {
+      log.error(`asking session ${from}`, err);
+      throw err;
+    }
   });
 }
 
