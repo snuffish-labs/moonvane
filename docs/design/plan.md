@@ -253,8 +253,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     `~/.claude/settings.json` (its other keys and file mode kept).
   - ✓ **S2b.** Permissions: Claude Code's user rules (allowed without asking, always ask, never allowed), searchable,
     with Remove. Project rules and the default effort (Claude Code keeps it per model) are left for later.
-  - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
-    folder's settings, and listed under Permissions › Trusted folders.
+  - ✓ **S3a.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
+    folder's settings ([decision 0011](../decisions/0011-remembered-trust.md)).
+  - **S3b.** Permissions › Trusted folders: the remembered folders, with Forget.
   - **S4.** The `?` shortcuts sheet.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).

@@ -8,20 +8,22 @@ const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json
 
 describe("Klådler's settings", () => {
   it("are the defaults before anything is saved", async () => {
-    expect(await readSettings(file())).toEqual({ theme: "system" });
+    expect(await readSettings(file())).toEqual({ theme: "system", trustedFolders: {} });
   });
 
   it("read back what was written, as JSON a person can read", async () => {
     const f = file();
-    await writeSettings(f, { theme: "latte" });
-    expect(readFileSync(f, "utf8")).toBe('{\n  "theme": "latte"\n}\n');
-    expect(await readSettings(f)).toEqual({ theme: "latte" });
+    await writeSettings(f, { theme: "latte", trustedFolders: { "/work/a": "ab12" } });
+    expect(readFileSync(f, "utf8")).toBe(
+      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  }\n}\n',
+    );
+    expect(await readSettings(f)).toEqual({ theme: "latte", trustedFolders: { "/work/a": "ab12" } });
   });
 
   it("fill in the default for a setting the file doesn't have", async () => {
     const f = file();
     writeFileSync(f, "{}");
-    expect(await readSettings(f)).toEqual({ theme: "system" });
+    expect(await readSettings(f)).toEqual({ theme: "system", trustedFolders: {} });
   });
 
   it("refuse a file that isn't Klådler's settings", async () => {
@@ -30,6 +32,7 @@ describe("Klådler's settings", () => {
       ["{", /JSON/],
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
+      ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
     ] as const) {
       writeFileSync(f, content);
       await expect(readSettings(f)).rejects.toThrow(error);
@@ -40,6 +43,8 @@ describe("Klådler's settings", () => {
     expect(changeOf("theme", "mocha")).toEqual({ theme: "mocha" });
     expect(() => changeOf("theme", "dark")).toThrow(/must be one of/);
     expect(() => changeOf("__proto__", "x")).toThrow('There is no setting "__proto__"');
+    // Only a trust card adds a trusted folder.
+    expect(() => changeOf("trustedFolders", {})).toThrow('There is no setting "trustedFolders"');
   });
 
   it("pin Electron's colour scheme for Mocha and Latte, and follow the system otherwise", () => {

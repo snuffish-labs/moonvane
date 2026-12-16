@@ -29,7 +29,7 @@ export type ReviewBridge = {
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
-export type SettingKey = keyof Settings | "model" | "defaultMode";
+export type SettingKey = "theme" | "model" | "defaultMode";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
