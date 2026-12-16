@@ -20,7 +20,7 @@
 .kd-projects {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   align-self: stretch;
 }
 .kd-project {
@@ -129,4 +129,13 @@
 .kd-new-foot .kd-sheet-note {
   flex: 1;
   margin: 0;
+}
+/* Board C-new drops the sheet from under the title bar, as a Mac sheet does, not centred in the window. */
+.kd-sheet.kd-new {
+  margin-top: calc(var(--bar-h) + var(--space-8));
+  max-height: calc(100dvh - var(--bar-h) - 2 * var(--space-8));
+}
+.kd-new .kd-sheet-title {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
 }

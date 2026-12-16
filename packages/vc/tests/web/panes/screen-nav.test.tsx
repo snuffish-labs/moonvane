@@ -63,7 +63,7 @@ describe("topic steps", () => {
     await start();
     expect(src()).toBe(n1.url);
     expect(at()).toBe("02 / 03");
-    fireEvent.click(within(visible()).getByRole("button", { name: "Previous topic" }));
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
     await tick();
     // header-v2 waits: the inbox screen opens to answer, not as a read-only preview.
     expect(src()).toBe(h2.url);

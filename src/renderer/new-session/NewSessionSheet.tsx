@@ -102,7 +102,7 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet" aria-label="New session" onKeyDown={onKeyDown}>
+      <DialogContent className="kd-sheet kd-new" aria-label="New session" onKeyDown={onKeyDown}>
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">New session</h2>
           <button type="button" className="kd-new-close" aria-label="Close" onClick={onClose}>
