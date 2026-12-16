@@ -40,7 +40,6 @@ export function InboxButton(props: { items: ScreenCard[]; current: string | null
   return (
     <span className="inbox">
       <AppPopover
-        label="Inbox"
         popupLabel="Screens waiting for you"
         triggerClassName={open ? "mode-on" : "mode-off"}
         className="inbox-pop"

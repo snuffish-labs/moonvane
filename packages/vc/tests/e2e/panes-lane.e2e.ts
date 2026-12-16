@@ -26,7 +26,7 @@ async function twoScreens(a: App) {
   await frame(a.page).getByText("Split").click();
   await a.page.waitForTimeout(200);
   void a.hub.screens.show("second.html", PICK, undefined, { asker: { kind: "subagent", id: "t1", label: "Explore the header" } });
-  await expect.poll(() => a.page.getByRole("button", { name: "Inbox" }).count()).toBe(1);
+  await expect.poll(() => a.page.getByRole("button", { name: /^Inbox \d+$/ }).count()).toBe(1);
 }
 
 describe.skipIf(!canRun)("end to end: pane popovers, question options and the view bar", () => {
@@ -34,7 +34,7 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     app = await openApp();
     const { page } = app;
     await twoScreens(app);
-    const trigger = page.getByRole("button", { name: "Inbox" });
+    const trigger = page.getByRole("button", { name: /^Inbox \d+$/ });
     const list = page.getByRole("dialog", { name: "Screens waiting for you" });
     // The controlled `open` follows the key, with the focus on the page rather than in a field.
     await page.evaluate(`document.activeElement?.blur()`);
@@ -48,7 +48,7 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await expect.poll(() => list.count()).toBe(1);
     await page.keyboard.press("Escape");
     await expect.poll(() => list.count()).toBe(0);
-    expect(await focusedName(app)).toBe("Inbox");
+    expect(await focusedName(app)).toMatch(/^Inbox/);
 
     // Click into the screen iframe: focus leaves the page, and the popover goes with it.
     await trigger.click();
