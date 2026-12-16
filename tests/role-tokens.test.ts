@@ -9,6 +9,8 @@ const src = fileURLToPath(new URL("../src", import.meta.url));
 const allowed = join(src, "ui", "tokens.css");
 // vc's panes wear the same tokens (plan step 3), so its stylesheet is held to the same rule.
 const vcStyles = fileURLToPath(new URL("../packages/vc/src/web/styles/app.css", import.meta.url));
+// So does the frame of the screens Claude makes; the screens' own CSS is Claude's and stays free.
+const frameStyles = fileURLToPath(new URL("../packages/vc/src/runtime/frame.css", import.meta.url));
 
 const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|--ctp-/gi;
 
@@ -34,7 +36,8 @@ describe("role tokens only", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps colour literals out of vc's pane styles", () => {
+  it("keeps colour literals out of vc's pane styles and the screen frame", () => {
     expect(colourLiterals(readFileSync(vcStyles, "utf8"))).toEqual([]);
+    expect(colourLiterals(readFileSync(frameStyles, "utf8"))).toEqual([]);
   });
 });
