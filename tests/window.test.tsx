@@ -587,6 +587,25 @@ describe("the Space leader", () => {
     }
   });
 
+  it("leaves Space to an open sheet when focus has slipped out of it onto the window", () => {
+    leaderWin(null);
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    expect(press(" ", screen.getByRole("main"))).toBe(true);
+    sheet.remove();
+    expect(panel()).toBeNull();
+  });
+
+  it("closes when the window loses focus, so the first key back isn't the leader's", () => {
+    const props = leaderWin(null);
+    press(" ", screen.getByRole("main"));
+    fireEvent.blur(window);
+    expect(panel()).toBeNull();
+    press("n");
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
   it("moves focus a pane left or right with h and l, and m goes to the message box", () => {
     leaderWin(
       <>
