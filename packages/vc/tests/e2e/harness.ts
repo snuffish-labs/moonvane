@@ -140,6 +140,14 @@ export async function sent(p: Promise<ScreenOutcome>) {
 /** Clicks the pane's Send to Claude. */
 export const send = (a: App) => a.page.getByRole("button", { name: "Send to Claude" }).click();
 
+/** The stage's View menu, opened: how the options sit, the width, the zoom and Dark. */
+export async function viewMenu(page: Page) {
+  const bar = page.getByRole("toolbar", { name: "View" }).first();
+  if (!(await bar.isVisible())) await page.getByRole("button", { name: /^View/ }).first().click();
+  await bar.waitFor();
+  return bar;
+}
+
 /** The rail strip's ⋯ menu (the drawer header has a second one while the drawer is open). */
 export const moreButton = (page: Page) => page.getByRole("button", { name: "More" }).first();
 

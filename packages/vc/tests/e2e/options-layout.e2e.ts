@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright-core";
-import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
+import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -18,8 +18,8 @@ const mock = (k: string) => `<div class="option" data-choice="${k}"><div class="
 </div></div>`;
 const SCREEN = (attr = "") => `<h2>Panels</h2><div class="options"${attr}>${mock("a")}${mock("b")}${mock("c")}</div>`;
 
-const segment = (page: Page, name: "Rows" | "Columns" | "Scaled") => page.getByRole("toolbar", { name: "View" }).getByText(name, { exact: true });
-const on = async (page: Page, name: "Rows" | "Columns" | "Scaled") => ((await segment(page, name).getAttribute("class")) ?? "").includes("mode-on");
+const segment = async (page: Page, name: "Rows" | "Columns" | "Scaled") => (await viewMenu(page)).getByText(name, { exact: true });
+const on = async (page: Page, name: "Rows" | "Columns" | "Scaled") => ((await (await segment(page, name)).getAttribute("class")) ?? "").includes("mode-on");
 
 /** Each option's top, and per option whether its mockup's list and detail sit side by side and inside the option. */
 const geometry = (page: Page) =>
@@ -54,14 +54,14 @@ describe.skipIf(!canRun)("end to end: options layout (Rows, Columns, Scaled)", (
     expect(rows[0]!.top).toBeLessThan(rows[1]!.top);
     expect(rows.every((o) => o.sideBySide && o.zoom === "")).toBe(true);
 
-    await segment(page, "Columns").click();
+    await (await segment(page, "Columns")).click();
     await expect.poll(() => htmlClass(page)).toContain("vc-columns");
     const cols = await geometry(page);
     expect(cols[0]!.top).toBe(cols[1]!.top);
     // Reflowed: the detail's minimum width no longer fits beside the list.
     expect(cols.some((o) => !o.inside)).toBe(true);
 
-    await segment(page, "Scaled").click();
+    await (await segment(page, "Scaled")).click();
     await expect.poll(async () => (await geometry(page)).every((o) => o.zoom !== "")).toBe(true);
     const scaled = await geometry(page);
     expect(scaled[0]!.top).toBe(scaled[1]!.top);
@@ -79,7 +79,7 @@ describe.skipIf(!canRun)("end to end: options layout (Rows, Columns, Scaled)", (
     expect(await on(page, "Scaled")).toBe(true);
     await expect.poll(async () => (await geometry(page)).every((o) => o.zoom !== "")).toBe(true);
 
-    await segment(page, "Rows").click();
+    await (await segment(page, "Rows")).click();
     await expect.poll(() => htmlClass(page)).not.toContain("vc-columns");
     const back = await geometry(page);
     expect(back.every((o) => o.zoom === "" && o.sideBySide)).toBe(true);

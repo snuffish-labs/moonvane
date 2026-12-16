@@ -826,8 +826,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 /* DEPARTURE: dots on the 16px grid instead of ruled lines. */
 .stage-wrap > .frame-stage { padding: var(--space-4); background-image: radial-gradient(var(--line-frame) 1px, transparent 1px); background-size: 16px 16px; background-position: 0 0; }
 .frame-stage.zoomed { overflow: auto; }
-.pane-view.view-pill { position: absolute; left: var(--space-4); bottom: var(--space-4); z-index: 5; flex-wrap: nowrap; justify-content: flex-start; padding: var(--space-1) var(--space-2); background: var(--surface-raised); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); max-width: calc(100% - 2 * var(--space-4)); }
-.view-pill .tokens-panel { top: auto; bottom: calc(100% + var(--space-1)); left: 0; right: auto; }
+.pane-view.view-menu { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-2); padding: var(--space-1); }
 /* The inspector docks at the stage's right as its own column (Klådler's *Review a screen* board); below 1200px it floats and folds to a chip. */
 .inspector.sfoot { flex: none; width: var(--inspector); overflow: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-2); padding: var(--space-4); background: var(--surface); color: var(--fg); border-left: var(--rule) solid var(--line); }
 .insp-chip { display: none; width: 100%; align-items: center; justify-content: flex-start; gap: var(--space-1); padding: 0; background: transparent; border: 0; color: var(--fg); font-size: var(--text-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
