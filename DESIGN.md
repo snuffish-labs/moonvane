@@ -252,8 +252,10 @@ A card for an `AskUserQuestion` or an approval.
   `--text-sm` weight 600, the plan's title and phase count in mono `--text-xs` `--fg-2`, and quiet Screens and Review
   at the right. Under a `--text-sm` `--fg-2` note, the phases are rows in a `--line` box with `--radius-2`: padding
   `--space-2` `--space-3`, a 14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base`
-  weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). This
-  session's row is on `--pick-surface`.
+  weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). A phase
+  that wrote a handoff adds a link to it, "Handoff 1 → 2" in `--accent` `--text-sm` weight 500, a button with no box
+  that underlines on hover; this session's row says "Handoff not written yet" in `--text-sm` `--fg-2` until it has
+  one. This session's row is on `--pick-surface`.
 
 ### Phase done card
 

@@ -484,7 +484,9 @@ first.
   - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
   - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
     A done phase's row says Done; its session's tokens and its handoff link come with HO2c, which links handoffs to phases.
-  - **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+  - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+    The note says what a fresh session starts with, not the board's "about 14k": Klådler can't know the handoff's size
+    before it is written.
 - **HO3 · The chain.**
   - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
   - **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)). Two parts: the Plans filter with each plan's phase sessions and tokens by phase first, then its handoffs, once HO2c links them to a phase.

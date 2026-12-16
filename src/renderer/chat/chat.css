@@ -912,3 +912,24 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-plan-row-note {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+/* A link in the row's words, not a button's box: the board draws it as accent text. */
+.kd-plan-row-handoff {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: 500 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-plan-row-handoff:hover {
+  text-decoration: underline;
+}
+.kd-plan-row-handoff:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

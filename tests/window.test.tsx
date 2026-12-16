@@ -1161,6 +1161,7 @@ describe("one sidebar row per plan", () => {
     title: "Checkout rewrite",
     phases: [1, 2, 3, 4, 5].map((n) => ({ number: n, name: `Phase ${n}`, done: n < current })),
     current,
+    handoffs: [],
     error: null,
   });
   const shop = (id: string, status = "Idle"): SessionEntry => ({ ...entry(id, "shop-web"), status });
