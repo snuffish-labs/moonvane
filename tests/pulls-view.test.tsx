@@ -244,6 +244,70 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
   });
 
+  it("shows Claude's first read in the preview: coming, reading, its summary and order, or why it failed", () => {
+    const read = { summary: "Adds retries to payments.", order: [{ path: "src/pay.ts", why: "The change itself." }] };
+    const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
+    const { rerender } = render(
+      <PullsView inbox={inbox(null)} now={NOW} onSignIn={vi.fn()} diff={noDiff} lines={noLines} threads={noThreads} />,
+    );
+    const preview = () => screen.getByRole("complementary", { name: "Preview" });
+    expect(within(preview()).queryByText("Claude's first read")).toBeNull();
+
+    const show = (firstRead: InboxPull["firstRead"]) =>
+      rerender(
+        <PullsView
+          inbox={inbox(firstRead)}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={noDiff}
+          lines={noLines}
+          threads={noThreads}
+        />,
+      );
+    show({ state: "queued" });
+    expect(preview().textContent).toContain("Claude reads this after the ones before it.");
+    show({ state: "reading" });
+    expect(preview().textContent).toContain("Claude is reading this pull request.");
+    show({ state: "failed", error: "Claude is not signed in" });
+    expect(preview().textContent).toContain("Claude couldn't read this push: Claude is not signed in");
+    show({ state: "read", read });
+    expect(preview().textContent).toContain("Adds retries to payments.");
+    const order = within(preview()).getByRole("list", { name: "Suggested order" });
+    expect(order.textContent).toBe("src/pay.tsThe change itself.");
+  });
+
+  it("lists the files in Claude's suggested order, the ones it left out after them", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const diff = () => Promise.resolve([file("a.ts"), file("b.ts"), file("c.ts")]);
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [
+          { path: "c.ts", why: "" },
+          { path: "a.ts", why: "" },
+        ],
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const files = await screen.findByRole("navigation", { name: "Changed files" });
+    expect(
+      within(files)
+        .getAllByRole("checkbox")
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Viewed c.ts", "Viewed a.ts", "Viewed b.ts"]);
+  });
+
   it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
     const diff = () => Promise.reject(new Error("TF401019: no access to web-shop"));
     const { rerender } = render(

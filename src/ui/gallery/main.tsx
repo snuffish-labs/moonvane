@@ -423,7 +423,21 @@ const inboxSample: Inbox = {
   state: "synced",
   at: new Date(HOME_NOW - 60_000).toISOString(),
   pulls: [
-    pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
+    {
+      ...pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
+      firstRead: {
+        state: "read",
+        read: {
+          summary:
+            "Retries a declined card payment up to three times with backoff, and shows the shopper a retry message instead of an error page.",
+          order: [
+            { path: "src/payments/retry.ts", why: "The retry policy everything else calls." },
+            { path: "src/payments/charge.ts", why: "Where a charge now goes through the retry." },
+            { path: "src/checkout/PaymentError.tsx", why: "What the shopper sees while it retries." },
+          ],
+        },
+      },
+    },
     pullSample(1475, "waiting", "Upgrade Node to 22 in pipelines", "Sara K", 0),
     pullSample(1466, "updated", "Order history: infinite scroll", "Mikael R", -5),
     pullSample(1484, "yours", "Account header: split layout", "Sam K", 0),
