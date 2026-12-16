@@ -402,7 +402,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
       ([#327](https://github.com/snuffish/kladler/issues/327)).
     - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
-    - [ ] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
+    - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
     - [ ] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
     - [ ] K6e. Rebind the leader, hint and command keys, and the key map file
       ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
@@ -502,6 +502,26 @@ first.
 Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue
 checklist are follow-ups.
 
+## M5 · Performance budgets
+
+Moved out of [Ideas](#ideas) on 2026-12-16, when Snuffish chose it after the health audit (tracking issue
+[#421](https://github.com/snuffish/kladler/issues/421), [decision 0021](../decisions/0021-performance-budgets.md)).
+CI measures startup time, memory per session and the renderer's bundle size, each against a budget in
+`perf-budgets.json`, and a number over its budget fails the build. Runs on `main` also report how the numbers move.
+Each step is one PR, and its issue's *Depends on* says what comes first.
+
+- ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish/kladler/issues/415)).
+- **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
+  ([#416](https://github.com/snuffish/kladler/issues/416)).
+- **PB2.** Memory of main, the renderer and each session, with budgets
+  ([#417](https://github.com/snuffish/kladler/issues/417)).
+- **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
+  ([#418](https://github.com/snuffish/kladler/issues/418)).
+- **PB4.** A budget for the renderer's total JS and its largest chunk
+  ([#419](https://github.com/snuffish/kladler/issues/419)).
+- **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
+  ([#420](https://github.com/snuffish/kladler/issues/420)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -564,7 +584,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.
 - **Two machines:** whether settings and history sync between the Mac and Snuffish-PC, or stay per machine on purpose.
-- **Performance budgets:** startup time and memory per session measured in CI, with a budget that fails the build.
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
 

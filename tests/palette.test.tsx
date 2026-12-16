@@ -253,11 +253,14 @@ describe("the palette", () => {
       "Show the Review tab",
       "Show earlier messages",
       "Show keyboard shortcuts",
+      // Settings › Vim's row, which the palette finds as it finds every Settings row.
+      "Show what comes next after",
     ]);
     const selected = () => screen.getByRole("option", { selected: true }).textContent;
     expect(selected()).toContain("Show Needs you");
     fireEvent.keyDown(find(), { key: "ArrowDown" });
     expect(selected()).toContain("Show History");
+    fireEvent.keyDown(find(), { key: "ArrowUp" });
     fireEvent.keyDown(find(), { key: "ArrowUp" });
     fireEvent.keyDown(find(), { key: "ArrowUp" });
     expect(selected()).toContain("Show keyboard shortcuts");

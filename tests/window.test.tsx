@@ -16,12 +16,13 @@ import {
   statusOf,
 } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
-import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../src/settings.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-const VIM = vimOf(DEFAULT_SETTINGS);
+// The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
+const VIM: VimSettings = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 };
 
 const idle: SessionState = {
   connected: true,
@@ -516,7 +517,7 @@ describe("the window's normal mode", () => {
 
 describe("the Space leader", () => {
   /** The window on `selected` (a session, unless named), with `view` in its main region and `over` for its props. */
-  function leaderWin(view: ReactNode, over: Partial<Parameters<typeof Window>[0]> = {}) {
+  function leaderWin(view: ReactNode, over: Partial<Parameters<typeof Window>[0]> = {}, vim = VIM) {
     const props = {
       onSelect: vi.fn(),
       onShortcuts: vi.fn(),
@@ -545,7 +546,7 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
-        vim={VIM}
+        vim={vim}
         messages={[]}
         {...props}
         {...over}
@@ -591,6 +592,28 @@ describe("the Space leader", () => {
     window.removeEventListener("keydown", view);
     expect(props.onSelect.mock.calls.at(-1)).toEqual(["b"]);
     expect([props.onShortcuts, props.onSettings, props.onFeedback].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it("waits Settings › Vim's pause before it shows the panel, and a key typed sooner acts without it", () => {
+    vi.useFakeTimers();
+    try {
+      const props = leaderWin(null, {}, { ...VIM, leaderPause: 400 });
+      press(" ", screen.getByRole("main"));
+      expect([panel(), mode()]).toEqual([null, "SPACE"]);
+      act(() => vi.advanceTimersByTime(399));
+      expect(panel()).toBeNull();
+      press("n");
+      expect([props.onSelect.mock.calls, mode()]).toEqual([[[NEEDS_YOU]], "NORMAL"]);
+      act(() => vi.advanceTimersByTime(400));
+      expect(panel()).toBeNull();
+      press(" ", screen.getByRole("main"));
+      act(() => vi.advanceTimersByTime(400));
+      expect(panel()).not.toBeNull();
+      press("2");
+      expect([props.onSelect.mock.calls.at(-1), panel()]).toEqual([["b"], null]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes on Esc, a key it doesn't list or a click outside, without acting", () => {

@@ -127,7 +127,14 @@ export function installBridge(data: BridgeData): void {
     },
     onVimKeys: (fn) => {
       // Written out: the page gets this function as source, without the imports of this file.
-      fn({ vimKeys: true, modeChip: true, leaveField: "esc", hintLetters: "home-row", listWrap: false });
+      fn({
+        vimKeys: true,
+        modeChip: true,
+        leaveField: "esc",
+        leaderPause: 400,
+        hintLetters: "home-row",
+        listWrap: false,
+      });
       return () => {};
     },
     settings: {
