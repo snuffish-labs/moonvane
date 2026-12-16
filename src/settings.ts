@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockBadge: true,
   statusRing: true,
   countScreens: true,
+  readCode: true,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",

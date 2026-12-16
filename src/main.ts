@@ -1159,6 +1159,8 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   }
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
+  if (change.readCode === false) firstReads.stop();
+  if (change.readCode === true) afterSync(inbox);
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
@@ -1446,7 +1448,7 @@ const firstReads = new FirstReads(
 /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  firstReads.want(next.pulls, unread(next.failures));
+  if (settings.readCode) firstReads.want(next.pulls, unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 

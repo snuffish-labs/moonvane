@@ -108,9 +108,10 @@ export class FirstReads {
     this.#next();
   }
 
-  /** At sign-out: nothing more starts; a read already running still ends and is kept. */
+  /** At sign-out, or with Settings' Code in PRs and branches off: nothing more starts; a read already running still ends and is kept. */
   stop(): void {
     this.#queue = [];
+    this.#changed();
   }
 
   /** Read, failed or being read at its head. */

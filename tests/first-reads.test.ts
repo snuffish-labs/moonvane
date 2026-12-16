@@ -123,9 +123,14 @@ describe("Claude's first reads", () => {
   it("starts nothing new after sign-out, but keeps the read that was running", async () => {
     const at = file();
     const r = reader();
-    const reads = new FirstReads(at, r.read, () => undefined);
+    let changes = 0;
+    const reads = new FirstReads(at, r.read, () => changes++);
     reads.want([pull(1), pull(2)], []);
+    const before = changes;
     reads.stop();
+    // The inbox hears that pull request 2 is no longer queued.
+    expect(changes).toBe(before + 1);
+    expect(reads.stateOf(pull(2))).toBeNull();
     r.end();
     await settle();
     expect(r.asked.map((p) => p.id)).toEqual([1]);

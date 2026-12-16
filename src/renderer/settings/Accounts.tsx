@@ -181,3 +181,28 @@ function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
     </div>
   );
 }
+
+/** Claude Code's page on what is sent to Anthropic and how it is kept, for both kinds of Claude account. */
+const DATA_TERMS = "https://code.claude.com/docs/en/data-usage";
+
+/** Settings › Accounts' "How it is sent": what Claude reads goes to the user's Claude account, and nowhere else. */
+export function HowItIsSent() {
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">How it is sent</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label">Where it goes</span>
+            <span className="kd-settings-note">
+              Your Claude account, under its data terms. Nothing is stored by Klådler beyond this computer.
+            </span>
+          </div>
+          <a className="kd-button" data-variant="secondary" href={DATA_TERMS} target="_blank" rel="noreferrer">
+            Read the terms ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

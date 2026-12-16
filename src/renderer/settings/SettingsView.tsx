@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
+import { HowItIsSent } from "./Accounts.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
@@ -287,7 +288,24 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
-  { id: "accounts", title: "Accounts", accounts: true, groups: [] },
+  {
+    id: "accounts",
+    title: "Accounts",
+    accounts: true,
+    groups: [
+      {
+        title: "What Claude can read",
+        rows: [
+          {
+            key: "readCode",
+            label: "Code in PRs and branches",
+            note: "Needed for Claude's first read of the pull requests that wait on you. Off: Klådler doesn't clone or read them.",
+            options: ON_OFF,
+          },
+        ],
+      },
+    ],
+  },
   { id: "projects", title: "Projects", projects: true, groups: [] },
   {
     id: "keyboard",
@@ -384,7 +402,7 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
 }
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
-const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations";
+const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations where it goes terms";
 
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
@@ -562,6 +580,7 @@ export function SettingsView({
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
               {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings.file)}</span>}
             </header>
+            {s.accounts && accounts}
             {s.groups.map((g) => (
               <div key={g.title} className="kd-settings-group">
                 <h2 className="kd-settings-caps">{g.title}</h2>
@@ -584,7 +603,7 @@ export function SettingsView({
             )}
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
-            {s.accounts && accounts}
+            {s.accounts && <HowItIsSent />}
             {s.vc && <VcPreferences rows={vcRows(q)} />}
             {s.projects && (
               <ProjectList

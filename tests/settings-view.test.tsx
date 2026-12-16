@@ -348,6 +348,16 @@ describe("the Settings window", () => {
     expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
   });
 
+  it("lets Claude's reading of pull request code be turned off, and links the data terms", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Code in PRs and branches" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("readCode", "off"));
+    expect(screen.getByRole("link", { name: /Read the terms/ }).getAttribute("href")).toBe(
+      "https://code.claude.com/docs/en/data-usage",
+    );
+  });
+
   it("lists the projects under Projects with what each sets for itself, and finds them by name or path", () => {
     const now = Date.now();
     const projects: Project[] = [
