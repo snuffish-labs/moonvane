@@ -1,0 +1,107 @@
+import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { describe, expect, it } from "vitest";
+import type { ReadQuery } from "../src/first-read.js";
+import { type Handoff, handoffMarkdown, readHandoff, writeHandoff } from "../src/handoff.js";
+
+const init = { type: "system", subtype: "init", apiKeySource: "none" } as unknown as SDKMessage;
+const result = (extra: Record<string, unknown>) =>
+  ({ type: "result", subtype: "success", ...extra }) as unknown as SDKMessage;
+
+const outline = {
+  goal: "Rewrite checkout as three steps behind a flag, with no change to the order API.",
+  done: "Payment service in src/payments/ with retries and idempotency keys. PR 48.",
+  decisions: ["Idempotency key is made in the client, so a double click on Pay can't charge twice."],
+  didntWork: ["Mocking Stripe hid a currency bug; tests use stripe-mock on port 12111."],
+  next: ["Cart summary component", "Payment step on PaymentGateway.confirm()"],
+  readFirst: ["src/payments/gateway.ts", "src/payments/errors.ts"],
+  questions: [],
+};
+
+/** A query that records what it was asked and answers with `messages`, then waits until it is aborted. */
+function fake(messages: SDKMessage[], hang = false) {
+  const asked: { prompt: string; options: Options }[] = [];
+  const query: ReadQuery = async function* (params) {
+    asked.push(params);
+    yield* messages;
+    const signal = params.options.abortController?.signal;
+    if (hang && signal)
+      await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+  };
+  return { query, asked };
+}
+
+const cfg = (query: ReadQuery) => ({ claudePath: "claude", env: {}, query, timeoutMs: 60_000 });
+const request = { cwd: "/work/shop-web", sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
+
+describe("writeHandoff", () => {
+  it("forks the session read-only, keeps no session of its own, and asks for the outline as data", async () => {
+    const { query, asked } = fake([init, result({ structured_output: outline })]);
+    expect(await writeHandoff(request, cfg(query))).toEqual(outline);
+    expect(asked[0]?.options).toMatchObject({
+      cwd: "/work/shop-web",
+      resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+      forkSession: true,
+      persistSession: false,
+      settingSources: [],
+      tools: ["Read", "Grep", "Glob"],
+      allowedTools: ["Read", "Grep", "Glob"],
+      permissionMode: "dontAsk",
+    });
+    expect(asked[0]?.options.outputFormat?.type).toBe("json_schema");
+    expect(asked[0]?.prompt).toContain("CLAUDE.md");
+  });
+
+  it("puts each item on one line, so the file can hold it", async () => {
+    const messy = { ...outline, goal: "Two\nlines", next: ["  First\n  step ", ""] };
+    const { query } = fake([init, result({ structured_output: messy })]);
+    const got = await writeHandoff(request, cfg(query));
+    expect([got.goal, got.next]).toEqual(["Two lines", ["First step"]]);
+  });
+
+  it("is an error the caller sees when the fork fails, answers without the outline, or never answers", async () => {
+    const failed = fake([init, { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
+    await expect(writeHandoff(request, cfg(failed.query))).rejects.toThrow("stopped: error_max_turns");
+    const empty = fake([init, result({ structured_output: { goal: "g" } })]);
+    await expect(writeHandoff(request, cfg(empty.query))).rejects.toThrow("without its outline");
+    const none = fake([init]);
+    await expect(writeHandoff(request, cfg(none.query))).rejects.toThrow("without a result");
+  });
+
+  it("stops a fork that runs past its time limit", async () => {
+    const { query } = fake([init], true);
+    await expect(writeHandoff(request, { ...cfg(query), timeoutMs: 20 })).rejects.toThrow("took longer than");
+  });
+});
+
+describe("the handoff file", () => {
+  const handoff: Handoff = {
+    title: "Checkout rewrite",
+    from: 2,
+    to: 3,
+    outline,
+    checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 3, tokens: 612_000 },
+  };
+
+  it("reads back as the handoff it was written from", () => {
+    expect(readHandoff(handoffMarkdown(handoff))).toEqual(handoff);
+    const bare: Handoff = {
+      ...handoff,
+      outline: { ...outline, goal: "", decisions: [] },
+      checks: { branch: null, commit: null, uncommitted: 0, tokens: null },
+    };
+    expect(readHandoff(handoffMarkdown(bare))).toEqual(bare);
+  });
+
+  it("is Markdown with the outline's sections, then Klådler's checks", () => {
+    const md = handoffMarkdown(handoff);
+    expect(md).toMatch(/^# Handoff 2 → 3 · Checkout rewrite\n/);
+    expect(md).toContain("## Open questions\n\nNone.\n");
+    expect(md).toContain("## Klådler's checks\n\n- Branch: checkout/payments\n- Last commit: a41c9e2\n");
+  });
+
+  it("says what is missing from a file that isn't a handoff", () => {
+    expect(() => readHandoff("# Notes\n")).toThrow("first line");
+    const cut = handoffMarkdown(handoff).replace("## Read first", "## Reading");
+    expect(() => readHandoff(cut)).toThrow('no "Read first" section');
+  });
+});
