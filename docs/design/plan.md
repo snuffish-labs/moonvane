@@ -173,7 +173,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
     change" with the file's path, and Klådler · About at the list's foot.
   - [ ] **MM6b. Appearance:** Text size ✓ (a zoom on every window), Dock icon ✓ (Auto, Mocha, Latte), Reduce motion ✓ (System, On: Chromium can't force it off), Working spinner ✓ (Twinkle, Orbit, Still), Density ✓
-    (Comfortable, Compact: `--density-compact`), then Accent and Code font (these three need DESIGN.md's tokens to grow first).
+    (Comfortable, Compact: `--density-compact`), Code font ✓ (JetBrains Mono, System), Accent ✓ (Catppuccin's seven) (these three need DESIGN.md's tokens to grow first).
   - [ ] **MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for
     their features.
   - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
@@ -436,6 +436,27 @@ Post.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
 
+## Docs
+
+From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
+Snuffish on 2026-12-16. Each item is one PR.
+
+- ✓ D1. The docs index (`docs/README.md`), the style guide (`docs/style.md`), the glossary (`docs/glossary.md`), and
+  the README and `architecture.md` intros brought in line with decision 0002.
+- D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
+  `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
+  the style guide.
+- D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
+  and the PR template asks for the page touched.
+- D4. Reference out of `architecture.md`: `docs/reference/` for settings, profile files and IPC channels, leaving
+  `architecture.md` to explain the processes.
+- D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
+  `src/settings.ts`, the IPC page against the shared IPC module.
+- D6. A user guide: getting started, then one how-to per M1 view, with pictures from `npm run compare`.
+- D7. A decision index with each record's status, and vc's old plans in `packages/vc/docs/plans` kept as history or
+  removed.
+- D8. Prose lint (Vale) with a small Klådler style taken from `docs/style.md`.
+
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
@@ -470,6 +491,15 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Performance budgets:** startup time and memory per session measured in CI, with a budget that fails the build.
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+- **Handoffs between phases,** drawn on page *I · Handoffs between phases* of the
+  [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC): run a plan as a chain of sessions, one per phase. At a
+  phase's end Claude writes a handoff (goal, done, decisions and why, what didn't work, next steps, files to read
+  first, open questions), Klådler adds what it checks itself (branch, tests, PR), you edit it, and the next phase
+  starts as a fresh session with the handoff as its first message. A plan strip and a context meter
+  (`getContextUsage()`) suggest when to hand off; the chain shows as one sidebar row and in History, and "Ask phase N"
+  resumes an earlier session as a fork. Slices if planned: H1 hand off by hand, H2 plans and phases, H3 the chain,
+  H4 hands off on its own. Snuffish decided (2026-12-16): handoffs are saved in the repo but git-ignored, and by
+  default the next phase starts on its own, showing the handoff at the top with Stop and Edit.
 
 ## Open questions
 

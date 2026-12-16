@@ -18,6 +18,12 @@ export const REDUCE_MOTIONS = ["system", "on"] as const;
 export type ReduceMotion = (typeof REDUCE_MOTIONS)[number];
 export const DENSITIES = ["comfortable", "compact"] as const;
 export type Density = (typeof DENSITIES)[number];
+/** JetBrains Mono, bundled; or the system's own monospace font. */
+export const CODE_FONTS = ["jetbrains-mono", "system"] as const;
+export type CodeFont = (typeof CODE_FONTS)[number];
+/** Catppuccin's, as the board draws them; mauve is the stylesheet's own. */
+export const ACCENTS = ["mauve", "pink", "blue", "teal", "green", "peach", "red"] as const;
+export type Accent = (typeof ACCENTS)[number];
 
 /** Settings › Appearance › Working spinner: Twinkle (Orbit below 16px, as DESIGN.md has it), Orbit or a still Spark. */
 export const WORKING_SPINNERS = ["twinkle", "orbit", "still"] as const;
@@ -56,6 +62,8 @@ export type Settings = {
   workingSpinner: WorkingSpinner;
   reduceMotion: ReduceMotion;
   density: Density;
+  codeFont: CodeFont;
+  accent: Accent;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -91,6 +99,8 @@ export const DEFAULT_SETTINGS: Settings = {
   workingSpinner: "twinkle",
   reduceMotion: "system",
   density: "comfortable",
+  codeFont: "jetbrains-mono",
+  accent: "mauve",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -128,6 +138,8 @@ export async function readSettings(file: string): Promise<Settings> {
     workingSpinner = DEFAULT_SETTINGS.workingSpinner,
     reduceMotion = DEFAULT_SETTINGS.reduceMotion,
     density = DEFAULT_SETTINGS.density,
+    codeFont = DEFAULT_SETTINGS.codeFont,
+    accent = DEFAULT_SETTINGS.accent,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -153,6 +165,8 @@ export async function readSettings(file: string): Promise<Settings> {
     workingSpinner: workingSpinnerOf(workingSpinner),
     reduceMotion: reduceMotionOf(reduceMotion),
     density: densityOf(density),
+    codeFont: codeFontOf(codeFont),
+    accent: accentOf(accent),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -225,6 +239,8 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "workingSpinner") return { workingSpinner: workingSpinnerOf(value) };
   if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
   if (key === "density") return { density: densityOf(value) };
+  if (key === "codeFont") return { codeFont: codeFontOf(value) };
+  if (key === "accent") return { accent: accentOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
@@ -242,11 +258,22 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
 }
 
 /**
- * The style main puts into every window for a density, or null for the stylesheet's own. Compact takes the tokens'
- * `--density-compact`; a coarse pointer keeps its larger spacing, so touch targets don't shrink.
+ * The style main puts into every window for Settings' Density, Code font and Accent, or null for the stylesheet's
+ * own. Each takes tokens: Compact `--density-compact` (fine pointers only, so touch targets don't shrink), System
+ * `--font-mono-system`, an accent its `--accent-<name>` set (one colour for links, picks and the primary fill).
  */
-export function densityCss(density: Density): string | null {
-  return density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : null;
+export function lookCss(look: Pick<Settings, "density" | "codeFont" | "accent">): string | null {
+  const a = look.accent;
+  const rules = [
+    a === "mauve"
+      ? ""
+      : `html:root { --accent: var(--accent-${a}); --pick: var(--accent-${a}); --primary: var(--accent-${a}); ` +
+        `--primary-hover: var(--primary-${a}-hover); --primary-active: var(--primary-${a}-active); ` +
+        `--pick-surface: var(--pick-surface-${a}); }`,
+    look.density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : "",
+    look.codeFont === "system" ? "html:root { --font-mono: var(--font-mono-system); }" : "",
+  ].filter(Boolean);
+  return rules.length > 0 ? rules.join("\n") : null;
 }
 
 /** The zoom factor Electron's `webContents.setZoomFactor` takes for a text size. */
@@ -314,6 +341,18 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function accentOf(value: unknown): Accent {
+  const known = ACCENTS.find((a) => a === value);
+  if (!known) throw new Error(`Accent must be one of ${ACCENTS.join(", ")}`);
+  return known;
+}
+
+function codeFontOf(value: unknown): CodeFont {
+  const known = CODE_FONTS.find((f) => f === value);
+  if (!known) throw new Error(`Code font must be one of ${CODE_FONTS.join(", ")}`);
   return known;
 }
 

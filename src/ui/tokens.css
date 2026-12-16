@@ -43,6 +43,36 @@
   --primary-disabled: light-dark(#ccd0da, #313244);
   /* The Spark's moon: Catppuccin sky. Decorative, never text. */
   --spark-moon: light-dark(#04a5e5, #89dceb);
+  /*
+   * Settings' Accent: one set per colour, which main maps onto --accent, --pick, --primary and its states,
+   * and --pick-surface in every window. Latte darkened in OKLCH for 4.5:1, as mauve is; Mocha as published.
+   * --primary-mauve keeps mauve for its swatch once another accent is picked.
+   */
+  --primary-mauve: light-dark(#8839ef, #cba6f7);
+  --accent-pink: light-dark(#ab3c91, #f5c2e7);
+  --primary-pink-hover: light-dark(#9a2b82, #e1afd3);
+  --primary-pink-active: light-dark(#8a1873, #cd9cc0);
+  --pick-surface-pink: light-dark(#eee0ef, #40384c);
+  --accent-blue: light-dark(#135cea, #89b4fa);
+  --primary-blue-hover: light-dark(#004bd8, #77a1e6);
+  --primary-blue-active: light-dark(#0039c7, #658ed2);
+  --pick-surface-blue: light-dark(#d2def5, #2f364f);
+  --accent-teal: light-dark(#00747b, #94e2d5);
+  --primary-teal-hover: light-dark(#00656c, #81cec2);
+  --primary-teal-active: light-dark(#00575e, #6ebbaf);
+  --pick-surface-teal: light-dark(#d1e4e8, #313d49);
+  --accent-green: light-dark(#0b7900, #a6e3a1);
+  --primary-green-hover: light-dark(#006a00, #93cf8e);
+  --primary-green-active: light-dark(#005b00, #80bc7c);
+  --pick-surface-green: light-dark(#d6e6d9, #343e40);
+  --accent-peach: light-dark(#c72c00, #fab387);
+  --primary-peach-hover: light-dark(#b51300, #e6a075);
+  --primary-peach-active: light-dark(#a40000, #d28d62);
+  --pick-surface-peach: light-dark(#f1ddd4, #41363c);
+  --accent-red: light-dark(#d00937, #f38ba8);
+  --primary-red-hover: light-dark(#be0029, #de7896);
+  --primary-red-active: light-dark(#ac001a, #ca6683);
+  --pick-surface-red: light-dark(#ebd1db, #402f42);
 
   /* States. Each -surface is the state mixed into base. */
   --waiting: light-dark(#9f5200, #fab387);
@@ -77,6 +107,8 @@
   /* Type */
   --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Settings' Code font › System: main sets --font-mono to it in every window. */
+  --font-mono-system: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: 0.6875rem; /* 11 */
   --text-sm: 0.75rem; /* 12 */
   --text-base: 0.8125rem; /* 13 */

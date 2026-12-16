@@ -254,6 +254,29 @@ dl.kd-settings-rows {
 }
 
 /* Dock icon picks as the board draws them: the app icon in each look, captioned, the picked one ringed. */
+.kd-accent-swatches {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-2);
+}
+.kd-accent-swatch {
+  display: flex;
+  cursor: pointer;
+}
+.kd-accent-dot {
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-full);
+  background: var(--swatch);
+}
+.kd-accent-swatch:has([data-checked]) .kd-accent-dot {
+  outline: var(--focus-width) solid var(--fg);
+  outline-offset: var(--focus-offset);
+}
+.kd-accent-swatch:has(:focus-visible) .kd-accent-dot {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 .kd-dock-tiles {
   display: flex;
   flex-direction: row;

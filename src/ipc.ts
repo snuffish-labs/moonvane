@@ -122,6 +122,8 @@ export type SettingKey =
   | "workingSpinner"
   | "reduceMotion"
   | "density"
+  | "codeFont"
+  | "accent"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"

@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
+import { ACCENT_OPTIONS, AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, type OptOut } from "./Accounts.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
@@ -112,6 +113,12 @@ export const SECTIONS: Section[] = [
             ],
           },
           {
+            key: "accent",
+            label: "Accent",
+            note: "Buttons, picks and the Spark. Waiting stays peach in every accent.",
+            options: ACCENT_OPTIONS,
+          },
+          {
             key: "density",
             label: "Density",
             note: "Compact fits more session rows; touch targets stay 28px.",
@@ -133,6 +140,15 @@ export const SECTIONS: Section[] = [
               { value: "small", label: "Small" },
               { value: "default", label: "Default" },
               { value: "large", label: "Large" },
+            ],
+          },
+          {
+            key: "codeFont",
+            label: "Code font",
+            note: "Used for paths, keys and tool lines.",
+            options: [
+              { value: "jetbrains-mono", label: "JetBrains Mono" },
+              { value: "system", label: "System" },
             ],
           },
         ],
@@ -411,6 +427,8 @@ const ICONS: Record<string, ReactNode> = {
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
 
+/** Rows drawn with their own control, as the board does, not the segmented one. */
+
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
@@ -422,6 +440,8 @@ const AS_IS = [
   "dockIcon",
   "workingSpinner",
   "density",
+  "codeFont",
+  "accent",
   "reduceMotion",
   "dockBounce",
   "openAt",
@@ -724,6 +744,9 @@ function RowControl({
         onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
       />
     );
+  }
+  if (row.key === "accent") {
+    return <AccentSwatches labelId={labelId} value={value} onPick={(v) => onPick(row.key, v)} />;
   }
   if (row.key === "dockIcon") {
     return (

@@ -314,6 +314,19 @@ describe("the built app", () => {
     await expect.poll(density).toBe(0.75);
     await settings.getByText("Comfortable", { exact: true }).click();
     await expect.poll(density).toBe(1);
+    // Code font: System swaps the bundled mono font for the system's own in the main window.
+    const mono = () => page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--font-mono')");
+    await settings.getByRole("radiogroup", { name: "Code font" }).getByText("System", { exact: true }).click();
+    await expect.poll(mono).not.toContain("JetBrains Mono");
+    await settings.getByText("JetBrains Mono", { exact: true }).click();
+    await expect.poll(mono).toContain("JetBrains Mono");
+    // Accent: Teal recolours the main window's primary fill; Mauve gives it back.
+    const primary = () => page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--primary')");
+    const mauve = await primary();
+    await settings.getByTitle("Teal").click();
+    await expect.poll(primary).not.toBe(mauve);
+    await settings.getByTitle("Mauve").click();
+    await expect.poll(primary).toBe(mauve);
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
