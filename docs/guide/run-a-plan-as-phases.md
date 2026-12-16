@@ -41,5 +41,16 @@ Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. I
 with the tokens its context holds, then Done, Next or Not started. **Screens** hides the pane; **Review** opens the
 Review tab.
 
+## When a phase is done
+
+When the plan file ticks every box of this session's phase, the chat shows the **Phase done** card. Klådler checks
+the phase itself rather than taking Claude's word: the plan ticks it, the last test run in the session passed, nothing
+is left uncommitted, and whether a pull request is open from the branch. A check that fails has a ✗.
+
+- **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
+  [hand off to a new session](hand-off-to-a-new-session.md) says.
+- **Keep going here** hides the card and the session goes on.
+- **Compact instead** hides it and sends `/compact`.
+
 Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
 next phase, [hand off to a new session](hand-off-to-a-new-session.md).

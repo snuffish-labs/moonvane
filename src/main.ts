@@ -1056,9 +1056,12 @@ async function checkPhase(id: string, phase: number): Promise<void> {
   if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
   const transcript = await readFile(findTranscript(claude), "utf8");
   const checks = await handoffChecks(info.cwd, transcript);
+  const view = plans.view(id);
+  if (!view) throw new Error(`Session ${id} runs no plan`);
   const done: PhaseDone = {
     phase,
-    name: plans.view(id)?.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    file: basename(view.file),
     ticked: true,
     tests: lastTestRun(transcript),
     uncommitted: checks.uncommitted,

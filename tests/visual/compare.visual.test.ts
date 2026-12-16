@@ -95,6 +95,7 @@ const phasePlan = {
 const phaseDone = {
   phase: 2,
   name: "Payment service",
+  file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
   uncommitted: 0,

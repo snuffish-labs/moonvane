@@ -2,7 +2,7 @@
 // ticks, Klådler's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
 
 import { useEffect, useRef, useState } from "react";
-import type { PhaseDone } from "../../phase-checks.js";
+import type { PhaseDone, TestRun } from "../../phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../window/sessions.js";
@@ -10,26 +10,36 @@ import { ageOf } from "../window/sessions.js";
 /** "612k": tokens in thousands, as the strip's meter writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
-/** Each check as a line: whether it passed, and what Klådler found. A check that couldn't run has no line. */
-function checksOf(done: PhaseDone, now: number): { ok: boolean; text: string }[] {
-  const { tests, pull } = done;
-  const age = tests && Number.isFinite(tests.at) ? ageOf(Math.max(0, now - tests.at)) : null;
+type Line = { ok: boolean; text: string };
+
+/** The last test run: passed or failed, how long ago, and how many passed if it said. */
+function testsLine(tests: TestRun | null, now: number): Line {
+  if (tests === null) return { ok: false, text: "No test run in this session" };
+  const age = Number.isFinite(tests.at) ? ageOf(Math.max(0, now - tests.at)) : null;
   const when = age === null ? "" : age === "now" ? " just now" : ` ${age} ago`;
-  const lines = [
-    { ok: done.ticked, text: `The plan ticks phase ${done.phase}` },
-    tests === null
-      ? { ok: false, text: "No test run in this session" }
-      : {
-          ok: tests.passed,
-          text: `Tests ${tests.passed ? "passed" : "failed"}${when}${tests.count === null ? "" : ` · ${tests.count}`}`,
-        },
-    done.uncommitted === 0
-      ? { ok: true, text: "Nothing left uncommitted" }
-      : { ok: false, text: `${done.uncommitted} ${done.uncommitted === 1 ? "path" : "paths"} uncommitted` },
-  ];
+  const count = tests.count === null ? "" : ` · ${tests.count}`;
+  return { ok: tests.passed, text: `Tests ${tests.passed ? "passed" : "failed"}${when}${count}` };
+}
+
+/** Uncommitted paths and the pull request. Clean and open share a line, as the board has them; a line that fails stands alone so its ✗ is clear. */
+function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
+  const open = pull !== null && pull !== "none" ? `PR ${pull.number} open` : null;
+  const lines: Line[] =
+    uncommitted === 0
+      ? [{ ok: true, text: `Nothing left uncommitted${open ? ` · ${open}` : ""}` }]
+      : [{ ok: false, text: `${uncommitted} ${uncommitted === 1 ? "path" : "paths"} uncommitted` }];
   if (pull === "none") lines.push({ ok: false, text: "No pull request open" });
-  else if (pull !== null) lines.push({ ok: true, text: `PR ${pull.number} open` });
+  else if (open && uncommitted > 0) lines.push({ ok: true, text: open });
   return lines;
+}
+
+/** Each check as a line: whether it passed, and what Klådler found. A check that couldn't run has no line. */
+function checksOf(done: PhaseDone, now: number): Line[] {
+  return [
+    { ok: done.ticked, text: `${done.file} ticks phase ${done.phase}` },
+    testsLine(done.tests, now),
+    ...gitLines(done.uncommitted, done.pull),
+  ];
 }
 
 export function PhaseDoneCard(props: {

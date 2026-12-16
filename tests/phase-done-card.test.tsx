@@ -11,6 +11,7 @@ const NOW = Date.parse("2026-12-16T10:01:00.000Z");
 const done: PhaseDone = {
   phase: 2,
   name: "Payment service",
+  file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: NOW - 60_000 },
   uncommitted: 0,
@@ -25,10 +26,9 @@ describe("the Phase done card", () => {
     render(<PhaseDoneCard done={done} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
     expect(lines()).toEqual([
-      "✓Passed: The plan ticks phase 2",
+      "✓Passed: plan.md ticks phase 2",
       "✓Passed: Tests passed 1m ago · 212",
-      "✓Passed: Nothing left uncommitted",
-      "✓Passed: PR 48 open",
+      "✓Passed: Nothing left uncommitted · PR 48 open",
     ]);
     expect(screen.getByText(/^This session holds 612k tokens\./)).toBeTruthy();
   });
@@ -37,10 +37,23 @@ describe("the Phase done card", () => {
     const failing = { ...done, tests: null, uncommitted: 3, pull: null };
     render(<PhaseDoneCard done={failing} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
     expect(lines()).toEqual([
-      "✓Passed: The plan ticks phase 2",
+      "✓Passed: plan.md ticks phase 2",
       "✗Not passed: No test run in this session",
       "✗Not passed: 3 paths uncommitted",
     ]);
+  });
+
+  it("puts an open pull request on its own line when paths are left uncommitted", () => {
+    render(
+      <PhaseDoneCard
+        done={{ ...done, uncommitted: 1 }}
+        now={NOW}
+        onWrite={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(lines().slice(2)).toEqual(["✗Not passed: 1 path uncommitted", "✓Passed: PR 48 open"]);
   });
 
   it("writes the handoff from its button or ⌘↵ inside it", () => {
