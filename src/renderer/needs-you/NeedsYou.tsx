@@ -1,5 +1,6 @@
 import type { Card, CardAnswer } from "@kladler/core/protocol";
-import { useEffect } from "react";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { useEffect, useMemo, useState } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -10,6 +11,20 @@ export function summaryOf(card: Card): string {
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";
   return card.questions[0]?.question ?? "Question";
+}
+
+/** Needs you's filter chips. Trust prompts count as approvals: both ask leave to go on. */
+const FILTERS = [
+  { value: "all", label: "All" },
+  { value: "questions", label: "Questions" },
+  { value: "approvals", label: "Approvals" },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
+
+function filtered(queue: readonly Waiting[], filter: Filter): readonly Waiting[] {
+  if (filter === "all") return queue;
+  const questions = filter === "questions";
+  return queue.filter((w) => (w.card.kind === "question") === questions);
 }
 
 /** The card Needs you shows open: the picked one while it waits, else the oldest. */
@@ -40,31 +55,54 @@ interface NeedsYouProps {
 const typing = (e: KeyboardEvent) =>
   e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
 
+/** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
+function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, wrap: boolean): Waiting | undefined {
+  if (from === undefined) return undefined;
+  const at = list.indexOf(from) + by;
+  if (wrap) return list[(at + list.length) % list.length];
+  return list[at];
+}
+
 /**
- * Needs you (plan step 4b): every session's open cards, oldest first, one open at a time and the rest folded to a
- * row. Skip opens the next one. An answer waits in the window's outbox, folded with Undo (U), before it is sent; each
- * step is announced.
+ * Needs you (plan steps 4b, N1, N2): every session's open cards, oldest first, one open at a time and the rest folded
+ * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping.
+ * An answer waits in the window's outbox, folded with Undo (U), before it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false } = props;
-  const current = shownCard(queue, open);
+  const [filter, setFilter] = useState<Filter>("all");
+  const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
+  const current = shownCard(shown, open);
   const newest = sending.at(-1)?.card.id;
-  // U undoes the newest answer still in the outbox.
+  // Skip's card: the next one, wrapping to the first.
+  const after = step(shown, current, 1, true);
+  const skip = () => {
+    if (after && after !== current) onOpen(after.card.id);
+  };
   useEffect(() => {
-    if (newest === undefined || covered) return;
+    if (covered) return;
+    const go = (to: Waiting | undefined) => {
+      if (to && to !== current) onOpen(to.card.id);
+    };
+    const keys: Record<string, () => void> = {
+      j: () => go(step(shown, current, 1, false)),
+      k: () => go(step(shown, current, -1, false)),
+      s: () => go(after),
+      // U undoes the newest answer still in the outbox.
+      u: () => {
+        if (newest !== undefined) undo(newest);
+      },
+    };
     const onKey = (e: KeyboardEvent) => {
-      // A held U would undo one answer after another.
-      if (e.key !== "u" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      const act = keys[e.key];
+      // A held key would undo one answer after another, or run through the cards.
+      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
       e.preventDefault();
-      undo(newest);
+      act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [newest, undo, covered]);
-  const skip = (item: Waiting) => {
-    const after = queue[(queue.indexOf(item) + 1) % queue.length];
-    if (after && after !== item) onOpen(after.card.id);
-  };
+  }, [shown, current, after, newest, onOpen, undo, covered]);
   return (
     <section className="kd-needs" aria-labelledby="kd-needs-title">
       <h1 id="kd-needs-title" className="kd-needs-title">
@@ -73,6 +111,20 @@ export function NeedsYou(props: NeedsYouProps) {
       <p className="kd-needs-said" aria-live="polite">
         {said}
       </p>
+      <RadioGroup
+        className="kd-segmented"
+        aria-label="Show"
+        value={filter}
+        onValueChange={(v) => setFilter(FILTERS.find((f) => f.value === v)?.value ?? "all")}
+      >
+        {FILTERS.map((f) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={f.value} className="kd-segment">
+            <Radio value={f.value} className="kd-sr-only" />
+            {f.label} <span className="kd-needs-count">{filtered(queue, f.value).length}</span>
+          </label>
+        ))}
+      </RadioGroup>
       {sending.map((item) => (
         <div key={item.card.id} className="kd-needs-row kd-needs-sent">
           <StatusRing state="done" size={14} />
@@ -86,14 +138,17 @@ export function NeedsYou(props: NeedsYouProps) {
       {queue.length === 0 && sending.length === 0 && (
         <p className="kd-needs-empty">Nothing needs you. Questions and approvals land here.</p>
       )}
-      {queue.map((item) =>
+      {queue.length > 0 && shown.length === 0 && (
+        <p className="kd-needs-empty">Nothing here. {queue.length} waiting under All.</p>
+      )}
+      {shown.map((item) =>
         item === current ? (
           <div key={item.card.id} className="kd-needs-open">
             <span className="kd-needs-session">{sessionName(item.sessionId)}</span>
             <CardView card={item.card} answer={(_, a) => answer(item, a)} />
-            {queue.length > 1 && (
+            {shown.length > 1 && (
               <div className="kd-needs-actions">
-                <Button variant="secondary" onClick={() => skip(item)}>
+                <Button variant="secondary" kbd="S" onClick={skip}>
                   Skip
                 </Button>
               </div>

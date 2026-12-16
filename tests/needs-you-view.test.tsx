@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Card, CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
@@ -22,6 +22,14 @@ const approval: Waiting = {
   sessionId: "2",
   card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
 };
+const question: Waiting = {
+  sessionId: "3",
+  card: {
+    id: "q",
+    kind: "question",
+    questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+  },
+};
 const name = (id: string) => `session ${id}`;
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
@@ -37,7 +45,7 @@ describe("Needs you", () => {
     expect(screen.queryByRole("region", { name: "Approve Bash?" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ }));
     expect(onOpen).toHaveBeenCalledWith("a");
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
     expect(onOpen).toHaveBeenLastCalledWith("a");
   });
 
@@ -65,10 +73,40 @@ describe("Needs you", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  it("narrows the cards with the filter chips, each with its count", () => {
+    const { onOpen } = view([trust, question, approval]);
+    expect(screen.getByRole("radio", { name: "All 3" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 1" }));
+    expect(screen.getByText("Which page first?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Approve Bash/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Approvals 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("a");
+  });
+
+  it("says when the filter hides every card", () => {
+    view([approval]);
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 0" }));
+    expect(screen.getByText("Nothing here. 1 waiting under All.")).toBeTruthy();
+  });
+
+  it("opens the next card on J, the previous on K, and skips round on S, but not while typing", () => {
+    const onOpen = vi.fn();
+    const props = { onOpen, answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "k" });
+    fireEvent.keyDown(window, { key: "s" });
+    const field = document.body.appendChild(document.createElement("input"));
+    fireEvent.keyDown(field, { key: "k" });
+    expect(onOpen.mock.calls).toEqual([["q"], ["t"]]);
+  });
+
   it("says when nothing waits", () => {
     view([]);
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
@@ -79,12 +117,7 @@ describe("Needs you", () => {
   });
 
   it("folds a card to what it asks", () => {
-    const question: Card = {
-      id: "q",
-      kind: "question",
-      questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
-    };
-    expect([trust.card, approval.card, question].map(summaryOf)).toEqual([
+    expect([trust.card, approval.card, question.card].map(summaryOf)).toEqual([
       "Load this folder's settings?",
       "Approve Bash?",
       "Which page first?",

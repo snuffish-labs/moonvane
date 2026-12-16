@@ -416,6 +416,14 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             sessionId: "2",
             card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
           },
+          {
+            sessionId: "2",
+            card: {
+              id: "q",
+              kind: "question",
+              questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+            },
+          },
         ]}
         sending={[
           {
