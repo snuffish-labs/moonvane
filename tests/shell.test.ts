@@ -87,6 +87,7 @@ describe("shell.ts", () => {
     expect(pageFile("/w", "app://kladler/assets/.hidden.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/x.map")).toBeNull();
     expect(pageFile("/w", "app://kladler/index.html")).toBeNull();
+    expect(pageFile("/w", "app://kladler/settings.html")?.path).toBe("/w/settings.html");
     expect(pageFile("/w", "app://other/")).toBeNull();
   });
 
