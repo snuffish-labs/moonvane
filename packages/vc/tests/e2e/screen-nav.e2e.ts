@@ -34,7 +34,7 @@ describe.skipIf(!canRun)("end to end: screen navigation (strip, fan, topic steps
     await page.keyboard.press("Escape");
     await expect.poll(() => fan.count()).toBe(0);
 
-    await page.getByRole("button", { name: "Next topic" }).click();
+    await page.keyboard.press("Alt+ArrowRight");
     await expect.poll(() => page.locator(".pane:not([hidden]) .steps-count").textContent()).toBe("02 / 02");
   });
 

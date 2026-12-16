@@ -94,6 +94,7 @@ describe("rewind and ! in the app", () => {
 
 /** The step count in the pane in view: topics, `02 / 03`. */
 const at = () => document.querySelector(".pane:not([hidden]) .steps-count")?.textContent;
+const stepBack = () => fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
 
 describe("stepping back through screens", () => {
   it("the reducer keeps every screen shown", () => {
@@ -110,14 +111,16 @@ describe("stepping back through screens", () => {
     await s.push(hello({ screens: [card(1), card(2), card(3)], openScreens: [card(3)], busy: true }));
     await tick();
     expect(at()).toBe("03 / 03");
-    fireEvent.click(screen.getByRole("button", { name: "Previous topic" }));
+    stepBack();
     expect(at()).toBe("02 / 03");
     expect(screen.getByTitle("screen-2.html")).toBeTruthy();
     // The waiting screen stays loaded, out of view.
     expect(screen.getByTitle("screen-3.html").closest(".pane")!.hasAttribute("hidden")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Previous topic" }));
+    stepBack();
     expect(at()).toBe("01 / 03");
-    expect((screen.getByRole("button", { name: "Previous topic" }) as HTMLButtonElement).disabled).toBe(true);
+    // The first topic has none before it.
+    stepBack();
+    expect(at()).toBe("01 / 03");
     fireEvent.click(screen.getByRole("button", { name: "Back to the current screen" }));
     expect(screen.queryByTitle("screen-1.html")).toBeNull();
     expect(screen.getByTitle("screen-3.html").closest(".pane")!.hasAttribute("hidden")).toBe(false);
