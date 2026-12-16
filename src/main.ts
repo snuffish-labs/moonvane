@@ -84,7 +84,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
-import { openLineLog, openLog, shownWith, withErrorId } from "./log.js";
+import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
@@ -335,6 +335,30 @@ function vcPassThrough(argv: string[]): string[] {
   return i >= 0 ? argv.slice(i + 1) : [];
 }
 
+/** Each session's log, kept across its restarts, so one writer ever rotates its file. */
+const sessionLogs = new Map<string, LineLog>();
+/** How long quitting waits for the sessions' last lines to reach their logs. */
+const LOG_FLUSH_MS = 1000;
+
+/** Session `id`'s own log file (plan 7b), written off the main thread: a session can print many lines a second. */
+function sessionLogOf(id: string): LineLog {
+  const known = sessionLogs.get(id);
+  if (known) return known;
+  let failedOnce = false;
+  const made = openLineLog(app.getPath("logs"), `session-${id}`, LOG_BYTES, (err) => {
+    const errorId = log.error(`writing session ${id}'s log`, err);
+    // Once per session: a full disk fails every batch the same way.
+    if (failedOnce) return;
+    failedOnce = true;
+    dialog.showErrorBox(
+      "Klådler can't write a session's log",
+      withErrorId(err instanceof Error ? err.message : String(err), errorId),
+    );
+  });
+  sessionLogs.set(id, made);
+  return made;
+}
+
 /**
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
@@ -376,19 +400,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         describeFrom(all, id, child);
         turnsFrom.set(id, child);
         child.on("message", (data) => fromHost(id, child, data));
-        // Its own file (plan 7b), written only here, so no two processes rotate the same file.
-        let logFailed = false;
-        // Written off the main thread: a session can print many lines a second.
-        const sessionLog = openLineLog(app.getPath("logs"), `session-${id}`, LOG_BYTES, (err) => {
-          const errorId = log.error(`writing session ${id}'s log`, err);
-          // Once per session: a full disk fails every batch the same way.
-          if (logFailed) return;
-          logFailed = true;
-          dialog.showErrorBox(
-            "Klådler can't write a session's log",
-            withErrorId(err instanceof Error ? err.message : String(err), errorId),
-          );
-        });
+        const sessionLog = sessionLogOf(id);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
         if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => sessionLog.info(l));
@@ -1395,7 +1407,16 @@ app.on("browser-window-focus", () => {
   applyDock();
 });
 app.on("activate", () => showWindow());
-app.on("will-quit", () => globalShortcut.unregisterAll());
+let logsFlushed = false;
+app.on("will-quit", (e) => {
+  globalShortcut.unregisterAll();
+  if (logsFlushed) return;
+  // The sessions' last lines, often the ones that say why one stopped, reach their logs before the app ends.
+  e.preventDefault();
+  logsFlushed = true;
+  const flushed = Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed()));
+  void Promise.race([flushed, new Promise((r) => setTimeout(r, LOG_FLUSH_MS))]).then(() => app.quit());
+});
 app.on("window-all-closed", () => app.quit());
 
 function currentVersions(): Versions {

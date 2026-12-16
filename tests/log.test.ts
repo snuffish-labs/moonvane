@@ -111,6 +111,20 @@ describe("log.ts", () => {
     expect(readFileSync(log.path, "utf8")).toMatch(/info kept\n$/);
   });
 
+  it("goes on writing a line log after its failure report itself throws", async () => {
+    const dir = fresh();
+    mkdirSync(join(dir, "session-1.log"));
+    const log = openLineLog(dir, "session-1", 100_000, () => {
+      throw new Error("the main log is full too");
+    });
+    log.info("lost");
+    await expect(log.flushed()).rejects.toThrow("the main log is full too");
+    rmSync(join(dir, "session-1.log"), { recursive: true });
+    log.info("kept");
+    await log.flushed();
+    expect(readFileSync(log.path, "utf8")).toMatch(/info kept\n$/);
+  });
+
   it("puts the id under the message the user sees", () => {
     expect(withErrorId("vc exited before it printed its URL", "3fa9c1")).toBe(
       "vc exited before it printed its URL\n\nError id 3fa9c1. It is in the log: Help › Reveal logs.",

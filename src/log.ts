@@ -116,15 +116,19 @@ export function openLineLog(dir: string, name: string, maxBytes: number, failed:
   }
 
   async function drain(): Promise<void> {
-    while (pending.length > 0) {
-      const lines = pending;
-      pending = [];
-      size = await append(lines).catch((err: unknown) => {
-        failed(err);
-        return null;
-      });
+    try {
+      while (pending.length > 0) {
+        const lines = pending;
+        pending = [];
+        size = await append(lines).catch((err: unknown) => {
+          failed(err);
+          return null;
+        });
+      }
+    } finally {
+      // Also when `failed` throws: the next line starts a new drain.
+      draining = null;
     }
-    draining = null;
   }
 
   function write(level: string, text: string): void {
