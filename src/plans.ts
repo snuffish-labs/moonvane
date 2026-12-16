@@ -6,7 +6,7 @@ import { type FSWatcher, watch } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { findTranscript, type Plan, readPlan, SESSION_ID } from "@kladler/core";
+import { findTranscript, type HandoffOutline, type Plan, readHandoff, readPlan, SESSION_ID } from "@kladler/core";
 import { handoffChecks } from "./handoffs.js";
 import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import type { PhaseDone } from "./phase-checks.js";
@@ -47,9 +47,38 @@ export type PastPlan = {
   cwd: string;
   title: string | null;
   phases: number;
-  ran: { number: number; name: string | null; session: string; tokens: number | null; tokensError: string | null }[];
+  ran: {
+    number: number;
+    name: string | null;
+    session: string;
+    tokens: number | null;
+    tokensError: string | null;
+    /** The handoff this phase wrote, read from its file; null when it wrote none. */
+    handoff: PastHandoff | null;
+  }[];
   error: string | null;
 };
+
+/**
+ * A phase's handoff as History shows it (HO3b): its file, the phase it hands to, about how many tokens it costs the
+ * session that reads it, and its outline; or why the file can't be read now.
+ */
+export type PastHandoff =
+  | { file: string; name: string; to: number; tokens: number; outline: HandoffOutline }
+  | { file: string; name: string; error: string };
+
+/** A handoff file read for History; `cwd` names it as the plan's folder does. */
+async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
+  const name = relative(cwd, file);
+  try {
+    const text = await readFile(file, "utf8");
+    const { to, outline } = readHandoff(text);
+    // About four characters a token, as the handoff sheet counts.
+    return { file, name, to, tokens: Math.round(text.length / 4), outline };
+  } catch (err) {
+    return { file, name, error: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 /** The plan files a run picks without asking, in the order it looks for them. */
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
@@ -183,6 +212,15 @@ export class PlanRuns {
     return this.#runs.some((r) => r.phases.some((p) => p.handoff === file));
   }
 
+  /** The folder and Claude Code session of the phase that wrote handoff `file`, for Start again in History. */
+  handoffSource(file: string): { cwd: string; from: string } | null {
+    for (const run of this.#runs) {
+      const phase = run.phases.find((p) => p.handoff === file);
+      if (phase) return { cwd: run.cwd, from: phase.session };
+    }
+    return null;
+  }
+
   /** Records that window session `id` runs `phase` of `file`, going on with `file`'s run when there is one. */
   async link(id: string, file: string, cwd: string, phase: number): Promise<void> {
     let run = this.#runs.find((r) => r.file === file);
@@ -257,7 +295,7 @@ export class PlanRuns {
           const ran = await Promise.all(
             run.phases
               .toSorted((a, b) => a.phase - b.phase)
-              .map(async ({ phase, session }) => ({
+              .map(async ({ phase, session, handoff }) => ({
                 number: phase,
                 name: plan?.phases.find((p) => p.number === phase)?.name ?? null,
                 session,
@@ -265,6 +303,7 @@ export class PlanRuns {
                   (n) => ({ tokens: n, tokensError: null }),
                   (err: unknown) => ({ tokens: null, tokensError: err instanceof Error ? err.message : String(err) }),
                 )),
+                handoff: handoff === undefined ? null : await pastHandoff(handoff, run.cwd),
               })),
           );
           const phases = plan?.phases.length ?? Math.max(...ran.map((p) => p.number));
