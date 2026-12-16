@@ -29,6 +29,7 @@ function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof
   const props = {
     mac: true,
     pending,
+    readOnly: false,
     retry: vi.fn(),
     save: vi.fn(async (file: string, outline: HandoffOutline) => ({ ...written, file, outline })),
     onSaved: vi.fn(),
@@ -133,5 +134,19 @@ describe("HandoffSheet", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't start the next session: vc exited");
     expect(props.onStarted).not.toHaveBeenCalled();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows a handoff a session started from to read only: no edits, nothing to save or start, and Close", async () => {
+    const props = sheet(Promise.resolve(written), { readOnly: true });
+    expect(await screen.findByRole("textbox", { name: "Next steps" })).toHaveProperty("readOnly", true);
+    expect(screen.getByText("The handoff this session started from")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Save only/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Next session" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Next steps" }), { key: "Enter", metaKey: true });
+    expect(props.start).not.toHaveBeenCalled();
+    // The footer's Close, beside the header's Esc.
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+    expect(props.onClose).toHaveBeenCalled();
   });
 });

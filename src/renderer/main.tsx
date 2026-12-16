@@ -325,8 +325,11 @@ function PaletteOverlay(props: {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** A handoff main is writing for the handoff sheet (HO1c): the session's id and main's answer to come. */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
+/**
+ * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
+ * started from, opened from its banner to read (HO1d), with the file as its id.
+ */
+type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean };
 
 /** The Session menu's Run as phases: a new session in `cwd` on its plan's next phase; a failure goes to the status bar. */
 function runPlan(cwd: string, started: (id: string, message: string) => void, notice: (text: string) => void): void {
@@ -355,11 +358,13 @@ function usePlan(id: string | undefined): PlanView | null {
  */
 function useHandOff() {
   const [open, setOpen] = useState<HandingOff | null>(null);
-  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id) });
+  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id), readOnly: false });
+  const read = (file: string) => setOpen({ id: file, pending: bridge().handoff.read(file), readOnly: true });
   return {
     open,
     start: (id: string) => open === null && write(id),
-    retry: () => open && write(open.id),
+    view: (file: string) => open === null && read(file),
+    retry: () => open && (open.readOnly ? read(open.id) : write(open.id)),
     close: () => setOpen(null),
   };
 }
@@ -388,6 +393,7 @@ function OpenHandOff(props: {
     <HandoffSheet
       mac={mac}
       pending={props.open.pending}
+      readOnly={props.open.readOnly}
       retry={props.retry}
       save={(file, outline) => bridge().handoff.save(file, outline)}
       onSaved={props.notice}
@@ -566,6 +572,10 @@ function App({ views }: { views: SessionViews }) {
   const onArchive = () => shown && archive(shown.info, setNotice);
   const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
+  // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
+  const viewHandoff = useRef(handOff.view);
+  viewHandoff.current = handOff.view;
+  useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
   const plan = usePlan(shown?.info.id);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {

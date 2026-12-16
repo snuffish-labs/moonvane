@@ -252,3 +252,20 @@
 .kd-feedback-foot > .kd-button {
   justify-content: center;
 }
+/* Another screenshot: a thumbnail the size of a pasted image in the chat, its file name, and Remove. */
+.kd-feedback-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-feedback-more > img {
+  flex: none;
+  max-width: var(--thumb-w);
+  max-height: var(--thumb-h);
+  border: var(--rule) solid var(--line-frame);
+}
+.kd-feedback-more > .kd-feedback-value {
+  flex: 1;
+}
