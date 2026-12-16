@@ -16,6 +16,7 @@ beforeEach(() => {
 
 const done = () => Promise.resolve();
 const noSend = () => {};
+const noLines = () => Promise.reject(new Error("no lines in this test"));
 
 const changed: FileDiff = {
   path: "src/a.ts",
@@ -53,7 +54,13 @@ const renamed: FileDiff = {
 describe("ReviewView", () => {
   it("lists the changed files and shows each one's lines, saying what was added and removed", async () => {
     render(
-      <ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([changed, renamed])} />,
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, renamed])}
+      />,
     );
     const files = await screen.findByRole("navigation", { name: "Changed files" });
     expect(files.textContent).toContain("src/a.ts");
@@ -67,7 +74,13 @@ describe("ReviewView", () => {
 
   it("folds a file once it is marked viewed, and counts it", async () => {
     render(
-      <ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([changed, renamed])} />,
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, renamed])}
+      />,
     );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).not.toContain("new line");
@@ -78,18 +91,65 @@ describe("ReviewView", () => {
     const diff = () => Promise.resolve([changed]);
     const viewedBox = async () =>
       ((await screen.findByRole("checkbox", { name: "Viewed src/a.ts" })) as HTMLInputElement).checked;
-    const { rerender, unmount } = render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    const { rerender, unmount } = render(
+      <ReviewView lines={noLines} sessionId={sid} reviewed={done} send={noSend} diff={diff} />,
+    );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
-    rerender(<ReviewView sessionId={`${sid}-other`} reviewed={done} send={noSend} diff={diff} />);
+    rerender(<ReviewView lines={noLines} sessionId={`${sid}-other`} reviewed={done} send={noSend} diff={diff} />);
     expect(await viewedBox()).toBe(false);
     unmount();
-    render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(<ReviewView lines={noLines} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
     expect(await viewedBox()).toBe(true);
+  });
+
+  it("shows the unchanged lines around a hunk when asked, read once from the file as it is now", async () => {
+    const file = ["one", "two", "three", "keep", "new line", "six", "seven"];
+    const lines = vi.fn((_id: string, _blob: string) => Promise.resolve(file));
+    render(
+      <ReviewView
+        lines={lines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Show 3 unchanged lines" }));
+    expect(lines).toHaveBeenCalledWith(sid, "b1");
+    const article = screen.getByRole("article", { name: "src/a.ts" });
+    await screen.findByRole("button", { name: "Comment on line 1" });
+    expect(article.textContent).toContain("three");
+    fireEvent.click(screen.getByRole("button", { name: "Show the rest of the file" }));
+    await screen.findByRole("button", { name: "Comment on line 7" });
+    expect(article.textContent).toContain("seven");
+    expect(lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why the unchanged lines couldn't be read", async () => {
+    const lines = () => Promise.reject(new Error("git cat-file failed"));
+    render(
+      <ReviewView
+        lines={lines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Show 3 unchanged lines" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("git cat-file failed");
+    expect(screen.getByRole("button", { name: "Show 3 unchanged lines" })).toBeTruthy();
   });
 
   it("V marks the file the focus is in, else the next one not viewed", async () => {
     render(
-      <ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([changed, renamed])} />,
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, renamed])}
+      />,
     );
     const diffs = await screen.findByRole("region", { name: "Diffs" });
     fireEvent.keyDown(diffs, { key: "v" });
@@ -107,7 +167,9 @@ describe("ReviewView", () => {
 
   it("brings back a viewed file that changed since, marked changed", async () => {
     let now = changed;
-    render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([now])} />);
+    render(
+      <ReviewView lines={noLines} sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([now])} />,
+    );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
     now = { ...changed, blob: "b2" };
     fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
@@ -122,7 +184,7 @@ describe("ReviewView", () => {
 
   it("asks for the scope picked, starting with Since my review", async () => {
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
-    render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(<ReviewView lines={noLines} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
     await screen.findByText("src/a.ts", { selector: "h3" });
     expect(diff).toHaveBeenLastCalledWith(sid, "review");
     fireEvent.click(screen.getByRole("button", { name: "Branch vs main" }));
@@ -133,6 +195,7 @@ describe("ReviewView", () => {
   it("shows git's error, and says so when nothing changed", async () => {
     const { unmount } = render(
       <ReviewView
+        lines={noLines}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -141,7 +204,9 @@ describe("ReviewView", () => {
     );
     expect((await screen.findByRole("alert")).textContent).toBe("fatal: not a git repository");
     unmount();
-    render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([])} />);
+    render(
+      <ReviewView lines={noLines} sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([])} />,
+    );
     expect(await screen.findByText("No changes in this scope.")).toBeTruthy();
   });
 
@@ -149,7 +214,7 @@ describe("ReviewView", () => {
     const send = vi.fn((_text: string) => {});
     const reviewed = vi.fn((_id: string) => Promise.resolve());
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
-    render(<ReviewView sessionId={sid} diff={diff} reviewed={reviewed} send={send} />);
+    render(<ReviewView lines={noLines} sessionId={sid} diff={diff} reviewed={reviewed} send={send} />);
     const requestChanges = await screen.findByRole("button", { name: /Request changes/ });
     expect((requestChanges as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
@@ -174,7 +239,15 @@ describe("ReviewView", () => {
 
   it("approves with ⌘↵, and a comment on a removed line says so", async () => {
     const send = vi.fn((_text: string) => {});
-    render(<ReviewView sessionId={sid} diff={() => Promise.resolve([changed])} reviewed={done} send={send} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        diff={() => Promise.resolve([changed])}
+        reviewed={done}
+        send={send}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
     fireEvent.change(box, { target: { value: "Fine to drop." } });
@@ -185,9 +258,35 @@ describe("ReviewView", () => {
     );
   });
 
+  it("keeps the drafts and says why when the session can't take the review", async () => {
+    const reviewed = vi.fn(done);
+    const send = () => {
+      throw new Error("The session isn't running");
+    };
+    render(
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        diff={() => Promise.resolve([changed])}
+        reviewed={reviewed}
+        send={send}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "Fine to drop." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
+    expect(screen.getByRole("alert").textContent).toBe("The review wasn't sent: The session isn't running");
+    expect(screen.getByText("Fine to drop.")).toBeTruthy();
+    expect(reviewed).not.toHaveBeenCalled();
+  });
+
   it("says so when the review went but Since my review didn't move", async () => {
     render(
       <ReviewView
+        lines={noLines}
         sessionId={sid}
         diff={() => Promise.resolve([changed])}
         reviewed={() => Promise.reject(new Error("git failed"))}

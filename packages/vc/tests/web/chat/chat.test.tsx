@@ -78,6 +78,26 @@ describe("chat over useChat and AG-UI", () => {
     expect(chatProps().focusSignal).toBe(1);
   });
 
+  it("a hidden view takes no keys: ⌘L goes to the shown session only", async () => {
+    const s = fakeSocket();
+    const session = testSession();
+    const { rerender } = render(<App session={session} chat={testChat} visible={false} />);
+    await tick();
+    await s.push(hello());
+    await tick();
+    const mod = detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true };
+    const pressL = () => {
+      fireEvent.keyDown(document.body, { key: "l", code: "KeyL", ...mod });
+      fireEvent.keyUp(document.body, { key: "l", code: "KeyL", ...mod });
+    };
+    pressL();
+    expect(chatProps().focusSignal).toBe(0);
+    rerender(<App session={session} chat={testChat} visible />);
+    await tick();
+    pressL();
+    expect(chatProps().focusSignal).toBe(1);
+  });
+
   it("streams text token by token into the column's messages", async () => {
     const s = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
