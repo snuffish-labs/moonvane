@@ -27,13 +27,13 @@ export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommen
       <header className="kd-comment-head">Suggested comment · draft, only you see it</header>
       {children}
       <footer className="kd-question-foot">
-        <Button variant="quiet" onClick={onDiscard}>
+        <Button variant="quiet" kbd="X" onClick={onDiscard}>
           Discard
         </Button>
-        <Button variant="secondary" onClick={onEdit}>
+        <Button variant="secondary" kbd="E" onClick={onEdit}>
           Edit
         </Button>
-        <Button variant="primary" onClick={onAdd}>
+        <Button variant="primary" kbd="A" onClick={onAdd}>
           Add
         </Button>
       </footer>

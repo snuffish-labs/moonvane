@@ -507,6 +507,79 @@ describe("the pull request inbox", () => {
     expect(screen.queryByText(/draft comment/)).toBeNull();
   });
 
+  it("offers Claude's suggested comments as drafts: A adds one, N goes to the next, X discards, and they stay handled", async () => {
+    const read = {
+      summary: "s",
+      order: [],
+      comments: [
+        { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
+        { path: "src/pay.ts", line: 40, text: "Log the retry count." },
+      ],
+    };
+    // Its own id: viewed marks are kept per pull request while the page lives.
+    const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
+    const open = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+      return screen.findByRole("article", { name: "src/pay.ts" });
+    };
+    render(
+      <PullsView
+        inbox={inbox}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    const file = await open();
+    // Under its line when the diff shows it; above the files when it doesn't.
+    expect(within(file).getByText("Retry declined cards too?")).toBeTruthy();
+    const others = screen.getByRole("region", { name: "Claude's other suggestions" });
+    expect(others.textContent).toContain("src/pay.ts, line 40");
+    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(2);
+
+    const review = screen.getByRole("region", { name: "Review !31" });
+    fireEvent.keyDown(review, { key: "a" });
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
+    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(1);
+
+    fireEvent.keyDown(review, { key: "n" });
+    expect(document.activeElement?.textContent).toContain("Log the retry count.");
+    fireEvent.keyDown(document.activeElement ?? review, { key: "x" });
+    expect(screen.queryByRole("region", { name: "Claude's other suggestions" })).toBeNull();
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+
+    // Back in the inbox and in again: handled suggestions don't come back for this push.
+    fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
+    await open();
+    expect(screen.queryByText("Suggested comment · draft, only you see it")).toBeNull();
+  });
+
+  it("adds a suggested comment as you edited it", async () => {
+    const read = { summary: "s", order: [], comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }] };
+    render(
+      <PullsView
+        inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(within(file).getByRole("button", { name: /Edit/ }));
+    const box = within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" });
+    fireEvent.change(box, { target: { value: "Should a declined card retry?" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(within(file).getByText("Should a declined card retry?")).toBeTruthy();
+    expect(within(file).queryByText("Retry?")).toBeNull();
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+  });
+
   it("drops the comment being written on Escape, and stays in the review", async () => {
     render(
       <PullsView

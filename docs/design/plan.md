@@ -374,7 +374,7 @@ Post.
      author, Reject; none preselected), sent to Azure DevOps only on Post.
    - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
-     - **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
+     - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
 
 ## Ideas
