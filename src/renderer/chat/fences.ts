@@ -3,6 +3,19 @@ const FENCE = /^ {0,3}(`{3,})\s*([^`\s]*)[^`]*$/;
 
 export type Segment = { kind: "text"; text: string } | { kind: "code"; lang: string | null; code: string };
 
+/** True when the text ends inside a ``` block that isn't closed yet, so Enter adds a line instead of sending. */
+export function insideOpenFence(textBeforeCaret: string): boolean {
+  let open: number | null = null;
+  for (const line of textBeforeCaret.split("\n")) {
+    const fence = FENCE.exec(line);
+    const ticks = fence?.[1]?.length ?? 0;
+    if (!fence) continue;
+    if (open === null) open = ticks;
+    else if (ticks >= open && !fence[2]) open = null;
+  }
+  return open !== null;
+}
+
 type Open = { ticks: number; lang: string | null; lines: string[] };
 
 /**

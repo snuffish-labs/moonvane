@@ -130,6 +130,8 @@
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
   --output-h: 240px; /* a `! <cmd>` output before it scrolls */
+  --composer-h: 160px; /* the message box before it scrolls */
+  --menu-h: 260px; /* the slash command menu before it scrolls */
 
   /* Shape */
   --radius-0: 0;

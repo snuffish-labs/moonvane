@@ -399,3 +399,85 @@
   font-size: var(--text-xs);
   text-align: center;
 }
+
+/* The message box (DESIGN.md "Message box"). */
+.kd-composer {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+  background: var(--surface);
+}
+.kd-composer-box {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(2 * var(--control-md));
+  max-height: var(--composer-h);
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-composer-box::placeholder {
+  color: var(--fg-3);
+}
+.kd-composer-box:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--rule));
+}
+.kd-composer[data-shell] .kd-composer-box {
+  border-color: var(--warning);
+  outline-color: var(--warning);
+  font-family: var(--font-mono);
+}
+.kd-composer-hint {
+  margin-top: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-composer-hint[data-shell] {
+  color: var(--warning);
+}
+
+.kd-menu {
+  box-sizing: border-box;
+  width: var(--anchor-width);
+  max-height: min(var(--menu-h), var(--available-height));
+  padding: var(--space-1);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  overflow-y: auto;
+}
+.kd-menu-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-menu-item[data-highlighted] {
+  background: var(--surface-high);
+}
+.kd-menu-name {
+  flex: none;
+  font-family: var(--font-mono);
+}
+.kd-menu-hint {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-menu-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

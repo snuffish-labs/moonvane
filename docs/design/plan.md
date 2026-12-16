@@ -77,6 +77,11 @@ every test green. M1 builds on it.
           - [x] **0d4c2a3. The user's message.** The user's text with its code blocks, pasted images and their viewer,
             `!` command output and notices.
         - **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
+          Two PRs; `⌘L` comes with the chat column, which owns the window's keys:
+          - [x] **0d4c2b1. The message box.** Enter to send, new lines, ``` blocks, the `/` command menu, `!` shell
+            mode, and Arrow Up and Down through sent messages.
+          - **0d4c2b2. Pasted images.** Paste or drop images: scaled to Claude's limits, shown as removable
+            thumbnails, sent with the next message.
         - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
           stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1

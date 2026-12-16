@@ -139,7 +139,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, Settings window 1120×800 with a 232px section list. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), and a `! <cmd>` output at most 240px tall (`--output-h`) before it scrolls.
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, Settings window 1120×800 with a 232px section list. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`) and the slash command menu at most 260px (`--menu-h`) before they scroll.
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -248,6 +248,12 @@ A card for an `AskUserQuestion` or an approval.
 - A `! <cmd>` result: mono `--text-xs` `--fg-2` on `--surface`, 1px `--line` edge, `--radius-1`; "(no output)" when empty. A failure adds its reason (exit code, stopped, did not finish) in `--error`, and the edge turns `--error`.
 - Notices ("Stopped.") are centred `--text-xs` in `--fg-2`.
 - Tool lines: mono `--text-xs` in `--fg-2`, `tool · detail` cut at 120 characters, after a 12px mark: the done or idle ring, the still Spark while running (the Working line holds the region's one spinner), `✗` and `--error` text when it failed. Three or more calls in a row fold into `n tool calls · Read 2, Bash`, with failures and the running call in the summary.
+
+### Message box
+
+- On `--surface` under a `--line` rule, inset `--space-2` `--space-3` `--space-3`. The box: `--surface-raised`, 1px `--line-control` edge, `--radius-1`, at least two control heights tall, growing to `--composer-h`; focus is the 2px `--focus` outline inside the edge. Placeholder "Message Claude…" in `--fg-3`.
+- A hint line under it in `--text-xs` `--fg-2`: `/ commands · ! shell · ↑ earlier messages`. In shell mode (`!` first) the box is mono with a `--warning` edge and outline, and the hint says what shell mode does, in `--warning`.
+- The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row fills `--surface-high`.
 
 ### Dialog
 
