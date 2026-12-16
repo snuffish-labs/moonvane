@@ -367,7 +367,9 @@ Post.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
    - ✓ **T1.** Teammates' threads in the review view: each under the line it is on, the rest (the whole pull
      request, a file, a line the diff doesn't show) above the files, with its state.
-   - **T2.** Your own draft comments on a pull request's lines, only you see them, kept until posted.
+   - ✓ **T2.** Your own draft comments on a pull request's lines (the + beside a line, as in a session's review), only
+     you see them, kept per pull request in the window's own storage across reloads and launches. A draft written before
+     the author's latest push waits above the files, since its line may hold other code now.
    - **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
      author, Reject; none preselected), sent to Azure DevOps only on Post.
    - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
