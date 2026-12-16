@@ -807,7 +807,24 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">A TEAMMATE'S PULL REQUEST</h2>
       <div className="gallery-review">
         <PullReview
-          pull={pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0)}
+          pull={{
+            ...pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
+            firstRead: {
+              state: "read",
+              read: {
+                summary: "",
+                order: [],
+                comments: [
+                  {
+                    path: "src/ui/components/Spark.tsx",
+                    line: 12,
+                    text: "The label is fixed: should it name what Claude is working on?",
+                  },
+                  { path: "src/ui/components/Spark.tsx", line: 40, text: "Is the reduced-motion case covered?" },
+                ],
+              },
+            },
+          }}
           diff={() => Promise.resolve(changes)}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           now={HOME_NOW}

@@ -293,3 +293,12 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* Claude's suggested comments on a teammate's pull request: N moves the focus to the next one. */
+.kd-review-suggestion {
+  margin: var(--space-1) 0;
+  border-radius: var(--radius-2);
+}
+.kd-review-suggestion:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
