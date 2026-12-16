@@ -142,6 +142,27 @@ describe("Sessions", () => {
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
 
+  it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
+    const { sessions, forked, lists } = setup();
+    const a = sessions.start("/work/a", "plan");
+    const b = sessions.start("/work/b", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    for (const p of forked) p.ready();
+    await Promise.all([a, b]);
+    const seen = lists.length;
+    forked[0]?.emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(lists.length).toBe(seen + 1);
+    await sessions.stop("2");
+    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan" }]);
+  });
+
+  it("starts a session that goes on with a Claude Code session", async () => {
+    const { sessions, last, starts } = setup();
+    const started = sessions.start("/work/a", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    last().ready();
+    await started;
+    expect(starts).toEqual([{ resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null }]);
+  });
+
   it("errors on a session it doesn't know", async () => {
     const { sessions } = setup();
     expect(() => sessions.stop("9")).toThrow("No session 9");

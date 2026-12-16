@@ -1,0 +1,44 @@
+// The sessions open when Klådler last ran (plan M2, sessions that survive): main keeps them in a file in its profile
+// and resumes each one on launch. No Electron import, so tests read and write real files.
+
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { SESSION_ID } from "@kladler/core";
+import type { PermissionMode } from "@kladler/core/protocol";
+import { modeOf } from "./shell.js";
+
+export type OpenSession = {
+  cwd: string;
+  /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
+  resume: string | null;
+  mode: PermissionMode | null;
+};
+
+/** The saved list; none when the file isn't there yet. Throws on a file that isn't a list of sessions. */
+export async function readOpenSessions(file: string): Promise<OpenSession[]> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error(`${file} is not a list of sessions`);
+  return data.map((item: unknown) => openSessionOf(item, file));
+}
+
+/** Replaces the saved list in one step, so a crash mid-write leaves the old list, not half a file. */
+export async function writeOpenSessions(file: string, list: OpenSession[]): Promise<void> {
+  const tmp = `${file}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(list, null, 2)}\n`);
+  await rename(tmp, file);
+}
+
+function openSessionOf(item: unknown, file: string): OpenSession {
+  const { cwd, resume, mode } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
+  if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
+  if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
+    throw new Error(`${file}: "${String(resume)}" is not a session id`);
+  }
+  return { cwd, resume, mode: modeOf(mode) };
+}
