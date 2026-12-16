@@ -470,6 +470,15 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Performance budgets:** startup time and memory per session measured in CI, with a budget that fails the build.
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+- **Handoffs between phases,** drawn on page *I · Handoffs between phases* of the
+  [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC): run a plan as a chain of sessions, one per phase. At a
+  phase's end Claude writes a handoff (goal, done, decisions and why, what didn't work, next steps, files to read
+  first, open questions), Klådler adds what it checks itself (branch, tests, PR), you edit it, and the next phase
+  starts as a fresh session with the handoff as its first message. A plan strip and a context meter
+  (`getContextUsage()`) suggest when to hand off; the chain shows as one sidebar row and in History, and "Ask phase N"
+  resumes an earlier session as a fork. Slices if planned: H1 hand off by hand, H2 plans and phases, H3 the chain,
+  H4 hands off on its own. Snuffish decided (2026-12-16): handoffs are saved in the repo but git-ignored, and by
+  default the next phase starts on its own, showing the handoff at the top with Stop and Edit.
 
 ## Open questions
 
