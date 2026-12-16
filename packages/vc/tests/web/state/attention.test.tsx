@@ -307,7 +307,7 @@ describe("alerts in the app", () => {
     return { push: (m: unknown) => act(() => push(m)) };
   }
 
-  it("counts a card in the title of a hidden tab, not the hello's replay, and has the bell in the bar", async () => {
+  it("counts a card in the title of a hidden tab, not the hello's replay", async () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
@@ -316,8 +316,6 @@ describe("alerts in the app", () => {
     expect(document.title).toBe(TITLE);
     await sock.push({ type: "card", card: approval("a2") });
     expect(document.title).toBe(`(1) ${TITLE}`);
-    // Alerts live in the ⋯ menu, in the strip and in the drawer header.
-    expect(screen.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0);
     show();
     expect(document.title).toBe(TITLE);
   });

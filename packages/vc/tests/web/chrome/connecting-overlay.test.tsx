@@ -57,13 +57,10 @@ describe("connecting overlay", () => {
     // The page under it, the chat column too, takes no clicks, focus or keys.
     expect(body().hasAttribute("inert")).toBe(true);
     expect(document.querySelector(".rail")?.closest("[inert]")).toBe(body());
-    // The overlay keeps Back to CLI within reach.
-    expect(screen.getAllByRole("button", { name: /Back to CLI/ }).length).toBeGreaterThan(0);
 
     await sock.push({ type: "auth", auth: "subscription" });
     expect(overlay()).toBeNull();
     expect(body().hasAttribute("inert")).toBe(false);
-    expect(screen.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0);
   });
 
   it("a failed start shows the server's reason and a Back to CLI button that asks first", async () => {

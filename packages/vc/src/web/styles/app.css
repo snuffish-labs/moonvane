@@ -776,21 +776,8 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 
 /* App shell: a 44 px strip left of the chat drawer, no full-width bar on the desktop. */
 .body { position: relative; }
-.rail-strip { flex: 0 0 44px; width: 44px; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-2) 0; background: var(--surface); border-right: var(--rule) solid var(--line); }
-.rail-strip > .spacer { flex: 1 1 0; }
-.strip-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-half); min-height: var(--control-md); padding: var(--space-1) 0; background: transparent; color: var(--fg); border: 0; border-radius: var(--radius-1); font-size: var(--text-sm); line-height: 1; }
-.strip-btn:hover:not(:disabled), .strip-btn[aria-expanded="true"], .strip-btn.pressed { background: var(--surface-raised); }
-.strip-btn:disabled { color: var(--fg-disabled); }
-.strip-unread { color: var(--pick); font: var(--text-xs)/1 var(--font-mono); }
-.strip-status { display: flex; align-items: center; justify-content: center; height: var(--control-md); font-size: var(--text-md); line-height: 1; cursor: default; }
-.strip-status.ok { color: var(--success); }
-.strip-status.wait { color: var(--fg-2); }
-.strip-status.bad { color: var(--error); }
-.strip-btn .kbd { margin: 0; }
-.more-pop { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; }
-.more-action { justify-content: space-between; width: 100%; }
 .stage-banner { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: var(--warning-surface); color: var(--warning); font-size: var(--text-sm); }
-.latest-line { position: absolute; left: calc(44px + var(--space-4)); bottom: var(--space-4); z-index: 5; width: 340px; max-width: calc(100% - 44px - var(--space-8)); display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); }
+.latest-line { position: absolute; left: var(--space-4); bottom: var(--space-4); z-index: 5; width: 340px; max-width: calc(100% - var(--space-8)); display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); }
 .latest-who { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--fg-3); font: var(--text-xs)/var(--leading-xs) var(--font-mono); }
 .latest-x { background: transparent; border: 0; color: var(--fg-3); padding: 0 var(--space-1); }
 .latest-text { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--fg); font-size: var(--text-base); }
@@ -798,7 +785,6 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .starter-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) 0; }
 .starter-chips .btn-ghost { border-radius: var(--radius-1); }
 .composer-hint { margin-top: var(--space-1); color: var(--fg-3); font-size: var(--text-xs); }
-.more-pop .more-action, .more-pop button.more-action:has(> .kbd) { justify-content: space-between; }
 
 /* App shell, pane: one toolbar, the always-open strip, a dotted stage with a floating view pill, and the docked inspector. */
 .pane-toolbar { justify-content: flex-start; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
@@ -820,6 +806,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 /* DEPARTURE: dots on the 16px grid instead of ruled lines. */
 .stage-wrap > .frame-stage { padding: var(--space-4); background-image: radial-gradient(var(--line-frame) 1px, transparent 1px); background-size: 16px 16px; background-position: 0 0; }
 .frame-stage.zoomed { overflow: auto; }
+.view-more { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--rule) solid var(--line); }
 .pane-view.view-menu { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-2); padding: var(--space-1); }
 /* The inspector docks at the stage's right as its own column (Klådler's *Review a screen* board); below 1200px it floats and folds to a chip. */
 .inspector.sfoot { flex: none; width: var(--inspector); overflow: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-2); padding: var(--space-4); background: var(--surface); color: var(--fg); border-left: var(--rule) solid var(--line); }

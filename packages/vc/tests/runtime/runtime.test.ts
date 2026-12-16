@@ -245,7 +245,7 @@ describe("src/runtime: result shape", () => {
     const rt = install(document, (m) => posted.push(m));
     click($('[data-choice="b"]'));
     const last = () => posted.filter((m) => m.type === "state").at(-1) as { summary: string };
-    expect(last().summary).toBe("Picked: One-line bar · 1 slider");
+    expect(last().summary).toBe("Picked: B\u00a0·\u00a0One-line bar · Follows the recommendation · 1 slider");
     expect(last().summary).not.toContain("field");
 
     expect(document.body.classList.contains("vc-has-comments")).toBe(false);
@@ -268,6 +268,12 @@ describe("src/runtime: summarize", () => {
     expect(summarize({ ...empty, choices: ["Toolbar"], comments: [{ selector: "a", note: "b" }] }, false)).toBe("Picked: Toolbar · 1 comment");
     expect(summarize({ ...empty, sliders: { a: 1, b: 2 }, comments: [{ selector: "a", note: "" }, { selector: "b", note: "" }] }, true)).toBe("Rank set · 2 sliders · 2 comments");
     expect(summarize(empty, false)).toBe("Nothing picked yet");
+  });
+  it("says when the picks are exactly Claude's recommendation", () => {
+    const empty = { choices: [], fields: {}, ranks: {}, sliders: {}, comments: [] };
+    expect(summarize({ ...empty, choices: ["b"] }, false, undefined, ["b"])).toBe("Picked: b · Follows the recommendation");
+    expect(summarize({ ...empty, choices: ["a"] }, false, undefined, ["b"])).toBe("Picked: a");
+    expect(summarize({ ...empty, choices: ["a", "b"] }, false, undefined, ["b"])).toBe("Picked: a, b");
   });
   it("selectorFor prefers a unique id", () => {
     document.body.innerHTML = SCREEN;

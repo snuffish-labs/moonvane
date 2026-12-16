@@ -54,33 +54,6 @@ describe("Markdown replies", () => {
   });
 });
 
-describe("usage meter", () => {
-  it("shows context and the fullest plan limit, with details on click", async () => {
-    const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
-    await tick();
-    await s.push(hello);
-    await s.push({
-      type: "usage",
-      usage: {
-        model: "claude-opus-5-5",
-        context: { tokens: 46_000, max: 200_000, percent: 23 },
-        costUsd: 0.42,
-        tokens: { input: 1200, output: 800, cacheRead: 40_000, cacheWrite: 5000 },
-        turns: 3,
-        lastTurnMs: 8400,
-        rateLimits: [
-          { window: "seven_day", utilization: 12, resetsAt: null, status: "allowed" },
-          { window: "five_hour", utilization: 41, resetsAt: null, status: "allowed" },
-        ],
-      },
-    });
-    await tick();
-    // Klådler's title and status bars show the session; the strip's status symbol carries it in its tooltip.
-    expect(document.querySelector(".strip-status")?.getAttribute("title")).toContain("ctx 23%");
-  });
-});
-
 describe("quotes", () => {
   it("quotes each line and starts on its own paragraph", () => {
     expect(quoteBlock("a\nb")).toBe("> a\n> b\n\n");

@@ -14,8 +14,6 @@ import { partText } from "./chat/ChatItem";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
 import { badgeOf, TopBar } from "./chrome/TopBar";
-import { RailStrip } from "./chrome/RailStrip";
-import { MoreMenu } from "./chrome/MoreMenu";
 import { PhoneBar, type PhoneTab } from "./chrome/PhoneBar";
 import { BodyLayout } from "./panes/BodyLayout";
 import { PHONE_QUERY, useMediaQuery } from "./state/useMediaQuery";
@@ -43,8 +41,8 @@ import { ContractChip, contractLine } from "./chrome/ContractChip";
 import { modelLabel, SessionMenu } from "./chrome/SessionMenu";
 import { usageLine } from "./chrome/UsageMeter";
 
-/** What the app keeps of the chat: the reply count (the strip's unread) and the last reply (the latest line). */
-export type ChatInfo = { replies: number; latest: string };
+/** What the app keeps of the chat: the last reply, for the latest line. */
+export type ChatInfo = { latest: string };
 
 /** Starter chips in an empty chat: each puts a skill command in the composer. */
 const STARTERS: [string, string][] = [
@@ -68,7 +66,7 @@ function Rail(props: {
   sendScreen: () => Promise<void>;
   attachments: Attachments;
   focusSignal: number;
-  /** Reports the assistant replies so far and the last one, for the strip's unread count and the latest line. */
+  /** Reports the last assistant reply, for the latest line. */
   onChatInfo?: (info: ChatInfo) => void;
   /** Klådler's chat column, which renders the conversation, the cards and the message box. */
   chat: ChatSlot;
@@ -79,7 +77,7 @@ function Rail(props: {
   useEffect(() => {
     const replies = messages.filter((m) => m.role === "assistant");
     const last = replies[replies.length - 1];
-    onChatInfo?.({ replies: replies.length, latest: last ? partText(last).trim() : "" });
+    onChatInfo?.({ latest: last ? partText(last).trim() : "" });
   }, [messages, onChatInfo]);
   const working = state.busy && !state.cards.length && !state.screen;
   const stop = () => send({ type: "interrupt" });
@@ -302,13 +300,8 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
     if (cardCount > seenCards.current) setMaximized(false);
     seenCards.current = cardCount;
   }, [cardCount]);
-  // The strip's unread count: assistant replies since the drawer closed. The latest line shows the last one.
-  const [chatInfo, setChatInfo] = useState<ChatInfo>({ replies: 0, latest: "" });
-  const [seenReplies, setSeenReplies] = useState(0);
-  useEffect(() => {
-    if (!maximized) setSeenReplies(chatInfo.replies);
-  }, [maximized, chatInfo.replies]);
-  const unread = maximized ? Math.max(0, chatInfo.replies - seenReplies) : 0;
+  // While the chat is hidden, the latest line shows Claude's last reply.
+  const [chatInfo, setChatInfo] = useState<ChatInfo>({ latest: "" });
   const [latestHidden, setLatestHidden] = useState(false);
   useEffect(() => {
     if (state.busy) setLatestHidden(false);
@@ -551,35 +544,10 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
 
   const badge = badgeOf(state.stopped, state.auth);
   const exportNote = state.exported?.error ? `Export failed: ${state.exported.error}` : state.exported?.path ? `Downloaded; also saved at ${state.exported.path}` : undefined;
-  const moreMenu = (className: string) => (
-    <MoreMenu
-      className={className}
-      settings={state.settings && state.threadId ? state.settings : null}
-      currentModel={state.usage.model}
-      disabled={!live || !state.connected}
-      send={send}
-      onExport={exportSession}
-      exporting={state.exported?.pending}
-      exportNote={exportNote}
-      onHistory={state.threadId ? openHistory : undefined}
-      onShortcuts={() => setShowShortcuts(true)}
-    />
-  );
-  const statusTitle = [badge.text, state.usage.model, state.usage.context ? `ctx ${state.usage.context.percent}%` : null].filter(Boolean).join(" · ");
-  const strip = (
-    <RailStrip
-      drawerOpen={!maximized}
-      onToggleDrawer={() => setMaximized((m) => !m)}
-      unread={unread}
-      badge={badge}
-      stopped={state.stopped}
-      statusTitle={statusTitle}
-      menu={moreMenu("strip-btn strip-more")}
-      backPressed={confirming}
-      backDisabled={state.stopped}
-      returnTo={state.context?.returnTo}
-      onBack={() => setConfirming(true)}
-    />
+  const exportButton = (
+    <button className="mode-off" onClick={exportSession} disabled={state.exported?.pending} title={exportNote ?? "Save every screen, your picks, comments, scores and contracts as one HTML file to share"}>
+      {state.exported?.pending ? "⇩ Exporting…" : "⇩ Export"}
+    </button>
   );
   const contractChip = state.contract ? <ContractChip contract={state.contract} onSave={(screen) => send({ type: "save-decision", screen })} /> : undefined;
   // Across the top of the stage: the connection lost, the session stopped, or not on a subscription.
@@ -675,7 +643,6 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
           split={split}
           maximized={maximized}
           inert={Boolean(connecting)}
-          strip={strip}
           banner={banner}
           latest={latest}
           rail={
@@ -732,6 +699,7 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
               onFrameKey={onFrameKey}
               maximized={maximized}
               contract={contractChip}
+              exportButton={exportButton}
               offline={!state.connected}
               draftKey={state.screen?.id === active.id && state.threadId ? screenDraftKey(state.threadId, active.file) : undefined}
               onAccept={state.screen ? () => void acceptScreen() : undefined}

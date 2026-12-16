@@ -51,6 +51,9 @@ it.skipIf(!canRun)("writes C-session beside its board in Mocha and Latte", async
   hub.setAuth("subscription");
   void hub.screens.show("headers.html", HEADERS);
   await frame(page).getByText("Tabbed header").waitFor();
+  // The board shows B picked, the recommendation, so the inspector names it.
+  await frame(page).getByText("Split header").click();
+  await expect.poll(() => page.locator(".insp-rows").innerText()).toContain("Follows the recommendation");
   mkdirSync(out, { recursive: true });
   for (const [mode, colorScheme] of [["mocha", "dark"], ["latte", "light"]] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
