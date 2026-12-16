@@ -1,0 +1,88 @@
+# Getting started
+
+This tutorial takes you from a fresh clone to a session that has asked you something, changed a file, and had its
+change reviewed. It takes about ten minutes. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘.
+
+## What you need
+
+- Node 22 (the version in `.nvmrc`) and git.
+- Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
+- A folder to try it on: a small git repository you don't mind Claude editing.
+
+## 1. Sign in with your subscription
+
+Sessions use your Claude subscription, not an API key. Make a token and save it where Klådler reads it:
+
+1. Run `claude setup-token` and copy the token it prints.
+2. Save it in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`.
+3. Run `chmod 600 ~/.claude/settings.api-key.json`.
+
+Claude Code never passes this token to the commands it runs, which is why it lives in its own file.
+
+## 2. Build and start Klådler
+
+From the repository root:
+
+```sh
+npm ci
+npm run vc:build
+npm start
+```
+
+The first time, Klådler asks for a project folder. Press Cancel: this tutorial starts from home instead.
+
+You should see **What should Claude work on?** with a message box, and three setup checks at the foot of the sidebar.
+Each check should show a tick:
+
+- **Claude Code found, signed in.** If it says "not found" or "not signed in", hover it for what to do.
+- **Visual Companion ready.** If not, run `npm run vc:build` again.
+- **Alerts.** An unsigned build on a Mac shows "Dock badge (unsigned build)" without a tick. That is expected: the
+  Dock badge and a bounce stand in for notifications until the app is packaged.
+
+## 3. Start a session
+
+1. Press **Choose folder…** (⌘O) and pick your test repository. A folder you worked in with Claude Code before is
+   also listed under home's message box: **Start here** on its row picks it.
+2. Type a small task that needs a command, for example: "Add a short CONTRIBUTING.md, then run the tests."
+3. Press **Start** (⌘↵).
+
+If the folder has its own hooks, MCP servers or project settings, Klådler shows what trusting it would load first.
+Read it, then press **Trust and load** (⌘↵) or **User settings only**.
+
+A row for the session appears under `SESSIONS` in the sidebar, and its chat opens beside the stage. The status bar
+at the bottom says what the session is doing.
+
+## 4. Answer from Needs you
+
+When Claude wants to run a command, it asks first. The approval shows in the chat, and the session's row and the
+sidebar's **Needs you** count say something waits on you.
+
+1. Press ⌘0 to open **Needs you**. The oldest card is open; the rest are folded to rows.
+2. Read the command, then press ⌘↵ to allow it.
+3. Press ⌘J to go to the next card that waits, if there is one.
+
+Needs you gathers the cards of every session, so with several sessions running you answer them all from one place.
+Hide the window and a new card still reaches you through the Dock badge.
+
+## 5. Review what Claude changed
+
+Once Claude has written the file:
+
+1. Go back to the session (⌘1 shows the first one) and press ⇧⌘R for its **Review** tab.
+2. Pick a scope at the top. **Since my review** shows everything since you last approved; **This turn** only the
+   latest reply's changes.
+3. Read each file and press V to mark it viewed. To ask for a change on a line, press **+** beside it and write a
+   comment.
+4. Press **Approve** (⌘↵), or **Request changes** (⇧⌘↵) to send your comments to Claude as one message.
+
+## 6. Quit and come back
+
+Quit Klådler (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
+included, since each one resumes its Claude Code session.
+
+## Where to go next
+
+- Press `?` in the window for every key it answers to.
+- [The design base](../design/README.md) describes each view and what it must do.
+- [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the
+  stage beside the chat.

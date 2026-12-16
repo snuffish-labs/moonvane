@@ -7,7 +7,7 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 
 | Kind | Answers | Pages |
 | --- | --- | --- |
-| Tutorial | "Show me how to start." | The [README](../README.md): run Klådler from source or install a build. |
+| Tutorial | "Show me how to start." | [Getting started](guide/getting-started.md): from a fresh clone to a reviewed change. The [README](../README.md): run Klådler from source or install a build. |
 | How-to | "How do I do this?" | [Development](development.md): how a change gets from the plan to `main`. [Board renders](design/boards/README.md): render a board again. |
 | Reference | "What exactly is this?" | [Architecture › Pieces](architecture.md#pieces): each process, file, setting and IPC channel. [DESIGN.md](../DESIGN.md): tokens and components. [AGENTS.md](../AGENTS.md): the rules for a change. |
 | Explanation | "Why is it like this?" | [Architecture](architecture.md): the processes and why main holds a tab. [Decisions](decisions/README.md): one record per choice someone could question, with its status. |
@@ -15,7 +15,8 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 
 ## By reader
 
-- **Using Klådler.** Install or run it from the [README](../README.md). What each view does is in the
+- **Using Klådler.** Start with [Getting started](guide/getting-started.md), or install a build from the
+  [README](../README.md). What each view does is in the
   [design base](design/README.md).
 - **Changing Klådler.** Read [AGENTS.md](../AGENTS.md), then [development.md](development.md) for the life cycle and
   the definition of done, then [architecture.md](architecture.md) for who owns what. Find your step in
