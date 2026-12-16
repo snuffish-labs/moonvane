@@ -101,6 +101,8 @@ interface ComposerProps {
   attachments: readonly Attachment[];
   onAttach: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
+  focusSignal: number;
 }
 
 /**
@@ -129,6 +131,13 @@ export function Composer(props: ComposerProps) {
     onSend(value);
   };
   const shell = /^\s*!/.test(value);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || props.focusSignal === 0) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [props.focusSignal]);
 
   // The box grows with its text; CSS caps it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the height follows the value React just wrote.

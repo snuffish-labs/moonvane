@@ -1,9 +1,47 @@
 // The types Klådler sees for `visual-companion/session-view`. Klådler's stricter tsconfig doesn't check vc's web
-// source, so these are its whole view of it; session-view.tsx must keep matching it.
+// source, so these are its whole view of it; session-view.tsx and chat-slot.ts must keep matching it.
+import type { UIMessage } from "@tanstack/ai";
+import type { ReactNode } from "react";
+
 /** A window's connection to its session and the state reduced from it. */
 export declare interface Session {
   open(): void;
   close(): void;
 }
 export declare function createSession(): Session;
-export declare function mountSessionView(el: HTMLElement, session: Session): void;
+
+/** A pasted image waiting to go with the next message. */
+export declare interface SlotAttachment {
+  id: string;
+  mimeType: string;
+  data: string;
+}
+
+/** What vc's view hands Klådler's chat column; see chat-slot.ts. */
+export declare interface ChatSlotProps {
+  header: ReactNode;
+  messages: readonly UIMessage[];
+  busy: boolean;
+  working: boolean;
+  live: boolean;
+  draft: string;
+  setDraft: (text: string) => void;
+  send: (text: string) => void;
+  stop: () => void;
+  rewind: ((message: UIMessage) => void) | undefined;
+  commands: { name: string; description: string; argumentHint: string }[];
+  history: string[];
+  attachments: SlotAttachment[];
+  attach: (files: File[]) => void;
+  removeAttachment: (id: string) => void;
+  focusSignal: number;
+  starters: [string, string][];
+  cards: ReactNode;
+  subagents: ReactNode;
+}
+
+export declare function mountSessionView(
+  el: HTMLElement,
+  session: Session,
+  chat: (props: ChatSlotProps) => ReactNode,
+): void;

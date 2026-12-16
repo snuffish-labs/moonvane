@@ -90,12 +90,14 @@ every test green. M1 builds on it.
             `SessionNote`), following new output only while the reader is at the bottom, the Working line (the
             region's one Twinkle spinner, phase, elapsed time and Stop) and the empty chat's starter chips, as
             Klådler components with tests and gallery entries.
-          - **0d4c2c2. The chat slot.** vc's session view takes a `chat` render function from Klådler, typed in
+          - [x] **0d4c2c2. The chat slot.** vc's session view takes a `chat` render function from Klådler, typed in
             `session-view.api.d.ts`: vc hands it what it still owns (the draft and its setter, so the screen's Send
-            and quotes keep working, `send`, busy and live state, slash commands, the attachments, and its cards,
-            subagent bar and drawer header as rendered nodes), and Klådler returns the column: `useChat` on the
-            session's chat stream, the chat log and the message box with `⌘L`. vc's own `Rail` and chat
-            components stay only for its browser page, and go with it in 0d5.
+            and quotes keep working, `send`, busy and live state, slash commands, the attachments, the messages
+            and a focus signal for `⌘L`, and its cards, subagent bar and drawer header as rendered nodes), and
+            Klådler returns the column (`ChatColumn`): the chat log and the message box. `useChat` stays in vc
+            for now, because the screen's Send and the strip's unread count read the same stream; it moves with
+            the layout in 0d4d. vc's own `Rail` and chat components stay only for its browser page, and go with it
+            in 0d5.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
         `Card` and `QuestionCard`, answered over the same session; vc's card views go.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers

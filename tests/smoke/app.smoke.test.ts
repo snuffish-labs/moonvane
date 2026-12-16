@@ -44,6 +44,13 @@ describe("the built app", () => {
       .toBeGreaterThan(0);
   }, 60_000);
 
+  it("shows Klådler's own chat column in vc's session view", async () => {
+    const page = await app.firstWindow();
+    await expect.poll(() => page.evaluate("!!document.querySelector('.rail .kd-column .kd-chat')")).toBe(true);
+    // vc's own chat and message box are gone, not hidden beside it.
+    expect(await page.evaluate("document.querySelectorAll('.rail .chat, .rail .compose').length")).toBe(0);
+  }, 30_000);
+
   it("runs vc's session in a utility process of its own", async () => {
     const utilities = await app.evaluate(({ app }) =>
       app

@@ -13,7 +13,7 @@ afterEach(cleanup);
 const command = (name: string, description = ""): SlashCommandInfo => ({ name, description, argumentHint: "" });
 const commands = [command("review", "Review the diff"), command("compact"), command("code-review"), command("init")];
 
-function Box({ history = [], start = "" }: { history?: string[]; start?: string }) {
+function Box({ history = [], start = "", focus = 0 }: { history?: string[]; start?: string; focus?: number }) {
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -21,6 +21,7 @@ function Box({ history = [], start = "" }: { history?: string[]; start?: string 
       attachments={images.attachments}
       onAttach={(files) => void images.attach(files)}
       onRemoveAttachment={images.remove}
+      focusSignal={focus}
       value={value}
       onChange={setValue}
       onSend={sent}
@@ -101,6 +102,14 @@ describe("Composer", () => {
     key("ArrowDown");
     await act(() => new Promise(requestAnimationFrame));
     expect(box().value).toBe("draft");
+  });
+
+  it("takes focus with the caret at the end when the focus signal changes, and not on the first render", () => {
+    const { rerender } = render(<Box start="draft" />);
+    expect(document.activeElement).not.toBe(box());
+    rerender(<Box start="draft" focus={1} />);
+    expect(document.activeElement).toBe(box());
+    expect(box().selectionStart).toBe("draft".length);
   });
 
   it("says when a ! line runs in the shell", () => {

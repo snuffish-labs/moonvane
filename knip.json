@@ -6,7 +6,7 @@
         "src/main.ts",
         "src/preload.cts",
         "src/ui/gallery/main.tsx",
-        "src/renderer/main.ts",
+        "src/renderer/main.tsx",
         "tests/smoke/**/*.smoke.test.ts",
         "tests/visual/**/*.visual.test.ts",
         "scripts/hooks/*.mjs"
