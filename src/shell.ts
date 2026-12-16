@@ -29,6 +29,25 @@ export function projectFolder(dir: string, base: string): string {
   return path;
 }
 
+/** vc's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
+const START_FLAGS = new Set(["--fork", "--brief", "--continue", "--force"]);
+const TAKES_VALUE = new Set(["--fork", "--brief"]);
+
+/**
+ * vc's arguments for restarting a session in place (plan 7b): the launch's own (`--permission-mode` and the rest),
+ * without the ones that start it from somewhere, and `--resume` with the Claude Code session it last ran.
+ */
+export function resumeArgs(extra: readonly string[], sessionId: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < extra.length; i++) {
+    const arg = extra[i] ?? "";
+    const flag = arg.split("=")[0] ?? arg;
+    if (!START_FLAGS.has(flag)) out.push(arg);
+    else if (TAKES_VALUE.has(flag) && !arg.includes("=")) i++;
+  }
+  return [...out, "--resume", sessionId];
+}
+
 /** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;

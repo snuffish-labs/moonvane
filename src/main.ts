@@ -38,6 +38,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
+  resumeArgs,
   shouldNotify,
   staysInWindow,
   vcHost,
@@ -121,8 +122,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   return new Sessions(
     (cwd, resume) => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
-      // A restart goes on with the conversation the process last ran, not the command line's (plan 7b).
-      return utilityProcess.fork(host, resume ? ["--resume", resume] : extra, {
+      // A restart goes on with the conversation the process last ran, not where the launch started it (plan 7b).
+      return utilityProcess.fork(host, resume ? resumeArgs(extra, resume) : extra, {
         cwd,
         stdio: "pipe",
         serviceName: "vc session",

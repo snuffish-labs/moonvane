@@ -8,6 +8,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
+  resumeArgs,
   shouldNotify,
   staysInWindow,
   vcHost,
@@ -30,6 +31,18 @@ describe("shell.ts", () => {
     expect(projectFolder(base, "/elsewhere")).toBe(base);
     expect(() => projectFolder("my-app", base)).toThrow(`The project folder ${join(base, "my-app")} does not exist.`);
     expect(() => projectFolder("notes.txt", base)).toThrow("is a file, not a folder");
+  });
+
+  it("restarts a session with the launch's settings, resuming it in place instead of where it first started", () => {
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    expect(resumeArgs(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"], id)).toEqual([
+      "--permission-mode",
+      "plan",
+      "--return-to=desktop",
+      "--resume",
+      id,
+    ]);
+    expect(resumeArgs(["--fork=abc", "--continue", "--force"], id)).toEqual(["--resume", id]);
   });
 
   it("keeps only vc's origin in the window and hands http(s) links out", () => {
