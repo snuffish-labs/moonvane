@@ -328,15 +328,25 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 /** A handoff main is writing for the handoff sheet (HO1c): the session's id and main's answer to come. */
 type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
 
+/** The Session menu's Run as phases: a new session in `cwd` on its plan's next phase; a failure goes to the status bar. */
+function runPlan(cwd: string, started: (id: string, message: string) => void, notice: (text: string) => void): void {
+  bridge()
+    .plan.run(cwd)
+    .then(
+      (run) => run && started(run.id, run.message),
+      (err: unknown) => notice(`Couldn't run the plan: ${errorText(err)}`),
+    );
+}
+
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
-function usePlan(id: string | null): PlanView | null {
+function usePlan(id: string | undefined): PlanView | null {
   const [plan, setPlan] = useState<{ id: string; view: PlanView | null } | null>(null);
   useEffect(() => {
-    if (id === null) return;
+    if (id === undefined) return;
     return bridge().plan.watch(id, (view) => setPlan({ id, view }));
   }, [id]);
   // Until the new session's plan arrives, not the last one's.
-  return plan?.id === id ? plan.view : null;
+  return plan !== null && plan.id === id ? plan.view : null;
 }
 
 /**
@@ -556,14 +566,7 @@ function App({ views }: { views: SessionViews }) {
   const onArchive = () => shown && archive(shown.info, setNotice);
   const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
-  const plan = usePlan(shown?.info.id ?? null);
-  const runPlan = (cwd: string) =>
-    bridge()
-      .plan.run(cwd)
-      .then(
-        (run) => run && started(run.id, run.message),
-        (err: unknown) => setNotice(`Couldn't run the plan: ${errorText(err)}`),
-      );
+  const plan = usePlan(shown?.info.id);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -633,7 +636,7 @@ function App({ views }: { views: SessionViews }) {
             onRename={onRename}
             onArchive={onArchive}
             onHandOff={onHandOff}
-            onRunPlan={() => runPlan(shown.info.cwd)}
+            onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}
           />
         )
       }
