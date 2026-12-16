@@ -31,11 +31,12 @@ describe("Klådler's settings", () => {
       trustedFolders: { "/work/a": "ab12" },
       systemJump: false,
       usageWarning: null,
+      undoWindow: 5 as const,
       archivedSessions: ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"],
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -82,6 +83,9 @@ describe("Klådler's settings", () => {
     expect(() => changeOf("textSize", "1.2", now)).toThrow(/text size must be one of/);
     expect(changeOf("usageWarning", "90", now)).toEqual({ usageWarning: 90 });
     expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
+    expect(changeOf("undoWindow", "15", now)).toEqual({ undoWindow: 15 });
+    expect(changeOf("undoWindow", "off", now)).toEqual({ undoWindow: 0 });
+    expect(() => changeOf("undoWindow", "3", now)).toThrow(/undo window must be one of 0, 5, 8, 15/);
     expect(() => changeOf("usageWarning", "75", now)).toThrow(/usage warning must be off or one of/);
     expect(changeOf("systemJump", "off", now)).toEqual({ systemJump: false });
     expect(changeOf("systemJump", "on", now)).toEqual({ systemJump: true });

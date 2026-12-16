@@ -122,10 +122,20 @@ describe("the Settings window", () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
     expect(checked("80%")).toEqual([true]);
-    fireEvent.click(screen.getByText("Off"));
+    const usage = screen.getByRole("radiogroup", { name: "Warn about usage at" });
+    fireEvent.click(within(usage).getByText("Off"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
     fireEvent.click(screen.getByText("90%"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
+  });
+
+  it("sets how long an answer waits for Undo, Off sending at once", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("8s")).toEqual([true]);
+    const undo = screen.getByRole("radiogroup", { name: "Undo window" });
+    fireEvent.click(within(undo).getByText("Off"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("undoWindow", "off"));
   });
 
   it("shows why a change was refused", async () => {

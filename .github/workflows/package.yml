@@ -48,6 +48,16 @@ jobs:
       - run: npm ci
       - run: npm run vc:build && npm run vc:deps
       - run: npm run package -- ${{ matrix.target }}
+      # Main loads these icons from the asar at run time; a missing one leaves the Dock or menu bar blank.
+      - name: Packaged icons
+        shell: bash
+        env:
+          RES: ${{ matrix.resources }}
+        run: |
+          files=$(npx asar list "$RES/app.asar")
+          for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
+            grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
+          done
       # The packaged app forks vc's session host from its resources on its own Electron as Node; check that pair starts.
       - name: Packaged vc starts
         shell: bash

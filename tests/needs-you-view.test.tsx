@@ -145,7 +145,7 @@ describe("Needs you", () => {
     );
   });
 
-  it("lists a screen that waits under Screens, and opens its session from the card or with Enter", () => {
+  it("lists a screen that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
     const shot: Waiting = {
       sessionId: "4",
       since: NOW - 11 * 60_000,
@@ -173,16 +173,20 @@ describe("Needs you", () => {
       />,
     );
     expect(screen.getByRole("button", { name: /^Screen\s*account-header-v3\.html\s*session 4 · 11m$/ })).toBeTruthy();
-    // Enter on a question stays the focused button's.
-    fireEvent.keyDown(window, { key: "Enter" });
+    // ↵ opens the open card's session, a question's too; on a button it stays the button's.
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Answer/ }), { key: "Enter" });
     expect(onShowSession).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onShowSession.mock.calls).toEqual([["3"]]);
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+    expect(onShowSession.mock.calls).toEqual([["3"], ["3"]]);
     fireEvent.click(screen.getByRole("radio", { name: "Screens 1" }));
     const card = screen.getByRole("region", { name: "account-header-v3.html" });
     expect(card.textContent).toContain("Main · medium confidence");
     expect(screen.getByText("Screen · session 4").nextElementSibling?.textContent).toBe("11m");
     fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
     fireEvent.keyDown(window, { key: "Enter" });
-    expect(onShowSession.mock.calls).toEqual([["4"], ["4"]]);
+    expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
   });
 
   it("says when nothing waits", () => {
@@ -233,7 +237,7 @@ describe("Needs you", () => {
 });
 
 describe("the window's side of the outbox", () => {
-  function outbox(held: boolean | Error = true, undone = true) {
+  function outbox(held: number | null | Error = 8000, undone = true) {
     const hold = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
       if (held instanceof Error) throw held;
       return held;
@@ -251,8 +255,14 @@ describe("the window's side of the outbox", () => {
     expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
   });
 
+  it("says the answer went at once when the undo window is off", async () => {
+    const { hook } = outbox(0);
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hook.result.current.said).toBe("Your answer went to session 1.");
+  });
+
   it("says why, here and in the footer, when main didn't take the answer", async () => {
-    const gone = outbox(false);
+    const gone = outbox(null);
     await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
     expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
     const refused = outbox(new Error("Klådler got an answer it can't read."));
@@ -268,7 +278,7 @@ describe("the window's side of the outbox", () => {
     });
     expect([back, undo.mock.calls]).toEqual([true, [["t"]]]);
     expect(hook.result.current.said).toBe("Undone. The card is open again.");
-    const late = outbox(true, false);
+    const late = outbox(8000, false);
     await act(async () => {
       back = await late.hook.result.current.undo("t");
     });

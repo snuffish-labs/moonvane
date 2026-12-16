@@ -441,6 +441,16 @@ describe("server/hub.ts chat over AG-UI", () => {
     expect(b.got).toContainEqual({ type: "busy", busy: true });
   });
 
+  it("leaving a busy session for another tells every tab the turn is over", () => {
+    const { hub } = setup();
+    withAgent(hub);
+    const a = tab();
+    hub.connect(a);
+    hub.handle(a, { type: "send", text: "hello", runId: "run-1" });
+    hub.reset({ cwd: "/repo", forkOf: null, sessionId: null });
+    expect(a.got).toContainEqual({ type: "busy", busy: false });
+  });
+
   it("a send or ! command to a closed agent is refused with an error: no message, no busy", () => {
     const { hub } = setup();
     const send = vi.fn();

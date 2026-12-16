@@ -5,7 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
-import { USAGE_WARNINGS } from "../../settings.js";
+import { UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -191,14 +191,8 @@ export const SECTIONS: Section[] = [
     title: "Needs you & alerts",
     groups: [
       {
-        title: "When a card waits",
+        title: "When something arrives",
         rows: [
-          {
-            key: "notifications",
-            label: "Notifications",
-            note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
-            options: ON_OFF,
-          },
           {
             key: "dockBadge",
             label: "Badge on the app icon",
@@ -216,10 +210,30 @@ export const SECTIONS: Section[] = [
             ],
           },
           {
+            key: "notifications",
+            label: "Notifications",
+            note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
+        title: "Answering",
+        rows: [
+          {
             key: "statusRing",
             label: "Status ring in the menu bar",
             note: "The Spark with the waiting count, a menu to answer cards and the answer panel.",
             options: ON_OFF,
+          },
+          {
+            key: "undoWindow",
+            label: "Undo window",
+            note: "An answer from Needs you waits this long before it is sent, so U can take it back.",
+            options: [
+              { value: "off", label: "Off" },
+              ...UNDO_WINDOWS.filter((n) => n > 0).map((n) => ({ value: String(n), label: `${n}s` })),
+            ],
           },
         ],
       },
@@ -307,16 +321,17 @@ const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
-const PICKS = ["theme", "textSize", "dockIcon", "workingSpinner", "dockBounce", "openAt"] as const;
-const isPick = (key: SettingKey): key is (typeof PICKS)[number] => PICKS.some((p) => p === key);
-
 /** A row's value, or why it can't be shown. */
+/** Rows whose value is the setting's own text. */
+const AS_IS = ["theme", "textSize", "dockIcon", "workingSpinner", "dockBounce", "openAt"] as const;
+const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
+
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
-  // Klådler's own picks are kept as the strings the rows offer.
-  if (isPick(key)) return { value: settings[key] };
+  if (isAsIs(key)) return { value: settings[key] };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
+  if (key === "undoWindow") return { value: settings.undoWindow === 0 ? "off" : String(settings.undoWindow) };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }

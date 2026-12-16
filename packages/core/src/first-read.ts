@@ -18,11 +18,20 @@ export type FirstReadAsk = {
 /** A comment Claude suggests on a line of a changed file as the pull request has it (the new side). */
 export type SuggestedComment = { path: string; line: number; text: string };
 
+/** The preview's tags (board V-PRs): about how long a review takes, how many likely bugs, whether tests came with it. */
+export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boolean };
+
 /**
  * A summary for the inbox's preview, every changed file once in the order to review them with why, and the comments
- * Claude would leave, which the review view offers as drafts only you see (plan M3 T4).
+ * Claude would leave, which the review view offers as drafts only you see (plan M3 T4). `signals` is null in reads
+ * kept from before they were asked for.
  */
-export type FirstRead = { summary: string; order: { path: string; why: string }[]; comments: SuggestedComment[] };
+export type FirstRead = {
+  summary: string;
+  order: { path: string; why: string }[];
+  comments: SuggestedComment[];
+  signals: ReadSignals | null;
+};
 
 /** Main's message to the first read's process: the worktree to read in, and what to tell Claude. */
 export type FirstReadRequest = { cwd: string; ask: FirstReadAsk };
@@ -59,8 +68,11 @@ const SCHEMA = {
         required: ["path", "line", "text"],
       },
     },
+    minutes: { type: "integer", description: "About how many minutes a careful review of this pull request takes." },
+    likelyBugs: { type: "integer", description: "How many of the changes are likely bugs; 0 when none are." },
+    testsAdded: { type: "boolean", description: "Whether the pull request adds or changes tests." },
   },
-  required: ["summary", "order", "comments"],
+  required: ["summary", "order", "comments", "minutes", "likelyBugs", "testsAdded"],
 };
 
 function promptFor(ask: FirstReadAsk): string {
@@ -70,17 +82,17 @@ function promptFor(ask: FirstReadAsk): string {
     `from ${ask.source} into ${ask.target}. The working folder is the PR's source branch. Read the changed files and`,
     "what they touch, then write a short summary of what the PR does and where a reviewer should look closely, and",
     "list every changed file once in the order a reviewer should read them, with why. Then suggest comments the",
-    "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Changed files:",
+    "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Last, say about",
+    "how long a careful review takes, how many changes are likely bugs, and whether tests were added. Changed files:",
     files,
   ].join("\n");
 }
 
 /** A first read from the query's structured result, checked where it leaves the SDK. */
 export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
-  const { summary, order, comments } = (typeof output === "object" && output !== null ? output : {}) as Record<
-    string,
-    unknown
-  >;
+  const { summary, order, comments, minutes, likelyBugs, testsAdded } = (
+    typeof output === "object" && output !== null ? output : {}
+  ) as Record<string, unknown>;
   if (typeof summary !== "string" || !Array.isArray(order))
     throw new Error("Claude's first read came back without a summary");
   const changed = new Set(ask.files.map((f) => f.path));
@@ -92,7 +104,20 @@ export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
   // Files Claude left out still get reviewed, after the ones it ordered.
   const seen = new Set(listed.map((o) => o.path));
   const rest = ask.files.filter((f) => !seen.has(f.path)).map((f) => ({ path: f.path, why: "" }));
-  return { summary, order: [...listed, ...rest], comments: commentsOf(comments, ask) };
+  return {
+    summary,
+    order: [...listed, ...rest],
+    comments: commentsOf(comments, ask),
+    signals: signalsOf({ minutes, likelyBugs, testsAdded }),
+  };
+}
+
+/** The tags, or null when one is missing or out of range: a wrong tag is worse than none. */
+export function signalsOf(v: Record<string, unknown>): ReadSignals | null {
+  const { minutes, likelyBugs, testsAdded } = v;
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  if (!count(minutes) || !count(likelyBugs) || typeof testsAdded !== "boolean") return null;
+  return { minutes, likelyBugs, testsAdded };
 }
 
 /** Comments on lines of files the pull request keeps; a deleted file has no line to comment on. */

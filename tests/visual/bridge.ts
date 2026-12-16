@@ -1,13 +1,23 @@
+import type { FileDiff } from "../../src/diff.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
 import type { SessionInfo } from "../../src/sessions.js";
 
-/** What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox. */
-export type BridgeData = { past: PastSession[]; sessions: SessionInfo[]; waiting: Waiting[]; inbox: Inbox };
+/**
+ * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
+ * every session's changes in the Review tab.
+ */
+export type BridgeData = {
+  past: PastSession[];
+  sessions: SessionInfo[];
+  waiting: Waiting[];
+  inbox: Inbox;
+  diffs: FileDiff[];
+};
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
 export function installBridge(data: BridgeData): void {
-  const { past, sessions, waiting, inbox } = data;
+  const { past, sessions, waiting, inbox, diffs } = data;
   const off = () => () => {};
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   const bridge: KladlerBridge = {
@@ -34,13 +44,14 @@ export function installBridge(data: BridgeData): void {
     openAt: async () => "last",
     openSettings: async () => {},
     claudeDefaultMode: async () => null,
+    claudeDefaultModel: async () => "Opus 5.5 · high",
     needsYou: {
       onQueue: (fn) => {
         fn(waiting, []);
         return () => {};
       },
       answer: async () => false,
-      hold: async () => false,
+      hold: async () => null,
       undo: async () => false,
       onJump: off,
       open: async () => {},
@@ -57,7 +68,7 @@ export function installBridge(data: BridgeData): void {
       reopen: refused,
       continueFrom: refused,
     },
-    review: { diff: async () => [], reviewed: async () => {}, lines: async () => [], revert: refused },
+    review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);

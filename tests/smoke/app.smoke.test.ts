@@ -437,7 +437,7 @@ describe("the built app, launched again", () => {
         resolve(await window.kladler.needsYou.hold(trust.sessionId, answer));
       });
     })`);
-    expect(held).toBe(true);
+    expect(held).toBe(8000);
     await app.close();
     const file = join(home, ".config", "kladler", "settings.json");
     expect(JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({

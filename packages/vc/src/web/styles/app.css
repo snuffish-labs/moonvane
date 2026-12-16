@@ -311,6 +311,8 @@ button.frame-no { color: var(--fg); text-decoration: underline dotted; text-unde
 .strip { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1); border-top: var(--rule) solid var(--line); border-bottom: var(--rule) solid var(--line); overflow-x: auto; flex: none; }
 .strip[data-slot="toolbar"] { border-radius: 0; background: transparent; max-width: none; }
 .strip > .sheet-btn { margin-left: auto; flex: none; }
+.strip > .strip-finder { margin-left: auto; flex: none; }
+.strip > .strip-finder + .sheet-btn { margin-left: 0; }
 .strip-frame { flex: none; width: var(--strip-frame-w); display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-1); background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-control); border-radius: var(--radius-0); font: inherit; text-align: left; height: auto; min-width: 0; }
 .strip-frame:hover { background: var(--surface); }
 .strip-frame[aria-current="true"] { outline: 2px solid var(--pick); outline-offset: 1px; }
@@ -321,7 +323,7 @@ button.frame-no { color: var(--fg); text-decoration: underline dotted; text-unde
 .frame-meta > .frame-idx { color: var(--fg); }
 .frame-meta > .frame-state { margin-left: auto; display: inline-flex; align-items: center; }
 .ver-badge { padding: 0 var(--space-half); border: var(--rule) solid var(--line-control); border-radius: var(--radius-1); line-height: 14px; }
-.wait-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--pick); }
+.wait-word { color: var(--pick); }
 .sent-mark { color: var(--success); }
 .frame-name { font-size: var(--text-sm); line-height: var(--leading-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fan-pop { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); box-shadow: none; max-width: calc(100vw - 2 * var(--space-4)); white-space: normal; }

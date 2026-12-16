@@ -1,6 +1,6 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { ScreenCard } from "../../shared/protocol";
 import { Kbd } from "../chrome/Hotkeys";
 import { SHEET_KEY } from "../chrome/pane-keys";
@@ -20,8 +20,8 @@ export type ScreenBrowse = {
   onOpen: (id: string) => void;
 };
 
-/** The picked choice values, as the sent mark shows them. */
-const picked = (card: ScreenCard) => (card.outcome?.choices ?? []).join(" ");
+/** The picked choices, as the sent mark shows them: a one-letter value as the option's capital letter ("✓ B"). */
+const picked = (card: ScreenCard) => (card.outcome?.choices ?? []).map((c) => (c.length === 1 ? c.toUpperCase() : c)).join(" ");
 
 /** The state words a frame's name ends with, for screen readers: the dot and ✓ are not enough alone. */
 export function stateWords(mark: ScreenMark, card: ScreenCard): string {
@@ -30,9 +30,9 @@ export function stateWords(mark: ScreenMark, card: ScreenCard): string {
   return "";
 }
 
-/** The state mark: a --pick dot named "waiting", ✓ and the picked letter, or nothing. */
+/** The state mark: the word "waiting", ✓ and the picked letter, or nothing. */
 export function StateMark({ mark, card }: { mark: ScreenMark; card: ScreenCard }) {
-  if (mark === "waiting") return <span className="wait-dot" role="img" aria-label="waiting" />;
+  if (mark === "waiting") return <span className="wait-word">waiting</span>;
   if (mark === "sent") return <span className="sent-mark">✓{picked(card) ? ` ${picked(card)}` : ""}</span>;
   return null;
 }
@@ -121,7 +121,7 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
  * The strip under the pane header: one frame per topic in first-shown order, Sheet at its end. A
  * toolbar: arrows move between frames, Tab leaves. A single frame opens its screen; a stack fans out.
  */
-export function ContactStrip({ browse, current }: { browse: ScreenBrowse; current: string }) {
+export function ContactStrip({ browse, current, finder }: { browse: ScreenBrowse; current: string; /** Go to, beside Sheet: both find a screen. */ finder?: ReactNode }) {
   // A topic's second version turns its frame into a stack, a new element: focus goes back to it.
   const focused = useRef<HTMLElement | null>(null);
   // This strip, not the page's first: Klådler keeps every session's view in the page.
@@ -153,6 +153,7 @@ export function ContactStrip({ browse, current }: { browse: ScreenBrowse; curren
           </ToolbarButton>
         );
       })}
+      {finder && <span className="strip-finder">{finder}</span>}
       <ToolbarButton className="mode-off sheet-btn" title="Grow the strip into the sheet: every topic and version" onClick={() => browse.onSheet(true)}>
         Sheet
         <Kbd hotkey={SHEET_KEY} />

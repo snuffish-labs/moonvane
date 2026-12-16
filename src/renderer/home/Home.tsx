@@ -12,6 +12,8 @@ export type HomeProps = {
   /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
   recent: RecentFolder[];
   now: number;
+  /** The model a session starts on without a pick, in words (`kladler.claudeDefaultModel()`); null while unknown. */
+  defaultModel: string | null;
   /** The ⌘N sheet is open over home, so ⌘O is the sheet's. */
   covered: boolean;
   /** The system's folder picker; null when the user cancels. */
@@ -43,7 +45,8 @@ const FolderIcon = () => (
  * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
-export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume, pathOf }: HomeProps) {
+export function Home(props: HomeProps) {
+  const { mac, recent, now, defaultModel, covered, pickFolder, onStart, onResume, pathOf } = props;
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -125,32 +128,36 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
               <FolderIcon />
               {folder ? folderName(folder) : "Choose folder…"}
             </Button>
-            <select
-              className="kd-home-pick"
-              aria-label="Mode"
-              title="Default mode starts in your Claude Code settings' mode."
-              value={mode ?? ""}
-              onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
-            >
-              <option value="">Default mode</option>
-              {HOME_MODES.map((m) => (
-                <option key={m.value} value={m.value} title={m.note}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <select
-              className="kd-home-pick"
-              aria-label="Model"
-              value={model ?? ""}
-              onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-            >
-              {MODELS.map((m) => (
-                <option key={m.label} value={m.value ?? ""}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            <span className="kd-select">
+              <select
+                className="kd-home-pick"
+                aria-label="Mode"
+                title="Default mode starts in your Claude Code settings' mode."
+                value={mode ?? ""}
+                onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
+              >
+                <option value="">Default mode</option>
+                {HOME_MODES.map((m) => (
+                  <option key={m.value} value={m.value} title={m.note}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+            <span className="kd-select">
+              <select
+                className="kd-home-pick"
+                aria-label="Model"
+                value={model ?? ""}
+                onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+              >
+                {MODELS.map((m) => (
+                  <option key={m.label} value={m.value ?? ""}>
+                    {m.value === null ? (defaultModel ?? m.label) : m.label}
+                  </option>
+                ))}
+              </select>
+            </span>
             <span className="kd-home-gap" />
             <Button variant="primary" kbd={`${mod}↵`} disabled={!ready} onClick={() => void start()}>
               Start

@@ -7,6 +7,7 @@ import { AlertsToggle } from "../../../src/web/chrome/AlertsToggle";
 import { ALERTS_KEY, titleWith, useAttention } from "../../../src/web/state/attention";
 import { initialState, reduce, type Action, type State } from "../../../src/web/state/state";
 import { stubSocket, testSession, testChat } from "../session";
+import "../setup-ui-sdk";
 
 const TITLE = "Visual Companion";
 let hidden = false;

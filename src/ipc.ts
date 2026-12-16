@@ -33,8 +33,11 @@ export type NeedsYouBridge = {
   onQueue(fn: (waiting: Waiting[], sending: Waiting[]) => void): () => void;
   /** Answers a card in its session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
-  /** Puts an answer in main's outbox, to leave after OUTBOX_MS; false when the card no longer waits. */
-  hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /**
+   * Puts an answer in main's outbox for Settings' Undo window and says how long it waits, in ms (0: it left at once);
+   * null when the card no longer waits.
+   */
+  hold(sessionId: string, msg: AnswerMsg): Promise<number | null>;
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
   /**
@@ -120,7 +123,8 @@ export type SettingKey =
   | Switch
   | "model"
   | "defaultMode"
-  | "usageWarning";
+  | "usageWarning"
+  | "undoWindow";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -211,6 +215,11 @@ export type KladlerBridge = {
    * sets one: what the session menu's Reset goes back to.
    */
   claudeDefaultMode(cwd: string): Promise<string | null>;
+  /**
+   * The model and effort a session started without either runs on, from the user's Claude Code settings, in words
+   * (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
+   */
+  claudeDefaultModel(): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

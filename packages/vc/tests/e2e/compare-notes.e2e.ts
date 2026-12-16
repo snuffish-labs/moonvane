@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
+import { canRun, closeBrowser, openApp, viewMenu, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -18,6 +18,7 @@ describe.skipIf(!canRun)("end to end: notes in the compare view", () => {
     hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) => sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
     void hub.screens.show("layout.html", SCREEN("Settings", 8), undefined, { wait: false });
     void hub.screens.show("layout-v2.html", SCREEN("Your settings", 32), undefined, { wait: false });
+    await viewMenu(page);
     await page.getByRole("button", { name: /Compare/ }).click();
     const pane = page.locator(".pane.compare");
     const after = page.frameLocator(".compare-after");

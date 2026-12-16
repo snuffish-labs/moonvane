@@ -10,27 +10,32 @@ import { type Ask, type CardPort, CardWatcher } from "./card-watcher.js";
  */
 export type Waiting = { sessionId: string; card: Ask; since: number };
 
-/**
- * How long an answer from the window waits in the outbox before it leaves, so Undo can take it back
- * (docs/design/README.md, "Needs you"). Main holds it, not the window, so quitting or closing can't lose it.
- */
-export const OUTBOX_MS = 8000;
-
 type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout> };
+
+/**
+ * Least sure first (docs/design/README.md): only a screen says how sure Claude is. A question, an approval or a
+ * screen with no confidence counts as "medium", so neither jumps ahead of an unsure screen nor waits behind a sure one.
+ */
+const SURENESS = { low: 0, medium: 1, high: 2 } as const;
+const sureness = (w: Waiting) => SURENESS[(w.card.kind === "screen" && w.card.confidence) || "medium"];
+
+/** The queue's order: least sure first, then oldest. */
+const inOrder = (items: readonly Waiting[]) =>
+  [...items].sort((a, b) => sureness(a) - sureness(b) || a.since - b.since);
 
 export type NeedsYouEvents = {
   /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
   opened(item: Waiting, first: boolean): void;
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
-  /** After each change: the cards still waiting, and the answered ones in the outbox, each oldest first. */
+  /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
   changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
 };
 
 /**
  * Follows each session's cards through its own CardWatcher and keeps one queue of them. A session is watched again
  * when it restarts under the same id, and the old process's cards and messages no longer count. An answer from the
- * window waits OUTBOX_MS in an outbox first; its card stays open in its session until then, and leaving the queue
+ * window waits in an outbox first (`outboxMs`); its card stays open in its session until then, and leaving the queue
  * (answered in the chat, its session ended) takes the held answer with it.
  */
 export class NeedsYou {
@@ -39,9 +44,15 @@ export class NeedsYou {
   private held = new Map<string, Held>();
   private watchers = new Map<string, CardWatcher>();
 
+  /**
+   * `outboxMs`: how long an answer from the window waits in the outbox before it leaves, so Undo can take it back
+   * (docs/design/README.md, "Needs you"; Settings' Undo window). Main holds it, not the window, so quitting or
+   * closing can't lose it. Read at each answer, so a change applies to the next one.
+   */
   constructor(
     private events: NeedsYouEvents,
     private onBadMessage: (sessionId: string, data: unknown) => void,
+    private outboxMs: () => number,
   ) {}
 
   /** Starts following a session's process. Call it before the process's first message: it posts its cards then. */
@@ -60,7 +71,7 @@ export class NeedsYou {
     this.watchers.set(sessionId, watcher);
   }
 
-  /** The cards still waiting, oldest first: the queue less the answers in the outbox. */
+  /** The cards still waiting, least sure first, then oldest: the queue less the answers in the outbox. */
   get waiting(): readonly Waiting[] {
     return this.items.filter((w) => !this.held.has(w.card.id));
   }
@@ -74,7 +85,7 @@ export class NeedsYou {
     return this.watchers.get(sessionId)?.card(cardId);
   }
 
-  /** ⌘J: the waiting card after `cardId`, round to the oldest; the oldest when `cardId` is not given or gone. */
+  /** ⌘J: the waiting card after `cardId`, round to the first; the first when `cardId` is not given or gone. */
   next(cardId?: string): Waiting | undefined {
     const waiting = this.waiting;
     const i = cardId === undefined ? -1 : waiting.findIndex((w) => w.card.id === cardId);
@@ -86,13 +97,17 @@ export class NeedsYou {
     return this.watchers.get(sessionId)?.answer(msg) ?? false;
   }
 
-  /** Puts an answer in the outbox, to leave after OUTBOX_MS; false when its card no longer waits. */
-  hold(sessionId: string, msg: AnswerMsg): boolean {
+  /**
+   * Puts an answer in the outbox and says how long it waits there, in ms; null when its card no longer waits. With no
+   * wait it still passes through the outbox, so the card folds at once and a second answer to it is refused.
+   */
+  hold(sessionId: string, msg: AnswerMsg): number | null {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
-    if (!item || this.held.has(msg.id)) return false;
-    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), OUTBOX_MS) });
+    if (!item || this.held.has(msg.id)) return null;
+    const wait = this.outboxMs();
+    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
     this.changed();
-    return true;
+    return wait;
   }
 
   /** Takes an answer back out of the outbox; false when it has left already. */
@@ -149,7 +164,7 @@ export class NeedsYou {
 
   private add(item: Waiting): void {
     const first = this.items.length === 0;
-    this.items = [...this.items, item];
+    this.items = inOrder([...this.items, item]);
     this.events.opened(item, first);
     this.changed();
   }

@@ -24,6 +24,10 @@ export type DockBounce = (typeof DOCK_BOUNCES)[number];
 export const OPEN_AT = ["home", "last", "needs-you"] as const;
 export type OpenAt = (typeof OPEN_AT)[number];
 
+/** How long an answer waits before it leaves, in seconds, so Undo can take it back; 0 sends at once. */
+export const UNDO_WINDOWS = [0, 5, 8, 15] as const;
+export type UndoWindow = (typeof UNDO_WINDOWS)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -47,6 +51,8 @@ export type Settings = {
   trustedFolders: Record<string, string>;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
   usageWarning: number | null;
+  /** Settings › Needs you & alerts' Undo window: seconds an answer from the window waits in main's outbox. */
+  undoWindow: UndoWindow;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
 } & Record<Switch, boolean>;
@@ -64,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockBadge: true,
   statusRing: true,
   usageWarning: 80,
+  undoWindow: 8,
   archivedSessions: [],
 };
 
@@ -88,6 +95,7 @@ export async function readSettings(file: string): Promise<Settings> {
     openAt = DEFAULT_SETTINGS.openAt,
     trustedFolders = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
+    undoWindow = DEFAULT_SETTINGS.undoWindow,
     archivedSessions = [],
   } = read;
   const switches = { ...DEFAULT_SETTINGS };
@@ -106,6 +114,7 @@ export async function readSettings(file: string): Promise<Settings> {
     openAt: openAtOf(openAt),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     usageWarning: usageWarningOf(usageWarning),
+    undoWindow: undoWindowOf(undoWindow),
     archivedSessions: archivedOf(archivedSessions, file),
   };
 }
@@ -138,6 +147,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   }
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
+  if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
   if (key === "forgetFolder") {
     if (typeof value !== "string" || !(value in now.trustedFolders)) {
       throw new Error(`${String(value)} is not a remembered folder`);
@@ -187,6 +197,12 @@ function archivedOf(value: unknown, file: string): string[] {
     throw new Error(`${file}: "archivedSessions" is not a list of session ids`);
   }
   return value;
+}
+
+function undoWindowOf(value: unknown): UndoWindow {
+  const known = UNDO_WINDOWS.find((s) => s === value);
+  if (known === undefined) throw new Error(`The undo window must be one of ${UNDO_WINDOWS.join(", ")} seconds`);
+  return known;
 }
 
 function themeOf(value: unknown): Theme {
