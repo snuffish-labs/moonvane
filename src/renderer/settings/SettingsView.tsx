@@ -370,6 +370,54 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: "vim",
+    title: "Vim",
+    groups: [
+      {
+        title: "Vim keys",
+        rows: [
+          {
+            key: "vimKeys",
+            label: "Vim keys",
+            note: "Space, f, :, j/k and gg/G where you aren't typing. Off leaves the ⌘ keys, the arrows and Esc.",
+            options: ON_OFF,
+          },
+          {
+            key: "modeChip",
+            label: "Mode chip",
+            note: "NORMAL, INSERT, SPACE, HINTS or COMMAND at the status bar's left.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
+        title: "Hints",
+        rows: [
+          {
+            key: "hintLetters",
+            label: "Hint letters",
+            note: "Home row hands out a s d f g h j k l first.",
+            options: [
+              { value: "home-row", label: "Home row" },
+              { value: "alphabet", label: "Alphabet" },
+            ],
+          },
+        ],
+      },
+      {
+        title: "Moving",
+        rows: [
+          {
+            key: "listWrap",
+            label: "Wrap at the ends",
+            note: "j on the last row of the sidebar, History or Pull requests goes to the first.",
+            options: ON_OFF,
+          },
+        ],
+      },
+    ],
+  },
   { id: "visual", title: "Visual Companion", vc: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
@@ -411,6 +459,7 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M4 7h1M7 7h1M10 7h2M5 9.5h6" />
     </>
   ),
+  vim: <path d="M3.5 3.5l4.5 9 4.5-9" />,
   visual: (
     <>
       <rect x="2" y="3" width="12" height="8.5" rx="1" />
@@ -449,6 +498,7 @@ const AS_IS = [
   "queueOrder",
   "sound",
   "quietHours",
+  "hintLetters",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 

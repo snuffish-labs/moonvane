@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { Agent, type AgentConfig, buildOptions } from "@kladler/core";
@@ -57,7 +58,13 @@ describe("! <cmd>", () => {
   const alive = (pid: number) => {
     try {
       process.kill(pid, 0);
-      return true;
+    } catch {
+      return false;
+    }
+    // A killed child reparented to an init that doesn't reap (some containers) stays a zombie, which kill(pid, 0) still finds.
+    if (process.platform !== "linux") return true;
+    try {
+      return readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /s, "")[0] !== "Z";
     } catch {
       return false;
     }

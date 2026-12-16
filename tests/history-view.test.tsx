@@ -3,6 +3,7 @@ import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
+import type { PastPlan } from "../src/plans.js";
 import { cliCommand, HistoryView, historyRows, plainText } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -31,6 +32,7 @@ function fakeHistory(
   listed = sessions,
   screens: PastScreen[] = [],
   decisions: PastDecision[] = [],
+  plans: PastPlan[] = [],
 ): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
   let archived: string[] = [];
@@ -39,6 +41,7 @@ function fakeHistory(
     list: vi.fn(async () => listed),
     screens: vi.fn(async () => screens),
     decisions: vi.fn(async () => decisions),
+    plans: vi.fn(async () => plans),
     search: vi.fn(async (query: string) => {
       searched.push(query);
       return matches;
@@ -307,5 +310,70 @@ describe("History", () => {
     // Nothing archived is left, so History shows all again and the filter goes.
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(screen.queryByRole("radio", { name: "Archived" })).toBeNull();
+  });
+
+  it("groups a plan's phase sessions under Plans, and its preview shows tokens by phase and opens the newest", async () => {
+    const plan: PastPlan = {
+      file: "docs/plan.md",
+      path: "/Users/snuffish/Projects/kladler/docs/plan.md",
+      cwd: "/Users/snuffish/Projects/kladler",
+      title: "Checkout rewrite",
+      phases: 5,
+      ran: [
+        { number: 1, name: "Map the cart", session: sessions[1]?.sessionId ?? "", tokens: 318_000, tokensError: null },
+        {
+          number: 2,
+          name: "Payment service",
+          session: sessions[0]?.sessionId ?? "",
+          tokens: 612_000,
+          tokensError: null,
+        },
+        {
+          number: 3,
+          name: "Checkout UI",
+          session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+          tokens: null,
+          tokensError: "No transcript for session 0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+        },
+      ],
+      error: null,
+    };
+    // An older plan, its one phase run 30 hours ago, lists after the plan whose phase 2 ran 2 hours ago.
+    const older: PastPlan = {
+      ...plan,
+      path: "/Users/snuffish/dotfiles/plan.md",
+      title: "Dotfiles",
+      phases: 1,
+      ran: [{ number: 1, name: "Tidy", session: sessions[1]?.sessionId ?? "", tokens: 1000, tokensError: null }],
+    };
+    const history = fakeHistory([], sessions, [], [], [older, plan]);
+    const onReopened = vi.fn();
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
+    // Phase 3's transcript is gone, so it has no row and the plan opens phase 2.
+    expect(names()).toEqual([
+      "Checkout rewrite",
+      "Phase 1 · Map the cart",
+      "Phase 2 · Payment service",
+      "Dotfiles",
+      "Phase 1 · Tidy",
+    ]);
+    expect(screen.getByRole("button", { name: /Checkout rewrite/ }).textContent).toContain(
+      "Plan · docs/plan.md · 3 of 5 phases · 930k tokens",
+    );
+    const pane = screen.getByRole("complementary", { name: "Preview" });
+    const bars = [...pane.querySelectorAll(".kd-history-tokens-row")].map((r) => r.textContent);
+    expect(bars).toEqual([
+      "Phase 1 · Map the cart318k",
+      "Phase 2 · Payment service612k",
+      "Phase 3 · Checkout UIunknown",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /Open phase 2/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(sessions[0]?.sessionId));
+    expect(onReopened).toHaveBeenCalledWith("3");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "payment" } });
+    expect(names()).toEqual(["Checkout rewrite", "Phase 1 · Map the cart", "Phase 2 · Payment service"]);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "tmux" } });
+    expect(names()).toEqual([]);
   });
 });

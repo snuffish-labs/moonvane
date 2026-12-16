@@ -251,10 +251,15 @@ A card for an `AskUserQuestion` or an approval.
   weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). This
   session's row is on `--pick-surface`.
 
+### Tokens by phase
+
+- History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`.
+
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline. Sorted waiting first, then done, then working, then idle.
+- A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 
 ### Diff and review
 

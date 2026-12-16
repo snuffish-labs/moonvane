@@ -20,10 +20,11 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
-import type { PlanView } from "./plans.js";
+import type { PhaseDone } from "./phase-checks.js";
+import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, Settings, VimSettings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -129,6 +130,8 @@ export type HistoryBridge = {
   /** Starts a new session in a past session's folder from a copy of its conversation, leaving that one as it was;
    * resolves with the new session's id once it runs. */
   continueFrom(sessionId: string): Promise<string>;
+  /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
+  plans(): Promise<PastPlan[]>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
@@ -160,7 +163,8 @@ export type SettingKey =
   | "undoWindow"
   | "queueOrder"
   | "sound"
-  | "quietHours";
+  | "quietHours"
+  | "hintLetters";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -244,6 +248,11 @@ export type PlanBridge = {
   run(cwd: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string } | null>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
+  /**
+   * Calls `fn` with the last phase session `id` ended and Klådler's checks of it, null before any, then each time
+   * another ends (HO2c: the plan file ticks the session's phase).
+   */
+  onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
 };
 
 export type KladlerBridge = {
@@ -300,6 +309,8 @@ export type KladlerBridge = {
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
+  /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
+  onVimKeys(fn: (vim: VimSettings) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;

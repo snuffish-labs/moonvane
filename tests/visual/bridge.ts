@@ -3,7 +3,7 @@ import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
-import type { PlanView } from "../../src/plans.js";
+import type { PastPlan, PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 
 /**
@@ -26,6 +26,8 @@ export type BridgeData = {
   answer?: string;
   /** The plan each session runs a phase of, by session id. */
   plans?: Record<string, PlanView>;
+  /** History's plans run as phases; none without. */
+  pastPlans?: PastPlan[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -89,6 +91,7 @@ export function installBridge(data: BridgeData): void {
         data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
       reopen: refused,
       continueFrom: refused,
+      plans: async () => data.pastPlans ?? [],
     },
     review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
     handoff: {
@@ -104,6 +107,10 @@ export function installBridge(data: BridgeData): void {
         fn(data.plans?.[id] ?? null);
         return () => {};
       },
+      onPhaseDone: (_id, fn) => {
+        fn(null);
+        return () => {};
+      },
     },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
@@ -112,6 +119,11 @@ export function installBridge(data: BridgeData): void {
     },
     onWorkingSpinner: (fn) => {
       fn("twinkle");
+      return () => {};
+    },
+    onVimKeys: (fn) => {
+      // Written out: the page gets this function as source, without the imports of this file.
+      fn({ vimKeys: true, modeChip: true, hintLetters: "home-row", listWrap: false });
       return () => {};
     },
     settings: {

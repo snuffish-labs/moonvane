@@ -4,6 +4,8 @@ import { linesOf, pullStats } from "../src/stats.js";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
+const SHA = "c0ffee".padEnd(40, "0");
+
 const pr = (id: number, created: string, extra: Record<string, unknown> = {}) => ({
   pullRequestId: id,
   title: `PR ${id}`,
@@ -11,7 +13,7 @@ const pr = (id: number, created: string, extra: Record<string, unknown> = {}) =>
   creationDate: created,
   sourceRefName: "refs/heads/feature/pay",
   targetRefName: "refs/heads/main",
-  lastMergeSourceCommit: { commitId: "c0ffee" },
+  lastMergeSourceCommit: { commitId: SHA },
   repository: { id: "r1", name: "web shop", project: { id: "p1", name: "Payments" } },
   reviewers: [{ id: "me", displayName: "Sam", vote: -5, isRequired: true }],
   ...extra,
@@ -166,12 +168,25 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     draft: true,
     source: "feature/pay",
     target: "main",
-    head: "c0ffee",
+    head: SHA,
     reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
     url: "https://dev.azure.com/shop/Payments/_git/web%20shop/pullrequest/7",
   });
   expect(() => pullOf("shop", { ...pr(7, "x"), title: 3 })).toThrow("Azure DevOps sent a title without text");
   expect(pullOf("shop", { ...pr(7, "x"), lastMergeSourceCommit: undefined }).head).toBeNull();
+  expect(pullOf("shop", pr(7, "x", { lastMergeSourceCommit: { commitId: null } })).head).toBeNull();
+});
+
+it("takes only a commit id as the head, and only safe folder names as the organization and repository id", () => {
+  expect(pullOf("shop", pr(7, "x", { lastMergeSourceCommit: { commitId: "a".repeat(64) } })).head).toBe("a".repeat(64));
+  expect(() => pullOf("shop", pr(7, "x", { lastMergeSourceCommit: { commitId: "--upload-pack=x" } }))).toThrow(
+    "a commit id that isn't one",
+  );
+  const repo = { id: "..", name: "web shop", project: { id: "p1", name: "Payments" } };
+  expect(() => pullOf("shop", pr(7, "x", { repository: repo }))).toThrow(
+    "a repository id that isn't a safe folder name",
+  );
+  expect(() => pullOf("../shop", pr(7, "x"))).toThrow("an organization that isn't a safe folder name");
 });
 
 it("takes only a sync request from main", () => {

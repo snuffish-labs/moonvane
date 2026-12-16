@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -76,6 +76,7 @@ import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
   answerOf,
+  contextTokens,
   editHandoff,
   handoffChecks,
   handoffReplyOf,
@@ -99,6 +100,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { lastTestRun, openPull, type PhaseDone } from "./phase-checks.js";
 import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -113,6 +115,7 @@ import {
   readSettings,
   type Settings,
   themeSource,
+  vimOf,
   writeSettings,
   zoomFactor,
 } from "./settings.js";
@@ -185,6 +188,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
+const VIM = "keys:vim";
+const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
@@ -199,6 +204,8 @@ const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
+const PHASE_GET = "phase:get";
+const PHASE_DONE = "phase:done";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -227,6 +234,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
+const HISTORY_PLANS = "history:plans";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
@@ -290,7 +298,11 @@ const plans = new PlanRuns(
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   },
+  (id, phase) =>
+    void checkPhase(id, phase).catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
 );
+/** The last phase each session ended, with Klådler's checks, for its Phase done card. */
+const phasesDone = new Map<string, PhaseDone>();
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -817,6 +829,10 @@ function serveUsage(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
     return settings.workingSpinner;
   });
+  ipcMain.handle(VIM, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
+    return vimOf(settings);
+  });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
     return spend.days(Date.now());
@@ -1040,6 +1056,29 @@ async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id
   return { id, message };
 }
 
+/** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
+const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
+
+/** Klådler's checks of a phase that ended, kept for the session's Phase done card and pushed to the page. */
+async function checkPhase(id: string, phase: number): Promise<void> {
+  const info = sessions?.list().find((s) => s.id === id);
+  const claude = info && sessions?.claudeSession(id);
+  if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
+  const transcript = await readFile(findTranscript(claude), "utf8");
+  const checks = await handoffChecks(info.cwd, transcript);
+  const done: PhaseDone = {
+    phase,
+    name: plans.view(id)?.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    ticked: true,
+    tests: lastTestRun(transcript),
+    uncommitted: checks.uncommitted,
+    pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
+    tokens: checks.tokens,
+  };
+  phasesDone.set(id, done);
+  win?.webContents.send(PHASE_DONE, id, done);
+}
+
 function servePlans(appUrl: string): void {
   ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
@@ -1051,6 +1090,11 @@ function servePlans(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
     if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
     return plans.view(id);
+  });
+  ipcMain.handle(PHASE_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PHASE_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    return phasesDone.get(id) ?? null;
   });
 }
 
@@ -1243,6 +1287,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
     return settings.archivedSessions;
   });
+  handle(HISTORY_PLANS, () => plans.past(phaseTokens));
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1255,6 +1300,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const past = await pastSession(id);
     return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
+}
+
+/** Each past session's transcript and its tokens as last read: a phase that ended doesn't change, so History reads it once. */
+const phaseTokensRead = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
+
+/** How full a past session's context was at its end, for History's plans; read again only once its transcript changed. */
+async function phaseTokens(sessionId: string): Promise<number | null> {
+  const known = phaseTokensRead.get(sessionId);
+  const file = known?.file ?? findTranscript(sessionId);
+  const { mtimeMs } = await stat(file);
+  if (known?.file === file && known.mtimeMs === mtimeMs) return known.tokens;
+  const tokens = contextTokens(await readFile(file, "utf8"));
+  phaseTokensRead.set(sessionId, { file, mtimeMs, tokens });
+  return tokens;
 }
 
 let sessions: Sessions | null = null;
@@ -1475,10 +1534,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("readCode" in change || "neverRead" in change) followReadSettings();
 }
 
-/** The settings the main window reads itself: the usage warning and the working spinner. */
+/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
 
 /**
