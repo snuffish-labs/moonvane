@@ -65,7 +65,32 @@ function whereOf(t: PullThread): string | null {
   return t.line ? `${t.path}, line ${t.line}` : t.path;
 }
 
-function Thread({ thread, now, where }: { thread: PullThread; now: number; where?: string | null }) {
+/** Why a draft waits above the files: its line after a push, or its thread not shown. */
+function otherDraftWhere(d: PullDraft, head: string | null): string {
+  if (d.thread !== undefined) return "Reply in a thread that isn't shown: deleted, or the comments couldn't be read";
+  return `${d.path}, line ${d.line}${d.head !== head ? " · written before the latest push" : ""}`;
+}
+
+/** Your draft replies in a thread, and the box being written in it (T3b). */
+type Replies = {
+  drafts: PullDraft[];
+  writing: boolean;
+  onWrite: (open: boolean) => void;
+  onAdd: (text: string) => void;
+  onDiscard: (draft: PullDraft) => void;
+};
+
+function Thread({
+  thread,
+  now,
+  where,
+  replies,
+}: {
+  thread: PullThread;
+  now: number;
+  where?: string | null;
+  replies: Replies;
+}) {
   return (
     <section className="kd-review-thread" aria-label={`Thread ${thread.id}`}>
       <p className="kd-review-thread-head">
@@ -83,7 +108,71 @@ function Thread({ thread, now, where }: { thread: PullThread; now: number; where
           <p className="kd-review-comment">{c.text}</p>
         </Comment>
       ))}
+      {replies.drafts.map((d) => (
+        <Comment key={d.text} author="You" when="draft reply">
+          <p className="kd-review-comment">{d.text}</p>
+          <span>
+            <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+              Discard
+            </Button>
+          </span>
+        </Comment>
+      ))}
+      {replies.writing ? (
+        <ReplyBox thread={thread.id} onAdd={replies.onAdd} onCancel={() => replies.onWrite(false)} />
+      ) : (
+        <span>
+          <Button variant="quiet" onClick={() => replies.onWrite(true)}>
+            Reply
+          </Button>
+        </span>
+      )}
     </section>
+  );
+}
+
+/** Writing one reply: ⌘↵ adds it as a draft, Escape drops it. */
+function ReplyBox({
+  thread,
+  onAdd,
+  onCancel,
+}: {
+  thread: number;
+  onAdd: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const add = () => {
+    if (text.trim()) onAdd(text);
+  };
+  return (
+    <div className="kd-comment kd-review-box">
+      <textarea
+        className="kd-review-input"
+        aria-label={`Reply in thread ${thread}`}
+        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // The review's own keys (Esc back, V, ⌘↵ Post) must not fire while a reply is being written.
+          e.stopPropagation();
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+      <span className="kd-review-box-actions">
+        <Button variant="quiet" kbd="Esc" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" kbd="⌘↵" disabled={!text.trim()} onClick={add}>
+          Add reply
+        </Button>
+      </span>
+    </div>
   );
 }
 
@@ -146,6 +235,7 @@ export function PullReview({
   const [drafts, setDraftsNow] = useState<PullDraft[]>([]);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
+  const [replyTo, setReplyTo] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
   useEffect(() => {
     try {
@@ -187,8 +277,33 @@ export function PullReview({
   const above = all.filter((t) => underOf(t) === undefined);
   // A draft shows under its line only on the push it was written on, and while its file is open; else above the files.
   const inlineDraft = (d: PullDraft) =>
-    d.head === head && shown.get(spotKey(d.path, d.line, d.removed)) === spotKey(d.path, d.line, d.removed);
-  const draftsAbove = loaded.state === "loading" ? [] : drafts.filter((d) => !inlineDraft(d));
+    d.thread === undefined &&
+    d.head === head &&
+    shown.get(spotKey(d.path, d.line, d.removed)) === spotKey(d.path, d.line, d.removed);
+  // A reply shows in its thread; one whose thread isn't shown (deleted in Azure DevOps, or the threads couldn't be
+  // read) waits above the files, and Post leaves it out rather than fail on it.
+  const strayReply = (d: PullDraft) =>
+    d.thread !== undefined && !(talk.state === "ready" && talk.value.some((t) => t.id === d.thread));
+  // Post sends the drafts written on this push, since ones from an earlier push may point at other code now, and the
+  // replies whose thread is shown, whatever push they were written on.
+  const sendable = drafts.filter((d) => (d.thread === undefined ? d.head === head : !strayReply(d)));
+  const draftsAbove =
+    loaded.state === "loading"
+      ? []
+      : drafts.filter((d) => (d.thread === undefined && !inlineDraft(d)) || strayReply(d));
+  const repliesOf = (t: PullThread): Replies => ({
+    drafts: drafts.filter((d) => d.thread === t.id),
+    writing: replyTo === t.id,
+    onWrite: (open) => {
+      setReplyTo(open ? t.id : null);
+      if (!open) refocus();
+    },
+    onAdd: (text) => {
+      setDrafts([...drafts, { path: t.path ?? "", line: t.line ?? 0, removed: t.removed, text, head, thread: t.id }]);
+      setReplyTo(null);
+    },
+    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+  });
   const suggestions = useSuggestions({
     pull,
     pullKey: key,
@@ -202,7 +317,7 @@ export function PullReview({
       {all
         .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
         .map((t) => (
-          <Thread key={t.id} thread={t} now={now} />
+          <Thread key={t.id} thread={t} now={now} replies={repliesOf(t)} />
         ))}
       {suggestions.inline(spot)}
     </>
@@ -287,11 +402,8 @@ export function PullReview({
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
-            <Comment key={`${d.path} ${d.line} ${d.text}`} author="You" when="draft">
-              <p className="kd-review-thread-where">
-                {d.path}, line {d.line}
-                {d.head !== head && " · written before the latest push"}
-              </p>
+            <Comment key={`${d.thread} ${d.path} ${d.line} ${d.text}`} author="You" when="draft">
+              <p className="kd-review-thread-where">{otherDraftWhere(d, head)}</p>
               <p className="kd-review-comment">{d.text}</p>
               <span>
                 <Button variant="quiet" onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
@@ -306,7 +418,7 @@ export function PullReview({
       {above.length > 0 && (
         <section className="kd-review-conversation" aria-label="Conversation">
           {above.map((t) => (
-            <Thread key={t.id} thread={t} now={now} where={whereOf(t)} />
+            <Thread key={t.id} thread={t} now={now} where={whereOf(t)} replies={repliesOf(t)} />
           ))}
         </section>
       )}
@@ -363,6 +475,7 @@ export function PullReview({
       <PostFoot
         pull={pull}
         drafts={drafts}
+        sendable={sendable}
         posting={posting}
         setPosting={setPosting}
         post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
@@ -377,6 +490,7 @@ export function PullReview({
 function PostFoot({
   pull,
   drafts,
+  sendable,
   posting,
   setPosting,
   post,
@@ -385,14 +499,14 @@ function PostFoot({
 }: {
   pull: InboxPull;
   drafts: PullDraft[];
+  /** The drafts Post sends; the rest wait in Your other drafts. */
+  sendable: PullDraft[];
   posting: boolean;
   setPosting: (open: boolean) => void;
   post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
 }) {
-  // Post sends the drafts written on this push; ones from an earlier push may point at other code now.
-  const current = drafts.filter((d) => d.head === pull.head);
   return (
     <>
       <footer className="kd-review-foot kd-pull-foot">
@@ -408,8 +522,8 @@ function PostFoot({
       {posting && (
         <PostSheet
           pull={pull}
-          comments={current}
-          older={drafts.length - current.length}
+          comments={sendable}
+          older={drafts.length - sendable.length}
           post={post}
           onPosted={(gone) => setDrafts(drafts.filter((d) => !gone.includes(d)))}
           onClose={() => {
