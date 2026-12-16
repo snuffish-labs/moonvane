@@ -65,7 +65,8 @@ describe("NewSessionSheet", () => {
   it("starts in the mode picked, each saying what it changes, and Cancel closes", async () => {
     const { onStart, onClose } = sheet();
     expect(screen.getAllByRole("radio", { name: /^(Default|Accept edits|Plan|Auto)$/ })).toHaveLength(4);
-    expect(radio(/^Default$/).closest("label")?.title).toBe("The mode from your Claude Code settings.");
+    expect(screen.getByText("Starts in your Claude Code settings' mode unless you pick one.")).toBeTruthy();
+    expect(radio(/^Plan$/).closest("label")?.title).toBe("Claude plans and does not change files.");
     fireEvent.click(radio(/^Plan$/));
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan"));

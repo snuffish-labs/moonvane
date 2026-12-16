@@ -89,14 +89,10 @@ export function recentFolders(
 }
 
 /**
- * A folder another tool runs Claude Code in for itself, not a project of the user's: one inside a hidden folder (a
- * tool's own data, like ~/.claude-mem), or named only by a number after a dash, as memory plugins' observer sessions
- * are ("-2233").
+ * A folder another tool runs Claude Code in for itself, not a project of the user's: named only by a number after a
+ * dash, as claude-mem's observer sessions are ("-2233").
  */
-function toolFolder(path: string): boolean {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts.some((p) => p.startsWith(".")) || /^-\d+$/.test(parts.at(-1) ?? "");
-}
+const toolFolder = (path: string) => /^-\d+$/.test(basename(path));
 
 /** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */
 const HARNESS =

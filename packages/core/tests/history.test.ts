@@ -176,8 +176,8 @@ describe("history.ts recentFolders", () => {
     expect(recentFolders(sessions, exists, 2).map((f) => f.path)).toEqual(["/w/a", "/w/b"]);
   });
 
-  it("leaves out folders other tools run Claude Code in: inside a hidden folder, or a dash and a number", () => {
-    const sessions = [s("/u/.claude-mem/observer", 9), s("/u/obs/-2233", 8), s("/u/Projects/shop", 1)];
-    expect(recentFolders(sessions, () => true, 10).map((f) => f.path)).toEqual(["/u/Projects/shop"]);
+  it("leaves out folders other tools run Claude Code in, named by a dash and a number, but keeps hidden ones", () => {
+    const sessions = [s("/u/obs/-2233", 9), s("/u/.dotfiles", 8), s("/u/Projects/shop", 1)];
+    expect(recentFolders(sessions, () => true, 10).map((f) => f.path)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
   });
 });

@@ -11,11 +11,11 @@ import "./new-session.css";
 const KEYED = 4;
 
 /**
- * The modes the sheet offers (board C-new); "user" is the mode from the user's Claude Code settings. Each says what it
- * changes about approval cards on hover.
+ * Claude Code's modes, as board C-new offers them. Each says what it changes about approval cards on hover. With none
+ * picked, the session starts in the mode from the user's Claude Code settings.
  */
-const MODES: { value: PermissionMode | "user"; label: string; note: string }[] = [
-  { value: "user", label: "Default", note: "The mode from your Claude Code settings." },
+const MODES: { value: PermissionMode; label: string; note: string }[] = [
+  { value: "default", label: "Default", note: "Every tool that changes something asks with an approval card." },
   {
     value: "acceptEdits",
     label: "Accept edits",
@@ -45,7 +45,7 @@ export type NewSessionProps = {
 export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: NewSessionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [mode, setMode] = useState<PermissionMode | "user">("user");
+  const [mode, setMode] = useState<PermissionMode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // A folder from the picker that isn't among the recent ones is listed first.
@@ -64,7 +64,7 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
     setStarting(true);
     setError(null);
     try {
-      await onStart(cwd, message.trim(), mode === "user" ? null : mode);
+      await onStart(cwd, message.trim(), mode);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -151,6 +151,9 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
                 </label>
               ))}
             </RadioGroup>
+            {mode === null && (
+              <p className="kd-sheet-note">Starts in your Claude Code settings' mode unless you pick one.</p>
+            )}
           </div>
           {error && (
             <p className="kd-sheet-note kd-sheet-error" role="alert">
