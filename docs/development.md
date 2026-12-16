@@ -61,6 +61,13 @@ that only changes prose (`docs/` apart from the board renders, and Markdown at t
 builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
 because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
 
+The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
+`main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
+on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check. Its macOS
+job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not acquired
+by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the job
+causes it; re-run the failed job.
+
 The user guide's pictures come from the build: `npm run docs:screenshots` builds the window, takes `npm run compare`'s
 shots with each board's example data, and copies them into `docs/guide/images`: Mocha as `<view>.png`, which GitHub
 shows in dark mode, and Latte as `<view>-latte.png` for light mode (the `#gh-dark-mode-only` and `#gh-light-mode-only`
