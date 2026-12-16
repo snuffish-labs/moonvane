@@ -441,6 +441,18 @@ describe("server/hub.ts chat over AG-UI", () => {
     expect(b.got).toContainEqual({ type: "busy", busy: true });
   });
 
+  it("a message sent before Claude Code starts (the folder's settings card still open) reaches it once it starts", () => {
+    const { hub } = setup();
+    const a = tab();
+    hub.connect(a);
+    hub.handle(a, { type: "send", text: "first", runId: "run-1" });
+    hub.handle(a, { type: "send", text: "second" });
+    expect(a.got.filter((m) => m.type === "error")).toEqual([]);
+    const sent = withAgent(hub);
+    expect(sent).toEqual([{ text: "first", runId: "run-1" }, { text: "second", runId: undefined }]);
+    expect(texts(snapshots(a.got).at(-1)!.messages)).toEqual(["user:first", "user:second"]);
+  });
+
   it("leaving a busy session for another tells every tab the turn is over", () => {
     const { hub } = setup();
     withAgent(hub);

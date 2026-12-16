@@ -21,6 +21,8 @@ const NO_AGENT = "Answer the card about this folder's settings first.";
 export class ChatController {
   /** The `! <cmd>` running now; Stop aborts it. */
   private bashRun: AbortController | null = null;
+  /** Messages sent before Claude Code started, while the folder's settings card was open: they go once it starts. */
+  private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
 
   constructor(private hub: HubCore) {}
 
@@ -29,10 +31,17 @@ export class ChatController {
     if (!images.ok) return client.send({ type: "error", message: images.error });
     const checked = checkMessage(msg.text, images.value.length > 0);
     if (!checked.ok) return client.send({ type: "error", message: checked.error });
+    const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
     const agent = this.hub.agent();
-    if (!agent) return client.send({ type: "error", message: NO_AGENT });
+    // The New session sheet's first message arrives before a remembered trust answer has started Claude Code.
+    if (!agent) return void this.held.push({ text: checked.value, runId, images: images.value });
     if (agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
-    this.submit(checked.value, typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined, images.value);
+    this.submit(checked.value, runId, images.value);
+  }
+
+  /** Claude Code started: the messages held until then go to it, in order. */
+  agentAttached(): void {
+    for (const m of this.held.splice(0)) this.submit(m.text, m.runId, m.images);
   }
 
   /** The user's message: into the transcript, to every tab, then to the agent, under one uuid. */
