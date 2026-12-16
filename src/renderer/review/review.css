@@ -188,12 +188,6 @@
 .kd-review-files-foot button[aria-pressed="true"] {
   color: var(--fg);
 }
-.kd-review-files-foot button:focus-visible,
-.kd-review-file:focus-visible,
-.kd-review-hunk-head:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
-}
 .kd-review-main {
   display: flex;
   flex: 1;
@@ -227,6 +221,12 @@
   background: var(--surface);
   color: var(--fg-2);
   font: var(--text-xs) / var(--diff-row) var(--font-mono);
+}
+.kd-review-files-foot button:focus-visible,
+.kd-review-file:focus-visible,
+.kd-review-hunk-head:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-review-hunk-range {
   flex: 1;
