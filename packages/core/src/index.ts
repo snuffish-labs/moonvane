@@ -18,6 +18,7 @@ export {
 export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
 export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
+export { type DiffLine, diffSince, type FileDiff, type Hunk, snapshot } from "./diff.js";
 export {
   AuthError,
   assertAccount,
