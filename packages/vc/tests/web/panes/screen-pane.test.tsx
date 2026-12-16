@@ -80,7 +80,13 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
       localStorage.setItem("vc.screenTheme", "light");
       act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "vc.screenTheme" })));
       expect((await darkButton()).getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(await darkButton());
+      localStorage.setItem("vc.optionsLayout", "columns");
+      act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "vc.optionsLayout" })));
+      // A change to the layout leaves this pane's ☾ Dark as pressed.
+      expect((await darkButton()).getAttribute("aria-pressed")).toBe("true");
     } finally {
+      localStorage.removeItem("vc.optionsLayout");
       localStorage.removeItem("vc.screenTheme");
     }
   });

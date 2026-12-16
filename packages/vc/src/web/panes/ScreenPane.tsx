@@ -251,9 +251,10 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
   // Settings changed a preference: the open screen takes it now, as the next one would.
   useEffect(
     () =>
-      onPreferences(() => {
-        setDark(themePick());
-        setLayout(savedOptionsLayout());
+      onPreferences((changed) => {
+        if (changed === "theme") setDark(themePick());
+        // A screen that asked for its own layout keeps it.
+        else if (!askedTaken.current) setLayout(savedOptionsLayout());
       }),
     [],
   );

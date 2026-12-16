@@ -47,10 +47,11 @@ export function saveScreenTheme(theme: ScreenTheme): void {
   }
 }
 
-/** Calls `fn` when another window of the same origin (Klådler's Settings) changes a preference here. */
-export function onPreferences(fn: () => void): () => void {
+/** Calls `fn` with what another window of the same origin (Klådler's Settings) changed. */
+export function onPreferences(fn: (changed: "layout" | "theme") => void): () => void {
   const changed = (e: StorageEvent) => {
-    if (e.key === LAYOUT_KEY || e.key === THEME_KEY || e.key === null) fn();
+    if (e.key === LAYOUT_KEY) fn("layout");
+    if (e.key === THEME_KEY) fn("theme");
   };
   window.addEventListener("storage", changed);
   return () => window.removeEventListener("storage", changed);
