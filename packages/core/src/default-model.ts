@@ -1,10 +1,9 @@
 // The model and effort a session started without either runs on, in words (board C-new's "Opus 5.5 · high"): the
 // user's Claude Code settings name a model alias or none, and only Claude Code knows which model that is today.
 
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { type ModelInfo, query, resolveSettings, type Settings } from "@anthropic-ai/claude-agent-sdk";
+import { claudePath } from "./env.js";
 import { EFFORT_LEVELS, type EffortLevel } from "./protocol.js";
 
 export type DefaultModelSources = {
@@ -42,12 +41,6 @@ export async function defaultModel(from: DefaultModelSources): Promise<string> {
     settings.modelSettings?.[canonical(id)]?.effortLevel ??
     settings.effortLevel;
   return effort ? `${name} · ${effort}` : name;
-}
-
-/** The Claude Code the sessions use: the user's own install, as vc finds it. */
-function claudePath(): string {
-  const local = join(homedir(), ".local", "bin", "claude");
-  return existsSync(local) ? local : "claude";
 }
 
 /** How long Claude Code gets to list its models before the label stays generic. */

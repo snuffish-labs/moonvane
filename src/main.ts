@@ -84,6 +84,7 @@ import {
   startFromHandoff,
   type WrittenHandoff,
 } from "./handoffs.js";
+import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -993,29 +994,21 @@ function serveReview(appUrl: string): void {
   });
 }
 
-/**
- * One fork in its own process: a read-only fork of the session answers once, with the outline (a handoff) or the
- * answer to a question (Ask phase N), which `parse` checks; then it ends.
- */
-function askHandoff<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T> {
-  const path = handoffHost(root, app.isPackaged ? process.resourcesPath : null);
-  if (!existsSync(path)) throw new Error(`Claude's handoff is not built: ${path} is missing. Run npm run vc:build.`);
-  const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's handoff", cwd: request.cwd });
-  log.info(`handoff started in ${request.cwd} (pid ${child.pid})`);
-  if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`handoff: ${l}`));
-  if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`handoff: ${l}`));
-  return new Promise((resolve, reject) => {
-    child.once("message", (value: unknown) => {
-      try {
-        resolve(parse(value));
-      } catch (err) {
-        reject(err);
-      }
-    });
-    child.once("exit", (code) => reject(new Error(`Claude's handoff ended (code ${code}) before it answered`)));
-    child.postMessage(request);
-  });
+/** Forks a host module of Klådler's build in `cwd`, for one ask. */
+function forkHost(path: string, name: string, cwd: string): HostProcess {
+  if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
+  return utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd });
 }
+
+/**
+ * A read-only fork of a session in its own process: it answers once, with the outline (a handoff) or the answer to a
+ * question (Ask phase N), and stops itself after 5 minutes.
+ */
+const handoffHostOf = (): Host => ({
+  name: "Claude's handoff",
+  fork: (cwd) => forkHost(handoffHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
+  log,
+});
 
 /**
  * The handoff files main wrote since launch, with the folder and Claude Code session each came from: the only files the
@@ -1029,7 +1022,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   if (!sessions || !info) throw new Error(`No session ${id}`);
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-  const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
+  const outline = await askHost(handoffHostOf(), { cwd: info.cwd, sessionId } satisfies HandoffRequest, handoffReplyOf);
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
@@ -1094,7 +1087,11 @@ function serveHandoffs(appUrl: string): void {
     if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
     // The folder comes from the session's own transcript, never from the page.
     try {
-      return await askHandoff({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }, answerOf);
+      return await askHost(
+        handoffHostOf(),
+        { cwd: sessionCwd(from), sessionId: from, question: question.trim() } satisfies AskRequest,
+        answerOf,
+      );
     } catch (err) {
       log.error(`asking session ${from}`, err);
       throw err;
@@ -1863,32 +1860,17 @@ const FIRST_READ_MS = 10 * 60_000;
 
 /** One first read in its own process (decision 0007): it answers once and ends. */
 function askFirstRead(request: FirstReadRequest): Promise<FirstRead> {
-  const path = firstReadHost(root, app.isPackaged ? process.resourcesPath : null);
-  if (!existsSync(path)) throw new Error(`Claude's first read is not built: ${path} is missing. Run npm run vc:build.`);
-  const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's first read", cwd: request.cwd });
-  log.info(`first read started in ${request.cwd} (pid ${child.pid})`);
-  if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`first read: ${l}`));
-  if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`first read: ${l}`));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`Claude's first read took longer than ${FIRST_READ_MS / 60_000} minutes and was stopped`));
-      child.kill();
-    }, FIRST_READ_MS);
-    child.once("message", (value: unknown) => {
-      clearTimeout(timer);
-      try {
-        const reply = replyOf(value);
-        if (reply.type === "read") resolve(reply.read);
-        else reject(new Error(reply.error));
-      } catch (err) {
-        reject(err);
-      }
-    });
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Claude's first read ended (code ${code}) before it answered`));
-    });
-    child.postMessage(request);
+  const host: Host = {
+    name: "Claude's first read",
+    fork: (cwd) =>
+      forkHost(firstReadHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's first read", cwd),
+    log,
+    timeoutMs: FIRST_READ_MS,
+  };
+  return askHost(host, request, (value) => {
+    const reply = replyOf(value);
+    if (reply.type === "read") return reply.read;
+    throw new Error(reply.error);
   });
 }
 

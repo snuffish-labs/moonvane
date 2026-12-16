@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,12 @@ export const STRIPPED_CREDENTIALS = [
 ] as const;
 
 export const DEFAULT_TOKEN_FILE = join(homedir(), ".claude", "settings.api-key.json");
+
+/** The Claude Code the sessions use: the user's own install, as vc finds it. */
+export function claudePath(): string {
+  const local = join(homedir(), ".local", "bin", "claude");
+  return existsSync(local) ? local : "claude";
+}
 
 export class AuthError extends Error {}
 
