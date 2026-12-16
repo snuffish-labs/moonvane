@@ -1,7 +1,7 @@
 // Klådler's sessions (plan step 2a): each one is vc's session host in its own utilityProcess, started, stopped and
 // restarted here. No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
-import type { MainMsg } from "@kladler/core/protocol";
+import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
 import { hostMsgOf } from "./card-watcher.js";
 
 export type SessionInfo = {
@@ -37,8 +37,17 @@ export type SessionEvents = {
   died(info: SessionInfo): void;
 };
 
-/** `resume`: the Claude Code session its process last ran, which a restart resumes; null until it has one. */
-type Entry = { info: SessionInfo; child: SessionProcess | null; stopping: boolean; resume: string | null };
+/**
+ * `resume`: the Claude Code session its process last ran, which a restart resumes; null until it has one. `mode`: the
+ * permission mode it was started in, kept for restarts; null is the user's default.
+ */
+type Entry = {
+  info: SessionInfo;
+  child: SessionProcess | null;
+  stopping: boolean;
+  resume: string | null;
+  mode: PermissionMode | null;
+};
 
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
@@ -49,7 +58,7 @@ export class Sessions {
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
-    private fork: (cwd: string, resume: string | null) => SessionProcess,
+    private fork: (cwd: string, start: { resume: string | null; mode: PermissionMode | null }) => SessionProcess,
     private events: SessionEvents,
   ) {}
 
@@ -63,14 +72,18 @@ export class Sessions {
     return entry?.info.state === "running" ? (entry.child ?? undefined) : undefined;
   }
 
-  /** Starts a session in `cwd`; resolves with its id once it is ready, rejects if its process ends first. */
-  async start(cwd: string): Promise<string> {
+  /**
+   * Starts a session in `cwd`, in `mode` or the user's default (null); resolves with its id once it is ready, rejects
+   * if its process ends first.
+   */
+  async start(cwd: string, mode: PermissionMode | null): Promise<string> {
     const id = String(this.nextId++);
     const entry: Entry = {
       info: { id, cwd, state: "starting", startedAt: 0 },
       child: null,
       stopping: false,
       resume: null,
+      mode,
     };
     this.entries.set(id, entry);
     await this.spawn(entry);
@@ -119,7 +132,7 @@ export class Sessions {
     entry.info = { id, cwd, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      child = this.fork(cwd, entry.resume);
+      child = this.fork(cwd, { resume: entry.resume, mode: entry.mode });
     } catch (err) {
       entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
       this.changed();

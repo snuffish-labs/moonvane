@@ -34,7 +34,7 @@ describe("NewSessionSheet", () => {
     expect(radio(/shop/).getAttribute("aria-checked")).toBe("true");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  Fix the cart  " } });
     fireEvent.click(start());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "Fix the cart"));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "Fix the cart", null));
   });
 
   it("picks a project with its number key, but not while typing the message", async () => {
@@ -44,7 +44,7 @@ describe("NewSessionSheet", () => {
     fireEvent.keyDown(start(), { key: "2" });
     expect(radio(/api/).getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true });
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/api", ""));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/api", "", null));
   });
 
   it("lists and picks a folder from the system picker", async () => {
@@ -52,7 +52,16 @@ describe("NewSessionSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Other folder…" }));
     await waitFor(() => expect(radio(/tool/).getAttribute("aria-checked")).toBe("true"));
     fireEvent.click(start());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", ""));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", "", null));
+  });
+
+  it("starts in the mode picked, and says what it changes", async () => {
+    const { onStart } = sheet();
+    expect(screen.getByText("The mode from your Claude Code settings.")).toBeTruthy();
+    fireEvent.click(radio(/^Plan only$/));
+    expect(screen.getByText("Claude plans and does not change files.")).toBeTruthy();
+    fireEvent.click(start());
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan"));
   });
 
   it("shows why a session didn't start, and can't start without a folder", async () => {

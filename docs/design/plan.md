@@ -199,7 +199,9 @@ changed.
   settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
   ✓ **5b. The ⌘N sheet:** `NewSessionSheet` (`src/renderer/new-session/`): recent projects on 1–4, Other folder… (the
   system picker), the first message and Start (⌘↵); the bridge's `pickFolder()` and `recentFolders()`. The window
-  mounts it with ⌘N and the sidebar's New session. Mode and model in the sheet wait for `start` to take them.
+  mounts it with ⌘N and the sidebar's New session.
+  ✓ **5c. Mode:** the sheet's mode (your default, ask first, accept edits, plan only, auto) goes to `start(folder, mode)`
+  and the session's vc as `--permission-mode`, kept across restarts. The model stays in the session's model menu.
 
 ### 6. Reviewing Claude's changes
 

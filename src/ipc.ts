@@ -1,7 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg, RecentFolder } from "@kladler/core/protocol";
+import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
 import type { FileDiff } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -31,8 +31,8 @@ export type KladlerBridge = {
   connect(id?: string): void;
   /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
   sessions(fn: (list: SessionInfo[]) => void): () => void;
-  /** Starts a session in a folder; resolves with its id once it is ready. */
-  start(cwd: string): Promise<string>;
+  /** Starts a session in a folder, in `mode` or the user's default; resolves with its id once it is ready. */
+  start(cwd: string, mode?: PermissionMode): Promise<string>;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
