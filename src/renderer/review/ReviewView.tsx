@@ -1,17 +1,18 @@
 // Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { FileDiff, Hunk, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
-import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
-import { Kbd } from "../../ui/components/Kbd.js";
+import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
+import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { splitRows } from "./split.js";
 import { familyOf, tokenize } from "./syntax.js";
+import { moveFocus } from "./walk.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -20,9 +21,34 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "branch", label: "Branch vs main" },
 ];
 
-type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
+/** J K move between hunks, [ ] between files: the focus goes to the next one in the diffs, which scroll to it. */
+const WALK: Record<string, { selector: string; step: 1 | -1 }> = {
+  j: { selector: ".kd-review-hunk-head", step: 1 },
+  k: { selector: ".kd-review-hunk-head", step: -1 },
+  "]": { selector: ".kd-review-file", step: 1 },
+  "[": { selector: ".kd-review-file", step: -1 },
+};
 
-export const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
+/** What a key does in the review; letters typed in a box are text. */
+function keyOf(e: KeyboardEvent): "viewed" | "filter" | Verdict | (typeof WALK)[string] | null {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key === "Enter") return e.shiftKey ? "changes" : "approve";
+  if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
+  const typing = (e.target as Element).closest("input, textarea") !== null;
+  if (typing || mod || e.altKey || e.shiftKey) return null;
+  return e.key.toLowerCase() === "v" ? "viewed" : (WALK[e.key] ?? null);
+}
+
+/** The review's keys, as its foot lists them (board V-Review). */
+const LEGEND: [string, string][] = [
+  ["J K", "hunk"],
+  ["[ ]", "file"],
+  ["V", "viewed"],
+  ["⌘P", "find file"],
+  ["⌘L", "chat"],
+];
+
+type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
 
 type ReviewProps = {
   sessionId: string;
@@ -131,22 +157,22 @@ export function ReviewView(props: ReviewProps) {
     if (file) toggle(file);
   };
 
+  const filter = useRef<HTMLInputElement>(null);
+  const diffs = useRef<HTMLElement>(null);
   const onKeyDown = (e: KeyboardEvent) => {
-    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
-    if (plain && e.key.toLowerCase() === "v" && !(e.target instanceof HTMLTextAreaElement)) {
-      e.preventDefault();
-      markWithKey(e.target as Element);
-      return;
-    }
-    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+    const key = keyOf(e);
+    if (!key) return;
     e.preventDefault();
-    finish(e.shiftKey ? "changes" : "approve");
+    if (key === "viewed") markWithKey(e.target as Element);
+    else if (key === "filter") filter.current?.focus();
+    else if (key === "approve" || key === "changes") finish(key);
+    else moveFocus(diffs.current, key.selector, key.step);
   };
 
-  const seen = files.filter((f) => isViewed(viewed, f)).length;
   return (
     <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
       <header className="kd-review-bar">
+        <h2 className="kd-review-title">Review</h2>
         <fieldset className="kd-review-scopes">
           <legend className="kd-sr-only">Scope</legend>
           {SCOPES.map((s) => (
@@ -175,12 +201,20 @@ export function ReviewView(props: ReviewProps) {
             </button>
           ))}
         </fieldset>
-        {loaded.state === "ready" && files.length > 0 && (
-          <span className="kd-review-count">
-            {seen} of {files.length} viewed <Kbd keys="V" />
-          </span>
-        )}
+        <span className="kd-review-verdict">
+          <Button variant="secondary" kbd="⇧⌘↵" disabled={drafts.length === 0} onClick={() => finish("changes")}>
+            {drafts.length > 0 ? `Request changes · ${drafts.length}` : "Request changes"}
+          </Button>
+          <Button variant="primary" kbd="⌘↵" onClick={() => finish("approve")}>
+            Approve
+          </Button>
+        </span>
       </header>
+      {sendError && (
+        <p className="kd-review-error" role="alert">
+          {sendError}
+        </p>
+      )}
       {approvalWaiting && (
         <p className="kd-review-note" role="status">
           Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
@@ -196,61 +230,47 @@ export function ReviewView(props: ReviewProps) {
       {loaded.state === "ready" && files.length === 0 && <p className="kd-review-note">No changes in this scope.</p>}
       {files.length > 0 && (
         <div className="kd-review-body">
-          <nav className="kd-review-files" aria-label="Changed files">
-            {files.map((f) => (
-              <FileRow
-                key={f.path}
-                status={STATUS[f.status]}
-                name={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-                adds={f.added}
-                dels={f.removed}
-                viewed={isViewed(viewed, f)}
-                changed={isChanged(viewed, f)}
-                onToggleViewed={() => toggle(f)}
-              />
-            ))}
-          </nav>
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-          <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
-            {files.map((f) => (
-              <FileDiffView
-                key={f.path}
-                file={f}
-                folded={isViewed(viewed, f)}
-                comments={{
-                  drafts: drafts.filter((d) => d.path === f.path),
-                  writing: writing?.path === f.path ? writing : null,
-                  onWrite: setWriting,
-                  onAdd: (d) => {
-                    setDrafts((was) => [...was, d]);
-                    setWriting(null);
-                  },
-                  onDiscard: (d) => setDrafts((was) => was.filter((x) => x !== d)),
-                }}
-                lines={() => lines(sessionId, f.blob ?? "")}
-                revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
-                split={split}
-              />
-            ))}
-          </section>
+          <FileList
+            files={files}
+            isViewed={(f) => isViewed(viewed, f)}
+            isChanged={(f) => isChanged(viewed, f)}
+            onToggleViewed={toggle}
+            filter={filter}
+          />
+          <div className="kd-review-main">
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
+            <section ref={diffs} className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+              {files.map((f) => (
+                <FileDiffView
+                  key={f.path}
+                  file={f}
+                  folded={isViewed(viewed, f)}
+                  comments={{
+                    drafts: drafts.filter((d) => d.path === f.path),
+                    writing: writing?.path === f.path ? writing : null,
+                    onWrite: setWriting,
+                    onAdd: (d) => {
+                      setDrafts((was) => [...was, d]);
+                      setWriting(null);
+                    },
+                    onDiscard: (d) => setDrafts((was) => was.filter((x) => x !== d)),
+                  }}
+                  lines={() => lines(sessionId, f.blob ?? "")}
+                  revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
+                  split={split}
+                />
+              ))}
+            </section>
+            <footer className="kd-review-legend">
+              {LEGEND.map(([keys, what]) => (
+                <span key={what}>
+                  {keys} {what}
+                </span>
+              ))}
+            </footer>
+          </div>
         </div>
       )}
-      <footer className="kd-review-foot">
-        {sendError && (
-          <p className="kd-review-error" role="alert">
-            {sendError}
-          </p>
-        )}
-        <span className="kd-review-drafts">
-          {drafts.length === 1 ? "1 comment" : `${drafts.length} comments`} · drafts until you send
-        </span>
-        <Button variant="secondary" kbd="⇧⌘↵" disabled={drafts.length === 0} onClick={() => finish("changes")}>
-          Request changes
-        </Button>
-        <Button variant="primary" kbd="⌘↵" onClick={() => finish("approve")}>
-          Approve
-        </Button>
-      </footer>
     </section>
   );
 }
@@ -398,7 +418,7 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   return (
-    <article className="kd-review-file" aria-label={file.path}>
+    <article className="kd-review-file" aria-label={file.path} tabIndex={-1}>
       <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && whole.state === "error" && (
@@ -410,11 +430,14 @@ export function FileDiffView(props: FileDiffProps) {
         file.hunks.map((h, i) => (
           <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
             {gapView(i)}
-            <div className="kd-review-hunk-head">
+            <div className="kd-review-hunk-head" tabIndex={-1}>
               <span className="kd-review-hunk-range">
                 @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
               </span>
               {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
+              <span className="kd-review-hunk-count">
+                hunk {i + 1} of {file.hunks.length}
+              </span>
             </div>
             {reverting?.hunk === h && reverting.state === "error" && (
               <p className="kd-review-error" role="alert">
@@ -487,7 +510,7 @@ function RevertHunk({
   return (
     <span className="kd-review-hunk-actions">
       <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
-        Revert
+        Revert hunk
       </Button>
     </span>
   );
