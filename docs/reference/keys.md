@@ -92,6 +92,7 @@ session, vc's L still shows or hides the Live pane.
 | --- | --- |
 | ⇧⌘R | Show the Review tab, or the session |
 | ⌘R | Rename the session |
+| ⌘D | Mark the session done, or not done |
 | ⇧⌘A | Show the subagents |
 | ⇧⌘H | Hand off to a new session |
 | ⌘S | Save the handoff, in the handoff sheet |

@@ -6,7 +6,8 @@ import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
-import { nextToReview, PullsView, pullsCount, sourceOf } from "../src/renderer/pulls/PullsView.js";
+import { pullsCount } from "../src/renderer/pulls/count.js";
+import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 
 afterEach(() => {
   cleanup();

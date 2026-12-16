@@ -115,6 +115,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
         { keys: modKey(mac, "R"), name: "Rename the session" },
+        { keys: modKey(mac, "D"), name: "Mark the session done, or not done" },
         { keys: modKey(mac, "A", true), name: "Show the subagents" },
         { keys: modKey(mac, "H", true), name: "Hand off to a new session" },
         { keys: modKey(mac, "S"), name: "Save the handoff, in the handoff sheet" },

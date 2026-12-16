@@ -12,8 +12,16 @@ describe("open sessions", () => {
   it("reads back the list it wrote", async () => {
     const f = file();
     const list = [
-      { cwd: "/work/a", resume: ID, mode: "plan" as const, model: "sonnet", title: "Fix the login", handoff: null },
-      { cwd: "/work/b", resume: null, mode: null, model: null, title: null, handoff: link },
+      {
+        cwd: "/work/a",
+        resume: ID,
+        mode: "plan" as const,
+        model: "sonnet",
+        title: "Fix the login",
+        handoff: null,
+        done: true,
+      },
+      { cwd: "/work/b", resume: null, mode: null, model: null, title: null, handoff: link, done: false },
     ];
     await writeOpenSessions(f, list);
     expect(await readOpenSessions(f)).toEqual(list);
@@ -25,17 +33,19 @@ describe("open sessions", () => {
 
   it("replaces the list, leaving no temporary file behind", async () => {
     const f = file();
-    await writeOpenSessions(f, [{ cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null }]);
+    await writeOpenSessions(f, [
+      { cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null, done: false },
+    ]);
     await writeOpenSessions(f, []);
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual([]);
     await expect(readOpenSessions(`${f}.tmp`)).resolves.toEqual([]);
   });
 
-  it("reads a file from before sessions had names, naming them after their folders", async () => {
+  it("reads a file from before sessions had names or Mark done, naming them after their folders, not done", async () => {
     const f = file();
     writeFileSync(f, '[{"cwd":"/work/a","resume":null,"mode":null}]');
     expect(await readOpenSessions(f)).toEqual([
-      { cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null },
+      { cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null, done: false },
     ]);
   });
 
@@ -48,6 +58,7 @@ describe("open sessions", () => {
       [`[{"cwd":"/a","resume":"../../etc","mode":null}]`, /is not a session id/],
       [`[{"cwd":"/a","resume":null,"mode":"bypassPermissions"}]`, /mode must be one of/],
       [`[{"cwd":"/a","resume":null,"mode":null,"title":3}]`, /title is not text/],
+      [`[{"cwd":"/a","resume":null,"mode":null,"done":"yes"}]`, /done is not true or false/],
       [`[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]`, /handoff is not one/],
     ] as const) {
       writeFileSync(f, content);
