@@ -1,7 +1,7 @@
 // Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import { Fragment, type KeyboardEvent, useEffect, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { FileDiff, Hunk, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
@@ -44,7 +44,7 @@ type ReviewProps = {
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
-type Spot = { path: string; line: number; removed: boolean };
+export type Spot = { path: string; line: number; removed: boolean };
 
 const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.removed === b.removed;
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -268,6 +268,8 @@ type FileDiffProps = {
   file: FileDiff;
   folded: boolean;
   comments?: FileComments;
+  /** What else shows under a line, such as teammates' threads on a pull request. */
+  notesAt?: (spot: Spot) => ReactNode;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
   /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
@@ -285,7 +287,7 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, lines, revert, split } = props;
+  const { file, folded, comments, notesAt, lines, revert, split } = props;
   const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -341,26 +343,13 @@ export function FileDiffView(props: FileDiffProps) {
     );
   };
 
-  /** A line's draft comments and the box being written on it. */
+  /** What shows under a line: its notes from outside the diff, then its drafts. */
   const notes = (l: Line) => {
-    if (!comments) return null;
-    const { drafts, writing, onWrite, onAdd, onDiscard } = comments;
     const spot = spotOf(l);
     return (
       <>
-        {drafts
-          .filter((d) => same(d, spot))
-          .map((d) => (
-            <Comment key={d.text} author="You" when="draft">
-              <p className="kd-review-comment">{d.text}</p>
-              <span>
-                <Button variant="quiet" onClick={() => onDiscard(d)}>
-                  Discard
-                </Button>
-              </span>
-            </Comment>
-          ))}
-        {writing && same(writing, spot) && <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />}
+        {notesAt?.(spot)}
+        {comments && <Drafts comments={comments} spot={spot} />}
       </>
     );
   };
@@ -441,6 +430,28 @@ export function FileDiffView(props: FileDiffProps) {
         </div>
       )}
     </article>
+  );
+}
+
+/** A line's draft comments and the box being written on it. */
+function Drafts({ comments, spot }: { comments: FileComments; spot: Spot }) {
+  const { drafts, writing, onWrite, onAdd, onDiscard } = comments;
+  return (
+    <>
+      {drafts
+        .filter((d) => same(d, spot))
+        .map((d) => (
+          <Comment key={d.text} author="You" when="draft">
+            <p className="kd-review-comment">{d.text}</p>
+            <span>
+              <Button variant="quiet" onClick={() => onDiscard(d)}>
+                Discard
+              </Button>
+            </span>
+          </Comment>
+        ))}
+      {writing && same(writing, spot) && <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />}
+    </>
   );
 }
 

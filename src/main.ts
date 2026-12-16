@@ -48,6 +48,7 @@ import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff } from "./devops-diff.js";
 import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
+import { pullThreads } from "./devops-threads.js";
 import { diagnostics } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import type {
@@ -144,6 +145,7 @@ const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
+const PULLS_THREADS = "pulls:threads";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -641,6 +643,13 @@ function servePulls(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${PULLS_LINES} is only for Klådler's page`);
     if (typeof blob !== "string") throw new Error("A blob id is text");
     return blobLines(await pullCache(), blob);
+  });
+  ipcMain.handle(PULLS_THREADS, async (e, value: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_THREADS} is only for Klådler's page`);
+    const pull = inboxPull(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    return pullThreads(pull, await authHeader(signIn), fetch);
   });
 }
 

@@ -410,6 +410,7 @@ function App({ views }: { views: SessionViews }) {
           onSignIn={openSettings}
           diff={bridge().pulls.diff}
           lines={bridge().pulls.lines}
+          threads={bridge().pulls.threads}
         />
       )}
       {selected === HISTORY && (

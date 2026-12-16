@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { pullThreads } from "../src/devops-threads.js";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const REF = { organization: "contoso", projectId: "p 1", repositoryId: "r-1", id: 42 };
+const person = (id: number, content: string, extra: object = {}) => ({
+  id,
+  commentType: "text",
+  content,
+  author: { displayName: "Anna Lind" },
+  publishedDate: "2026-12-16T10:00:00Z",
+  ...extra,
+});
+
+describe("a pull request's comment threads", () => {
+  it("keeps the threads people wrote, where they are, and drops system notes and deleted ones", async () => {
+    const asked: string[] = [];
+    const threads = await pullThreads(REF, "Basic x", (async (url: string | URL | Request) => {
+      asked.push(String(url));
+      if (String(url).includes("/iterations?")) return json({ value: [{ id: 1 }, { id: 3 }] });
+      return json({
+        value: [
+          { id: 1, status: "active", comments: [person(1, "Why a new endpoint?")] },
+          {
+            id: 2,
+            status: "fixed",
+            threadContext: { filePath: "/src/pay.ts", rightFileStart: { line: 3 }, rightFileEnd: { line: 4 } },
+            comments: [person(1, "Retry once?"), person(2, "old", { isDeleted: true }), person(3, "Done.")],
+          },
+          {
+            id: 3,
+            status: "active",
+            threadContext: { filePath: "/src/pay.ts", leftFileStart: { line: 7 }, leftFileEnd: { line: 7 } },
+            comments: [person(1, "Keep this check")],
+          },
+          { id: 4, status: "byDesign", threadContext: { filePath: "/README.md" }, comments: [person(1, "Typo")] },
+          // Azure DevOps's own notes ("Anna voted 10") are threads of system comments.
+          { id: 5, comments: [{ id: 1, commentType: "system", content: "Anna Lind voted 10" }] },
+          { id: 6, isDeleted: true, comments: [person(1, "gone")] },
+          { id: 7, status: "somethingNew", comments: [person(1, "Hm")] },
+        ],
+      });
+    }) as typeof fetch);
+
+    // The threads' lines as they are in the latest push's diff against the target, the diff the review view shows.
+    const pr = "https://dev.azure.com/contoso/p%201/_apis/git/repositories/r-1/pullRequests/42";
+    expect(asked).toEqual([
+      `${pr}/iterations?api-version=7.1`,
+      `${pr}/threads?$iteration=3&$baseIteration=0&api-version=7.1`,
+    ]);
+    expect(threads.map(({ id, status, path, line, removed }) => ({ id, status, path, line, removed }))).toEqual([
+      { id: 1, status: "active", path: null, line: null, removed: false },
+      { id: 2, status: "fixed", path: "src/pay.ts", line: 4, removed: false },
+      { id: 3, status: "active", path: "src/pay.ts", line: 7, removed: true },
+      { id: 4, status: "byDesign", path: "README.md", line: null, removed: false },
+      { id: 7, status: "unknown", path: null, line: null, removed: false },
+    ]);
+    expect(threads[1]?.comments).toEqual([
+      { id: 1, author: "Anna Lind", text: "Retry once?", published: "2026-12-16T10:00:00Z" },
+      { id: 3, author: "Anna Lind", text: "Done.", published: "2026-12-16T10:00:00Z" },
+    ]);
+  });
+
+  it("says when Azure DevOps refuses the sign-in or answers with an error", async () => {
+    // A bad token gets 203 with the sign-in page, not 401.
+    const signIn = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
+    await expect(pullThreads(REF, "Basic x", signIn)).rejects.toThrow("Azure DevOps refused the sign-in");
+    const missing = (async () => json({}, 404)) as typeof fetch;
+    await expect(pullThreads(REF, "Basic x", missing)).rejects.toThrow(/answered 404/);
+  });
+});

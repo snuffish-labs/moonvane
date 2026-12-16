@@ -149,16 +149,16 @@ changed.
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
-- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
+- ✓ **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
-  - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
+  - ✓ **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
-  - **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
+  - ✓ **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
     then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
     while another shows, so switching keeps screens and chat as they were.
-  - **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
+  - ✓ **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
@@ -171,7 +171,7 @@ changed.
 - ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
-- **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
+- ✓ **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
   Klådler. Two PRs; the contract and Klådler's own layout moved to the Ideas list (Snuffish, 2026-12-16):
   - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
   - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
@@ -207,7 +207,7 @@ changed.
 - ✓ **6a. The diff.** `snapshot` and `diffSince` in main (`src/diff.ts`): any point in a session as a git tree, untracked files
   included and the user's index untouched, and the diff from it as files, hunks and numbered lines
   ([decision 0009](../decisions/0009-diff-snapshots.md)).
-- **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
+- ✓ **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
   - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `kladler.review.diff` for Whole
     session and Branch vs main.
   - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
@@ -217,7 +217,7 @@ changed.
     library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
   - ✓ **6b4. This turn.** The session's host posts `turn` when Claude starts one; main keeps the folder as it was
     then.
-- **6c. Comments.**
+- ✓ **6c. Comments.**
   - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
     (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
     now the default scope. `ReviewView` takes the session's `send`.
@@ -357,6 +357,12 @@ Post.
      file order it hands back as data.
    - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
+   - ✓ **T1.** Teammates' threads in the review view: each under the line it is on, the rest (the whole pull
+     request, a file, a line the diff doesn't show) above the files, with its state.
+   - **T2.** Your own draft comments on a pull request's lines, only you see them, kept until posted.
+   - **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
+     author, Reject; none preselected), sent to Azure DevOps only on Post.
+   - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
 
 ## Ideas
 

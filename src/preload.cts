@@ -100,6 +100,12 @@ const bridge: KladlerBridge = {
         id: pull.id,
       }),
     lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
+    threads: (pull) =>
+      ipcRenderer.invoke("pulls:threads", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
