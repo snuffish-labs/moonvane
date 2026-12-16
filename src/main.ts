@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -76,6 +76,7 @@ import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
   answerOf,
+  contextTokens,
   editHandoff,
   handoffChecks,
   handoffReplyOf,
@@ -230,6 +231,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
+const HISTORY_PLANS = "history:plans";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
@@ -1247,6 +1249,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
     return settings.archivedSessions;
   });
+  handle(HISTORY_PLANS, () => plans.past(phaseTokens));
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1259,6 +1262,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const past = await pastSession(id);
     return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
+}
+
+/** Each past session's transcript and its tokens as last read: a phase that ended doesn't change, so History reads it once. */
+const phaseTokensRead = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
+
+/** How full a past session's context was at its end, for History's plans; read again only once its transcript changed. */
+async function phaseTokens(sessionId: string): Promise<number | null> {
+  const known = phaseTokensRead.get(sessionId);
+  const file = known?.file ?? findTranscript(sessionId);
+  const { mtimeMs } = await stat(file);
+  if (known?.file === file && known.mtimeMs === mtimeMs) return known.tokens;
+  const tokens = contextTokens(await readFile(file, "utf8"));
+  phaseTokensRead.set(sessionId, { file, mtimeMs, tokens });
+  return tokens;
 }
 
 let sessions: Sessions | null = null;

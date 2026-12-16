@@ -7,6 +7,8 @@ import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
+import type { PastPlan } from "../../plans.js";
+import { PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
 const SEARCH_DELAY_MS = 250;
@@ -19,6 +21,8 @@ export interface HistoryRow {
   screen?: PastScreen;
   /** Under Decisions: the decision record this row is, written in `session`. */
   decision?: PastDecision;
+  /** Under Plans: the plan's header, or one of its phases, run in `session`. */
+  plan?: PlanRow;
 }
 
 /**
@@ -221,12 +225,13 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
  * What History lists: past sessions with their screens and decision records (All), only the sessions, only the screens,
  * only the records, the last shown session's folder's sessions, or the archived ones.
  */
-type Scope = "all" | "sessions" | "screens" | "decisions" | "project" | "archived";
+type Scope = "all" | "sessions" | "plans" | "screens" | "decisions" | "project" | "archived";
 
 /** The filters History offers, in order; `title` explains one that isn't obvious. */
 const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "all", label: "All" },
   { value: "sessions", label: "Sessions" },
+  { value: "plans", label: "Plans", title: "Plans run as phases" },
   { value: "screens", label: "Screens", title: "Sessions that showed screens" },
   { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
   { value: "project", label: "This project" },
@@ -332,26 +337,29 @@ export function decisionRows(
   });
 }
 
-/** The screens and decision records of past sessions, read once while History is open; none until they load. */
+/** The screens, decision records and plans of past sessions, read once while History is open; none until they load. */
 function useRecords(
   history: HistoryBridge,
   onError: (message: string) => void,
-): { screens: PastScreen[]; decisions: PastDecision[] } {
+): { screens: PastScreen[]; decisions: PastDecision[]; plans: PastPlan[] } {
   const [screens, setScreens] = useState<PastScreen[]>([]);
   const [decisions, setDecisions] = useState<PastDecision[]>([]);
+  const [plans, setPlans] = useState<PastPlan[]>([]);
   useEffect(() => {
+    history.plans().then(setPlans, (err: unknown) => onError(`Couldn't read the plans: ${errorText(err)}`));
     history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`));
     history
       .decisions()
       .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`));
   }, [history, onError]);
-  return { screens, decisions };
+  return { screens, decisions, plans };
 }
 
 /** What a scope's rows are, for "No … matches". */
 const NOUN: Record<Scope, string> = {
   all: "session",
   sessions: "session",
+  plans: "plan",
   screens: "screen",
   decisions: "decision",
   project: "session",
@@ -359,8 +367,8 @@ const NOUN: Record<Scope, string> = {
 };
 
 /** A row's key: its session, and the screen or decision record it is. */
-const rowKey = ({ session, screen, decision }: HistoryRow) =>
-  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""}`;
+const rowKey = ({ session, screen, decision, plan }: HistoryRow) =>
+  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""} ${plan ? `${plan.plan.path} ${plan.phase?.number ?? "plan"}` : ""}`;
 
 /** A screen's name as History shows it: its file name without `.html`. */
 const screenName = (file: string) => file.replace(/\.html$/i, "");
@@ -370,8 +378,10 @@ function offeredScopes(
   live: readonly PastSession[],
   archived: ReadonlySet<string> | null,
   project: string | null,
+  plans: boolean,
 ): ReadonlySet<Scope> {
   const offered = new Set<Scope>(["all"]);
+  if (plans) offered.add("plans");
   for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
     if (live.some((s) => keeps(s, project)) || (scope === "project" && project !== null)) offered.add(scope);
   }
@@ -395,11 +405,16 @@ function listed(
     matches: readonly SessionMatch[];
     screens: readonly PastScreen[];
     decisions: readonly PastDecision[];
+    plans: readonly PastPlan[];
   },
 ): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
   const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
-  const offered = offeredScopes(live, archived, by.project);
+  const offered = offeredScopes(live, archived, by.project, planRows(by.plans, live, "").length > 0);
   const scope = offered.has(by.chosen) ? by.chosen : "all";
+  if (scope === "plans") {
+    const rows = planRows(by.plans, live, by.query).map(({ session, plan }) => ({ session, snippet: null, plan }));
+    return { offered, scope, rows };
+  }
   const screens = scope === "all" || scope === "screens" ? screenRows(live, by.screens, by.query) : [];
   const decisions = scope === "all" || scope === "decisions" ? decisionRows(live, by.decisions, by.query) : [];
   if (scope === "screens" || scope === "decisions") return { offered, scope, rows: [...screens, ...decisions] };
@@ -443,7 +458,8 @@ function RecordName({ row }: { row: HistoryRow }) {
  * session it came from.
  */
 function RowText({ row, now }: { row: HistoryRow; now: number }) {
-  const { session, snippet, screen, decision } = row;
+  const { session, snippet, screen, decision, plan } = row;
+  if (plan) return <PlanRowText row={plan} session={session} now={now} />;
   const age = (at: number) => ageOf(Math.max(0, now - at));
   if (screen || decision) {
     return (
@@ -507,8 +523,16 @@ export function HistoryView({
   const matches = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState<Scope>("all");
-  const { screens, decisions } = useRecords(history, setError);
-  const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches, screens, decisions });
+  const { screens, decisions, plans } = useRecords(history, setError);
+  const { offered, scope, rows } = listed(sessions, archived, {
+    chosen,
+    project,
+    query,
+    matches,
+    screens,
+    decisions,
+    plans,
+  });
   const shown = rows.find((r) => rowKey(r) === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -578,7 +602,15 @@ export function HistoryView({
           ))}
         </ul>
       </div>
-      {shown && (
+      {shown?.plan && !shown.plan.phase && (
+        <PlanPreview
+          plan={shown.plan.plan}
+          session={shown.session.sessionId}
+          busy={reopening !== null}
+          onOpen={() => void open(shown.session.sessionId, "reopen")}
+        />
+      )}
+      {shown && !(shown.plan && !shown.plan.phase) && (
         <PreviewPane
           row={shown}
           preview={preview}

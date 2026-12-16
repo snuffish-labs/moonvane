@@ -23,6 +23,22 @@ export type PlanView = {
   error: string | null;
 };
 
+/**
+ * A plan run as History lists it (plan HO3b): the plan file as its folder names it, and each phase that ran, in order,
+ * with the Claude Code session that ran it and how full that session's context was at its end: null when its
+ * transcript doesn't say, and `tokensError` says why when it can't be read. `phases` counts the plan's phases; `error` says why the plan file can't be read now, and
+ * the phases that ran then have no names.
+ */
+export type PastPlan = {
+  file: string;
+  path: string;
+  cwd: string;
+  title: string | null;
+  phases: number;
+  ran: { number: number; name: string | null; session: string; tokens: number | null; tokensError: string | null }[];
+  error: string | null;
+};
+
 /** The plan files a run picks without asking, in the order it looks for them. */
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
 
@@ -158,6 +174,50 @@ export class PlanRuns {
     this.#running.set(id, { run, phase });
     await this.#follow(run.file);
     this.#push(run.file);
+  }
+
+  /**
+   * Every saved run, the last started first, as History lists it; `tokens` reads a Claude Code session's context at
+   * its end, and a session it can't read leaves its run listed, saying why.
+   */
+  async past(tokens: (session: string) => Promise<number | null>): Promise<PastPlan[]> {
+    return Promise.all(
+      this.#runs
+        .filter((run) => run.phases.length > 0)
+        .toReversed()
+        .map(async (run) => {
+          let plan: Plan | null = null;
+          let error: string | null = null;
+          try {
+            plan = readPlan(await readFile(run.file, "utf8"));
+          } catch (err) {
+            error = err instanceof Error ? err.message : String(err);
+          }
+          const ran = await Promise.all(
+            run.phases
+              .toSorted((a, b) => a.phase - b.phase)
+              .map(async ({ phase, session }) => ({
+                number: phase,
+                name: plan?.phases.find((p) => p.number === phase)?.name ?? null,
+                session,
+                ...(await tokens(session).then(
+                  (n) => ({ tokens: n, tokensError: null }),
+                  (err: unknown) => ({ tokens: null, tokensError: err instanceof Error ? err.message : String(err) }),
+                )),
+              })),
+          );
+          const phases = plan?.phases.length ?? Math.max(...ran.map((p) => p.number));
+          return {
+            file: relative(run.cwd, run.file),
+            path: run.file,
+            cwd: run.cwd,
+            title: plan?.title ?? null,
+            phases,
+            ran,
+            error,
+          };
+        }),
+    );
   }
 
   /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
