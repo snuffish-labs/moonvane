@@ -27,6 +27,10 @@ export type CodeFont = (typeof CODE_FONTS)[number];
 export const ACCENTS = ["mauve", "pink", "blue", "teal", "green", "peach", "red"] as const;
 export type Accent = (typeof ACCENTS)[number];
 
+/** Settings › Appearance › Working spinner: Twinkle (Orbit below 16px, as DESIGN.md has it), Orbit or a still Spark. */
+export const WORKING_SPINNERS = ["twinkle", "orbit", "still"] as const;
+export type WorkingSpinner = (typeof WORKING_SPINNERS)[number];
+
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
 
@@ -56,6 +60,8 @@ export type Settings = {
   textSize: TextSize;
   /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
   dockIcon: DockIcon;
+  /** How a working session's Spark moves in the window. */
+  workingSpinner: WorkingSpinner;
   reduceMotion: ReduceMotion;
   density: Density;
   codeFont: CodeFont;
@@ -92,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
   dockIcon: "auto",
+  workingSpinner: "twinkle",
   reduceMotion: "system",
   density: "comfortable",
   codeFont: "jetbrains-mono",
@@ -130,6 +137,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
     dockIcon = DEFAULT_SETTINGS.dockIcon,
+    workingSpinner = DEFAULT_SETTINGS.workingSpinner,
     reduceMotion = DEFAULT_SETTINGS.reduceMotion,
     density = DEFAULT_SETTINGS.density,
     codeFont = DEFAULT_SETTINGS.codeFont,
@@ -156,6 +164,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme: themeOf(theme),
     textSize: textSizeOf(textSize),
     dockIcon: dockIconOf(dockIcon),
+    workingSpinner: workingSpinnerOf(workingSpinner),
     reduceMotion: reduceMotionOf(reduceMotion),
     density: densityOf(density),
     codeFont: codeFontOf(codeFont),
@@ -229,6 +238,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "theme") return { theme: themeOf(value) };
   if (key === "textSize") return { textSize: textSizeOf(value) };
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
+  if (key === "workingSpinner") return { workingSpinner: workingSpinnerOf(value) };
   if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
   if (key === "density") return { density: densityOf(value) };
   if (key === "codeFont") return { codeFont: codeFontOf(value) };
@@ -371,6 +381,12 @@ function reduceMotionOf(value: unknown): ReduceMotion {
 function dockIconOf(value: unknown): DockIcon {
   const known = DOCK_ICONS.find((i) => i === value);
   if (!known) throw new Error(`The Dock icon must be one of ${DOCK_ICONS.join(", ")}`);
+  return known;
+}
+
+function workingSpinnerOf(value: unknown): WorkingSpinner {
+  const known = WORKING_SPINNERS.find((w) => w === value);
+  if (!known) throw new Error(`The working spinner must be one of ${WORKING_SPINNERS.join(", ")}`);
   return known;
 }
 

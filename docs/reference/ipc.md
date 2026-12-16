@@ -26,6 +26,8 @@ sending to the page, which listens with `on`.
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `setup:checks` | ask | `setupChecks()` | Home's setup checks. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
+| `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
+| `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
 

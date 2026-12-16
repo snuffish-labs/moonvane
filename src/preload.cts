@@ -85,6 +85,23 @@ const bridge: KladlerBridge = {
       ipcRenderer.off("usage:warning-changed", listener);
     };
   },
+  onWorkingSpinner(fn, onError) {
+    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
+    let current = true;
+    const listener = (_e: unknown, spinner: Parameters<typeof fn>[0]) => {
+      current = false;
+      fn(spinner);
+    };
+    ipcRenderer.on("look:spinner-changed", listener);
+    ipcRenderer.invoke("look:spinner").then(
+      (spinner: Parameters<typeof fn>[0]) => current && fn(spinner),
+      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+    );
+    return () => {
+      current = false;
+      ipcRenderer.off("look:spinner-changed", listener);
+    };
+  },
   feedback: {
     onOpen(fn) {
       const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);

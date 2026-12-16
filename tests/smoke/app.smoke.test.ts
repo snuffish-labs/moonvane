@@ -296,6 +296,9 @@ describe("the built app", () => {
     // Text size scales every window, the main one too, and stays for the relaunch below.
     await settings.getByText("Large", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
+    // The working spinner reaches the main window as an attribute its Sparks follow.
+    await settings.getByRole("combobox", { name: "Working spinner" }).selectOption("orbit");
+    await expect.poll(() => page.evaluate("document.documentElement.dataset.workingSpinner")).toBe("orbit");
     expect(
       new Set(
         await app.evaluate(({ BrowserWindow }) =>

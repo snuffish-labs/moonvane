@@ -168,6 +168,8 @@ const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
+const SPINNER = "look:spinner";
+const SPINNER_CHANGED = "look:spinner-changed";
 const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
@@ -759,10 +761,14 @@ function servePulls(appUrl: string): void {
 }
 
 function serveUsage(appUrl: string): void {
-  // The one Klådler setting the window reads; the Settings window owns the rest.
+  // The Klådler settings the window reads; the Settings window owns the rest.
   ipcMain.handle(USAGE_WARNING, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_WARNING} is only for Klådler's page`);
     return settings.usageWarning;
+  });
+  ipcMain.handle(SPINNER, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
+    return settings.workingSpinner;
   });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
@@ -1275,9 +1281,15 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   // The theme can change what Auto shows too.
   applyDock();
   applyToWindows(change);
-  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  tellWindow(change);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
   if ("readCode" in change || "neverRead" in change) followReadSettings();
+}
+
+/** The settings the main window reads itself: the usage warning and the working spinner. */
+function tellWindow(change: Partial<Settings>): void {
+  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
 }
 
 /**

@@ -102,6 +102,20 @@ function useUsageWarning(onError: (message: string) => void): number | null {
   return warnAt;
 }
 
+/** The working spinner from Settings, as an attribute on the page's root that spark.css reads. */
+function useWorkingSpinner(onError: (message: string) => void): void {
+  useEffect(
+    () =>
+      bridge().onWorkingSpinner(
+        (spinner) => {
+          document.documentElement.dataset.workingSpinner = spinner;
+        },
+        (err) => onError(`Couldn't read the working spinner: ${err.message}`),
+      ),
+    [onError],
+  );
+}
+
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
 function useInbox(onError: (message: string) => void): Inbox {
   const [inbox, setInbox] = useState<Inbox>({ state: "syncing" });
@@ -364,6 +378,7 @@ function App({ views }: { views: SessionViews }) {
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
+  useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>

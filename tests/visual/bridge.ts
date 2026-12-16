@@ -75,6 +75,10 @@ export function installBridge(data: BridgeData): void {
       fn(80);
       return () => {};
     },
+    onWorkingSpinner: (fn) => {
+      fn("twinkle");
+      return () => {};
+    },
     settings: {
       onChange: off,
       onFind: off,

@@ -67,6 +67,22 @@
     animation: kd-turn var(--spin-orbit) linear infinite;
   }
 
+  /* Settings › Working spinner: Orbit everywhere, or a still Spark. Twinkle is the default above. */
+  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-still,
+  :root[data-working-spinner="still"] .kd-spark[data-spinner="twinkle"] .kd-spark-still {
+    display: inline;
+  }
+  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-petals,
+  :root[data-working-spinner="still"] .kd-spark[data-spinner="twinkle"] .kd-spark-petals {
+    display: none;
+  }
+  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-orbit {
+    animation-duration: var(--spin-orbit);
+  }
+  :root[data-working-spinner="still"] .kd-spark:is([data-spinner="twinkle"], [data-spinner="orbit"]) .kd-spark-orbit {
+    animation: none;
+  }
+
   .kd-spark[data-spinner="breathe"] .kd-spark-body {
     animation: kd-breathe var(--spin-breathe) cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
