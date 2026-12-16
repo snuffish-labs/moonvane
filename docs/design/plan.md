@@ -158,8 +158,9 @@ changed.
 
 - ✓ 3a. vc's panes on Mocka role tokens: vc's web app imports `src/ui/tokens.css`, Figtree and JetBrains Mono, and
   maps ui-sdk's roles onto Mocka's. CSS only.
-- Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
-  Klådler's renderer).
+- ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
+  Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
+  `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
 - One pane model; `⌘L` for the message box.
 - From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
   the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
