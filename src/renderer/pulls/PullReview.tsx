@@ -12,6 +12,7 @@ import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { PostSheet } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
+import { useSuggestions } from "./Suggestions.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -188,10 +189,24 @@ export function PullReview({
   const inlineDraft = (d: PullDraft) =>
     d.head === head && shown.get(spotKey(d.path, d.line, d.removed)) === spotKey(d.path, d.line, d.removed);
   const draftsAbove = loaded.state === "loading" ? [] : drafts.filter((d) => !inlineDraft(d));
-  const notesAt = (spot: Spot) =>
-    all
-      .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
-      .map((t) => <Thread key={t.id} thread={t} now={now} />);
+  const suggestions = useSuggestions({
+    pull,
+    pullKey: key,
+    ready: loaded.state !== "loading",
+    isShown: (path, line) => shown.get(spotKey(path, line, false)) === spotKey(path, line, false),
+    onAdd: (c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }]),
+    onError: setDraftError,
+  });
+  const notesAt = (spot: Spot) => (
+    <>
+      {all
+        .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
+        .map((t) => (
+          <Thread key={t.id} thread={t} now={now} />
+        ))}
+      {suggestions.inline(spot)}
+    </>
+  );
   const toggle = (f: FileDiff) => {
     const next = new Map(viewed);
     if (isViewed(viewed, f)) next.delete(f.path);
@@ -222,7 +237,13 @@ export function PullReview({
 
   const seen = files.filter((f) => isViewed(viewed, f)).length;
   return (
-    <section ref={root} className="kd-review" aria-label={`Review !${pull.id}`} tabIndex={-1} onKeyDown={onKeyDown}>
+    <section
+      ref={root}
+      className="kd-review"
+      aria-label={`Review !${pull.id}`}
+      tabIndex={-1}
+      onKeyDown={suggestions.keys(onKeyDown)}
+    >
       <header className="kd-review-bar">
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
           Pull requests
@@ -281,6 +302,7 @@ export function PullReview({
           ))}
         </section>
       )}
+      {suggestions.above}
       {above.length > 0 && (
         <section className="kd-review-conversation" aria-label="Conversation">
           {above.map((t) => (

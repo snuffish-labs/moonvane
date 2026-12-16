@@ -64,7 +64,16 @@ describe("diff parts", () => {
     const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onDiscard: vi.fn() };
     render(<DraftComment {...handlers}>Rename this to tokens.</DraftComment>);
     expect(screen.getByText(/only you see it/)).toBeDefined();
-    for (const name of ["Discard", "Edit", "Add"]) fireEvent.click(screen.getByRole("button", { name }));
+    // Each button shows its key (DESIGN.md: A add, E edit, X discard).
+    for (const [name, key] of [
+      ["Discard", "X"],
+      ["Edit", "E"],
+      ["Add", "A"],
+    ]) {
+      const button = screen.getByRole("button", { name: new RegExp(`^${name}`) });
+      expect(button.querySelector(".kd-kbd")?.textContent).toBe(key);
+      fireEvent.click(button);
+    }
     expect(handlers.onDiscard).toHaveBeenCalledTimes(1);
     expect(handlers.onEdit).toHaveBeenCalledTimes(1);
     expect(handlers.onAdd).toHaveBeenCalledTimes(1);
