@@ -3,6 +3,7 @@ import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project, SettingsSnapshot } from "../src/ipc.js";
+import { DEFAULT_KEY_MAP } from "../src/key-map.js";
 import type { OptOut } from "../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 import { DEFAULT_SETTINGS } from "../src/settings.js";
@@ -15,6 +16,8 @@ const snapshot: SettingsSnapshot = {
   claude: { model: null, defaultMode: "plan", rules },
   file: "~/.config/kladler/settings.json",
   launchAtLogin: false,
+  keyMap: DEFAULT_KEY_MAP,
+  keysFile: "~/.config/kladler/keys.json",
 };
 
 const noOptOut: OptOut = {
@@ -359,6 +362,45 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
     fireEvent.click(screen.getByRole("radio", { name: "Always" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hlPanes", "always"));
+  });
+
+  it("rebinds the leader, hint and command line keys with Change, Esc keeps a key, and opens or resets the key map", async () => {
+    const onChange = vi.fn(async (...[, value]: unknown[]) => {
+      if (value === "j") throw new Error(`j can't start the leader: J / K, which move through lists and cards has it`);
+      return undefined;
+    });
+    const onAction = vi.fn(async (_action: string) => undefined);
+    view(onChange, { ...snapshot, keyMap: { leader: "Space", hints: "t", command: ":" } }, vi.fn(), vi.fn(), onAction);
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("t");
+    const press = (key: string, over: object = {}) =>
+      fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
+    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
+    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside Klådler/)]).toEqual([
+      document.activeElement,
+      null,
+    ]);
+    press("Shift");
+    press("f", { altKey: true });
+    press("Escape");
+    expect([onChange.mock.calls, document.activeElement]).toEqual([
+      [],
+      screen.getByRole("button", { name: "Change hint key" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
+    press("y");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintKey", "y"));
+    // One row listens at a time: starting another ends the first, so a key binds only one.
+    fireEvent.click(screen.getByRole("button", { name: "Change command line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change leader key" }));
+    expect(screen.getAllByDisplayValue("Press a key")).toHaveLength(1);
+    press("j");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/j can't start the leader: J \/ K/);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("~/.config/kladler/keys.json")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    await waitFor(() => expect(onAction.mock.calls).toEqual([["openKeyMap"], ["resetKeyMap"]]));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {

@@ -155,6 +155,8 @@ export function installBridge(data: BridgeData): void {
       readAgain: refused,
       revealLogs: refused,
       copyDiagnostics: refused,
+      openKeyMap: refused,
+      resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
       devOps: { account: refused, signIn: refused, signOut: refused },
