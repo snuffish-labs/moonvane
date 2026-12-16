@@ -601,6 +601,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           pickFolder={async () => null}
           onStart={async () => undefined}
+          onResume={() => undefined}
+          onDropFolder={() => undefined}
         />
       </div>
       <h2 className="gallery-caps">SESSION MENU</h2>

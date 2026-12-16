@@ -153,13 +153,20 @@ changed.
 Found on 2026-12-16: the views below work but don't look like their boards. One PR per view; each attaches the
 mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is in the PR that added this section.
 
-- [ ] **MM1. Title bar and status bar** (*Answer from the queue*, *Review a screen*): breadcrumb with status ring,
-  ⌘K search field, waiting pill, theme toggle; status bar says what the session does, then model · effort · context.
-- [ ] **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
-  folder; usage at the sidebar's foot; the dashed drop target.
+- ✓ **MM1. Title bar and status bar** (*Answer from the queue*, *Review a screen*): breadcrumb with status ring,
+  ⌘K search field, waiting pill, theme toggle; status bar says what the session does, then model · effort · context
+  (PR 174).
+- ✓ **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
+  folder; usage at the sidebar's foot; the dashed drop target (PR 184).
 - [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
   floating vc toolbars, screens in the app theme.
 - [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
+  - ✓ **MM4a. The sheet:** projects with session counts, Claude Code's modes, Cancel and the trust line (PR 186),
+    and the model, passed at launch (PR 189).
+  - [ ] **MM4b. Home's composer:** mode and model under the box, "Start here" on each folder, "Resume a CLI
+    session" (⇧⌘O, opens History), and a folder dropped on home starts a session there.
+  - [ ] **MM4c. Setup checks** at the sidebar's foot on home: Claude Code found and signed in, Visual Companion
+    ready, how alerts arrive.
 - ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
   requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
 - [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
@@ -434,8 +441,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
   palette, and the narrow window.
-- **More ways in:** first-run setup checks, dropping a folder on the window, sidebar or Dock icon, "New session in ▸",
-  ⌥⌘N, the `kladler` command, resume a CLI session (⇧⌘O), Back to CLI (⇧⌘E).
+- **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N, the `kladler` command, Back to CLI
+  (⇧⌘E). (Setup checks, the sidebar and home drop targets and ⇧⌘O moved into MM2 and MM4 with board *First run*.)
 - **Dock and menu bar, the rest:** Dock icon states, the Dock menu with answer submenus, ⌥⌘J system-wide.
 - **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
 - **Keyboard rebinding** with conflict checks.

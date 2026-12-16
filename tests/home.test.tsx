@@ -16,8 +16,21 @@ function home(
   pickFolder = vi.fn(async () => "/home/me/elsewhere"),
   covered = false,
 ) {
-  render(<Home mac={false} recent={recent} now={NOW} covered={covered} pickFolder={pickFolder} onStart={onStart} />);
-  return { onStart, pickFolder };
+  const onResume = vi.fn();
+  const onDropFolder = vi.fn();
+  render(
+    <Home
+      mac={false}
+      recent={recent}
+      now={NOW}
+      covered={covered}
+      pickFolder={pickFolder}
+      onStart={onStart}
+      onResume={onResume}
+      onDropFolder={onDropFolder}
+    />,
+  );
+  return { onStart, pickFolder, onResume, onDropFolder };
 }
 
 const startButton = () => screen.getByRole("button", { name: /^Start/ }) as HTMLButtonElement;
@@ -26,8 +39,8 @@ const box = () => screen.getByRole("textbox", { name: "What should Claude work o
 describe("the home composer", () => {
   it("lists the history's folders with their path and age", () => {
     home();
-    expect(screen.getByRole("button", { name: /kladler/ }).textContent).toBe("kladler~/Projects/kladler1h");
-    expect(screen.getByRole("button", { name: /dotfiles/ }).textContent).toBe("dotfiles~/dotfiles2d");
+    expect(screen.getByRole("button", { name: /kladler/ }).textContent).toBe("kladler~/Projects/kladler1hStart here");
+    expect(screen.getByRole("button", { name: /dotfiles/ }).textContent).toBe("dotfiles~/dotfiles2dStart here");
   });
 
   it("starts only with a folder and a message, and sends both with Ctrl+Enter", async () => {
@@ -37,7 +50,46 @@ describe("the home composer", () => {
     fireEvent.click(screen.getByRole("button", { name: /dotfiles/ }));
     expect(startButton().disabled).toBe(false);
     fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/home/me/dotfiles", "Fix the build"));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/home/me/dotfiles", "Fix the build", null, null));
+  });
+
+  it("starts in the mode and on the model picked under the box", async () => {
+    const { onStart } = home();
+    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
+    fireEvent.change(box(), { target: { value: "Plan the release" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+    fireEvent.click(startButton());
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith("/home/me/Projects/kladler", "Plan the release", "plan", "sonnet"),
+    );
+  });
+
+  it("offers the user's own mode first, and leaves Claude Code's ask-for-everything mode to the sheet", () => {
+    home();
+    const modes = [...screen.getByRole("combobox", { name: "Mode" }).querySelectorAll("option")].map(
+      (o) => o.textContent,
+    );
+    expect(modes).toEqual(["Default mode", "Accept edits", "Plan", "Auto"]);
+  });
+
+  it("resumes a CLI session from History with the button or Ctrl+Shift+O, but not under the sheet", () => {
+    const { onResume, pickFolder } = home();
+    fireEvent.click(screen.getByRole("button", { name: /Resume a CLI session/ }));
+    fireEvent.keyDown(window, { key: "O", ctrlKey: true, shiftKey: true });
+    expect(onResume).toHaveBeenCalledTimes(2);
+    expect(pickFolder).not.toHaveBeenCalled();
+    cleanup();
+    const covered = home(undefined, undefined, true);
+    fireEvent.keyDown(window, { key: "O", ctrlKey: true, shiftKey: true });
+    expect(covered.onResume).not.toHaveBeenCalled();
+  });
+
+  it("starts a session in a folder dropped anywhere on home", () => {
+    const { onDropFolder } = home();
+    const folder = new File([], "shop-web");
+    fireEvent.drop(screen.getByRole("region", { name: "Home" }), { dataTransfer: { files: [folder] } });
+    expect(onDropFolder).toHaveBeenCalledWith(folder);
   });
 
   it("chooses any folder with Ctrl+O or the folder chip", async () => {

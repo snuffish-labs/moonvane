@@ -131,9 +131,11 @@ function HomeView(props: {
   covered: boolean;
   now: number;
   onStarted: (id: string, message: string) => void;
+  onResume: () => void;
+  onDropFolder: (folder: File) => void;
   onError: (m: string) => void;
 }) {
-  const { covered, now, onStarted, onError } = props;
+  const { covered, now, onStarted, onResume, onDropFolder, onError } = props;
   const recent = useRecentFolders(onError);
   return (
     <Home
@@ -142,7 +144,11 @@ function HomeView(props: {
       recent={recent}
       now={now}
       pickFolder={bridge().pickFolder}
-      onStart={async (cwd, message) => onStarted(await bridge().start(cwd), message)}
+      onStart={async (cwd, message, mode, model) =>
+        onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), message)
+      }
+      onResume={onResume}
+      onDropFolder={onDropFolder}
     />
   );
 }
@@ -472,7 +478,16 @@ function App({ views }: { views: SessionViews }) {
           />
         </div>
       )}
-      {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
+      {selected === null && (
+        <HomeView
+          covered={starting}
+          now={now}
+          onStarted={started}
+          onResume={() => setPicked(HISTORY)}
+          onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
+          onError={setNotice}
+        />
+      )}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <Overlays
