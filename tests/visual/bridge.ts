@@ -1,3 +1,4 @@
+import type { SessionPreview } from "@kladler/core/protocol";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
@@ -15,6 +16,8 @@ export type BridgeData = {
   waiting: Waiting[];
   inbox: Inbox;
   diffs: FileDiff[];
+  /** History's preview of every past session; a question about Safari without it. */
+  preview?: SessionPreview;
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -80,7 +83,8 @@ export function installBridge(data: BridgeData): void {
       search: async () => [],
       archived: async () => [],
       archive: async () => [],
-      preview: async () => ({ first: "The export button does nothing on Safari. Can you look?", recent: [] }),
+      preview: async () =>
+        data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
       reopen: refused,
       continueFrom: refused,
     },
