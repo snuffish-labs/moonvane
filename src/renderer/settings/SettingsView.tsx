@@ -151,6 +151,15 @@ export const SECTIONS: Section[] = [
               { value: "still", label: "Still" },
             ],
           },
+          {
+            key: "reduceMotion",
+            label: "Reduce motion",
+            note: "Still Spark, no sheen. System follows your computer's setting; On stills every window.",
+            options: [
+              { value: "system", label: "System" },
+              { value: "on", label: "On" },
+            ],
+          },
         ],
       },
     ],
@@ -403,6 +412,7 @@ const AS_IS = [
   "textSize",
   "dockIcon",
   "workingSpinner",
+  "reduceMotion",
   "dockBounce",
   "openAt",
   "queueOrder",
