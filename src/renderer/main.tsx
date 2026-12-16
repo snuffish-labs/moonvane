@@ -49,8 +49,9 @@ function useQueue(): readonly Waiting[] {
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [picked, setPicked] = useState<string | null>(null);
-  // The first session until the user picks; another session or Needs you once they do.
-  const selected = picked ?? sessions[0]?.info.id ?? null;
+  // What the user picked while it is there; else the first session.
+  const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
+  const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
