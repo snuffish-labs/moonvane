@@ -91,7 +91,7 @@ import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
-  densityCss,
+  lookCss,
   otherTheme,
   readSettings,
   type Settings,
@@ -1022,34 +1022,34 @@ app.on("before-quit", (e) => {
 app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => {
     w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-    // A load drops inserted styles, so each page takes the density again once any earlier insert has settled.
-    const pending = densityStyles.get(w.webContents) ?? Promise.resolve(null);
-    densityStyles.set(
+    // A load drops inserted styles, so each page takes its look again once any earlier insert has settled.
+    const pending = lookStyles.get(w.webContents) ?? Promise.resolve(null);
+    lookStyles.set(
       w.webContents,
       pending.then(() => null),
     );
-    applyDensity(w.webContents);
+    applyLook(w.webContents);
   });
   reduceMotion(w.webContents);
 });
 
-/** The style each window got for Settings' Density (its key once inserted), to take it out when the density changes. */
-const densityStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
+/** The style each window got for Settings' Density, Code font and Accent (its key once inserted), to take out at a change. */
+const lookStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
 
-/** Chained per window, so a quick Compact then Comfortable never leaves the first insert behind. */
-function applyDensity(contents: Electron.WebContents): void {
-  const before = densityStyles.get(contents) ?? Promise.resolve(null);
+/** Chained per window, so a quick change and change back never leaves the first insert behind. */
+function applyLook(contents: Electron.WebContents): void {
+  const before = lookStyles.get(contents) ?? Promise.resolve(null);
   const next = before
     .then(async (old) => {
       if (old) await contents.removeInsertedCSS(old);
-      const css = densityCss(settings.density);
+      const css = lookCss(settings);
       return css ? contents.insertCSS(css) : null;
     })
     .catch((err: unknown) => {
-      log.error("setting the density", err);
+      log.error("setting the density, code font and accent", err);
       return null;
     });
-  densityStyles.set(contents, next);
+  lookStyles.set(contents, next);
 }
 
 /**
@@ -1222,12 +1222,12 @@ function followReadSettings(): void {
   else firstReads.stop();
 }
 
-/** The settings every window shows alike: text size, reduced motion and density. */
+/** The settings every window shows alike: text size, reduced motion, density, code font and accent. */
 function applyToWindows(change: Partial<Settings>): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
     if (change.reduceMotion) reduceMotion(w.webContents);
-    if (change.density) applyDensity(w.webContents);
+    if (change.density || change.codeFont || change.accent) applyLook(w.webContents);
   }
 }
 

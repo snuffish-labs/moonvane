@@ -80,7 +80,7 @@ vc's rules carry over unchanged. In short:
 | `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Spark's moon; decorative, never text |
 | `--scrim` | crust at 60% | text at 40% | Behind dialogs |
 
-‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
+Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--pick-surface` for one of `--accent-<pink|blue|teal|green|peach|red>` (with `--primary-<name>-hover`, `-active` and `--pick-surface-<name>`): Mocha as published, Latte darkened in OKLCH for 4.5:1 on mantle like mauve. Waiting, working, done, error and info keep their colours in every accent. ‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
 
 ### AA adjustments (Latte only)
 
@@ -118,7 +118,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 ## Type
 
 - **UI:** Figtree 400/600/700 (`--font-ui`; OFL, Google Fonts, bundle with `@fontsource`). Open and round, clear at 12px.
-- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL). Figures, meters, elapsed times, key hints, tool lines, code, session paths.
+- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, tool lines, code, session paths.
 - **Fallbacks:** `system-ui, -apple-system, "Segoe UI", sans-serif` and `ui-monospace, SFMono-Regular, Menlo, monospace`.
 - **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
 

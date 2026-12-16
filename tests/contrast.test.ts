@@ -36,6 +36,8 @@ const TEXT = 4.5;
 const UI = 3;
 const page = ["surface", "surface-raised"];
 const states = ["waiting", "working", "done", "error", "info"];
+// Settings' Accent: each colour stands in for --accent, --pick and --primary, so it meets the same pairs.
+const accents = ["pink", "blue", "teal", "green", "peach", "red"].map((a) => `accent-${a}`);
 const code = ["keyword", "tag", "component", "attr", "string", "number", "punct", "comment"].map((k) => `code-${k}`);
 
 const pairs: (readonly [fg: string, bg: string, min: number])[] = [
@@ -43,6 +45,7 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["fg", "surface-high", TEXT],
   ["fg-2", "surface-high", TEXT],
   ["on-primary", "primary", TEXT],
+  ...accents.flatMap((a) => [...page.map((bg) => [a, bg, TEXT] as const), ["on-primary", a, TEXT] as const]),
   // Diff line numbers on added and removed rows.
   ["fg-2", "done-surface", TEXT],
   ["fg-2", "error-surface", TEXT],

@@ -1,8 +1,10 @@
 # KLÅDler
 
-A standalone desktop app around Visual Companion (`vc`, in [`packages/vc`](packages/vc)):
-vc's app in its own window, with its approval and question cards as notifications you can answer while the
-window is hidden or minimised. See [docs/architecture.md](docs/architecture.md).
+A desktop app for working with Claude Code. Klådler runs each session in a process of its own and owns the chat,
+the Needs you queue and the window around them ([decision 0002](docs/decisions/0002-kladler-orchestrates.md)).
+Visual Companion (`vc`, in [`packages/vc`](packages/vc)) is a feature of a session: screens, compare, Live and
+decisions beside the chat. Cards that wait on you reach you as notifications while the window is hidden or minimised.
+See [docs/architecture.md](docs/architecture.md), and [docs/README.md](docs/README.md) for every other page.
 
 ## Run it
 

@@ -121,6 +121,8 @@ export type SettingKey =
   | "dockIcon"
   | "reduceMotion"
   | "density"
+  | "codeFont"
+  | "accent"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"
