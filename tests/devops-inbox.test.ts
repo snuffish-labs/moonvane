@@ -7,6 +7,8 @@ import { groupPulls, readSeen, writeSeen } from "../src/devops-inbox.js";
 
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   organization: "shop",
+  me: "me",
+  askedAs: "me",
   project: "Payments",
   projectId: "p1",
   repository: "web",
@@ -32,41 +34,61 @@ describe("the inbox's groups", () => {
   it("puts yours, the ones waiting on your vote, and the ones you voted on apart", () => {
     const { pulls } = groupPulls(
       [pull(1, { author: { id: "me", name: "Sam" } }), pull(2), pull(3, { reviewers: voted(10) })],
-      "me",
       {},
       [],
     );
     expect(pulls.map((p) => p.group)).toEqual(["yours", "waiting", "reviewed"]);
   });
 
+  it("knows you in each pull request by your id in its organization", () => {
+    const guest = {
+      me: "guest-7",
+      askedAs: "guest-7",
+      reviewers: [{ id: "guest-7", name: "Sam", vote: 10 as const, required: false }],
+    };
+    const { pulls } = groupPulls(
+      [pull(1, { ...guest, author: { id: "guest-7", name: "Sam" } }), pull(2, guest)],
+      {},
+      [],
+    );
+    expect(pulls.map((p) => p.group)).toEqual(["yours", "reviewed"]);
+  });
+
+  it("counts the team's vote for a PR that asks only your team", () => {
+    const team = (vote: Vote) => ({
+      askedAs: "t-web",
+      reviewers: [{ id: "t-web", name: "Web", vote, required: true }],
+    });
+    const { pulls } = groupPulls([pull(1, team(0)), pull(2, team(10))], {}, []);
+    expect(pulls.map((p) => p.group)).toEqual(["waiting", "reviewed"]);
+  });
+
   it("marks one updated once its branch moves after your vote, and waiting again when the vote is reset", () => {
-    const first = groupPulls([pull(3, { reviewers: voted(-5) })], "me", {}, []);
+    const first = groupPulls([pull(3, { reviewers: voted(-5) })], {}, []);
     expect(first.seen).toEqual({ [KEY]: { vote: -5, head: "c1" } });
-    const pushed = groupPulls([pull(3, { reviewers: voted(-5), head: "c2" })], "me", first.seen, []);
+    const pushed = groupPulls([pull(3, { reviewers: voted(-5), head: "c2" })], first.seen, []);
     expect(pushed.pulls[0]?.group).toBe("updated");
     expect(pushed.seen).toEqual(first.seen);
-    const reset = groupPulls([pull(3, { head: "c2" })], "me", pushed.seen, []);
+    const reset = groupPulls([pull(3, { head: "c2" })], pushed.seen, []);
     expect(reset.pulls[0]?.group).toBe("waiting");
     expect(reset.seen).toEqual({});
   });
 
   it("takes a changed vote as a new review of the head as it is then", () => {
     const seen = { [KEY]: { vote: -5, head: "c1" } };
-    const again = groupPulls([pull(3, { reviewers: voted(10), head: "c2" })], "me", seen, []);
+    const again = groupPulls([pull(3, { reviewers: voted(10), head: "c2" })], seen, []);
     expect(again.pulls[0]?.group).toBe("reviewed");
     expect(again.seen).toEqual({ [KEY]: { vote: 10, head: "c2" } });
   });
 
   it("keeps what it knew of an organization that failed this sync", () => {
     const seen = { [KEY]: { vote: -5, head: "c1" }, "infra/Ops/api/9": { vote: 10, head: "a" } };
-    expect(groupPulls([], "me", seen, ["shop"]).seen).toEqual({ [KEY]: { vote: -5, head: "c1" } });
+    expect(groupPulls([], seen, ["shop"]).seen).toEqual({ [KEY]: { vote: -5, head: "c1" } });
   });
 
   it("treats a head Azure DevOps hasn't sent as no change", () => {
     const seen = { [KEY]: { vote: 10, head: "c1" } };
-    expect(groupPulls([pull(3, { reviewers: voted(10), head: null })], "me", seen, []).pulls[0]?.group).toBe(
-      "reviewed",
-    );
+    expect(groupPulls([pull(3, { reviewers: voted(10), head: null })], seen, []).pulls[0]?.group).toBe("reviewed");
   });
 });
 

@@ -18,18 +18,15 @@ const pullKey = (p: Pull) => `${p.organization}/${p.project}/${p.repository}/${p
  * Each pull's group, and what to remember next. A new or changed vote takes the head as it is now; a reset vote, or
  * a pull request no longer open, is forgotten. Those of organizations that failed this sync are kept as they were.
  */
-export function groupPulls(
-  pulls: Pull[],
-  me: string,
-  seen: Seen,
-  failed: string[],
-): { pulls: GroupedPull[]; seen: Seen } {
+export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls: GroupedPull[]; seen: Seen } {
   const next: Seen = Object.fromEntries(
     Object.entries(seen).filter(([key]) => failed.some((org) => key.startsWith(`${org}/`))),
   );
   const grouped = pulls.map((p): GroupedPull => {
-    if (p.author.id === me) return { ...p, group: "yours" };
-    const vote = p.reviewers.find((r) => r.id === me)?.vote ?? 0;
+    // Your id as the pull request's organization knows you.
+    if (p.author.id === p.me) return { ...p, group: "yours" };
+    // A PR that asks only your team stops waiting once the team's vote is in.
+    const vote = p.reviewers.find((r) => r.id === p.askedAs)?.vote ?? 0;
     if (vote === 0) return { ...p, group: "waiting" };
     const key = pullKey(p);
     const before = seen[key];

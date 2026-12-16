@@ -1,7 +1,18 @@
-// The open pull requests where you review or are the author, across organizations (plan M3, R2). Azure DevOps lists
-// pull requests per project, so this lists each organization's projects first.
+// The open pull requests where you, or a team you're in, review or where you are the author, across organizations
+// (plan M3, R2). Azure DevOps lists pull requests per project, so this lists each organization's projects first, and
+// filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
-import type { Checks, Policy, Pull, PullStats, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import type {
+  Checks,
+  Policy,
+  Pull,
+  PullStats,
+  Reviewer,
+  SyncFailure,
+  SyncReply,
+  SyncRequest,
+  Vote,
+} from "./protocol.js";
 import { pullStats } from "./stats.js";
 
 const API = "api-version=7.1";
@@ -16,7 +27,7 @@ const text = (v: unknown, what: string): string => {
   return v;
 };
 
-async function list(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
+async function getJson(url: string, auth: string, get: typeof fetch): Promise<Json> {
   // A stalled request would hold up every later sync, since main waits for each answer.
   const res = await get(url, {
     headers: { Authorization: auth, Accept: "application/json" },
@@ -26,7 +37,13 @@ async function list(url: string, auth: string, get: typeof fetch): Promise<Json[
   if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
   if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
   const data: unknown = await res.json();
-  if (!isObject(data) || !Array.isArray(data.value)) throw new Error(`Azure DevOps sent no list for ${url}`);
+  if (!isObject(data)) throw new Error(`Azure DevOps sent no object for ${new URL(url).pathname}`);
+  return data;
+}
+
+async function list(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
+  const data = await getJson(url, auth, get);
+  if (!Array.isArray(data.value)) throw new Error(`Azure DevOps sent no list for ${url}`);
   return data.value.filter(isObject);
 }
 
@@ -97,7 +114,7 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
 }
 
 /** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
-export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats"> {
+export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "me" | "askedAs"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -126,22 +143,109 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
   };
 }
 
-/** The open pull requests in one organization that `me` reviews or wrote, each once. */
-async function organizationPulls(org: string, req: SyncRequest, get: typeof fetch): Promise<Pull[]> {
-  const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
-  const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
-  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats">; projectId: string }>();
-  for (const project of projects) {
-    const projectId = text(project.id, "a project");
-    const at = `${base}/${encodeURIComponent(projectId)}/_apis/git/pullrequests`;
-    for (const who of ["reviewerId", "creatorId"]) {
-      const url = `${at}?searchCriteria.status=active&searchCriteria.${who}=${encodeURIComponent(req.me)}&$top=1000&${API}`;
-      for (const p of await list(url, req.auth, get)) {
-        const pull = pullOf(org, p);
-        found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
+/**
+ * How many descriptors go in one identities request. A descriptor is about 90 characters once encoded, and the
+ * address must stay under IIS's 2048-character query limit.
+ */
+const DESCRIPTORS_PER_ASK = 15;
+/** Pull requests per page when listing a project's open ones. */
+const PAGE = 500;
+
+/**
+ * Who the sign-in is in `org`: its own identity id there (an organization backed by another directory knows a guest
+ * by another id than the profile's), and the ids of every team and group it belongs to, since a pull request often
+ * asks a team, not you, for a review. Only direct membership counts: expanded, it holds every broad group (Project
+ * Valid Users, Contributors), and a PR that asks one of those isn't asking you. Without the PAT's Identity (Read) scope the groups can't be read: then only
+ * pull requests that name you count, and the failure says so.
+ */
+async function whoIn(org: string, base: string, auth: string, get: typeof fetch) {
+  const connection = await getJson(`${base}/_apis/connectionData`, auth, get);
+  const user = isObject(connection.authenticatedUser) ? connection.authenticatedUser : {};
+  const id = text(user.id, "your identity");
+  const vssps = `https://vssps.dev.azure.com/${encodeURIComponent(org)}/_apis/identities`;
+  try {
+    const [self] = await list(
+      `${vssps}?identityIds=${encodeURIComponent(id)}&queryMembership=Direct&${API}`,
+      auth,
+      get,
+    );
+    if (!self) throw new Error(`Azure DevOps doesn't know identity ${id}`);
+    const memberOf = Array.isArray(self.memberOf) ? self.memberOf.filter((d) => typeof d === "string") : [];
+    const groups: string[] = [];
+    for (let i = 0; i < memberOf.length; i += DESCRIPTORS_PER_ASK) {
+      const descriptors = memberOf
+        .slice(i, i + DESCRIPTORS_PER_ASK)
+        .map(encodeURIComponent)
+        .join(",");
+      for (const g of await list(`${vssps}?descriptors=${descriptors}&${API}`, auth, get)) {
+        if (typeof g.id === "string") groups.push(g.id);
       }
     }
+    return { id, groups, groupsError: null };
+  } catch (err) {
+    return { id, groups: [], groupsError: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** A project's open pull requests, every page. */
+async function activePulls(at: string, auth: string, get: typeof fetch): Promise<Json[]> {
+  const all: Json[] = [];
+  for (let skip = 0; ; skip += PAGE) {
+    const page = await list(`${at}?searchCriteria.status=active&$top=${PAGE}&$skip=${skip}&${API}`, auth, get);
+    all.push(...page);
+    if (page.length < PAGE) return all;
+  }
+}
+
+const reviewerIds = (p: Json): string[] =>
+  Array.isArray(p.reviewers)
+    ? p.reviewers.filter(isObject).flatMap((r) => (typeof r.id === "string" ? [r.id] : []))
+    : [];
+
+/** Null for a pull request you wrote, the reviewer that asks you (you, else a team of yours), or undefined: not yours. */
+function askOf(p: Json, me: string, groups: Set<string>): string | null | undefined {
+  if (isObject(p.createdBy) && p.createdBy.id === me) return null;
+  const ids = reviewerIds(p);
+  return ids.includes(me) ? me : ids.find((r) => groups.has(r));
+}
+
+/**
+ * The open pull requests in one organization that you wrote or that ask you, or a team you're in, for a review, each
+ * once. `trace` gets what was found on the way, for main's log.
+ */
+async function organizationPulls(
+  org: string,
+  req: SyncRequest,
+  get: typeof fetch,
+  trace: string[],
+  failures: SyncFailure[],
+): Promise<Pull[]> {
+  const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
+  const me = await whoIn(org, base, req.auth, get);
+  trace.push(`${org}: signed in as ${me.id}, in ${me.groups.length} teams and groups`);
+  if (me.groupsError) {
+    failures.push({
+      organization: org,
+      error: `Couldn't read your teams, so PRs that ask only a team of yours are missing (${me.groupsError}). Give the token Identity (Read).`,
+      partial: true,
+    });
+  }
+  const groups = new Set(me.groups);
+  const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
+  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats">; projectId: string }>();
+  let read = 0;
+  for (const project of projects) {
+    const projectId = text(project.id, "a project");
+    const open = await activePulls(`${base}/${encodeURIComponent(projectId)}/_apis/git/pullrequests`, req.auth, get);
+    read += open.length;
+    for (const p of open) {
+      const askedAs = askOf(p, me.id, groups);
+      if (askedAs === undefined) continue;
+      const pull = { ...pullOf(org, p), me: me.id, askedAs };
+      found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
+    }
+  }
+  trace.push(`${org}: ${projects.length} projects, ${read} open pull requests, ${found.size} yours or asking you`);
   const pulls: Pull[] = [];
   for (const { pull, projectId } of found.values()) {
     const checks = await pullChecks(base, projectId, pull.id, req.auth, get);
@@ -169,24 +273,25 @@ async function statsOf(repoUrl: string, pull: Omit<Pull, "checks" | "stats">, au
 /** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */
 export async function syncPulls(req: SyncRequest, get: typeof fetch): Promise<SyncReply> {
   const pulls: Pull[] = [];
-  const failures: { organization: string; error: string }[] = [];
+  const failures: SyncFailure[] = [];
+  const trace: string[] = [];
   for (const organization of req.organizations) {
     try {
-      pulls.push(...(await organizationPulls(organization, req, get)));
+      pulls.push(...(await organizationPulls(organization, req, get, trace, failures)));
     } catch (err) {
-      failures.push({ organization, error: err instanceof Error ? err.message : String(err) });
+      failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
     }
   }
   pulls.sort((a, b) => b.created.localeCompare(a.created));
-  return { type: "synced", pulls, failures };
+  return { type: "synced", pulls, failures, trace };
 }
 
 /** A request from main, checked where it enters the process. */
 export function requestOf(data: unknown): SyncRequest {
-  if (isObject(data) && data.type === "sync" && typeof data.auth === "string" && typeof data.me === "string") {
+  if (isObject(data) && data.type === "sync" && typeof data.auth === "string") {
     const orgs = data.organizations;
     if (Array.isArray(orgs) && orgs.every((o) => typeof o === "string")) {
-      return { type: "sync", auth: data.auth, me: data.me, organizations: orgs };
+      return { type: "sync", auth: data.auth, organizations: orgs };
     }
   }
   throw new Error("The sync process got a message that isn't a sync request");

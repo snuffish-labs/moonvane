@@ -36,6 +36,8 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   stats: { files: 9, added: 312, removed: 48 },
   checks: { build: "passed", policies: { passed: 1, required: 2 }, list: [] },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
+  me: "me",
+  askedAs: "me",
   group,
   firstRead: null,
   ...over,
@@ -260,7 +262,7 @@ describe("the pull request inbox", () => {
     view(
       synced([pull(1, "waiting")], {
         error: "401 Unauthorized",
-        failures: [{ organization: "fabrikam", error: "404" }],
+        failures: [{ organization: "fabrikam", error: "404", partial: false }],
       }),
     );
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([

@@ -6,8 +6,6 @@ export type SyncRequest = {
   type: "sync";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
-  /** Your Azure DevOps identity id: the profile's id. */
-  me: string;
   organizations: string[];
 };
 
@@ -58,7 +56,23 @@ export type Pull = {
   stats: PullStats;
   /** The PR's page in Azure DevOps. */
   url: string;
+  /**
+   * Your identity id in this pull request's organization, as it signs you in there: an organization backed by
+   * another directory (a guest account) knows you by another id than your profile's.
+   */
+  me: string;
+  /**
+   * The reviewer that asks you: yourself if you are named, else a team or group of yours. Its vote says whether this
+   * still waits on you. Null for your own pull request.
+   */
+  askedAs: string | null;
 };
+
+/**
+ * An organization the sync couldn't fully read, with why. `partial` means its pull requests still came, with
+ * something missing (such as PRs that ask only a team of yours); otherwise none of its pull requests came.
+ */
+export type SyncFailure = { organization: string; error: string; partial: boolean };
 
 /** The sync process's answers: `ready` once it listens, then one `synced` per request. */
 export type SyncReply =
@@ -67,5 +81,7 @@ export type SyncReply =
       type: "synced";
       pulls: Pull[];
       /** Organizations that failed, with why; the others' pulls still come. */
-      failures: { organization: string; error: string }[];
+      failures: SyncFailure[];
+      /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
+      trace: string[];
     };

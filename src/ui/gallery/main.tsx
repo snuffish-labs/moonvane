@@ -429,6 +429,8 @@ const pullSample = (
     ],
   },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
+  me: "me",
+  askedAs: "me",
   group,
   firstRead: null,
 });
