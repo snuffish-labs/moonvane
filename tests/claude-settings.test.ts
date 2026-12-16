@@ -10,7 +10,11 @@ const home = () => mkdtempSync(join(tmpdir(), "claude-settings-"));
 describe("Claude Code's defaults", () => {
   it("are unset when Claude Code has no settings file, and writing one makes its folder", async () => {
     const f = file();
-    expect(await readClaudeDefaults(f)).toEqual({ model: null, defaultMode: null });
+    expect(await readClaudeDefaults(f)).toEqual({
+      model: null,
+      defaultMode: null,
+      rules: { allow: [], ask: [], deny: [] },
+    });
     await writeClaudeDefault(f, { model: "opus" });
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual({ model: "opus" });
     expect(statSync(f).mode & 0o777).toBe(0o600);
@@ -24,7 +28,11 @@ describe("Claude Code's defaults", () => {
       permissions: { allow: ["Bash(npm test)"], defaultMode: "bypassPermissions" },
     };
     writeFileSync(f, JSON.stringify(before), { mode: 0o600 });
-    expect(await readClaudeDefaults(f)).toEqual({ model: "claude-opus-5-5", defaultMode: "bypassPermissions" });
+    expect(await readClaudeDefaults(f)).toMatchObject({
+      model: "claude-opus-5-5",
+      defaultMode: "bypassPermissions",
+      rules: { allow: ["Bash(npm test)"], ask: [], deny: [] },
+    });
     await writeClaudeDefault(f, { defaultMode: "plan" });
     await writeClaudeDefault(f, { model: null });
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual({
@@ -33,7 +41,12 @@ describe("Claude Code's defaults", () => {
     });
     expect(statSync(f).mode & 0o777).toBe(0o600);
     await writeClaudeDefault(f, { defaultMode: null });
-    expect(await readClaudeDefaults(f)).toEqual({ model: null, defaultMode: null });
+    expect(await readClaudeDefaults(f)).toMatchObject({ model: null, defaultMode: null });
+    await writeClaudeDefault(f, { removeRule: { list: "allow", rule: "Bash(npm test)" } });
+    expect(JSON.parse(readFileSync(f, "utf8")).permissions).toEqual({ allow: [] });
+    await expect(writeClaudeDefault(f, { removeRule: { list: "allow", rule: "Bash(npm test)" } })).rejects.toThrow(
+      /is not in .* permissions.allow any more/,
+    );
   });
 
   it("never write over a file that isn't valid settings", async () => {
@@ -45,6 +58,8 @@ describe("Claude Code's defaults", () => {
     writeFileSync(f, '{"permissions": ["Bash"]}');
     await expect(writeClaudeDefault(f, { defaultMode: "plan" })).rejects.toThrow('"permissions" is not an object');
     expect(readFileSync(f, "utf8")).toBe('{"permissions": ["Bash"]}');
+    writeFileSync(f, '{"permissions": {"allow": "Bash"}}');
+    await expect(readClaudeDefaults(f)).rejects.toThrow('"permissions.allow" is not a list of rules');
     writeFileSync(f, '{"permissions": {"defaultMode": 3}}');
     await expect(readClaudeDefaults(f)).rejects.toThrow('"permissions.defaultMode" is not a string');
   });
@@ -65,6 +80,10 @@ describe("Claude Code's defaults", () => {
     expect(() => claudeChangeOf("model", "gpt")).toThrow(/must be one of opus, sonnet, haiku/);
     // Klådler never offers it: a session started in it would skip every approval card.
     expect(() => claudeChangeOf("defaultMode", "bypassPermissions")).toThrow(/must be one of/);
+    expect(claudeChangeOf("removeRule", { list: "deny", rule: "Bash(rm:*)" })).toEqual({
+      removeRule: { list: "deny", rule: "Bash(rm:*)" },
+    });
+    expect(() => claudeChangeOf("removeRule", { list: "defaultMode", rule: "x" })).toThrow(/needs its list/);
     expect(claudeChangeOf("theme", "latte")).toBeNull();
   });
 });
