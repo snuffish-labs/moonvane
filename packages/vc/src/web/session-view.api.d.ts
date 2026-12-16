@@ -68,6 +68,8 @@ export declare interface ChatSlotProps {
   rewind: ((message: UIMessage) => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
+  /** Messages sent while Claude works, oldest first: they go once the turn ends, and show until then. */
+  queued: readonly { id: string; text: string }[];
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;

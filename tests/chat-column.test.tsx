@@ -43,6 +43,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
       messages={[{ id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] }]}
       busy={false}
       working={false}
+      queued={[]}
       live={true}
       draft="next"
       rewind={undefined}

@@ -50,6 +50,13 @@ const STARTERS: [string, string][] = [
   ["Help me debug", "/vc:debug "],
 ];
 
+/** A queued message's words; its images aren't shown until it is sent. */
+function queuedText(content: string | { content: string | { type: string; content?: string }[] }): string {
+  if (typeof content === "string") return content;
+  if (typeof content.content === "string") return content.content;
+  return content.content.map((p) => (p.type === "text" ? (p.content ?? "") : "")).join("");
+}
+
 /**
  * The chat rail: useChat over the session, handed to Klådler's chat column with the draft, images and subagents.
  * Mounted once the first hello gave the thread id (useChat needs it at start).
@@ -72,7 +79,7 @@ function Rail(props: {
 }) {
   const { state, send, onChatInfo } = props;
   const { attachments } = props.attachments;
-  const { messages, sendMessage } = useChat({ connection: props.chatConn, threadId: props.threadId, live: true });
+  const { messages, sendMessage, queue } = useChat({ connection: props.chatConn, threadId: props.threadId, live: true });
   useEffect(() => {
     const replies = messages.filter((m) => m.role === "assistant");
     const last = replies[replies.length - 1];
@@ -129,6 +136,8 @@ function Rail(props: {
         messages,
         busy: state.busy,
         working,
+        // The chat client holds a message sent mid-turn until the turn ends; show it so it doesn't look lost.
+        queued: queue.map((q) => ({ id: q.id, text: queuedText(q.content) })),
         live: props.live,
         draft: props.draft,
         setDraft: props.setDraft,
