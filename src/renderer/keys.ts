@@ -38,9 +38,12 @@ export function typing(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-/** `?` with no ⌘, Ctrl or Alt, and not typed into a text field: single keys never act while typing. */
+/**
+ * `?` with no ⌘ or Ctrl, and not typed into a text field: single keys never act while typing. Option may be down, as
+ * some Mac layouts (Swerty) type punctuation with it.
+ */
 export function opensShortcuts(e: KeyboardEvent): boolean {
-  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.key !== "?" || e.metaKey || e.ctrlKey) return false;
   return !typing(e.target);
 }
 
