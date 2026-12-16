@@ -31,6 +31,7 @@ import {
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import { hunkOf } from "./diff.js";
 import type { SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -91,6 +92,7 @@ const SESSION_RESTART = "session:restart";
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const REVIEW_REVERT = "review:revert";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -397,6 +399,12 @@ function serveReview(appUrl: string): void {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("Klådler got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
+  });
+  ipcMain.handle(REVIEW_REVERT, (e, sessionId: unknown, path: unknown, hunk: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_REVERT} is only for Klådler's page`);
+    if (typeof sessionId !== "string" || typeof path !== "string")
+      throw new Error("Klådler got a revert request it can't read.");
+    return reviews.revert(sessionId, path, hunkOf(hunk));
   });
 }
 
