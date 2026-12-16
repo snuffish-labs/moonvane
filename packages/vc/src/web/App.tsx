@@ -164,16 +164,18 @@ const READY_HOLD_MS = 700;
  * watched holds: a page that opens on a running session (its first hello already ready) shows none.
  */
 function useStarting(start: "starting" | "failed" | null, connected: boolean, subscribed: boolean): "starting" | "failed" | "ready" | null {
+  const [seen, setSeen] = useState({ start, connected });
   const [holding, setHolding] = useState(false);
-  const watching = useRef(false);
+  // Worked out while rendering, so the render that ends the start already shows "ready": no frame without the card.
+  if (seen.start !== start || seen.connected !== connected) {
+    setSeen({ start, connected });
+    setHolding(seen.start === "starting" && seen.connected && start === null && subscribed);
+  }
   useEffect(() => {
-    const ended = watching.current && start === null && subscribed;
-    watching.current = start === "starting" && connected;
-    setHolding(ended);
-    if (!ended) return;
+    if (!holding) return;
     const t = setTimeout(() => setHolding(false), READY_HOLD_MS);
     return () => clearTimeout(t);
-  }, [start, connected, subscribed]);
+  }, [holding]);
   return start ?? (holding ? "ready" : null);
 }
 
