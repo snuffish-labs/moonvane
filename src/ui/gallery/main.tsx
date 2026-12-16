@@ -308,7 +308,12 @@ function GalleryRename() {
         Rename…
       </Button>
       {open && (
-        <RenameSheet name="Fix the login" folder="shop" rename={async () => undefined} onClose={() => setOpen(false)} />
+        <RenameSheet
+          name="Fix the login"
+          unnamed="shop"
+          rename={async () => undefined}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

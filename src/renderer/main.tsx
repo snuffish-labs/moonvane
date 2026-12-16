@@ -231,8 +231,8 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   if (!session) return null;
   return (
     <RenameSheet
-      name={nameOf(session)}
-      folder={folderName(session.cwd)}
+      name={session.title ?? ""}
+      unnamed={session.task ?? folderName(session.cwd)}
       rename={(title) => bridge().rename(session.id, title)}
       onClose={onClose}
     />

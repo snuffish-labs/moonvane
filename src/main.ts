@@ -1171,19 +1171,23 @@ function serveSettings(): void {
  */
 function describeFrom(all: Sessions, id: string, child: SessionProcess): void {
   let claude: string | null = null;
+  let asked = 0;
   child.on("message", (data) => {
     const msg = hostMsgOf(data);
     if (msg?.type === "session") claude = msg.id;
-    if (claude && (msg?.type === "session" || msg?.type === "spent")) describeSession(all, id, claude);
+    if (!claude || (msg?.type !== "session" && msg?.type !== "spent")) return;
+    const n = ++asked;
+    // Two reads can overlap (the session's context and a turn's end): only the one asked last names the row.
+    describeSession(all, id, claude, () => n === asked);
   });
 }
 
 /** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
-function describeSession(all: Sessions, id: string, claude: string): void {
+function describeSession(all: Sessions, id: string, claude: string, latest: () => boolean): void {
   const cwd = all.list().find((s) => s.id === id)?.cwd;
   if (!cwd) return;
   sessionTitle(claude, cwd).then(
-    (task) => task && all.describe(id, task),
+    (task) => task && latest() && all.describe(id, task),
     (err: unknown) => log.error(`reading what session ${id} is about`, err),
   );
 }

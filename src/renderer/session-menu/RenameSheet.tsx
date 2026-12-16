@@ -7,18 +7,18 @@ import { Button } from "../../ui/components/Button.js";
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * Mounted while open, so each open starts from the session's name. A blank name gives the session its folder's name
- * back; the sheet closes once main has the new name.
+ * Mounted while open, so each open starts from the name the user gave the session, if any. A blank name gives it back
+ * the name it has without one; the sheet closes once main has the new name.
  */
 export function RenameSheet(props: {
-  /** The name the sidebar shows now. */
+  /** The name the user gave the session; empty when it has none. */
   name: string;
-  /** The folder's name, which a blank name goes back to. */
-  folder: string;
+  /** What the session is called without one: what it is about, else its folder. */
+  unnamed: string;
   rename: (title: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const { name, folder, rename, onClose } = props;
+  const { name, unnamed, rename, onClose } = props;
   const [title, setTitle] = useState(name);
   const [error, setError] = useState<string | null>(null);
   const save = (e: FormEvent) => {
@@ -42,12 +42,12 @@ export function RenameSheet(props: {
               <input
                 className="kd-sheet-message"
                 value={title}
-                placeholder={folder}
+                placeholder={unnamed}
                 onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
-            <p className="kd-sheet-note">Leave it empty to name the session after its folder, {folder}.</p>
+            <p className="kd-sheet-note">Leave it empty to call it {unnamed} again.</p>
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}

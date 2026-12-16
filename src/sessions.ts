@@ -222,9 +222,16 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd, title } = entry.info;
+    const { id, cwd, title, task } = entry.info;
     entry.stopping = false;
-    entry.info = { id, cwd, state: "starting", startedAt: Date.now(), ...titled(title ?? null) };
+    entry.info = {
+      id,
+      cwd,
+      state: "starting",
+      startedAt: Date.now(),
+      ...titled(title ?? null),
+      ...(task === undefined ? {} : { task }),
+    };
     let child: SessionProcess;
     try {
       // Once it has a session of its own, a restart resumes that, not the one it started from.
