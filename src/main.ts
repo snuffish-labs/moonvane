@@ -724,7 +724,11 @@ app.on("before-quit", (e) => {
   // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
   if (needsYou.sending.length > 0) {
     e.preventDefault();
-    void needsYou.flush(QUIT_FLUSH_MS).then(() => app.quit());
+    // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+    void needsYou
+      .flush(QUIT_FLUSH_MS)
+      .then(() => settingsQueue)
+      .then(() => app.quit());
     return;
   }
   quitting = true;
