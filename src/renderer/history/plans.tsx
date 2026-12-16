@@ -181,6 +181,8 @@ function TokensByPhase({ plan }: { plan: PastPlan }) {
 export interface HandoffActions {
   mac: boolean;
   busy: boolean;
+  /** Whether a past session's transcript is still there to reopen. */
+  reopenable: (session: string) => boolean;
   /** Reopens a phase's past session; with `message`, sends it there once it runs. */
   reopen: (session: string, message?: string) => void;
   ask: (from: string, question: string) => Promise<string>;
@@ -203,7 +205,9 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
   const h = phase.handoff;
   if (!h) return null;
   const to = "to" in h ? h.to : phase.number + 1;
-  const next = nextPhase(plan, phase);
+  const ranNext = nextPhase(plan, phase);
+  // The next phase can be reopened only while its transcript is there.
+  const next = ranNext && act.reopenable(ranNext.session) ? ranNext : undefined;
   return (
     <aside className="kd-history-preview" aria-label="Preview">
       <h2 className="kd-history-preview-title">
@@ -212,7 +216,7 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
       <p className="kd-history-preview-meta">{h.name}</p>
       <p className="kd-history-note">
         Written by Claude at the end of phase {phase.number}.{" "}
-        {next ? `Read by phase ${to}'s session as its first message.` : `No session has started from it yet.`}
+        {ranNext ? `Read by phase ${to}'s session as its first message.` : `No session has started from it yet.`}
       </p>
       <div className="kd-history-actions">
         {next && (

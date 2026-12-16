@@ -68,6 +68,7 @@ phase's session got. From there:
 - **Reopen phase N** reopens the session that wrote it.
 - **Ask phase N** asks that session one question in a copy of it. **Add to this chat** sends the answer to the phase
   after it.
-- **Start again from this handoff** (⌘↵) starts a fresh session from it, as the handoff sheet's Start does.
+- **Start again from this handoff** (⌘↵) starts a fresh session from it. It doesn't join the plan's run, so the
+  phases already recorded keep their sessions and handoffs.
 
 Search finds a handoff by its words, too.

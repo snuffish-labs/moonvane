@@ -156,6 +156,7 @@ describe("Handoffs", () => {
   function setup(list: SessionInfo[] = [], planned: { file: string; cwd: string; from: string } | null = null) {
     const asked: unknown[] = [];
     const started: { cwd: string; from: string | undefined }[] = [];
+    const linked: string[] = [];
     const handoffs = new Handoffs({
       sessions: {
         list: () => list,
@@ -166,11 +167,16 @@ describe("Handoffs", () => {
         },
       },
       plans: {
-        after: async () => null,
+        after: async () => {
+          linked.push("after");
+          return null;
+        },
         handedOff: async () => {},
         handoffSource: (file) => (planned?.file === file ? { cwd: planned.cwd, from: planned.from } : null),
         isHandoff: () => false,
-        link: async () => {},
+        link: async () => {
+          linked.push("link");
+        },
       },
       ask: async (request) => {
         asked.push(request);
@@ -179,7 +185,7 @@ describe("Handoffs", () => {
       yourPulls: () => null,
       log: openLog(mkdtempSync(join(tmpdir(), "kladler-handoffs-log-")), "main", 100_000),
     });
-    return { handoffs, asked, started };
+    return { handoffs, asked, started, linked };
   }
 
   it("saves over, starts from and reads only the handoffs main knows: never another path the page names", async () => {
@@ -191,12 +197,14 @@ describe("Handoffs", () => {
     await expect(handoffs.read(42)).rejects.toThrow("Klådler reads only handoffs it wrote or started from.");
   });
 
-  it("starts again from a handoff a plan's phase wrote, in that phase's folder and linked to its session", async () => {
+  it("starts again from a handoff a plan's phase wrote, in that phase's folder, outside the plan run", async () => {
     const cwd = repo();
     const written = await saveHandoff(cwd, "Checkout", outline, await handoffChecks(cwd, transcript, null));
-    const { handoffs, started } = setup([], { file: written.file, cwd, from: "phase-2" });
+    const { handoffs, started, linked } = setup([], { file: written.file, cwd, from: "phase-2" });
     expect((await handoffs.start(written.file, null, null)).id).toBe("7");
     expect(started).toEqual([{ cwd, from: "phase-2" }]);
+    // Outside the plan run: the phases it recorded keep their sessions and handoffs.
+    expect(linked).toEqual([]);
   });
 
   it("reads back the handoff a session started from", async () => {

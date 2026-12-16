@@ -509,4 +509,46 @@ describe("History", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "currency bug" } });
     expect(names()).toContain("Handoff 1 → 2");
   });
+
+  it("offers no Open for a next phase whose transcript is gone, and ⌘↵ on a handoff it can't read does nothing", async () => {
+    const plan: PastPlan = {
+      file: "docs/plan.md",
+      path: "/Users/snuffish/Projects/kladler/docs/plan.md",
+      cwd: "/Users/snuffish/Projects/kladler",
+      title: "Checkout rewrite",
+      phases: 2,
+      ran: [
+        {
+          number: 1,
+          name: "Map the cart",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 1000,
+          tokensError: null,
+          handoff: { file: "/gone/1-to-2.md", name: "1-to-2.md", error: "ENOENT: no such file" },
+        },
+        {
+          number: 2,
+          name: "Payment service",
+          session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+          tokens: null,
+          tokensError: null,
+          handoff: null,
+        },
+      ],
+      error: null,
+    };
+    const history = fakeHistory([], sessions, [], [], [plan]);
+    const handoff = handoffFake();
+    render(<HistoryView handoff={handoff} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
+    const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
+    fireEvent.focus(row);
+    const pane = screen.getByRole("complementary", { name: "Preview" });
+    expect(pane.textContent).toContain("Can't read the handoff: ENOENT: no such file");
+    expect(screen.queryByRole("button", { name: /Open phase 2/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
+    fireEvent.keyDown(row, { key: "Enter", metaKey: true });
+    expect(history.continueFrom).not.toHaveBeenCalled();
+    expect(handoff.start).not.toHaveBeenCalled();
+  });
 });

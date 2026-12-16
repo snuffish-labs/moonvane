@@ -574,6 +574,7 @@ export function HistoryView({
   const handoffActions: HandoffActions = {
     mac,
     busy: reopening !== null,
+    reopenable: (id) => sessions?.some((s) => s.sessionId === id) ?? false,
     reopen: (id, message) => void open(id, "reopen", message),
     ask: handoff.ask,
     startAgain: (file) => void startAgain(file),
@@ -615,7 +616,8 @@ export function HistoryView({
                 e.preventDefault();
                 const file = handoffFile(row);
                 if (file) void startAgain(file);
-                else void open(row.session.sessionId, "continueFrom");
+                // A handoff that can't be read has nothing to start again from, and its row's session is another phase's.
+                else if (!row.plan?.handoff) void open(row.session.sessionId, "continueFrom");
               }}
             >
               <button
