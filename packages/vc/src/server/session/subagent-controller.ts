@@ -1,3 +1,4 @@
+import type { CardBroker } from "@kladler/core";
 import type { ClientMsg, SubagentInfo, SubagentStep } from "../../shared/protocol.js";
 import { checkMessage } from "./caps.js";
 import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";
@@ -61,6 +62,7 @@ export class SubagentController {
   constructor(
     private hub: HubCore,
     private subagent: (id: string) => SubagentInfo | undefined,
+    private cards: CardBroker,
   ) {}
 
   handle(client: Client, msg: Extract<ClientMsg, { type: "stop-subagent" | "subagent-note" }>): void {
@@ -78,6 +80,8 @@ export class SubagentController {
     this.hub.opts.files.appendEvent({ type: "subagent-stop", background: s.background, timestamp: Date.now() });
     try {
       await agent.stopTask(s.id);
+      // Its open approvals and questions would otherwise wait in the chat and Needs you for a task that has ended.
+      this.cards.cancelAgent(s.id, "The subagent was stopped.");
     } catch (e) {
       replyError(client, new Error(`Could not stop the subagent: ${(e as Error).message}`));
     }

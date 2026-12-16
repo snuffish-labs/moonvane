@@ -85,6 +85,17 @@ describe("steer subagents (D5)", () => {
     expect(JSON.stringify(events)).not.toContain("src/auth");
   });
 
+  it("Stop denies the cards that subagent asked, and only those", async () => {
+    const { hub, t } = setup();
+    hub.updateSubagent(info());
+    const signal = new AbortController().signal;
+    const theirs = hub.cards.canUseTool("Bash", { command: "ls" }, { signal, toolUseID: "c1", agentID: "task1" } as never);
+    void hub.cards.canUseTool("Bash", { command: "pwd" }, { signal, toolUseID: "c2" } as never);
+    hub.handle(t, { type: "stop-subagent", id: "task1" });
+    expect(await theirs).toEqual({ behavior: "deny", message: "The subagent was stopped." });
+    expect(hub.cards.cards().map((c) => c.kind === "approval" && c.detail)).toEqual(["pwd"]);
+  });
+
   it("refuses an unknown subagent, an empty note, and does not stop one that ended", () => {
     const { hub, t, got, stopped, sent } = setup();
     hub.handle(t, { type: "stop-subagent", id: "nope" });

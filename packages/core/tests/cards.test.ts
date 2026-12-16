@@ -74,6 +74,31 @@ describe("cards.ts CardBroker approvals", () => {
     expect(await p).toEqual({ behavior: "allow", updatedInput: { command } });
   });
 
+  it("says which subagent asked, and nothing for the main thread", () => {
+    const { b, cards } = broker();
+    void b.canUseTool("Bash", { command: "ls" }, { signal: signal(), toolUseID: "t1", agentID: "task7" } as never);
+    void b.canUseTool("AskUserQuestion", { questions: [] }, {
+      signal: signal(),
+      toolUseID: "t2",
+      agentID: "task7",
+    } as never);
+    void ask(b);
+    expect(cards.map((c) => ("agent" in c ? c.agent : undefined))).toEqual(["task7", "task7", undefined]);
+  });
+
+  it("denies the cards a stopped subagent asked, and leaves the others open", async () => {
+    const { b } = broker();
+    const theirs = b.canUseTool("Bash", { command: "ls" }, {
+      signal: signal(),
+      toolUseID: "t1",
+      agentID: "task7",
+    } as never) as Promise<PermissionResult>;
+    void ask(b);
+    b.cancelAgent("task7", "The subagent was stopped.");
+    expect(await theirs).toEqual({ behavior: "deny", message: "The subagent was stopped." });
+    expect(b.cards().map((c) => c.id)).toEqual(["id-2"]);
+  });
+
   it("an already-aborted request is denied without showing a card", async () => {
     const { b, cards } = broker();
     const ctl = new AbortController();

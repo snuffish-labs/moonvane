@@ -728,6 +728,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">SUBAGENTS</h2>
       <div className="gallery-chat">
         <Subagents
+          cards={[{ id: "q", kind: "question", questions: [], agent: "a2" }]}
           slot={{
             list: galleryAgents,
             stop: () => undefined,
