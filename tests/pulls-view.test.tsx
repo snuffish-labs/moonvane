@@ -648,7 +648,7 @@ describe("posting a review", () => {
     const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 1, error: null, unsure: false }));
     const sheet = await open(post);
     expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as threads on their lines, then your vote.");
-    expect(sheet.textContent).toContain("1 comment from an earlier push stays a draft.");
+    expect(sheet.textContent).toContain("1 other draft stays, above the files.");
     expect(
       within(sheet)
         .getAllByRole("radio")
@@ -707,5 +707,73 @@ describe("posting a review", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
     expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+  });
+
+  it("drafts a reply in a teammate's thread and posts it there", async () => {
+    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 1, error: null, unsure: false }));
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(41, null, null, "Why a new endpoint?")])}
+        post={post}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const talk = await screen.findByRole("region", { name: "Thread 41" });
+    fireEvent.click(within(talk).getByRole("button", { name: "Reply" }));
+    const box = within(talk).getByRole("textbox", { name: "Reply in thread 41" });
+    fireEvent.change(box, { target: { value: "To keep the old one stable." } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(within(talk).getByText("To keep the old one stable.")).toBeTruthy();
+    expect(within(talk).getByText(/draft reply/)).toBeTruthy();
+    // The box went away; the review keeps the focus, so its keys still work.
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as replies in their threads, then your vote.");
+    expect(sheet.textContent).toContain("reply on the pull request");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post).toHaveBeenCalledWith(
+      { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
+      [{ path: "", line: 0, removed: false, text: "To keep the old one stable.", thread: 41 }],
+      "approve",
+    );
+    expect(within(talk).queryByText("To keep the old one stable.")).toBeNull();
+  });
+
+  it("keeps a reply whose thread isn't shown out of Post, above the files where it can be discarded", async () => {
+    localStorage.setItem(
+      "kladler.pullDrafts",
+      JSON.stringify({
+        "contoso/r-web-shop/1": [{ path: "", line: 0, removed: false, text: "Gone thread", head: "abc", thread: 99 }],
+      }),
+    );
+    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 0, error: null, unsure: false }));
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.reject(new Error("offline"))}
+        post={post}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const others = await screen.findByRole("region", { name: "Your other drafts" });
+    expect(others.textContent).toContain("Reply in a thread that isn't shown");
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    expect(sheet.textContent).toContain(
+      "Your vote goes to Azure DevOps, with no comments. 1 other draft stays, above the files.",
+    );
   });
 });

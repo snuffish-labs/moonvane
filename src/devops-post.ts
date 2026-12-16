@@ -8,8 +8,11 @@ import type { Pull } from "@kladler/azure-devops/protocol";
 export const VOTES = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
 export type Vote = keyof typeof VOTES;
 
-/** A draft comment on one line: the new side's number, or the old side's for a removed line. */
-export type PostComment = { path: string; line: number; removed: boolean; text: string };
+/**
+ * A draft comment on one line: the new side's number, or the old side's for a removed line. With `thread`, it is a
+ * reply in that teammate's thread instead (T3b), and its path and line only say where the thread is.
+ */
+export type PostComment = { path: string; line: number; removed: boolean; text: string; thread?: number };
 
 /** What finds a pull request in Azure DevOps. */
 export type PostRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
@@ -59,7 +62,13 @@ function threadOf(c: PostComment) {
 }
 
 /**
- * Posts `comments` in order, then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError`
+ * A reply in an existing thread, at the thread's own level (parent 0) rather than under its first comment, which may
+ * have been deleted.
+ */
+const replyOf = (c: PostComment) => ({ parentCommentId: 0, content: c.text.trim(), commentType: 1 });
+
+/**
+ * Posts `comments` in order (a reply into its thread, the rest as new threads), then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError`
  * with how many comments surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps
  * didn't answer, it says so, since the next one may be there too.
  */
@@ -76,7 +85,8 @@ export async function postReview(
   let posted = 0;
   try {
     for (const c of comments) {
-      await send(`${pullUrl}/threads?api-version=7.1`, "POST", threadOf(c), auth, fetcher);
+      if (c.thread === undefined) await send(`${pullUrl}/threads?api-version=7.1`, "POST", threadOf(c), auth, fetcher);
+      else await send(`${pullUrl}/threads/${c.thread}/comments?api-version=7.1`, "POST", replyOf(c), auth, fetcher);
       posted++;
     }
     await send(`${pullUrl}/reviewers/${at(reviewerId)}?api-version=7.1`, "PUT", { vote: VOTES[vote] }, auth, fetcher);
@@ -105,18 +115,30 @@ export function postOf(value: unknown): { comments: PostComment[]; vote: Vote } 
   if (!Array.isArray(comments)) throw new Error("Post needs its comments as a list");
   return {
     vote,
-    comments: comments.map((c: unknown) => {
-      const { path, line, removed, text } = (typeof c === "object" && c !== null ? c : {}) as Record<string, unknown>;
-      const ok =
-        typeof path === "string" &&
-        path !== "" &&
-        Number.isInteger(line) &&
-        (line as number) > 0 &&
-        typeof removed === "boolean" &&
-        typeof text === "string" &&
-        text.trim() !== "";
-      if (!ok) throw new Error("A comment to post needs its file, line, side and text");
-      return { path, line: line as number, removed, text };
-    }),
+    comments: comments.map(commentOf),
   };
+}
+
+/** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */
+function commentOf(c: unknown): PostComment {
+  const { path, line, removed, text, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
+    string,
+    unknown
+  >;
+  const said = typeof text === "string" && text.trim() !== "";
+  const where = typeof path === "string" && Number.isInteger(line) && typeof removed === "boolean";
+  if (thread !== undefined) {
+    if (!(said && where && Number.isInteger(thread) && (thread as number) > 0))
+      throw new Error("A reply to post needs its thread and text");
+    return {
+      path: path as string,
+      line: line as number,
+      removed: removed as boolean,
+      text: text as string,
+      thread: thread as number,
+    };
+  }
+  if (!(said && where && path !== "" && (line as number) > 0))
+    throw new Error("A comment to post needs its file, line, side and text");
+  return { path: path as string, line: line as number, removed: removed as boolean, text: text as string };
 }

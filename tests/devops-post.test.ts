@@ -50,6 +50,31 @@ describe("posting a review", () => {
     expect(asked[2]?.body).toEqual({ vote: 5 });
   });
 
+  it("posts a reply into its teammate's thread, in order with new threads, and counts it as posted", async () => {
+    const asked: Asked[] = [];
+    const reply = { path: "", line: 0, removed: false, text: " Agreed, done. ", thread: 41 };
+    await postReview(ref, "me-1", [reply, comments[0] ?? reply], "approve", "Bearer t", devOps(asked));
+    expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual([
+      `POST ${pull}/threads/41/comments?api-version=7.1`,
+      `POST ${pull}/threads?api-version=7.1`,
+      `PUT ${pull}/reviewers/me-1?api-version=7.1`,
+    ]);
+    expect(asked[0]?.body).toEqual({ parentCommentId: 0, content: "Agreed, done.", commentType: 1 });
+
+    // A refused second write: the reply went out, so it is counted, and a retry never sends it twice.
+    const failed: Asked[] = [];
+    const err = await postReview(
+      ref,
+      "me-1",
+      [reply, comments[0] ?? reply],
+      "approve",
+      "Bearer t",
+      devOps(failed, 1),
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PostError);
+    expect((err as PostError).posted).toBe(1);
+  });
+
   it("numbers each vote as Azure DevOps does", async () => {
     const votes = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
     for (const [vote, number] of Object.entries(votes)) {
@@ -121,5 +146,13 @@ describe("a Post from the window", () => {
       expect(() => postOf({ comments: [bad], vote: "approve" })).toThrow("A comment to post needs");
     }
     expect(() => postOf({ comments: "all", vote: "approve" })).toThrow("as a list");
+  });
+
+  it("reads a reply by its thread, wherever the thread is, and refuses one without a thread or text", () => {
+    const reply = { path: "", line: 0, removed: false, text: "Done.", thread: 41 };
+    expect(postOf({ comments: [reply], vote: "approve" }).comments).toEqual([reply]);
+    expect(() => postOf({ comments: [{ ...reply, thread: 0 }], vote: "approve" })).toThrow("A reply to post needs");
+    expect(() => postOf({ comments: [{ ...reply, thread: "41" }], vote: "approve" })).toThrow("A reply to post needs");
+    expect(() => postOf({ comments: [{ ...reply, text: " " }], vote: "approve" })).toThrow("A reply to post needs");
   });
 });

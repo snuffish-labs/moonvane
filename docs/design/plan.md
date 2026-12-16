@@ -374,7 +374,8 @@ Post.
      author, Reject; none preselected), sent to Azure DevOps only on Post.
      - ✓ **T3a.** Post… (⌘↵) in the review view: a sheet with the drafts written on the current push and a vote. Each
        draft goes out as a new thread on its line, then the vote; comments that didn't go out stay drafts.
-     - **T3b.** Replies: a draft reply under a teammate's thread, posted with the rest.
+     - ✓ **T3b.** Replies: a draft reply under a teammate's thread (Reply, ⌘↵ adds it), posted into that thread with
+       the rest, whatever push it was written on.
    - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
      - **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,

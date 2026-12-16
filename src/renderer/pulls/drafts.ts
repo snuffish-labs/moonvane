@@ -3,8 +3,11 @@
 
 import type { DraftComment } from "../review/comments.js";
 
-/** A draft with the source commit it was written on: after a push its line may hold other code. */
-export type PullDraft = DraftComment & { head: string | null };
+/**
+ * A draft with the source commit it was written on: after a push its line may hold other code. With `thread`, it is a
+ * reply in that teammate's thread (T3b), and its path and line are the thread's.
+ */
+export type PullDraft = DraftComment & { head: string | null; thread?: number };
 
 const STORE = "kladler.pullDrafts";
 
@@ -16,7 +19,8 @@ const isDraft = (v: unknown): v is PullDraft => {
     typeof d.line === "number" &&
     typeof d.removed === "boolean" &&
     typeof d.text === "string" &&
-    (typeof d.head === "string" || d.head === null)
+    (typeof d.head === "string" || d.head === null) &&
+    (d.thread === undefined || typeof d.thread === "number")
   );
 };
 

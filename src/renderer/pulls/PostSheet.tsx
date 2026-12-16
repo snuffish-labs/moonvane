@@ -17,13 +17,29 @@ const VOTES: { vote: Vote; label: string; note: string }[] = [
   { vote: "reject", label: "Reject", note: "These changes shouldn't go in." },
 ];
 
+/** Where a comment goes: its line, or the thread it replies in (on a line, a file or the whole pull request). */
+function whereOf(c: PostComment): string {
+  const line = c.line > 0 ? `${c.path}:${c.line}${c.removed ? " (removed)" : ""}` : c.path;
+  if (c.thread === undefined) return line;
+  return line ? `reply in ${line}` : "reply on the pull request";
+}
+
+/** How the comments go: new threads on their lines, replies in teammates' threads, or both. */
+function asWhat(comments: PostComment[]): string {
+  const replies = comments.filter((c) => c.thread !== undefined).length;
+  if (replies === 0) return "as threads on their lines";
+  if (replies === comments.length) return "as replies in their threads";
+  return "as threads on their lines and replies in theirs";
+}
+
 const going = (n: number) => (n === 1 ? "1 comment goes" : `${n} comments go`);
+// Drafts from an earlier push, and replies whose thread isn't shown, wait above the files.
 const staying = (n: number) =>
-  n === 1 ? "1 comment from an earlier push stays a draft" : `${n} comments from an earlier push stay drafts`;
+  n === 1 ? "1 other draft stays, above the files" : `${n} other drafts stay, above the files`;
 
 /**
- * Mounted while open. `comments` are the drafts written on the pull request's current push, as they were when it
- * opened; `older` counts the ones written on an earlier push, which stay drafts. `onPosted` gets the comments that went
+ * Mounted while open. `comments` are the drafts Post sends, as they were when it opened; `older` counts the other
+ * drafts (from an earlier push, or replies in a thread not shown), which stay. `onPosted` gets the comments that went
  * out, whether or not the post finished, so they stop being drafts.
  */
 export function PostSheet<C extends PostComment>(props: {
@@ -46,7 +62,13 @@ export function PostSheet<C extends PostComment>(props: {
     setPosting(true);
     setError(null);
     post(
-      left.map(({ path, line, removed, text }) => ({ path, line, removed, text })),
+      left.map(({ path, line, removed, text, thread }) => ({
+        path,
+        line,
+        removed,
+        text,
+        ...(thread === undefined ? {} : { thread }),
+      })),
       vote,
     ).then(
       (outcome) => {
@@ -93,18 +115,14 @@ export function PostSheet<C extends PostComment>(props: {
             <p className="kd-sheet-note">
               {left.length === 0
                 ? "Your vote goes to Azure DevOps, with no comments."
-                : `${going(left.length)} to Azure DevOps as threads on their lines, then your vote.`}
+                : `${going(left.length)} to Azure DevOps ${asWhat(left)}, then your vote.`}
               {older > 0 && ` ${staying(older)}.`}
             </p>
             {left.length > 0 && (
               <ul className="kd-post-comments">
                 {left.map((c) => (
-                  <li key={`${c.path}:${c.line}:${c.removed}:${c.text}`}>
-                    <code className="kd-post-where">
-                      {c.path}:{c.line}
-                      {c.removed ? " (removed)" : ""}
-                    </code>{" "}
-                    {c.text}
+                  <li key={`${c.thread}:${c.path}:${c.line}:${c.removed}:${c.text}`}>
+                    <code className="kd-post-where">{whereOf(c)}</code> {c.text}
                   </li>
                 ))}
               </ul>
