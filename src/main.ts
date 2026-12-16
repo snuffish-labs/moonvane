@@ -81,6 +81,7 @@ import type {
 import { openLog, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -1166,6 +1167,16 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
+  if ("readCode" in change || "neverRead" in change) followReadSettings();
+}
+
+/**
+ * After Accounts' Code in PRs and branches or Per-repo opt out changed: the queue of first reads follows, and reads of
+ * what Claude may no longer read are forgotten, a running one included once it ends.
+ */
+function followReadSettings(): void {
+  if (inbox.state === "synced") afterSync(inbox);
+  else firstReads.stop();
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
@@ -1281,6 +1292,10 @@ function serveSettings(): void {
     pendingFind = null;
     return find;
   });
+  ipcMain.handle("settings:repos", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
+    return inboxRepos(syncedPulls());
+  });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
@@ -1288,6 +1303,7 @@ function serveSettings(): void {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
       else if (key === "launchAtLogin") await setLaunchAtLogin(value);
+      else if (key === "neverRead") await saveSettings(neverReadChange(value, syncedPulls(), settings.neverRead));
       else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
@@ -1345,6 +1361,7 @@ let lastSync: DevOpsSyncNote | null = null;
 let devOpsMe: string | null = null;
 /** The PR inbox (plan M3, R3), pushed to the window on each change. */
 let inbox: Inbox = { state: "signed-out" };
+const syncedPulls = () => (inbox.state === "synced" ? inbox.pulls : []);
 const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
 
 function setInbox(next: Inbox): void {
@@ -1453,7 +1470,8 @@ const firstReads = new FirstReads(
 /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  firstReads.want(next.pulls, unread(next.failures));
+  // With Code in PRs and branches off Claude reads none, and the reads kept so far are forgotten.
+  firstReads.want(settings.readCode ? readable(next.pulls, settings.neverRead) : [], unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 

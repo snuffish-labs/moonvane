@@ -4,6 +4,7 @@
  * `systemJump`: ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. `notifications`: a card
  * that opens while the window is out of sight shows as a notification. `dockBadge`: the waiting count on the app icon. `statusRing`: the Spark in the menu bar.
  * `countScreens`: a screen that waits for the user's pick counts in Needs you, its badge and its alerts.
+ * `readCode`: Claude reads the code of pull requests that wait on you (the first read, in Klådler's own clone).
  */
-export const SWITCHES = ["systemJump", "notifications", "dockBadge", "statusRing", "countScreens"] as const;
+export const SWITCHES = ["systemJump", "notifications", "dockBadge", "statusRing", "countScreens", "readCode"] as const;
 export type Switch = (typeof SWITCHES)[number];

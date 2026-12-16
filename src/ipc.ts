@@ -17,6 +17,7 @@ import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
+import type { InboxRepo } from "./never-read.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
@@ -146,6 +147,12 @@ export type SettingsBridge = {
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
+  /** The repositories of the pull requests in the inbox, for Accounts' Per-repo opt out; none until a sync. */
+  repos(): Promise<InboxRepo[]>;
+  /** Opts a repository out: Claude no longer reads its pull requests. Rejects for one not in the inbox. */
+  neverRead(key: string): Promise<void>;
+  /** Takes a repository off the opt out again. */
+  readAgain(key: string): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
   /** Opens the system's About panel for Klådler: its name, version and icon. */

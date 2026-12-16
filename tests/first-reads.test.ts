@@ -123,13 +123,31 @@ describe("Claude's first reads", () => {
   it("starts nothing new after sign-out, but keeps the read that was running", async () => {
     const at = file();
     const r = reader();
-    const reads = new FirstReads(at, r.read, () => undefined);
+    let changes = 0;
+    const reads = new FirstReads(at, r.read, () => changes++);
     reads.want([pull(1), pull(2)], []);
+    const before = changes;
     reads.stop();
+    // The inbox hears that pull request 2 is no longer queued.
+    expect(changes).toBe(before + 1);
+    expect(reads.stateOf(pull(2))).toBeNull();
     r.end();
     await settle();
     expect(r.asked.map((p) => p.id)).toEqual([1]);
     expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
+  });
+
+  it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
+    const at = file();
+    const r = reader();
+    const reads = new FirstReads(at, r.read, () => undefined);
+    reads.want([pull(1), pull(2)], []);
+    // Pull request 1's repo is opted out while Claude reads it.
+    reads.want([pull(2)], []);
+    r.end();
+    await settle();
+    expect(reads.stateOf(pull(1))).toBeNull();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
 
   it("takes only a read or a failure from the read's process", () => {
