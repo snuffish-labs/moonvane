@@ -168,7 +168,7 @@ At 16px and below the Spark is drawn on a 16 grid instead, with fuller points an
 
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state |
+| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state, the handoff sheet while Claude writes |
 | Twinkle | A point at a time lights to full over the star at .35, the moon circles once per two cycles. 1.6s cycle. | Working, when picked |
 | Arc | The star shrinks to .55 and holds; a quarter arc in `--accent` turns around it in place of the moon. 1.6s cycle. | Working, when picked |
 | Orbit | The Spark holds still, the moon circles. 1.6s cycle. | Working, when picked; the menu bar (frames swapped by the main process) |
@@ -322,7 +322,7 @@ A card for an `AskUserQuestion` or an approval.
 - On `--surface` under a `--line` rule, inset `--space-2` `--space-3` `--space-3`. The box: `--surface-raised`, 1px `--line-control` edge, `--radius-1`, at least two control heights tall, growing to `--composer-h`; focus is the 2px `--focus` outline inside the edge. Placeholder "Message Claude…" in `--fg-3`.
 - A hint line under it in `--text-xs` `--fg-2`: `/ commands · ! shell · ↑ earlier messages`. In shell mode (`!` first) the box is mono with a `--warning` edge and outline, and the hint says what shell mode does, in `--warning`.
 - Pasted or dropped images wait above the box as square thumbnails two control heights wide (`object-fit: cover`, `--line` edge, `--radius-1`), each with a round `×` of `--control-sm` at its top right to remove it. One opens in the image viewer with Pen and Arrow (a segmented pick), Undo, Cancel and Done in its bar; its lines are Send feedback's: `--pick`, two rules wide. A problem (wrong type, too many, too large) is said in words, never dropped silently.
-- The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row fills `--surface-high`.
+- The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row is marked as in every [list the keys move through](#dialog).
 
 ### Dialog
 
@@ -332,6 +332,7 @@ A card for an `AskUserQuestion` or an approval.
   `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
   mark's note is a popover `--inspector` wide.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
+- A list the keys move through while focus stays in a field (the palette, the `:` line, the slash command menu) marks the highlighted row with a `--surface-high` fill and a two-rule `--pick` edge on its left, so it shows in Latte too, and scrolls the least way that keeps that row in sight.
 - A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
 
 ## App icon and Dock

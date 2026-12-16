@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
 import type { HandoffOutline } from "@kladler/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../src/handoffs.js";
 import { HandoffSheet } from "../src/renderer/handoff/HandoffSheet.js";
@@ -51,10 +51,15 @@ function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof
 }
 
 describe("HandoffSheet", () => {
-  it("says Claude is writing, without anything moving, then shows the handoff and Klådler's checks", async () => {
+  it("shows Claude writing with the working spinner and the time so far, then the handoff and Klådler's checks", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     let done: (h: WrittenHandoff) => void = () => undefined;
     sheet(new Promise((resolve) => (done = resolve)));
-    expect(screen.getByText(/Claude is writing the handoff/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Writing the handoff…");
+    expect(document.querySelector('.kd-working .kd-spark[data-spinner="working"]')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(65_000));
+    expect(document.querySelector(".kd-working-time")?.textContent).toBe("1m 05s");
+    vi.useRealTimers();
     expect(screen.getByRole("button", { name: /^Save only/ })).toHaveProperty("disabled", true);
     done(written);
     expect(await screen.findByText("docs/handoffs/checkout-rewrite/2-to-3.md · git-ignored")).toBeTruthy();
