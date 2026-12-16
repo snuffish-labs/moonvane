@@ -1,5 +1,12 @@
 import type { UsageInfo } from "@kladler/core/protocol";
-import { createSession, mountSessionView, type Session, type SessionViewHandle } from "visual-companion/session-view";
+import {
+  createSession,
+  mountSessionView,
+  type Session,
+  type SessionSettings,
+  type SessionViewHandle,
+  type SettingMsg,
+} from "visual-companion/session-view";
 import type { SessionInfo } from "../sessions.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
 import { rowStatus, type SessionStatus } from "./window/sessions.js";
@@ -15,6 +22,8 @@ export interface SessionSnapshot extends SessionStatus {
   usage: UsageInfo;
   /** The tool of the session's first approval card waiting for an answer, or null. */
   approval: string | null;
+  /** For the session menu: the model, effort and mode in effect; null until the session reports them. */
+  settings: SessionSettings | null;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -24,7 +33,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.connected === b.connected &&
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
-  a.approval === b.approval;
+  a.approval === b.approval &&
+  a.settings === b.settings;
 
 interface View {
   session: Session;
@@ -102,6 +112,14 @@ export class SessionViews {
     view.session.send({ type: "send", text });
   }
 
+  /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */
+  configure(id: string, msg: SettingMsg): void {
+    const view = this.views.get(id);
+    if (!view) throw new Error(`No session ${id}`);
+    if (view.snap.info.state !== "running") throw new Error("The session isn't running");
+    view.session.send(msg);
+  }
+
   /** A view mounts once its stage is in the page, so its divider measures the space it has. */
   private place(): void {
     const host = this.stage;
@@ -147,6 +165,7 @@ export class SessionViews {
         status: "",
         usage: session.getSnapshot().state.usage,
         approval: null,
+        settings: null,
       },
       unsubscribe: () => undefined,
     };
@@ -175,6 +194,7 @@ export class SessionViews {
       since,
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
+      settings: state.settings,
     };
   }
 

@@ -44,6 +44,8 @@ interface WindowProps {
   meters: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
+  /** The shown session's menu, at the title bar's end; nothing outside a session. */
+  sessionMenu?: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -115,6 +117,7 @@ export function Window(props: WindowProps) {
             </Button>
           </fieldset>
         )}
+        {props.sessionMenu && <div className="kd-titlebar-end">{props.sessionMenu}</div>}
       </header>
       {banner}
       <nav className="kd-sidebar" aria-label="Sessions">

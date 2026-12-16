@@ -69,7 +69,8 @@ export type TrayEntry = { sessionId: string; cardId: string; label: string; answ
 
 /** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
 function asksIn(card: Card): string | undefined {
-  if (card.kind === "approval") return `${card.tool}: ${cut(card.detail, 60)}`;
+  // A menu label is one line: a multi-line command reads as one, its line breaks as spaces.
+  if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
   if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
   return undefined;
 }

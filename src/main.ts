@@ -395,7 +395,8 @@ function showTray(waiting: readonly Waiting[]): void {
   tray.setTitle(waiting.length > 0 ? String(waiting.length) : "");
   tray.setToolTip(waiting.length > 0 ? `Klådler · ${waiting.length} waiting` : "Klådler · nothing waits");
   const cards = trayEntries(waiting, name).map((e) => ({
-    label: e.label,
+    // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
+    label: process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&"),
     submenu: [
       ...e.answers.map((label, index) => ({ label, click: () => answerFromOutside(e.sessionId, e.cardId, index) })),
       ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),

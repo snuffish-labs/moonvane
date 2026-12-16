@@ -11,6 +11,7 @@ import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
 import "../../renderer/needs-you/needs-you.css";
 import "../../renderer/panel/panel.css";
+import "../../renderer/session-menu/session-menu.css";
 import "../../renderer/usage/usage.css";
 import "./gallery.css";
 import { EMPTY_USAGE } from "@kladler/core/protocol";
@@ -29,6 +30,7 @@ import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
@@ -403,6 +405,36 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onStart={async () => undefined}
         />
       </div>
+      <h2 className="gallery-caps">SESSION MENU</h2>
+      <div className="gallery-session-menu">
+        <SessionMenu
+          settings={{
+            model: null,
+            effort: "high",
+            mode: "acceptEdits",
+            models: [
+              {
+                value: "default",
+                displayName: "Opus 5.5",
+                description: "",
+                resolvedModel: null,
+                efforts: ["low", "medium", "high", "xhigh", "max"],
+              },
+              {
+                value: "sonnet",
+                displayName: "Sonnet 5.5",
+                description: "",
+                resolvedModel: null,
+                efforts: ["low", "medium", "high"],
+              },
+              { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
+            ],
+          }}
+          current="claude-opus-5-5"
+          live
+          change={() => undefined}
+        />
+      </div>
       <h2 className="gallery-caps">MENU-BAR PANEL</h2>
       <div className="gallery-panel">
         <Panel
@@ -416,7 +448,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               card: { id: "pb", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
             },
           ]}
-          answer={() => undefined}
+          answer={async () => true}
           onOpen={() => undefined}
           problem=""
         />

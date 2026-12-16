@@ -77,6 +77,12 @@ body {
   height: calc(var(--space-16) * 5);
   border: var(--rule) solid var(--line-control);
 }
+.gallery-session-menu {
+  display: flex;
+  justify-content: flex-end;
+  width: 400px;
+  height: 340px;
+}
 .gallery-panel {
   width: 400px;
   height: 480px;

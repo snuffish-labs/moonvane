@@ -120,6 +120,14 @@ describe("SessionViews", () => {
     expect(() => views.send("2", "Hello")).toThrow("isn't running");
   });
 
+  it("changes a running session's settings, and refuses one that isn't running", () => {
+    const views = new SessionViews();
+    views.sync([info("1", "running"), info("2", "stopped")]);
+    views.configure("1", { type: "set-mode", mode: "plan" });
+    expect(sent).toEqual([{ id: "1", type: "set-mode", mode: "plan" }]);
+    expect(() => views.configure("2", { type: "set-model", model: null })).toThrow("isn't running");
+  });
+
   it("tells its listeners which session's chat asked for the Review tab", () => {
     const views = new SessionViews();
     views.attach(document.createElement("main"));

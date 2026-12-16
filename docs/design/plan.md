@@ -268,6 +268,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
+  - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
+    from Claude's next reply, and a refused change snaps back.
+  - **SM2.** Reset to my settings (Claude Code's own model and mode), Compact context.
+  - **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main.
+  - **SM4.** The subagents panel.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest

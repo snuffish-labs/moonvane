@@ -16,6 +16,7 @@ import "./needs-you/needs-you.css";
 import "./review/review.css";
 import "./home/home.css";
 import "./usage/usage.css";
+import "./session-menu/session-menu.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
@@ -26,6 +27,7 @@ import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
+import { SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -244,6 +246,22 @@ function App({ views }: { views: SessionViews }) {
       onReview={setReviewing}
       footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
+      sessionMenu={
+        shown?.settings && (
+          <SessionMenu
+            settings={shown.settings}
+            current={shown.usage.model}
+            live={shown.info.state === "running" && shown.connected}
+            change={(msg) => {
+              try {
+                views.configure(shown.info.id, msg);
+              } catch (err) {
+                setNotice(`Couldn't change the session: ${errorText(err)}`);
+              }
+            }}
+          />
+        )
+      }
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
