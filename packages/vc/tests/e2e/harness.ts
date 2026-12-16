@@ -74,9 +74,9 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
   });
   hub.setAuth("subscription");
   hub.attachAgent({ sessionId: null, isClosed: false, send: () => {}, interrupt: async () => {}, close: () => {} } as never);
-  // Klådler's sidebar (240px), the chat beside a screen (360px) and the docked inspector (256px) leave the screen
-  // frame the width the screen tests were written for (it was 1124px when the inspector floated over the stage).
-  const page = await (await browser()).newPage({ viewport: { width: 2056, height: 900 } });
+  // Klådler's sidebar (240px), the chat beside a screen (360px) and the docked inspector (256px) still leave the
+  // screen frame the room the screen tests were written for (1092px when the chat closed for a screen).
+  const page = await (await browser()).newPage({ viewport: { width: 2092, height: 900 } });
   await bridgeSession(page, hub);
   await page.goto(`${site.origin}/`);
   await page.waitForLoadState("networkidle");
