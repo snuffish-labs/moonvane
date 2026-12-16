@@ -664,6 +664,14 @@ export function showScreenServer(broker: ScreenBroker, deps: ToolDeps = {}): Mcp
             ),
           ]
         : []),
+      ...(phaseDone
+        ? [
+            tool("phase_done", PHASE_DONE_DESCRIPTION, {}, async () => {
+              phaseDone();
+              return { content: [{ type: "text" as const, text: "Klådler is checking the phase and will show the user the result." }] };
+            }),
+          ]
+        : []),
       ...(files && confirm
         ? [
             tool(

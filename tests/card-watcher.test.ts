@@ -63,12 +63,13 @@ describe("card-watcher.ts with a fake port", () => {
     p.host({ type: "card", card: card("b") });
     p.host({ type: "card-closed", id: "a" });
     p.host({ type: "cards", cards: [card("c")] });
-    // The session listening, which Claude Code session it runs, its turns and spend are main's business, not a card's.
+    // The session listening, which Claude Code session it runs, its turns, spend and phase_done are main's business, not a card's.
     p.host({ type: "ready" });
     p.host({ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
     p.host({ type: "turn" });
     p.host({ type: "idle" });
     p.host({ type: "spent", usd: 0.5 });
+    p.host({ type: "phase-done" });
     p.host("not a message");
     p.host({ type: "spent", usd: "lots" });
     p.host({ type: "card" });

@@ -56,7 +56,8 @@ describe("plan runs", () => {
     );
     expect(await runs.next(plan, cwd)).toEqual({
       phase: 2,
-      message: "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them.",
+      message:
+        "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them, then call phase_done.",
     });
   });
 
@@ -170,6 +171,36 @@ describe("plan runs", () => {
     await edit(ticked);
     await edit(`${ticked}\nNotes.\n`);
     expect(told).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
+  it("tells once for phase_done and a tick together, and again for a tick after a call that came too early", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    await runs.link("2", plan, cwd, 1);
+    expect(runs.calledDone("3")).toBe(false);
+    expect(runs.calledDone("1")).toBe(true);
+    const seen = new Promise<void>((resolve) => {
+      edited = resolve;
+    });
+    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    await seen;
+    runs.calledDone("1");
+    runs.calledDone("2");
+    runs.calledDone("2");
+    expect(told).toEqual([
+      ["1", 2],
+      ["1", 2],
+      ["2", 1],
+    ]);
     await runs.sync([]);
   });
 

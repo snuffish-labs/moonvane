@@ -30,7 +30,7 @@ Klådler looks for `docs/plan.md`, then `plan.md`, in the session's folder. With
   session in the same folder.
 
 Klådler starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
-checkboxes as it finishes them.
+checkboxes as it finishes them, then say the phase is done.
 
 ## Follow it
 
@@ -43,9 +43,10 @@ Review tab.
 
 ## When a phase is done
 
-When the plan file ticks every box of this session's phase, the chat shows the **Phase done** card. Klådler checks
-the phase itself rather than taking Claude's word: the plan ticks it, the last test run in the session passed, nothing
-is left uncommitted, and whether a pull request is open from the branch. A check that fails has a ✗.
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, the chat shows the
+**Phase done** card. Klådler checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
+run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
+that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
 
 - **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
   [hand off to a new session](hand-off-to-a-new-session.md) says.

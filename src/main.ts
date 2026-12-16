@@ -360,6 +360,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
             followTurn(id, msg.type === "turn");
           if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+          if (msg?.type === "phase-done" && !plans.calledDone(id))
+            log.error(`session ${id} called phase_done but runs no plan`);
           // The popover reads the same file, so a failure here shows there.
           if (msg?.type === "spent")
             spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
@@ -1069,7 +1071,7 @@ async function checkPhase(id: string, phase: number): Promise<void> {
     phase,
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
-    ticked: true,
+    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
     tests: lastTestRun(transcript),
     uncommitted: checks.uncommitted,
     pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
