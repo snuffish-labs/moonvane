@@ -167,10 +167,14 @@ changed.
 - ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
-- One pane model; `⌘L` for the message box.
-- From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
-  the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
-  goes.
+- **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
+  Klådler. Four PRs:
+  - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
+  - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
+    compare, Live, surfaces, decisions and the rest.
+  - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
+  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+    session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
 

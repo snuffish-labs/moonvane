@@ -24,7 +24,7 @@ import { PANE_KEYS } from "./pane-keys";
  * on every layout, whatever character they type.
  */
 export const appHotkeys = defineAppHotkeys({
-  "chat.focus": { hotkey: "Mod+K", meta: { name: "Focus the message box", group: "Chat" } },
+  "chat.focus": { hotkey: "Mod+L", meta: { name: "Focus the message box", group: "Chat" } },
   "chat.stop": { hotkey: "Mod+.", meta: { name: "Stop Claude", group: "Chat" } },
   "chat.top": { hotkey: ["G", "G"], meta: { name: "Scroll the chat to the top", group: "Chat" }, options: { timeout: 800 } },
   "chat.end": { hotkey: ["G", "E"], meta: { name: "Scroll the chat to the end", group: "Chat" }, options: { timeout: 800 } },
