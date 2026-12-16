@@ -358,7 +358,7 @@ Post.
      file order it hands back as data. It runs on its own for each PR that waits on you, once per push, one at a time
      (Snuffish, 2026-12-16).
      - ✓ **F2a.** The read itself (`@kladler/core` `firstRead`) and its process (`first-read-host`).
-     - **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
+     - ✓ **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
    - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
 

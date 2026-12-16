@@ -376,6 +376,7 @@ const pullSample = (
   checks: { build: "passed", policies: { passed: 1, required: 2 } },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   group,
+  firstRead: null,
 });
 
 const inboxSample: Inbox = {

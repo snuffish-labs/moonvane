@@ -32,6 +32,17 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
 }
 
 /**
+ * Claude's first read process (plan M3, F2): in a packaged app, in the core package that vc's folder carries; else this
+ * repository's build of core (`npm run vc:build` builds it).
+ */
+export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
+  const core = packagedResources
+    ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
+    : resolve(kladlerRoot, "packages", "core");
+  return join(core, "dist", "first-read-host.js");
+}
+
+/**
  * The folder a session runs in, as an absolute path. A relative `--dir` is taken from where the user ran `npm start`
  * (`INIT_CWD`), not this repository. A folder that is not there fails here: a utilityProcess given a missing `cwd`
  * crashes Chromium with a bare `chdir` check.

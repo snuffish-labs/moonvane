@@ -2,6 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import type { FirstRead } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -197,7 +198,11 @@ export type KladlerBridge = {
  * its source branch moved since. reviewed: you voted, nothing new. yours: you are the author.
  */
 export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
-export type InboxPull = Pull & { group: InboxGroup };
+/** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
+export type FirstReadState =
+  { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
+/** A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. */
+export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null };
 
 /** The PR inbox as main keeps it. */
 export type Inbox =
