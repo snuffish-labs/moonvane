@@ -6,6 +6,7 @@ import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
 
 /** The sidebar entry above the sessions, selected like one. */
@@ -247,6 +248,8 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
+  // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
+  const { hints, typed } = useHints();
   const [leader, closeLeader] = useLeader((key) =>
     leaderAction(
       key,
@@ -299,6 +302,7 @@ export function Window(props: WindowProps) {
   }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
   const shown = sessions.find((s) => s.id === selected);
+  const chip = leader ? "space" : hints ? "hints" : mode;
   return (
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
@@ -402,14 +406,15 @@ export function Window(props: WindowProps) {
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
       </main>
+      {hints && <HintLayer hints={hints} typed={typed} />}
       {leader && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
       <footer className="kd-window-footer">
         <span
           className="kd-mode"
-          data-mode={leader ? "space" : mode}
-          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key"
+          data-mode={chip}
+          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show"
         >
-          {leader ? "SPACE" : mode.toUpperCase()}
+          {chip.toUpperCase()}
         </span>
         {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
         <span className="kd-window-status">{notice ?? statusWords(shown, sessions.length)}</span>

@@ -249,6 +249,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: queue,
   },
   {
+    board: "K-hints",
+    keys: ["Meta+0", "f"],
+    open: (p) => p.locator(".kd-hint").first().waitFor(),
+    data: queue,
+  },
+  {
     board: "C-new",
     keys: ["Meta+0", "Meta+n"],
     open: (p) => p.getByRole("dialog", { name: "New session" }).waitFor(),

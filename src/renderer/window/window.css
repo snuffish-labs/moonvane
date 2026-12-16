@@ -272,9 +272,28 @@ body,
   color: var(--working);
 }
 /* The board's accent on the pick surface is 4.01:1 in Latte; --fg keeps the surface and passes AA in both. */
-.kd-mode[data-mode="space"] {
+.kd-mode[data-mode="space"],
+.kd-mode[data-mode="hints"] {
   background: var(--pick-surface);
   color: var(--fg);
+}
+
+/* Hints (decision 0016, board Hints): a label in the accent at each clickable thing's top-left corner, raised, not
+   moved left, so the sidebar's stay inside the window. */
+.kd-hints {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.kd-hint {
+  position: absolute;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  transform: translateY(calc(-1 * var(--space-1)));
 }
 
 /* The Space leader's which-key panel (decision 0016, board Space leader): across the view's foot, over its last rows. */
