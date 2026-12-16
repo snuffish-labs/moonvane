@@ -279,7 +279,7 @@ describe("the built app", () => {
     expect(before).toBeGreaterThan(0);
     await settings.getByText("Off", { exact: true }).nth(1).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBadge": false');
-    expect(await badge()).toBe(0);
+    await expect.poll(badge).toBe(0);
     await settings.getByText("On", { exact: true }).nth(1).click();
     await expect.poll(badge).toBe(before);
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
