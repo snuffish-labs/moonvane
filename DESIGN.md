@@ -236,6 +236,13 @@ A card for an `AskUserQuestion` or an approval.
   rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
   percent and where it compacts.
+- In a session that runs a plan's phase, the strip starts with the plan: a 14px link icon and "PLAN" (caps, mono
+  `--text-xs` weight 600, `--fg-3`) and the file in mono `--text-sm` `--fg-2`, then a chip per phase: `--space-6`
+  tall, `--radius-full`, inline padding `--space-2`, gap `--space-2` between chips, `--text-sm` weight 600 with the
+  number in mono `--text-xs`. A chip not done has a `--rule` `--line` border and `--fg-2` text; a done one is
+  `--done` on `--done-surface` with "✓" before its number; this session's phase has a `--rule` `--pick` outline,
+  offset `--rule` (`aria-current="step"`). A plan file that can't be read says why in `--error` `--text-xs`, and the
+  chips stay as last read.
 
 ### Session row
 

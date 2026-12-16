@@ -22,6 +22,7 @@ import type { SettingMsg } from "visual-companion/session-view";
 import type { WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
+import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
@@ -195,6 +196,10 @@ function HomeView(props: {
       onStart={async (cwd, message, mode, model) =>
         onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), message)
       }
+      onRunPlan={async (cwd, message, mode, model) => {
+        const run = await bridge().plan.run(cwd, mode ?? undefined, model ?? undefined);
+        if (run) onStarted(run.id, message ? `${run.message}\n\n${message}` : run.message);
+      }}
       onResume={onResume}
       pathOf={bridge().pathOf}
     />
@@ -322,6 +327,17 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /** A handoff main is writing for the handoff sheet (HO1c): the session's id and main's answer to come. */
 type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
+
+/** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
+function usePlan(id: string | null): PlanView | null {
+  const [plan, setPlan] = useState<{ id: string; view: PlanView | null } | null>(null);
+  useEffect(() => {
+    if (id === null) return;
+    return bridge().plan.watch(id, (view) => setPlan({ id, view }));
+  }, [id]);
+  // Until the new session's plan arrives, not the last one's.
+  return plan?.id === id ? plan.view : null;
+}
 
 /**
  * The handoff sheet's state: Hand off (⇧⌘H) asks main for a handoff once, while no sheet is open, and Try again asks
@@ -540,6 +556,14 @@ function App({ views }: { views: SessionViews }) {
   const onArchive = () => shown && archive(shown.info, setNotice);
   const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
+  const plan = usePlan(shown?.info.id ?? null);
+  const runPlan = (cwd: string) =>
+    bridge()
+      .plan.run(cwd)
+      .then(
+        (run) => run && started(run.id, run.message),
+        (err: unknown) => setNotice(`Couldn't run the plan: ${errorText(err)}`),
+      );
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -609,6 +633,7 @@ function App({ views }: { views: SessionViews }) {
             onRename={onRename}
             onArchive={onArchive}
             onHandOff={onHandOff}
+            onRunPlan={() => runPlan(shown.info.cwd)}
           />
         )
       }
@@ -714,7 +739,7 @@ function App({ views }: { views: SessionViews }) {
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || reviewing}>
-        <PlanStrip mac={mac} context={shown?.usage.context} onHandOff={onHandOff} />
+        <PlanStrip mac={mac} plan={plan} context={shown?.usage.context} onHandOff={onHandOff} />
         <div ref={host} className="kd-window-stage" />
       </div>
     </Window>
