@@ -16,6 +16,14 @@ export type Vote = 10 | 5 | 0 | -5 | -10;
 
 export type Reviewer = { id: string; name: string; vote: Vote; required: boolean };
 
+/**
+ * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build
+ * policy), and how many blocking policies pass of those that apply. An error when Azure DevOps wouldn't say.
+ */
+export type Checks =
+  | { build: "passed" | "failed" | "running" | "none"; policies: { passed: number; required: number } }
+  | { error: string };
+
 /** One open pull request where you review or are the author. */
 export type Pull = {
   organization: string;
@@ -33,6 +41,7 @@ export type Pull = {
   /** The source branch's latest commit: when it moves, the pull request changed. Null until Azure DevOps has one. */
   head: string | null;
   reviewers: Reviewer[];
+  checks: Checks;
   /** The PR's page in Azure DevOps. */
   url: string;
 };

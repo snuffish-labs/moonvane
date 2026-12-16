@@ -1,7 +1,7 @@
 // The open pull requests where you review or are the author, across organizations (plan M3, R2). Azure DevOps lists
 // pull requests per project, so this lists each organization's projects first.
 
-import type { Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import type { Checks, Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
 
 const API = "api-version=7.1";
 const TIMEOUT_MS = 60_000;
@@ -41,8 +41,45 @@ function reviewerOf(r: Json): Reviewer {
 
 const branch = (ref: unknown) => text(ref, "a branch").replace(/^refs\/heads\//, "");
 
-/** One pull request from Azure DevOps' answer, checked here where it enters. */
-export function pullOf(organization: string, p: Json): Pull {
+/** Azure DevOps' own id for the build policy type. */
+const BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241";
+
+/** A pull request's checks from its policy evaluations. */
+export function checksOf(evaluations: Json[]): Checks {
+  const applying = evaluations
+    .map((e) => ({ status: e.status, config: isObject(e.configuration) ? e.configuration : {} }))
+    .filter((e) => e.status !== "notApplicable" && e.config.isEnabled !== false);
+  const builds = applying
+    .filter((e) => isObject(e.config.type) && e.config.type.id === BUILD_POLICY)
+    .map((e) => e.status);
+  const build =
+    builds.length === 0
+      ? "none"
+      : builds.some((s) => s === "rejected" || s === "broken")
+        ? "failed"
+        : builds.some((s) => s === "queued" || s === "running")
+          ? "running"
+          : "passed";
+  const blocking = applying.filter((e) => e.config.isBlocking === true);
+  return {
+    build,
+    policies: { passed: blocking.filter((e) => e.status === "approved").length, required: blocking.length },
+  };
+}
+
+/** One pull request's checks; a failure is kept on that pull request, so the others still come. */
+async function pullChecks(base: string, projectId: string, id: number, auth: string, get: typeof fetch) {
+  const artifact = encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${projectId}/${id}`);
+  const url = `${base}/${encodeURIComponent(projectId)}/_apis/policy/evaluations?artifactId=${artifact}&api-version=7.1-preview.1`;
+  try {
+    return checksOf(await list(url, auth, get));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
+export function pullOf(organization: string, p: Json): Omit<Pull, "checks"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -73,18 +110,23 @@ export function pullOf(organization: string, p: Json): Pull {
 async function organizationPulls(org: string, req: SyncRequest, get: typeof fetch): Promise<Pull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
-  const found = new Map<string, Pull>();
+  const found = new Map<string, { pull: Omit<Pull, "checks">; projectId: string }>();
   for (const project of projects) {
-    const at = `${base}/${encodeURIComponent(text(project.id, "a project"))}/_apis/git/pullrequests`;
+    const projectId = text(project.id, "a project");
+    const at = `${base}/${encodeURIComponent(projectId)}/_apis/git/pullrequests`;
     for (const who of ["reviewerId", "creatorId"]) {
       const url = `${at}?searchCriteria.status=active&searchCriteria.${who}=${encodeURIComponent(req.me)}&$top=1000&${API}`;
       for (const p of await list(url, req.auth, get)) {
         const pull = pullOf(org, p);
-        found.set(`${pull.repository}/${pull.id}`, pull);
+        found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
       }
     }
   }
-  return [...found.values()];
+  const pulls: Pull[] = [];
+  for (const { pull, projectId } of found.values()) {
+    pulls.push({ ...pull, checks: await pullChecks(base, projectId, pull.id, req.auth, get) });
+  }
+  return pulls;
 }
 
 /** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */

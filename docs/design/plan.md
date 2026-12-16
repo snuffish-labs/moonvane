@@ -337,7 +337,7 @@ Post.
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
      - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
-     - **R3c.** Build and policy status on each pull request.
+     - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
