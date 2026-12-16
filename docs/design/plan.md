@@ -146,7 +146,7 @@ changed.
 
 ### 2. The window and sessions
 
-- **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
+- ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
 - **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Two PRs, the first

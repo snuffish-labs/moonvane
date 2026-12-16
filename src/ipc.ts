@@ -3,6 +3,7 @@
 
 import type { AnswerMsg } from "@kladler/core/protocol";
 import type { Waiting } from "./needs-you.js";
+import type { SessionInfo } from "./sessions.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -15,7 +16,16 @@ export type NeedsYouBridge = {
 };
 
 export type KladlerBridge = {
-  /** Asks main for a port to the session; it arrives as a window message (`kladler:session-port`). */
-  connect(): void;
+  /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
+   * (`kladler:session-port`). */
+  connect(id?: string): void;
+  /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
+  sessions(fn: (list: SessionInfo[]) => void): () => void;
+  /** Starts a session in a folder; resolves with its id once it is ready. */
+  start(cwd: string): Promise<string>;
+  /** Ends a session's process; it stays listed as stopped. */
+  stop(id: string): Promise<void>;
+  /** Stops a session if it runs and starts it again in the same folder, under the same id. */
+  restart(id: string): Promise<void>;
   needsYou: NeedsYouBridge;
 };

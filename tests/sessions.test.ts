@@ -1,0 +1,130 @@
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+
+/** A session's utilityProcess: what crosses the process boundary is faked, nothing else. */
+class FakeProcess extends EventEmitter implements SessionProcess {
+  pid = 4242;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  killed = false;
+  postMessage(): void {}
+  ready(): void {
+    this.emit("message", { type: "ready" });
+  }
+  exit(code: number): void {
+    this.emit("exit", code);
+  }
+  kill(): boolean {
+    this.killed = true;
+    queueMicrotask(() => this.exit(0));
+    return true;
+  }
+}
+
+function setup() {
+  const forked: FakeProcess[] = [];
+  const lists: SessionInfo[][] = [];
+  const died: SessionInfo[] = [];
+  const sessions = new Sessions(
+    () => {
+      const p = new FakeProcess();
+      forked.push(p);
+      return p;
+    },
+    { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info) },
+  );
+  return { sessions, forked, lists, died, last: () => forked.at(-1) as FakeProcess };
+}
+
+describe("Sessions", () => {
+  it("starts a session in its own process and resolves once that is ready", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a");
+    expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "starting" }]);
+    expect(sessions.process("1")).toBeUndefined();
+    last().ready();
+    expect(await started).toBe("1");
+    expect(sessions.process("1")).toBe(last());
+    expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
+  });
+
+  it("runs several sessions side by side", async () => {
+    const { sessions, forked } = setup();
+    const a = sessions.start("/work/a");
+    const b = sessions.start("/work/b");
+    for (const p of forked) p.ready();
+    expect([await a, await b]).toEqual(["1", "2"]);
+    expect(sessions.process("1")).not.toBe(sessions.process("2"));
+    expect(sessions.list().map((s) => s.cwd)).toEqual(["/work/a", "/work/b"]);
+  });
+
+  it("fails start with the process's stderr when it ends before it is ready", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a");
+    last().stderr.write("no token\n");
+    await new Promise((r) => setImmediate(r));
+    last().exit(1);
+    await expect(started).rejects.toThrow("no token");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", exitCode: 1, error: "no token" }]);
+    expect(died).toEqual([]);
+  });
+
+  it("fails start when the process can't be forked", async () => {
+    const sessions = new Sessions(
+      () => {
+        throw new Error("vc is not built");
+      },
+      { forked: () => {}, changed: () => {}, died: () => {} },
+    );
+    await expect(sessions.start("/work/a")).rejects.toThrow("vc is not built");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
+  });
+
+  it("keeps a stopped session in the list, without an error", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a");
+    last().ready();
+    await started;
+    await sessions.stop("1");
+    expect(last().killed).toBe(true);
+    expect(sessions.list()).toEqual([
+      { id: "1", cwd: "/work/a", state: "stopped", startedAt: expect.any(Number), exitCode: 0 },
+    ]);
+    expect(sessions.process("1")).toBeUndefined();
+    expect(died).toEqual([]);
+  });
+
+  it("restarts a session in the same folder under the same id", async () => {
+    const { sessions, forked } = setup();
+    const started = sessions.start("/work/a");
+    forked[0]?.ready();
+    await started;
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    expect(forked).toHaveLength(2);
+    forked[1]?.ready();
+    await restarted;
+    expect(forked[0]?.killed).toBe(true);
+    expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "running" }]);
+    expect(sessions.process("1")).toBe(forked[1]);
+  });
+
+  it("reports a running session whose process dies", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a");
+    last().ready();
+    await started;
+    last().stderr.write("out of memory\n");
+    await new Promise((r) => setImmediate(r));
+    last().exit(134);
+    expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
+  });
+
+  it("errors on a session it doesn't know", async () => {
+    const { sessions } = setup();
+    expect(() => sessions.stop("9")).toThrow("No session 9");
+    await expect(sessions.restart("9")).rejects.toThrow("No session 9");
+  });
+});

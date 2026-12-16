@@ -1,0 +1,148 @@
+// Klådler's sessions (plan step 2a): each one is vc's session host in its own utilityProcess, started, stopped and
+// restarted here. No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
+
+import type { MainMsg } from "@kladler/core/protocol";
+import { hostMsgOf } from "./card-watcher.js";
+
+export type SessionInfo = {
+  id: string;
+  /** The folder Claude Code works in. */
+  cwd: string;
+  state: "starting" | "running" | "stopped";
+  /** When its process last started, in ms since the epoch. */
+  startedAt: number;
+  /** How the process last ended; absent while it runs. */
+  exitCode?: number;
+  /** Why it stopped, when it was not asked to: the end of its stderr. */
+  error?: string;
+};
+
+/** The part of Electron's `UtilityProcess` a session uses. */
+export type SessionProcess = {
+  readonly pid?: number | undefined;
+  readonly stdout: NodeJS.ReadableStream | null;
+  readonly stderr: NodeJS.ReadableStream | null;
+  postMessage(msg: MainMsg, transfer?: unknown[]): void;
+  on(event: "message", fn: (data: unknown) => void): unknown;
+  on(event: "exit", fn: (code: number) => void): unknown;
+  kill(): boolean;
+};
+
+export type SessionEvents = {
+  /** Its process was forked: main follows its cards and log here, before the first message. */
+  forked(id: string, child: SessionProcess): void;
+  /** The list after every change of any session. */
+  changed(list: SessionInfo[]): void;
+  /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
+  died(info: SessionInfo): void;
+};
+
+type Entry = { info: SessionInfo; child: SessionProcess | null; stopping: boolean };
+
+/** Characters of a process's stderr kept to explain why it stopped. */
+const ERROR_TAIL = 2000;
+
+export class Sessions {
+  private entries = new Map<string, Entry>();
+  private nextId = 1;
+
+  constructor(
+    private fork: (cwd: string) => SessionProcess,
+    private events: SessionEvents,
+  ) {}
+
+  list(): SessionInfo[] {
+    return [...this.entries.values()].map((e) => ({ ...e.info }));
+  }
+
+  /** The running process of a session, to hand it a port. */
+  process(id: string): SessionProcess | undefined {
+    const entry = this.entries.get(id);
+    return entry?.info.state === "running" ? (entry.child ?? undefined) : undefined;
+  }
+
+  /** Starts a session in `cwd`; resolves with its id once it is ready, rejects if its process ends first. */
+  async start(cwd: string): Promise<string> {
+    const id = String(this.nextId++);
+    const entry: Entry = { info: { id, cwd, state: "starting", startedAt: 0 }, child: null, stopping: false };
+    this.entries.set(id, entry);
+    await this.spawn(entry);
+    return id;
+  }
+
+  /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
+  stop(id: string): Promise<void> {
+    const entry = this.entry(id);
+    const child = entry.child;
+    if (!child) return Promise.resolve();
+    entry.stopping = true;
+    const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
+    // SIGTERM on POSIX: vc denies open cards and closes Claude Code (packages/vc/src/server/cli/lifecycle.ts).
+    child.kill();
+    return exited;
+  }
+
+  /** Stops a session if it runs and starts it again in the same folder, under the same id. */
+  async restart(id: string): Promise<void> {
+    const entry = this.entry(id);
+    await this.stop(id);
+    await this.spawn(entry);
+  }
+
+  /** Ends every process without waiting, for quitting the app. */
+  stopAll(): void {
+    for (const entry of this.entries.values()) {
+      entry.stopping = true;
+      entry.child?.kill();
+    }
+  }
+
+  private entry(id: string): Entry {
+    const entry = this.entries.get(id);
+    if (!entry) throw new Error(`No session ${id}`);
+    return entry;
+  }
+
+  private spawn(entry: Entry): Promise<void> {
+    const { id, cwd } = entry.info;
+    entry.stopping = false;
+    entry.info = { id, cwd, state: "starting", startedAt: Date.now() };
+    let child: SessionProcess;
+    try {
+      child = this.fork(cwd);
+    } catch (err) {
+      entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
+      this.changed();
+      return Promise.reject(err);
+    }
+    entry.child = child;
+    this.events.forked(id, child);
+    this.changed();
+    let err = "";
+    child.stderr?.on("data", (d: Buffer | string) => {
+      err = (err + d.toString()).slice(-ERROR_TAIL);
+    });
+    return new Promise((resolve, reject) => {
+      child.on("message", (data) => {
+        if (hostMsgOf(data)?.type !== "ready" || entry.child !== child) return;
+        entry.info = { ...entry.info, state: "running" };
+        this.changed();
+        resolve();
+      });
+      child.on("exit", (code) => {
+        if (entry.child !== child) return;
+        const wasReady = entry.info.state === "running";
+        entry.child = null;
+        entry.info = { ...entry.info, state: "stopped", exitCode: code };
+        if (!entry.stopping) entry.info.error = err.trim() || `vc exited (${code})`;
+        this.changed();
+        if (!wasReady) reject(new Error(err.trim() || `vc exited (${code}) before it was ready`));
+        else if (!entry.stopping) this.events.died({ ...entry.info });
+      });
+    });
+  }
+
+  private changed(): void {
+    this.events.changed(this.list());
+  }
+}
