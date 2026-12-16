@@ -185,6 +185,7 @@ export function Home(props: HomeProps) {
                 key={f.path}
                 type="button"
                 className="kd-home-folder"
+                title={f.path}
                 aria-pressed={folder === f.path}
                 onClick={() => {
                   setFolder(f.path);
@@ -195,7 +196,7 @@ export function Home(props: HomeProps) {
                 <span className="kd-home-folder-name">{f.name}</span>
                 <span className="kd-home-folder-path">{shortPath(f.path)}</span>
                 <span className="kd-home-gap" />
-                <span className="kd-home-folder-path">{ageOf(Math.max(0, now - f.lastUsed))}</span>
+                <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
                 <span className="kd-home-folder-start">Start here</span>
               </button>
             ))}
