@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ageOf } from "../window/sessions.js";
+import { PullReview } from "./PullReview.js";
 import "./pulls.css";
 
 /** The inbox's groups, in the order they show, with their headings. */
@@ -105,7 +107,7 @@ function Row({ pull, now, picked, onPick }: { pull: InboxPull; now: number; pick
   );
 }
 
-function Preview({ pull, now }: { pull: InboxPull; now: number }) {
+function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onReview: () => void }) {
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
       <p className="kd-pulls-meta">
@@ -136,9 +138,14 @@ function Preview({ pull, now }: { pull: InboxPull; now: number }) {
           </li>
         ))}
       </ul>
-      <a className="kd-button kd-pulls-open" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
-        Open in Azure DevOps ↗
-      </a>
+      <span className="kd-pulls-actions">
+        <Button variant="primary" onClick={onReview}>
+          Review changes
+        </Button>
+        <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
+          Open in Azure DevOps ↗
+        </a>
+      </span>
     </aside>
   );
 }
@@ -170,17 +177,30 @@ export function PullsView({
   inbox,
   now,
   onSignIn,
+  diff,
+  lines,
 }: {
   inbox: Inbox;
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
+  /** The bridge's `kladler.pulls.diff` and `lines`, for Review changes. */
+  diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<FileDiff[]>;
+  lines: (blob: string) => Promise<string[]>;
 }) {
   // The row the preview shows: the one last picked, else the first.
   const [picked, setPicked] = useState<string | null>(null);
+  // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const pulls =
     inbox.state === "synced" ? GROUPS.flatMap(({ group }) => inbox.pulls.filter((p) => p.group === group)) : [];
   const shown = pulls.find((p) => keyOf(p) === picked) ?? pulls[0];
+  const reviewed = pulls.find((p) => keyOf(p) === reviewing);
+  // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
+  useEffect(() => {
+    if (reviewing !== null && !reviewed) setReviewing(null);
+  }, [reviewing, reviewed]);
+  if (reviewed) return <PullReview pull={reviewed} diff={diff} lines={lines} onBack={() => setReviewing(null)} />;
   return (
     <section className="kd-pulls" aria-label="Pull requests">
       <div className="kd-pulls-main">
@@ -222,7 +242,16 @@ export function PullsView({
           );
         })}
       </div>
-      {shown && <Preview pull={shown} now={now} />}
+      {shown && (
+        <Preview
+          pull={shown}
+          now={now}
+          onReview={() => {
+            setPicked(keyOf(shown));
+            setReviewing(keyOf(shown));
+          }}
+        />
+      )}
     </section>
   );
 }

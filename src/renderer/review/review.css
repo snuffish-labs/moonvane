@@ -254,3 +254,16 @@
 .kd-review-empty {
   background: var(--surface);
 }
+
+/* A pull request's review (plan M3 R4b): its id and title take the bar's free space, cut to one line. */
+.kd-review-pull {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.kd-review-bar > a {
+  text-decoration: none;
+}
