@@ -553,6 +553,8 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
   const onFrameKey = (e: KeyboardEvent) => {
     if (!inApp || showShortcuts || confirming) return;
     if (e.key === "Escape") return void (maximized && setMaximized(false));
+    // ? is Klådler's shortcuts sheet, which listens on the page's window: hand it the key the frame passed up.
+    if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", shiftKey: e.shiftKey }));
     const views: [AppHotkey, () => void, boolean][] = [
       [hotkeys["layout.maximize"], () => setMaximized((m) => !m), !phone],
       [hotkeys["screen.back"], () => stepScreen(-1), state.screens.length > 0],
