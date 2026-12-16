@@ -191,8 +191,8 @@ changed.
     selected session with ⇧⌘R once it shows several sessions.
   - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
     library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
-  - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
-    each review.
+  - ✓ **6b4. This turn.** The session's host posts `turn` when Claude starts one; main keeps the folder as it was
+    then. Since my review comes with 6c, which marks a review.
 - **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
   in-chat approval card opens this view.
 

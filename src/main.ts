@@ -25,7 +25,7 @@ import {
   shell,
   utilityProcess,
 } from "electron";
-import { answerMsgOf } from "./card-watcher.js";
+import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -137,6 +137,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
+        child.on("message", (data) => {
+          if (hostMsgOf(data)?.type === "turn") void reviews.turnStarted(id);
+        });
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -298,7 +301,7 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
-const SCOPES: readonly ReviewScope[] = ["session", "branch"];
+const SCOPES: readonly ReviewScope[] = ["turn", "session", "branch"];
 
 /** The Review tab's diffs: a session's changes in one scope. */
 function serveReview(appUrl: string): void {
