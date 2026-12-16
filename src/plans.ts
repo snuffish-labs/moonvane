@@ -75,6 +75,9 @@ export class PlanRuns {
   readonly #file: string;
   readonly #changed: (id: string, view: PlanView) => void;
   readonly #failed: (err: unknown) => void;
+  readonly #done: (id: string, phase: number) => void;
+  /** The phases whose end was told, as `file#phase`, so an edit after the tick doesn't tell it again. */
+  readonly #told = new Set<string>();
   #runs: PlanRun[] = [];
   readonly #running = new Map<string, Running>();
   readonly #followed = new Map<string, Followed>();
@@ -82,12 +85,18 @@ export class PlanRuns {
 
   /**
    * `file` is plans.json; `changed` gets a session's view after its plan file changed; `failed` gets a save that
-   * failed or a watcher that stopped.
+   * failed or a watcher that stopped; `done` gets a session whose phase the file now ticks, once per phase.
    */
-  constructor(file: string, changed: (id: string, view: PlanView) => void, failed: (err: unknown) => void) {
+  constructor(
+    file: string,
+    changed: (id: string, view: PlanView) => void,
+    failed: (err: unknown) => void,
+    done: (id: string, phase: number) => void,
+  ) {
     this.#file = file;
     this.#changed = changed;
     this.#failed = failed;
+    this.#done = done;
   }
 
   /** Reads the saved runs; before the sessions come back, so `sync` finds the phase each one runs. */
@@ -180,7 +189,9 @@ export class PlanRuns {
     this.#followed.set(file, followed);
     try {
       followed.watcher = watch(dirname(file), (_event, name) => {
-        if (name === basename(file)) void this.#read(file).then(() => this.#push(file));
+        if (name !== basename(file)) return;
+        const before = this.#followed.get(file)?.plan ?? null;
+        void this.#read(file).then(() => this.#edited(file, before));
       });
       followed.watcher.on("error", (err) => this.#failed(err));
     } catch (err) {
@@ -199,6 +210,23 @@ export class PlanRuns {
       followed.error = null;
     } catch (err) {
       followed.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /**
+   * After an edit: every session on the file sees it, and one whose phase the edit ticked is told so; a phase done
+   * before, as when a session comes back after a launch, was told then.
+   */
+  #edited(file: string, before: Plan | null): void {
+    this.#push(file);
+    const plan = this.#followed.get(file)?.plan;
+    const done = (p: Plan | null | undefined, phase: number) => p?.phases.find((x) => x.number === phase)?.done;
+    for (const [id, running] of this.#running) {
+      const key = `${file}#${running.phase}`;
+      if (running.run.file !== file || this.#told.has(key)) continue;
+      if (!done(plan, running.phase) || done(before, running.phase) !== false) continue;
+      this.#told.add(key);
+      this.#done(id, running.phase);
     }
   }
 

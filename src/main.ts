@@ -99,6 +99,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { lastTestRun, openPull, type PhaseDone } from "./phase-checks.js";
 import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -199,6 +200,8 @@ const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
+const PHASE_GET = "phase:get";
+const PHASE_DONE = "phase:done";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -290,7 +293,11 @@ const plans = new PlanRuns(
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   },
+  (id, phase) =>
+    void checkPhase(id, phase).catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
 );
+/** The last phase each session ended, with Klådler's checks, for its Phase done card. */
+const phasesDone = new Map<string, PhaseDone>();
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -1037,6 +1044,29 @@ async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id
   return { id, message };
 }
 
+/** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
+const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
+
+/** Klådler's checks of a phase that ended, kept for the session's Phase done card and pushed to the page. */
+async function checkPhase(id: string, phase: number): Promise<void> {
+  const info = sessions?.list().find((s) => s.id === id);
+  const claude = info && sessions?.claudeSession(id);
+  if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
+  const transcript = await readFile(findTranscript(claude), "utf8");
+  const checks = await handoffChecks(info.cwd, transcript);
+  const done: PhaseDone = {
+    phase,
+    name: plans.view(id)?.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    ticked: true,
+    tests: lastTestRun(transcript),
+    uncommitted: checks.uncommitted,
+    pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
+    tokens: checks.tokens,
+  };
+  phasesDone.set(id, done);
+  win?.webContents.send(PHASE_DONE, id, done);
+}
+
 function servePlans(appUrl: string): void {
   ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
@@ -1048,6 +1078,11 @@ function servePlans(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
     if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
     return plans.view(id);
+  });
+  ipcMain.handle(PHASE_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PHASE_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    return phasesDone.get(id) ?? null;
   });
 }
 

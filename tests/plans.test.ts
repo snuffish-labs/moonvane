@@ -46,7 +46,12 @@ describe("plan runs", () => {
 
   it("starts at the first phase not done, naming it in the first message", async () => {
     const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(profile, () => {}, fail);
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     expect(await runs.next(plan, cwd)).toEqual({
       phase: 2,
       message: "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them.",
@@ -55,14 +60,24 @@ describe("plan runs", () => {
 
   it("brings a run back after a restart, by the Claude Code session that ran the phase", async () => {
     const { cwd, plan, profile } = folders();
-    const before = new PlanRuns(profile, () => {}, fail);
+    const before = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     await before.link("1", plan, cwd, 2);
     // The Claude Code session comes with the session's first turn.
     await before.sync([{ id: "1", claude: null }]);
     await before.sync([{ id: "1", claude: CLAUDE }]);
     await before.sync([]);
 
-    const after = new PlanRuns(profile, () => {}, fail);
+    const after = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     await after.load();
     await after.sync([{ id: "4", claude: CLAUDE }]);
     expect(after.view("4")).toEqual({
@@ -82,7 +97,12 @@ describe("plan runs", () => {
   it("follows edits to the plan file", async () => {
     const { cwd, plan, profile } = folders();
     let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(profile, (id, view) => id === "1" && changed(view), fail);
+    const runs = new PlanRuns(
+      profile,
+      (id, view) => id === "1" && changed(view),
+      fail,
+      () => {},
+    );
     await runs.link("1", plan, cwd, 2);
     const next = new Promise<PlanView>((resolve) => {
       changed = (view) => view.phases[1]?.done && resolve(view);
@@ -95,7 +115,12 @@ describe("plan runs", () => {
   it("says why the plan file can't be read, keeping the phases it read last", async () => {
     const { cwd, plan, profile } = folders();
     let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(profile, (_id, view) => changed(view), fail);
+    const runs = new PlanRuns(
+      profile,
+      (_id, view) => changed(view),
+      fail,
+      () => {},
+    );
     await runs.link("1", plan, cwd, 2);
     const next = new Promise<PlanView>((resolve) => {
       changed = (view) => view.error && resolve(view);
@@ -104,6 +129,34 @@ describe("plan runs", () => {
     const view = await next;
     expect(view.error).toMatch(/no phases/);
     expect(view.phases).toHaveLength(3);
+    await runs.sync([]);
+  });
+
+  it("tells once when an edit ticks a session's phase, not for a phase done before", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    await runs.link("2", plan, cwd, 1);
+    const edit = async (text: string) => {
+      const seen = new Promise<void>((resolve) => {
+        edited = resolve;
+      });
+      writeFileSync(plan, text);
+      await seen;
+    };
+    const ticked = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+    await edit(ticked);
+    await edit(PLAN);
+    await edit(ticked);
+    await edit(`${ticked}\nNotes.\n`);
+    expect(told).toEqual([["1", 2]]);
     await runs.sync([]);
   });
 });
