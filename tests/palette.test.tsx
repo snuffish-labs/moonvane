@@ -40,6 +40,37 @@ const options = () => screen.getAllByRole("option").map((o) => o.querySelector("
 const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session, a command or a setting" });
 
 describe("the palette", () => {
+  it("lists only each group's newest under All until something is typed, and steps through tabs with Tab and ⇧Tab", () => {
+    const records = Array.from({ length: 8 }, (_, i) => ({
+      id: `screen-${i}`,
+      sessionId: "s",
+      label: `screen ${i}`,
+      detail: "Old session",
+    }));
+    render(<Palette items={paletteItems(context({ records }))} onClose={vi.fn()} />);
+    const tab = () => screen.getByRole("tab", { selected: true }).textContent;
+    expect(tab()).toBe("All");
+    expect(options().filter((o) => o?.startsWith("screen"))).toHaveLength(5);
+    expect(screen.getByText("3 more under Screens and decisions")).toBeTruthy();
+    // Typed words search everything, not only the newest.
+    fireEvent.change(find(), { target: { value: "screen" } });
+    expect(options().filter((o) => o?.startsWith("screen "))).toHaveLength(8);
+    fireEvent.change(find(), { target: { value: "" } });
+    fireEvent.keyDown(find(), { key: "Tab" });
+    expect(tab()).toBe("Needs you");
+    expect(options()).toEqual(["Approve Bash?"]);
+    fireEvent.keyDown(find(), { key: "Tab" });
+    fireEvent.keyDown(find(), { key: "Tab" });
+    expect(tab()).toBe("Screens and decisions");
+    expect(options()).toHaveLength(8);
+    fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
+    expect(tab()).toBe("Sessions");
+    expect(options()).toEqual(["kladler", "dotfiles"]);
+    fireEvent.click(screen.getByRole("tab", { name: "All" }));
+    fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
+    expect(tab()).toBe("Settings");
+  });
+
   it("lists the cards that wait, the sessions, then the commands, each with its key", () => {
     const items = paletteItems(context()).filter((i) => i.group !== "Settings");
     expect(items.map((i) => [i.group, i.label, i.detail ?? "", i.keys ?? ""])).toEqual([

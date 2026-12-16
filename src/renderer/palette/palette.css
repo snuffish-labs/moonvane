@@ -21,6 +21,38 @@
 .kd-palette-find:focus-visible {
   outline: none;
 }
+.kd-palette-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-palette-tab {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  cursor: pointer;
+}
+.kd-palette-tab[aria-selected="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-palette-tabs > .kd-kbd {
+  margin-left: auto;
+}
+.kd-palette-more {
+  padding: var(--space-1) var(--space-4);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
 .kd-palette-list {
   display: flex;
   flex-direction: column;
