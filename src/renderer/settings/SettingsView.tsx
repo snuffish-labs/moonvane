@@ -2,7 +2,7 @@
 // the right. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { USAGE_WARNINGS } from "../../settings.js";
@@ -15,6 +15,7 @@ type Row = { key: SettingKey; label: string; note: string; options: { value: str
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
+ * `accounts`: the section is the Azure DevOps sign-in.
  */
 type Section = {
   id: string;
@@ -22,6 +23,7 @@ type Section = {
   claude?: boolean;
   rules?: boolean;
   keys?: boolean;
+  accounts?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -132,6 +134,7 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "accounts", title: "Accounts", accounts: true, groups: [] },
 ];
 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
@@ -146,6 +149,9 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
   return { value: settings.claude[key] };
 }
 
+/** What a search finds Accounts by, since its rows aren't Settings rows. */
+const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations";
+
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
 
@@ -154,6 +160,8 @@ type Props = {
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
+  /** Settings › Accounts, which asks main itself. */
+  accounts: ReactNode;
   mac: boolean;
 };
 
@@ -174,7 +182,7 @@ const foldersFor = (settings: SettingsSnapshot, query: string) =>
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
-export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, mac }: Props) {
+export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, accounts, mac }: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -205,7 +213,8 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
           (s) =>
             s.groups.length > 0 ||
             (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
-            (s.keys && findShortcuts(keys, q).length > 0),
+            (s.keys && findShortcuts(keys, q).length > 0) ||
+            (s.accounts && ACCOUNT_WORDS.includes(q)),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -280,6 +289,7 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
               <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
             )}
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
+            {s.accounts && accounts}
           </section>
         ))}
       </main>

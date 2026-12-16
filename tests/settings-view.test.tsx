@@ -28,6 +28,7 @@ function view(
       onChange={onChange}
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
+      accounts={<p>The Azure DevOps sign-in</p>}
       mac
     />,
   );
@@ -161,5 +162,12 @@ describe("the Settings window", () => {
     fireEvent.keyDown(window, { key: "f", metaKey: true });
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
     expect(screen.getByText("⌘F")).toBeTruthy();
+  });
+
+  it("finds Accounts by what it signs in to, and shows the sign-in there", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
+    expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
+    expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
   });
 });
