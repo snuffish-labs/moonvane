@@ -6,11 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
+import { settingsStub } from "./settings-bridge.js";
 
 /**
  * `npm run compare` (plan MM7, decision 0013): opens the built main window with each board's example data, shoots it
  * at 1440×900 in Mocha and Latte, and writes it beside the board's render (docs/design/boards) to
- * dist/screenshots/compare, which CI uploads with each PR. It checks only that the views open without a page error:
+ * dist/screenshots/compare, which CI uploads with each PR. The Settings boards open the Settings page the same way. It checks only that the views open without a page error:
  * how close they come to the board is for the PR's author and reviewer to judge.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -139,17 +140,17 @@ const pulls: InboxPull[] = [
   }),
 ];
 
-/** Each board the main window can show today, the key that opens its view, and the data it is drawn with. */
-const BOARDS: { board: string; key: string | null; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
+/** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
+const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
     board: "First",
-    key: null,
+    keys: [],
     open: (p) => p.getByText("What should Claude work on?").waitFor(),
     data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" } },
   },
   {
     board: "C-queue",
-    key: "Meta+0",
+    keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
     data: {
       past,
@@ -188,8 +189,48 @@ const BOARDS: { board: string; key: string | null; open: (page: Page) => Promise
     },
   },
   {
+    board: "C-new",
+    keys: ["Meta+0", "Meta+n"],
+    open: (p) => p.getByRole("dialog", { name: "New session" }).waitFor(),
+    data: {
+      past,
+      sessions,
+      waiting: [
+        {
+          sessionId: "1",
+          since: Date.now() - 2 * 60_000,
+          card: {
+            id: "q",
+            kind: "question",
+            questions: [
+              {
+                question: "Which layout should the session list use?",
+                header: "Layout",
+                multiSelect: false,
+                options: [
+                  { label: "Grouped by project", description: "Projects as headings, sessions under each." },
+                  {
+                    label: "One list, waiting first (Recommended)",
+                    description: "Sorted by state; the project is on each row.",
+                  },
+                  { label: "Pinned plus recent", description: "Pin what you care about; the rest by time." },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          sessionId: "2",
+          since: Date.now() - 60_000,
+          card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
+        },
+      ],
+      inbox: { state: "signed-out" },
+    },
+  },
+  {
     board: "V-PRs",
-    key: "Meta+Shift+p",
+    keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
     data: {
       past,
@@ -214,6 +255,9 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
   await page.screenshot({ path });
 }
 
+/** The Settings boards, drawn in Mocha only on the canvas: each opens its section of the Settings page. */
+const SETTINGS_BOARDS = [{ board: "F-Set-General", section: "General" }];
+
 beforeAll(async () => {
   server = await preview({
     configFile: resolve(root, "vite.renderer.config.ts"),
@@ -237,7 +281,7 @@ describe.each([
 ] as const)("the boards beside the build in %s", (mode, colorScheme) => {
   it.each(BOARDS)(
     "writes $board beside its board",
-    async ({ board, key, open, data }) => {
+    async ({ board, keys, open, data }) => {
       const page = await browser.newPage({
         viewport: { width: 1440, height: 900 },
         colorScheme,
@@ -249,11 +293,37 @@ describe.each([
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
-      if (key) await page.keyboard.press(key);
+      for (const key of keys) await page.keyboard.press(key);
       await open(page);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("the Settings boards beside the build in mocha", () => {
+  it.each(SETTINGS_BOARDS)(
+    "writes $board beside its board",
+    async ({ board, section }) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(settingsStub);
+      await page.goto(new URL("settings.html", url).href);
+      await page.evaluate("document.fonts.ready");
+      await page.getByRole("button", { name: section, exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: section }).waitFor();
+      const build = await page.screenshot();
+      const render = readFileSync(resolve(boards, `${board}-mocha.png`));
+      await sideBySide(page, `${board} · mocha`, render, build, resolve(out, `${board}-mocha.png`));
       await page.close();
       expect(errors).toEqual([]);
     },

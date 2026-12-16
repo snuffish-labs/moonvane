@@ -4,9 +4,8 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Project, SettingsSnapshot } from "../../src/ipc.js";
 import { SECTIONS } from "../../src/renderer/settings/SettingsView.js";
-import { DEFAULT_SETTINGS } from "../../src/settings.js";
+import { settingsStub as stub } from "./settings-bridge.js";
 
 /**
  * Opens the built Settings page (`npm run build`'s dist/renderer) in Chromium at its window's 1120×800, with a stub of
@@ -17,50 +16,6 @@ const shots = resolve(root, "dist", "screenshots");
 let server: Awaited<ReturnType<typeof preview>>;
 let browser: Browser;
 let url: string;
-
-const settings: SettingsSnapshot = {
-  ...DEFAULT_SETTINGS,
-  trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
-  file: "~/.config/kladler/settings.json",
-  launchAtLogin: false,
-  claude: {
-    model: "opus",
-    defaultMode: "plan",
-    rules: { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["Bash(rm -rf:*)"] },
-  },
-};
-const projects: Project[] = [
-  {
-    path: "/home/me/Projects/shop-api",
-    name: "shop-api",
-    lastUsed: 0,
-    sessions: 1,
-    overrides: { model: { value: "sonnet", file: "settings.local.json" }, defaultMode: null },
-  },
-  {
-    path: "/home/me/Projects/kladler",
-    name: "kladler",
-    lastUsed: 0,
-    sessions: 1,
-    overrides: { model: null, defaultMode: null },
-  },
-];
-
-/** Main's side of `window.kladler` for the Settings page: these answers, and nothing changes. */
-const stub = `(() => {
-  const settings = ${JSON.stringify(settings)};
-  const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
-  window.kladler = {
-    settings: {
-      onChange(fn) { fn(settings); return () => {}; },
-      onFind() { return () => {}; },
-      set: async () => {},
-      projects: async () => projects,
-      setProject: async () => projects,
-      devOps: { account: async () => ({ state: "signed-out" }) },
-    },
-  };
-})()`;
 
 beforeAll(async () => {
   server = await preview({
