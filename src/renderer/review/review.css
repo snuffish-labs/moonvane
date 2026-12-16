@@ -93,14 +93,27 @@
   font: 600 var(--text-sm) var(--font-mono);
 }
 .kd-review-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: 0 var(--space-3);
-  height: var(--diff-row);
+  min-height: var(--diff-row);
   background: var(--surface);
   color: var(--fg-2);
   font: var(--text-xs) / var(--diff-row) var(--font-mono);
+}
+.kd-review-hunk-range {
+  flex: 1;
+  min-width: 0;
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.kd-review-hunk-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-xs) / var(--leading-sm) var(--font-ui);
 }
 
 /* Unchanged lines between hunks, a click away: drawn like the hunk head, so it reads as part of the diff's frame. */
@@ -216,6 +229,7 @@
 }
 .kd-review-hunk[data-split] > .kd-review-hunk-head,
 .kd-review-hunk[data-split] > .kd-review-gap,
+.kd-review-hunk[data-split] > .kd-review-error,
 .kd-review-span {
   grid-column: 1 / -1;
 }

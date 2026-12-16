@@ -10,7 +10,9 @@ import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
 import "../../renderer/needs-you/needs-you.css";
+import "../../renderer/usage/usage.css";
 import "./gallery.css";
+import { EMPTY_USAGE } from "@kladler/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { FileDiff } from "../../diff.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
@@ -25,6 +27,7 @@ import { Home } from "../../renderer/home/Home.js";
 import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
@@ -255,6 +258,26 @@ const windowSessions: SessionEntry[] = [
 /** A fixed clock, so the home view's ages are the same on every screenshot. */
 const HOME_NOW = Date.UTC(2026, 11, 16);
 
+const hoursFrom = (h: number) => HOME_NOW / 1000 + h * 3600;
+const tokens = (n: number) => ({ input: n, output: n / 4, cacheRead: n * 6, cacheWrite: n / 2 });
+const usageSample: SessionUsage[] = [
+  {
+    id: "a",
+    name: "kladler",
+    usage: {
+      ...EMPTY_USAGE,
+      costUsd: 3.42,
+      turns: 14,
+      tokens: tokens(80_000),
+      rateLimits: [
+        { window: "five_hour", utilization: 42, resetsAt: hoursFrom(2.2), status: "allowed" },
+        { window: "seven_day", utilization: 81, resetsAt: hoursFrom(76), status: "allowed_warning" },
+      ],
+    },
+  },
+  { id: "b", name: "visual-companion", usage: { ...EMPTY_USAGE, costUsd: 0.87, turns: 3, tokens: tokens(9000) } },
+];
+
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   return (
@@ -270,6 +293,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}
+        meters={<UsageMeters sessions={usageSample} now={HOME_NOW} />}
       >
         <p className="gallery-window-stage">The selected session's view</p>
       </Window>
@@ -484,6 +508,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           reviewed={() => Promise.resolve()}
           send={() => undefined}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
+          revert={() => Promise.resolve()}
         />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>

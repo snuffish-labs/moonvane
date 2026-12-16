@@ -35,6 +35,8 @@ interface WindowProps {
   onReview: (open: boolean) => void;
   /** The footer's two ends: the app's state, and how many sessions run. */
   footer: [string, string];
+  /** The usage meters, between the footer's two ends. */
+  meters: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -64,7 +66,8 @@ function keyAction(
  * the selected session beside it, and the footer.
  */
 export function Window(props: WindowProps) {
-  const { mac, sessions, waiting, selected, onSelect, onNext, onNew, review, onReview, footer, children } = props;
+  const { mac, sessions, waiting, selected, onSelect, onNext, onNew, review, onReview, footer, meters, children } =
+    props;
   const mod = mac ? "⌘" : "Ctrl";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -134,6 +137,7 @@ export function Window(props: WindowProps) {
       <main className="kd-window-main">{children}</main>
       <footer className="kd-window-footer">
         <span>{footer[0]}</span>
+        {meters}
         <span>{footer[1]}</span>
       </footer>
     </div>
