@@ -3,6 +3,7 @@ import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project, SettingsSnapshot } from "../src/ipc.js";
+import type { OptOut } from "../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 import { DEFAULT_SETTINGS } from "../src/settings.js";
 
@@ -16,6 +17,12 @@ const snapshot: SettingsSnapshot = {
   launchAtLogin: false,
 };
 
+const noOptOut: OptOut = {
+  repos: vi.fn(async () => []),
+  neverRead: vi.fn(async (_key: string) => undefined),
+  readAgain: vi.fn(async (_key: string) => undefined),
+};
+
 function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
@@ -26,6 +33,7 @@ function view(
   projects: Project[] | { error: string } | null = [],
   onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined),
   onAbout = vi.fn(async () => undefined),
+  optOut: OptOut = noOptOut,
 ) {
   render(
     <SettingsView
@@ -35,6 +43,7 @@ function view(
       onForgetFolder={onForgetFolder}
       onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
+      optOut={optOut}
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
@@ -60,6 +69,7 @@ describe("the Settings window", () => {
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         accounts={null}
+        optOut={noOptOut}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={onAbout}
@@ -349,6 +359,37 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
     expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+  });
+
+  it("opts a repo out from the inbox's repos, and reads one again", async () => {
+    const optOut = {
+      repos: vi.fn(async () => [
+        { key: "shop/r1", name: "shop / Payments / api" },
+        { key: "shop/r2", name: "shop / Payments / web" },
+      ]),
+      neverRead: vi.fn(async (_key: string) => undefined),
+      readAgain: vi.fn(async (_key: string) => undefined),
+    };
+    const settings = { ...snapshot, neverRead: { "shop/r2": "shop / Payments / web" } };
+    view(vi.fn(), settings, vi.fn(), vi.fn(), vi.fn(), "", [], vi.fn(), vi.fn(), optOut);
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add repo" }));
+    // web is out already, so only api is offered.
+    fireEvent.click(await screen.findByRole("button", { name: "Never read shop / Payments / api" }));
+    expect(optOut.neverRead).toHaveBeenCalledWith("shop/r1");
+    expect(screen.queryByRole("button", { name: "Never read shop / Payments / web" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read shop / Payments / web again" }));
+    expect(optOut.readAgain).toHaveBeenCalledWith("shop/r2");
+  });
+
+  it("lets Claude's reading of pull request code be turned off, and links the data terms", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Code in PRs and branches" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("readCode", "off"));
+    expect(screen.getByRole("link", { name: /Read the terms/ }).getAttribute("href")).toBe(
+      "https://code.claude.com/docs/en/data-usage",
+    );
   });
 
   it("lists the projects under Projects with what each sets for itself, and finds them by name or path", () => {

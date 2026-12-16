@@ -66,6 +66,11 @@ export type Settings = {
   queueOrder: QueueOrder;
   /** Settings › Needs you & alerts' Undo window: seconds an answer from the window waits in main's outbox. */
   undoWindow: UndoWindow;
+  /**
+   * Settings › Accounts' Per-repo opt out: Azure DevOps repositories Claude never reads, by "organization/repository
+   * id", each with its name as the inbox showed it when added.
+   */
+  neverRead: Record<string, string>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
 } & Record<Switch, boolean>;
@@ -78,11 +83,13 @@ export const DEFAULT_SETTINGS: Settings = {
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
+  neverRead: {},
   systemJump: true,
   notifications: true,
   dockBadge: true,
   statusRing: true,
   countScreens: true,
+  readCode: true,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",
@@ -114,6 +121,7 @@ export async function readSettings(file: string): Promise<Settings> {
     sound = DEFAULT_SETTINGS.sound,
     quietHours = DEFAULT_SETTINGS.quietHours,
     trustedFolders = {},
+    neverRead = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     archivedSessions = [],
@@ -136,6 +144,7 @@ export async function readSettings(file: string): Promise<Settings> {
     sound: soundOf(sound),
     quietHours: quietHoursOf(quietHours),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
+    neverRead: neverReadOf(neverRead, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     archivedSessions: archivedOf(archivedSessions, file),
@@ -171,6 +180,13 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
+  const removed = removalOf(key, value, now);
+  if (removed) return removed;
+  throw new Error(`There is no setting "${String(key)}"`);
+}
+
+/** Taking a trusted folder or an opted-out repository off its list, or null for any other key. */
+function removalOf(key: unknown, value: unknown, now: Settings): Partial<Settings> | null {
   if (key === "forgetFolder") {
     if (typeof value !== "string" || !(value in now.trustedFolders)) {
       throw new Error(`${String(value)} is not a remembered folder`);
@@ -178,7 +194,12 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
     const { [value]: _forgotten, ...rest } = now.trustedFolders;
     return { trustedFolders: rest };
   }
-  throw new Error(`There is no setting "${String(key)}"`);
+  if (key === "readAgain") {
+    if (typeof value !== "string" || !(value in now.neverRead)) throw new Error(`${String(value)} is not opted out`);
+    const { [value]: _again, ...rest } = now.neverRead;
+    return { neverRead: rest };
+  }
+  return null;
 }
 
 /** A change to one of the rows that pick from a list, or null for any other key. */
@@ -215,6 +236,16 @@ function trustedFoldersOf(value: unknown, file: string): Record<string, string> 
     !Array.isArray(value) &&
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "trustedFolders" is not a map of folder to fingerprint`);
+  return value as Record<string, string>;
+}
+
+function neverReadOf(value: unknown, file: string): Record<string, string> {
+  const ok =
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((v) => typeof v === "string");
+  if (!ok) throw new Error(`${file}: "neverRead" is not a map of repository to its name`);
   return value as Record<string, string>;
 }
 
