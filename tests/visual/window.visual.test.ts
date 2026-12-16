@@ -86,6 +86,7 @@ function installBridge(past: PastSession[]): void {
       diff: refused,
       lines: refused,
       threads: refused,
+      post: refused,
     },
   };
   Object.assign(globalThis, { kladler: bridge });

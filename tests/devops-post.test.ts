@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostError, postReview } from "../src/devops-post.js";
+import { PostError, postOf, postReview } from "../src/devops-post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 
@@ -97,5 +97,29 @@ describe("posting a review", () => {
       unsure: true,
       message: expect.stringContaining("comment 2 of 2 may have been posted"),
     });
+  });
+});
+
+describe("a Post from the window", () => {
+  const good = { path: "src/pay.ts", line: 3, removed: false, text: "Why?" };
+
+  it("is read as its comments and vote", () => {
+    expect(postOf({ comments: [good], vote: "wait", other: 1 })).toEqual({ comments: [good], vote: "wait" });
+    expect(postOf({ comments: [], vote: "approve" })).toEqual({ comments: [], vote: "approve" });
+  });
+
+  it("is refused without a known vote or with a comment it can't place", () => {
+    expect(() => postOf({ comments: [], vote: null })).toThrow("A vote is one of");
+    expect(() => postOf({ comments: [], vote: "toString" })).toThrow("A vote is one of");
+    for (const bad of [
+      { ...good, line: 0 },
+      { ...good, line: 1.5 },
+      { ...good, path: "" },
+      { ...good, text: "  " },
+      { ...good, removed: "no" },
+    ]) {
+      expect(() => postOf({ comments: [bad], vote: "approve" })).toThrow("A comment to post needs");
+    }
+    expect(() => postOf({ comments: "all", vote: "approve" })).toThrow("as a list");
   });
 });
