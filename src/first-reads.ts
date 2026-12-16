@@ -4,7 +4,7 @@
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadReply } from "@kladler/core";
+import type { FirstRead, FirstReadReply, SuggestedComment } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
 
@@ -19,7 +19,15 @@ function readOf(value: unknown): FirstRead | null {
   const order = value.order.filter(
     (o): o is { path: string; why: string } => isObject(o) && typeof o.path === "string" && typeof o.why === "string",
   );
-  return order.length === value.order.length ? { summary: value.summary, order } : null;
+  // Reads kept before suggested comments (plan M3 T4) have none.
+  const given = value.comments ?? [];
+  if (!Array.isArray(given)) return null;
+  const comments = given.filter(
+    (c): c is SuggestedComment =>
+      isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
+  );
+  const whole = order.length === value.order.length && comments.length === given.length;
+  return whole ? { summary: value.summary, order, comments } : null;
 }
 
 /** The first read's process answer, checked where it enters main. */

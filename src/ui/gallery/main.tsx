@@ -435,6 +435,7 @@ const inboxSample: Inbox = {
             { path: "src/payments/charge.ts", why: "Where a charge now goes through the retry." },
             { path: "src/checkout/PaymentError.tsx", why: "What the shopper sees while it retries." },
           ],
+          comments: [],
         },
       },
     },

@@ -268,7 +268,11 @@ describe("the pull request inbox", () => {
   });
 
   it("shows Claude's first read in the preview: coming, reading, its summary and order, or why it failed", () => {
-    const read = { summary: "Adds retries to payments.", order: [{ path: "src/pay.ts", why: "The change itself." }] };
+    const read = {
+      summary: "Adds retries to payments.",
+      order: [{ path: "src/pay.ts", why: "The change itself." }],
+      comments: [],
+    };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
       <PullsView
@@ -319,6 +323,7 @@ describe("the pull request inbox", () => {
           { path: "c.ts", why: "" },
           { path: "a.ts", why: "" },
         ],
+        comments: [],
       },
     };
     render(

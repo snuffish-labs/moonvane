@@ -62,7 +62,25 @@ describe("Claude's first read", () => {
         { path: "src/pay.ts", why: "Calls it." },
         { path: "README.md", why: "" },
       ],
+      comments: [],
     });
+  });
+
+  it("keeps suggested comments on lines of files the PR keeps, and drops the rest", async () => {
+    const files = [...ask.files, { path: "old.ts", status: "deleted", added: 0, removed: 9 }];
+    const comments = [
+      { path: "src/retry.ts", line: 12, text: "  This retries a declined card too: is that wanted?  " },
+      { path: "src/elsewhere.ts", line: 3, text: "Not in the PR." },
+      { path: "old.ts", line: 2, text: "Deleted file." },
+      { path: "src/pay.ts", line: 0, text: "No such line." },
+      { path: "src/pay.ts", line: 4.5, text: "Not a line." },
+      { path: "src/pay.ts", line: 4, text: "   " },
+    ];
+    const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], comments } })]);
+    const read = await firstRead({ ...ask, files }, cfg(query));
+    expect(read.comments).toEqual([
+      { path: "src/retry.ts", line: 12, text: "This retries a declined card too: is that wanted?" },
+    ]);
   });
 
   it("refuses to run on an API key, and says why a read stopped", async () => {

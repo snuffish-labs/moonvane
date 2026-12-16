@@ -376,6 +376,9 @@ Post.
        draft goes out as a new thread on its line, then the vote; comments that didn't go out stay drafts.
      - **T3b.** Replies: a draft reply under a teammate's thread, posted with the rest.
    - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
+     - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
+     - **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
+       X discards it, N goes to the next.
 
 ## Ideas
 

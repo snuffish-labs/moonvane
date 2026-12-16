@@ -28,7 +28,13 @@ export {
   STRIPPED_CREDENTIALS,
 } from "./env.js";
 export type { Feature } from "./feature.js";
-export type { FirstRead, FirstReadAsk, FirstReadReply, FirstReadRequest } from "./first-read.js";
+export type {
+  FirstRead,
+  FirstReadAsk,
+  FirstReadReply,
+  FirstReadRequest,
+  SuggestedComment,
+} from "./first-read.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
 export {
   findInTranscript,
