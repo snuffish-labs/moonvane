@@ -92,7 +92,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await expect.poll(() => region.count()).toBe(0);
   });
 
-  it("the divider drags across the screen frame, keeps its width px over a reload, double-click resets to 360", async () => {
+  it("the divider drags across the screen frame, keeps its width px over a reload and a narrower window, double-click resets to 360", async () => {
     app = await openApp();
     const { hub, page } = app;
     void hub.screens.show("first.html", PICK("a"));
@@ -126,6 +126,14 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await expect.poll(async () => Math.abs((await railWidth(app!)) - 360)).toBeLessThan(2);
     // Not collapsed: the chat is still there and the saved width is the default.
     expect(await page.locator("[data-collapsed]").count()).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem("vc.railWidth"))).toBe("360");
+
+    // A narrower window keeps the chat at its width; it gives way only when the screen would lose its minimum.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => Math.abs((await railWidth(app!)) - 360)).toBeLessThan(2);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => Math.abs((await railWidth(app!)) - 360)).toBeLessThan(2);
     expect(await page.evaluate(() => localStorage.getItem("vc.railWidth"))).toBe("360");
   });
 

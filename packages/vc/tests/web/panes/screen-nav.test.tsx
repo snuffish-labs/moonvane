@@ -4,6 +4,7 @@ import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import type { ScreenCard, ScreenCardOutcome, ServerMsg } from "../../../src/shared/protocol";
+import { StateMark } from "../../../src/web/panes/ContactStrip";
 import { finderRows } from "../../../src/web/panes/ScreenFinder";
 import { topicsOf } from "../../../src/web/state/screen-topics";
 import { PHONE_QUERY } from "../../../src/web/state/useMediaQuery";
@@ -81,11 +82,11 @@ describe("the strip and the version fan", () => {
     const frames = within(strip).getAllByRole("button").filter((b) => b.classList.contains("strip-frame"));
     const names = ["01 header, 2 versions, waiting", "02 nav, waiting", "03 empty, sent A"];
     expect(names.map((name) => frames.indexOf(within(strip).getByRole("button", { name })))).toEqual([0, 1, 2]);
-    expect(frames.map((f) => f.querySelector(".frame-meta")?.textContent)).toEqual(["01v2", "02", "03✓ A"]);
+    expect(frames.map((f) => f.querySelector(".frame-meta")?.textContent)).toEqual(["01v2waiting", "02waiting", "03✓ A"]);
     expect(frames[1]!.getAttribute("aria-current")).toBe("true");
     expect(frames[0]!.classList.contains("stack")).toBe(true);
-    // The waiting dot has a name of its own.
-    expect(within(frames[1]!).getByRole("img", { hidden: true, name: "waiting" })).toBeTruthy();
+    // The board spells the state out: "waiting" in the pick colour.
+    expect(frames[1]!.querySelector(".wait-word")?.textContent).toBe("waiting");
     expect(within(strip).getByRole("button", { name: "Sheet" }).querySelector(".kbd")?.textContent).toBe("S");
   });
 
@@ -156,6 +157,15 @@ describe("the sheet", () => {
     press("Escape", "Escape");
     expect(visible().classList.contains("sheet-open")).toBe(false);
     expect(document.querySelector(".body.max")).not.toBeNull();
+  });
+});
+
+describe("a frame's state mark", () => {
+  it("shows a one-letter pick as the option's capital letter, and a longer value as it is", () => {
+    const mark = (choices: string[]) => render(<StateMark mark="sent" card={card("x", "x.html", { outcome: { status: "sent", choices, commentCount: 0 } })} />).container.textContent;
+    expect(mark(["b"])).toBe("✓ B");
+    cleanup();
+    expect(mark(["t3-fix"])).toBe("✓ t3-fix");
   });
 });
 
