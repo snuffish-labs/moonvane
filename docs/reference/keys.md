@@ -16,6 +16,11 @@ F, where keys act, puts a short label on everything you can click in the window,
 status bar says HINTS. Type a label to click it; Backspace takes a letter back, and Esc or any other key closes them.
 In the session view, Z maximizes the screen.
 
+: opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that start with
+what you type, each with its ⌘ key: `session` and part of a session's name goes to that session, and the rest are the
+palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
+and Esc closes; when nothing runs, the line says why.
+
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
 ## Everywhere
@@ -38,6 +43,7 @@ In the session view, Z maximizes the screen.
 | gg / G | Go to the list's first or last row |
 | Space | Show the keys that can follow, at the view's foot |
 | F | Label what you can click; type a label to click it |
+| : | Open the command line at the status bar |
 
 ## Needs you
 
@@ -90,5 +96,6 @@ In the session view, Z maximizes the screen.
 | L | Focus the pane on the right |
 | T | Light or dark |
 | , | Settings |
+| : | Command line |
 | F | Send feedback |
 | ? | Every key |

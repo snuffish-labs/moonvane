@@ -249,6 +249,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: queue,
   },
   {
+    board: "K-command",
+    keys: ["Meta+0", ":", "s", "e"],
+    open: (p) => p.getByRole("listbox", { name: "Commands" }).waitFor(),
+    data: queue,
+  },
+  {
     board: "K-hints",
     keys: ["Meta+0", "f"],
     open: (p) => p.locator(".kd-hint").first().waitFor(),

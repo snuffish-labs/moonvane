@@ -273,7 +273,8 @@ body,
 }
 /* The board's accent on the pick surface is 4.01:1 in Latte; --fg keeps the surface and passes AA in both. */
 .kd-mode[data-mode="space"],
-.kd-mode[data-mode="hints"] {
+.kd-mode[data-mode="hints"],
+.kd-mode[data-mode="command"] {
   background: var(--pick-surface);
   color: var(--fg);
 }
@@ -386,6 +387,74 @@ body,
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* The command line (decision 0016, board Command line): the status bar's words give way to the line, its completions
+   rise above the bar's left end. */
+.kd-window-footer:has(.kd-cmd) {
+  position: relative;
+}
+.kd-cmd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  color: var(--fg);
+}
+.kd-cmd-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+}
+.kd-cmd-hint {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-cmd-hint[role="alert"] {
+  color: var(--error);
+}
+.kd-cmd-list {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  width: var(--dialog);
+  max-height: var(--menu-h);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-bottom: 0;
+  background: var(--surface-raised);
+  list-style: none;
+  /* One grid for every row, so the names, what they do and the keys line up in columns. */
+  display: grid;
+  grid-template-columns: max-content 1fr auto;
+  column-gap: var(--space-4);
+}
+.kd-cmd-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-cmd-row[aria-selected="true"] {
+  background: var(--surface-high);
+}
+.kd-cmd-name {
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-cmd-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kd-window-status {
   flex: 1;
   overflow: hidden;

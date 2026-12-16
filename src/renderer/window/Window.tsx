@@ -5,6 +5,7 @@ import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
+import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
@@ -114,7 +115,8 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
 /** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
 const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", y: "y", o: "⇧n", s: "n", r: "⇧r" };
 
-type LeaderProps = KeyProps & Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts">;
+type LeaderProps = KeyProps &
+  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts"> & { onCommandLine: () => void };
 
 /** What the key after Space does (board *Space leader*); undefined for a key the panel doesn't list. */
 function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
@@ -128,8 +130,74 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
     ",": p.onSettings,
     f: p.onFeedback,
     "?": p.onShortcuts,
+    ":": p.onCommandLine,
   };
   return rest[key];
+}
+
+/** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
+function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+  const done = (act: () => void) => (): undefined => void act();
+  const session = (name: string): string | undefined => {
+    // The completion puts a whole name on the line, so a session of exactly that name wins over one that holds it.
+    const named = (exact: boolean) =>
+      p.sessions.find((s) =>
+        exact ? s.name.toLowerCase() === name.toLowerCase() : s.name.toLowerCase().includes(name.toLowerCase()),
+      );
+    const found = named(true) ?? named(false);
+    if (name && found) return void p.onSelect(found.id);
+    return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
+  };
+  const review = p.review;
+  return [
+    { name: "session", detail: p.sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
+    { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
+    {
+      name: "search",
+      detail: "History, by title and transcript",
+      keys: modKey(mac, "Y"),
+      run: done(() => p.onSelect(HISTORY)),
+    },
+    {
+      name: "send-feedback",
+      detail: "Mark the window and file an issue",
+      keys: modKey(mac, "F", true),
+      run: done(p.onFeedback),
+    },
+    { name: "theme", detail: "Light or dark", run: done(p.onTheme) },
+    { name: "needs-you", detail: "Show Needs you", keys: modKey(mac, "0"), run: done(() => p.onSelect(NEEDS_YOU)) },
+    { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
+    { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
+    { name: "pulls", detail: "Show Pull requests", keys: modKey(mac, "P", true), run: done(() => p.onSelect(PULLS)) },
+    { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(() => p.onSelect(HOME)) },
+    ...(review === null
+      ? []
+      : [
+          {
+            name: "review",
+            detail: "Show the Review tab or the session",
+            keys: modKey(mac, "R", true),
+            run: done(() => p.onReview(!review)),
+          },
+        ]),
+    { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
+  ];
+}
+
+/** The status bar after the mode chip: the shown session's ring and words, or a notice, then the session menu. */
+function StatusWords(p: {
+  shown: SessionEntry | undefined;
+  count: number;
+  notice: string | null;
+  sessionMenu: ReactNode;
+}) {
+  return (
+    <>
+      {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
+      <span className="kd-window-status">{p.notice ?? statusWords(p.shown, p.count)}</span>
+      {p.sessionMenu}
+    </>
+  );
 }
 
 /** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
@@ -248,29 +316,26 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
+  const [command, openCommand, closeCommand] = useCommandLine();
+  const acts: LeaderProps = {
+    sessions,
+    onSelect,
+    onNext,
+    onNew,
+    onPalette,
+    review,
+    onReview,
+    onRename,
+    onArchive,
+    onTheme,
+    onSettings,
+    onFeedback,
+    onShortcuts,
+    onCommandLine: openCommand,
+  };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints();
-  const [leader, closeLeader] = useLeader((key) =>
-    leaderAction(
-      key,
-      {
-        sessions,
-        onSelect,
-        onNext,
-        onNew,
-        onPalette,
-        review,
-        onReview,
-        onRename,
-        onArchive,
-        onTheme,
-        onSettings,
-        onFeedback,
-        onShortcuts,
-      },
-      main.current,
-    )?.(),
-  );
+  const [leader, closeLeader] = useLeader((key) => leaderAction(key, acts, main.current)?.());
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -302,7 +367,7 @@ export function Window(props: WindowProps) {
   }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
   const shown = sessions.find((s) => s.id === selected);
-  const chip = leader ? "space" : hints ? "hints" : mode;
+  const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
@@ -412,13 +477,19 @@ export function Window(props: WindowProps) {
         <span
           className="kd-mode"
           data-mode={chip}
-          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show"
+          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
         >
           {chip.toUpperCase()}
         </span>
-        {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
-        <span className="kd-window-status">{notice ?? statusWords(shown, sessions.length)}</span>
-        {props.sessionMenu}
+        {command ? (
+          <CommandLine
+            commands={lineCommands(acts, mac)}
+            sessions={sessions.map((s) => s.name)}
+            onClose={closeCommand}
+          />
+        ) : (
+          <StatusWords shown={shown} count={sessions.length} notice={notice} sessionMenu={props.sessionMenu} />
+        )}
       </footer>
     </div>
   );
