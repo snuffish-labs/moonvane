@@ -19,9 +19,18 @@ type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout
 const SURENESS = { low: 0, medium: 1, high: 2 } as const;
 const sureness = (w: Waiting) => SURENESS[(w.card.kind === "screen" && w.card.confidence) || "medium"];
 
-/** The queue's order: least sure first, then oldest. */
-const inOrder = (items: readonly Waiting[]) =>
-  [...items].sort((a, b) => sureness(a) - sureness(b) || a.since - b.since);
+/** How the queue is counted and sorted (Settings › Needs you & alerts), read at each change. */
+export type QueueRules = {
+  /** How long an answer from the window waits in the outbox, in ms: the Undo window. */
+  outboxMs: number;
+  /** Whether a screen waiting for a pick counts: in the queue, the badge and the alerts. */
+  screens: boolean;
+  /** Least sure first, then oldest (the README's order), or oldest first. */
+  order: "least-sure" | "oldest";
+};
+
+const inOrder = (items: readonly Waiting[], order: QueueRules["order"]) =>
+  [...items].sort((a, b) => (order === "least-sure" ? sureness(a) - sureness(b) : 0) || a.since - b.since);
 
 export type NeedsYouEvents = {
   /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
@@ -40,19 +49,21 @@ export type NeedsYouEvents = {
  */
 export class NeedsYou {
   private items: Waiting[] = [];
+  /** The queue as the window last heard it, so `recount` can tell what a setting change added or took away. */
+  private counted: readonly Waiting[] = [];
   /** Answers in the outbox, by card id, oldest first. */
   private held = new Map<string, Held>();
   private watchers = new Map<string, CardWatcher>();
 
   /**
-   * `outboxMs`: how long an answer from the window waits in the outbox before it leaves, so Undo can take it back
-   * (docs/design/README.md, "Needs you"; Settings' Undo window). Main holds it, not the window, so quitting or
-   * closing can't lose it. Read at each answer, so a change applies to the next one.
+   * `rules`: Settings' Undo window, Screens to review and Order. The outbox (docs/design/README.md, "Needs you") lets
+   * Undo take an answer back; main holds it, not the window, so quitting or closing can't lose it. Read at each
+   * change, so a new setting applies to the next answer, or at once after `recount`.
    */
   constructor(
     private events: NeedsYouEvents,
     private onBadMessage: (sessionId: string, data: unknown) => void,
-    private outboxMs: () => number,
+    private rules: () => QueueRules,
   ) {}
 
   /** Starts following a session's process. Call it before the process's first message: it posts its cards then. */
@@ -71,9 +82,28 @@ export class NeedsYou {
     this.watchers.set(sessionId, watcher);
   }
 
-  /** The cards still waiting, least sure first, then oldest: the queue less the answers in the outbox. */
+  /** The cards still waiting, in the settings' order: the queue less the answers in the outbox and what doesn't count. */
   get waiting(): readonly Waiting[] {
-    return this.items.filter((w) => !this.held.has(w.card.id));
+    const { screens, order } = this.rules();
+    const counted = this.items.filter((w) => !this.held.has(w.card.id) && (screens || w.card.kind !== "screen"));
+    return inOrder(counted, order);
+  }
+
+  /**
+   * After a setting changed what counts or its order: cards that stopped counting close as if they left, and cards
+   * that started counting alert as if they just arrived.
+   */
+  recount(): void {
+    const before = this.counted;
+    const now = this.waiting;
+    for (const item of before) if (!now.includes(item)) this.events.closed(item);
+    let first = before.length === 0;
+    for (const item of now)
+      if (!before.includes(item)) {
+        this.events.opened(item, first);
+        first = false;
+      }
+    this.changed();
   }
 
   /** The answered cards in the outbox, oldest answer first. */
@@ -104,7 +134,7 @@ export class NeedsYou {
   hold(sessionId: string, msg: AnswerMsg): number | null {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
     if (!item || this.held.has(msg.id)) return null;
-    const wait = this.outboxMs();
+    const wait = this.rules().outboxMs;
     this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
     this.changed();
     return wait;
@@ -163,9 +193,10 @@ export class NeedsYou {
   }
 
   private add(item: Waiting): void {
-    const first = this.items.length === 0;
-    this.items = inOrder([...this.items, item]);
-    this.events.opened(item, first);
+    const first = this.waiting.length === 0;
+    this.items = [...this.items, item];
+    // A screen that doesn't count is still followed, so it can count again, but it never alerts.
+    if (this.waiting.includes(item)) this.events.opened(item, first);
     this.changed();
   }
 
@@ -181,6 +212,7 @@ export class NeedsYou {
   }
 
   private changed(): void {
-    this.events.changed(this.waiting, this.sending);
+    this.counted = this.waiting;
+    this.events.changed(this.counted, this.sending);
   }
 }

@@ -83,6 +83,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
+import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { type SessionProcess, Sessions } from "./sessions.js";
 import {
@@ -201,6 +202,7 @@ const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_OPEN = "needs-you:open";
 /** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
 const JUMP_KEY = "Alt+CommandOrControl+J";
@@ -619,6 +621,9 @@ function clearNotices(): void {
 function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
     return;
+  // Quiet hours: the badge only.
+  if (inQuietHours(settings.quietHours, new Date())) return;
+  if (settings.sound === "chime") win.webContents.send(NEEDS_YOU_CHIME);
   // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
   // (UNErrorDomain error 1), so the bounce is what reaches the user there.
   // A critical bounce goes on until the app is activated, which is what Until seen means.
@@ -628,6 +633,8 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (!settings.notifications || !Notification.isSupported()) return;
   const notice = noticeFor(card);
   const n = new Notification({
+    // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
+    silent: settings.sound === "chime",
     title: notice.title,
     body: notice.body,
     actions: notice.actions.map((text) => ({ type: "button" as const, text })),
@@ -661,7 +668,7 @@ const needsYou = new NeedsYou(
   },
   (sessionId, data) =>
     log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
-  () => settings.undoWindow * 1000,
+  () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
 );
 
 /** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
@@ -1151,6 +1158,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
   }
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */

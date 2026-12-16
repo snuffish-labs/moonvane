@@ -126,6 +126,24 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
   });
 
+  it("says whether screens count and how the queue sorts", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Screens to review" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("countScreens", "off"));
+    fireEvent.click(screen.getByText("Oldest first"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("queueOrder", "oldest"));
+  });
+
+  it("turns on the chime and quiet hours", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Sound" })).getByText("Chime"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("sound", "chime"));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Quiet hours" })).getByText("22–08"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("quietHours", "22:00-08:00"));
+  });
+
   it("sets how long an answer waits for Undo, Off sending at once", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));

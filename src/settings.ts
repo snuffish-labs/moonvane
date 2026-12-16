@@ -2,6 +2,7 @@
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
 import { readFile, rename, writeFile } from "node:fs/promises";
+import { QUIET_HOURS, type QuietHours } from "./quiet-hours.js";
 import { SWITCHES, type Switch } from "./switches.js";
 
 export const THEMES = ["system", "mocha", "latte"] as const;
@@ -19,6 +20,14 @@ export type DockBounce = (typeof DOCK_BOUNCES)[number];
 /** What the window shows at launch: home, the session shown last before quitting, or Needs you. */
 export const OPEN_AT = ["home", "last", "needs-you"] as const;
 export type OpenAt = (typeof OPEN_AT)[number];
+
+/** How Needs you sorts: least sure first, then oldest (the README's order), or oldest first. */
+export const QUEUE_ORDERS = ["least-sure", "oldest"] as const;
+export type QueueOrder = (typeof QUEUE_ORDERS)[number];
+
+/** Settings' Sound: a soft chime when a card starts waiting, or none. */
+export const SOUNDS = ["off", "chime"] as const;
+export type Sound = (typeof SOUNDS)[number];
 
 /** How long an answer waits before it leaves, in seconds, so Undo can take it back; 0 sends at once. */
 export const UNDO_WINDOWS = [0, 5, 8, 15] as const;
@@ -45,6 +54,12 @@ export type Settings = {
   trustedFolders: Record<string, string>;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
   usageWarning: number | null;
+  /** Settings › Needs you & alerts' Sound. */
+  sound: Sound;
+  /** Settings › Needs you & alerts' Quiet hours: a new card only updates the badge then. */
+  quietHours: QuietHours;
+  /** Settings › Needs you & alerts' Order. */
+  queueOrder: QueueOrder;
   /** Settings › Needs you & alerts' Undo window: seconds an answer from the window waits in main's outbox. */
   undoWindow: UndoWindow;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
@@ -62,6 +77,10 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   dockBadge: true,
   statusRing: true,
+  countScreens: true,
+  queueOrder: "least-sure",
+  sound: "off",
+  quietHours: "off",
   usageWarning: 80,
   undoWindow: 8,
   archivedSessions: [],
@@ -85,6 +104,9 @@ export async function readSettings(file: string): Promise<Settings> {
     dockIcon = DEFAULT_SETTINGS.dockIcon,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
+    queueOrder = DEFAULT_SETTINGS.queueOrder,
+    sound = DEFAULT_SETTINGS.sound,
+    quietHours = DEFAULT_SETTINGS.quietHours,
     trustedFolders = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
@@ -103,6 +125,9 @@ export async function readSettings(file: string): Promise<Settings> {
     dockIcon: dockIconOf(dockIcon),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
+    queueOrder: queueOrderOf(queueOrder),
+    sound: soundOf(sound),
+    quietHours: quietHoursOf(quietHours),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
@@ -156,6 +181,9 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
+  if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
+  if (key === "sound") return { sound: soundOf(value) };
+  if (key === "quietHours") return { quietHours: quietHoursOf(value) };
   return null;
 }
 
@@ -187,6 +215,24 @@ function archivedOf(value: unknown, file: string): string[] {
     throw new Error(`${file}: "archivedSessions" is not a list of session ids`);
   }
   return value;
+}
+
+function soundOf(value: unknown): Sound {
+  const known = SOUNDS.find((s) => s === value);
+  if (!known) throw new Error(`The sound must be one of ${SOUNDS.join(", ")}`);
+  return known;
+}
+
+function quietHoursOf(value: unknown): QuietHours {
+  const known = QUIET_HOURS.find((q) => q === value);
+  if (!known) throw new Error(`Quiet hours must be one of ${QUIET_HOURS.join(", ")}`);
+  return known;
+}
+
+function queueOrderOf(value: unknown): QueueOrder {
+  const known = QUEUE_ORDERS.find((o) => o === value);
+  if (!known) throw new Error(`The order must be one of ${QUEUE_ORDERS.join(", ")}`);
+  return known;
 }
 
 function undoWindowOf(value: unknown): UndoWindow {
