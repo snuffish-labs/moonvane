@@ -1,0 +1,119 @@
+/* Klådler's Review tab (plan step 6b2). Role tokens only (DESIGN.md, Diff and review). */
+
+.kd-review {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+
+.kd-review-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The segmented control of DESIGN.md: one edge around the scopes, the chosen one filled. */
+.kd-review-scopes {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-1);
+  overflow: hidden;
+}
+.kd-review-scope {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.kd-review-scope[aria-pressed="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.kd-review-count {
+  margin-left: auto;
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.kd-review-note,
+.kd-review-error {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+}
+.kd-review-error {
+  color: var(--error);
+}
+
+.kd-review-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-review-files {
+  flex: none;
+  width: var(--review-files);
+  padding: var(--space-2) 0;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.kd-review-diffs {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.kd-review-file {
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-1);
+}
+.kd-review-file-name {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  font: 600 var(--text-sm) var(--font-mono);
+}
+.kd-review-hunk-head {
+  padding: 0 var(--space-3);
+  height: var(--diff-row);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--diff-row) var(--font-mono);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The list is the row's width already; the row's own width would push its counts out of sight. */
+.kd-review-files .kd-file {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Long lines scroll the diffs sideways; every file and row is as wide as the longest line, so the backgrounds line up. */
+.kd-review-diffs {
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
+  align-content: start;
+  overflow-x: auto;
+}
+.kd-review-hunk .kd-diff-line {
+  grid-template-columns: 4ch 4ch 2ch max-content;
+}

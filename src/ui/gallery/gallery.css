@@ -73,3 +73,8 @@ body {
   gap: var(--space-4);
   max-width: var(--composer);
 }
+
+.gallery-review {
+  height: calc(var(--space-16) * 5);
+  border: 1px solid var(--line);
+}
