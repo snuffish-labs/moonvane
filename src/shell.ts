@@ -1,5 +1,6 @@
 // Klådler: how the shell starts vc and treats the window. No Electron import here.
 
+import { statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
 /**
@@ -13,6 +14,19 @@ export function vcHost(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedReso
       ? join(packagedResources, "vc")
       : resolve(kladlerRoot, "packages", "vc");
   return join(home, "dist", "server", "cli", "host.js");
+}
+
+/**
+ * The folder a session runs in, as an absolute path. A relative `--dir` is taken from where the user ran `npm start`
+ * (`INIT_CWD`), not this repository. A folder that is not there fails here: a utilityProcess given a missing `cwd`
+ * crashes Chromium with a bare `chdir` check.
+ */
+export function projectFolder(dir: string, base: string): string {
+  const path = resolve(base, dir);
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (!stat) throw new Error(`The project folder ${path} does not exist.`);
+  if (!stat.isDirectory()) throw new Error(`${path} is a file, not a folder. Open a project folder.`);
+  return path;
 }
 
 /** vc's arguments: the window replaces the browser, so always `--no-open`, then the user's own (`--continue`, …). */

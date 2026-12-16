@@ -11,11 +11,11 @@ Klådler starts vc from `packages/vc` (or `VC_HOME`), which must be built:
 ```sh
 npm ci                                        # Klådler and vc: one npm workspace
 npm run vc:build
-npm start -- --dir ~/Projects/my-app          # arguments after a second -- go to vc
-npm start -- --dir ~/Projects/my-app -- --continue
+npm start -- --dir ~/Projects/<your-project>  # arguments after a second -- go to vc
+npm start -- --dir ~/Projects/<your-project> -- --continue
 ```
 
-Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (`vc doctor`).
+A relative `--dir` is taken from the folder you ran `npm start` in, and the folder must exist. Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (`vc doctor`).
 
 ## Install a build
 
