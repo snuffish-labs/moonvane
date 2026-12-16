@@ -169,6 +169,9 @@ changed.
 
 - Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
 - Dock badge and one bounce.
+  ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
+  routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
+  view and the ⌘0/⌘J keys join it with step 2's window.
 
 ### 5. Starting a session
 
