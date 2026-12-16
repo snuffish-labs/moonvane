@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
+import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -134,7 +134,7 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     const { hub, page } = app;
     void hub.screens.show("first.html", PICK);
     await frame(page).getByText("Plain").waitFor();
-    const bar = page.getByRole("toolbar", { name: "View" });
+    const bar = await viewMenu(page);
     // The whole bar is one tab stop (its groups included), as the ARIA toolbar pattern asks.
     const stops = () => bar.locator("[tabindex]").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").length);
     expect(await stops()).toBe(1);

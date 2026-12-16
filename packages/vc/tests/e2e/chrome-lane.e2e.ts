@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, openDrawer, type App } from "./harness.js";
+import { canRun, closeBrowser, frame, openApp, openDrawer, viewMenu, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -160,7 +160,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await page.emulateMedia({ colorScheme: "dark" });
     void hub.screens.show("theme.html", PICK("a"));
     await frame(page).getByText("Split").waitFor();
-    const darkButton = page.getByRole("button", { name: /Dark/ }).first();
+    const darkButton = (await viewMenu(page)).getByRole("button", { name: /Dark/ });
     await expect.poll(() => darkButton.getAttribute("aria-pressed")).toBe("true");
     await expect.poll(() => frame(page).locator("html.vc-theme-dark, body.vc-theme-dark").count()).toBe(1);
     await page.emulateMedia({ colorScheme: "light" });

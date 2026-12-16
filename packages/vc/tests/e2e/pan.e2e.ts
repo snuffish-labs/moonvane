@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appPerTest, canRun, frame, type App } from "./harness.js";
+import { appPerTest, canRun, frame, viewMenu, type App } from "./harness.js";
 
 const open = appPerTest();
 
@@ -37,7 +37,7 @@ describe.skipIf(!canRun)("end to end: Space+drag pans the screen", () => {
     const a = await open();
     void a.hub.screens.show("wide.html", WIDE);
     await frame(a.page).locator("#wide").waitFor();
-    const bar = a.page.getByRole("toolbar", { name: "View" });
+    const bar = await viewMenu(a.page);
     await bar.getByRole("button", { name: "Zoom in" }).click();
     await bar.getByRole("button", { name: "Zoom in" }).click();
     await expect.poll(() => bar.getByRole("button", { name: /Reset zoom, now 1[2-9]\d%/ }).count()).toBe(1);
