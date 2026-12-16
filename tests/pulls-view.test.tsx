@@ -6,7 +6,10 @@ import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import { PullsView, pullsCount } from "../src/renderer/pulls/PullsView.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 
@@ -200,8 +203,7 @@ describe("the pull request inbox", () => {
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
     const file = await within(review).findByRole("article", { name: "src/pay.ts" });
     expect(file.textContent).toContain("retry(() => pay(card))");
-    // Read-only: nothing to comment on, revert or vote with; Azure DevOps is a link away.
-    expect(within(review).queryByRole("button", { name: /Comment on line/ })).toBeNull();
+    // Read-only: nothing to revert or vote with; Azure DevOps is a link away.
     expect(within(review).queryByRole("button", { name: "Revert" })).toBeNull();
     expect(within(review).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(review).getByRole("link", { name: "Open in Azure DevOps ↗" }).getAttribute("href")).toBe(
@@ -465,5 +467,101 @@ describe("the pull request inbox", () => {
       "Couldn't read the comments: Azure DevOps refused the sign-in",
     );
     expect(await screen.findByRole("article", { name: "src/pay.ts" })).toBeTruthy();
+  });
+
+  it("keeps your draft comments on a pull request's lines, only for you, until you discard them", async () => {
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const file = await screen.findByRole("article", { name: "src/drafts.ts" });
+    fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3, removed" }));
+    const box = within(file).getByRole("textbox", { name: "Comment on src/drafts.ts line 3" });
+    fireEvent.change(box, { target: { value: "Why not retry here?" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(within(file).getByText("Why not retry here?")).toBeTruthy();
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    // The box went away; the review keeps the focus, so Esc and V still work.
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+
+    // Back in the inbox and in again: the draft is still there.
+    fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const again = await screen.findByRole("article", { name: "src/drafts.ts" });
+    expect(within(again).getByText("Why not retry here?")).toBeTruthy();
+
+    fireEvent.click(within(again).getByRole("button", { name: "Discard" }));
+    expect(within(again).queryByText("Why not retry here?")).toBeNull();
+    expect(screen.queryByText(/draft comment/)).toBeNull();
+  });
+
+  it("drops the comment being written on Escape, and stays in the review", async () => {
+    render(
+      <PullsView
+        inbox={synced([pull(5, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3" }));
+    fireEvent.keyDown(within(file).getByRole("textbox"), { key: "Escape" });
+    expect(within(file).queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("region", { name: "Review !5" })).toBeTruthy();
+  });
+
+  it("keeps drafts across a reload, and lists one from an earlier push above the files", async () => {
+    const props = {
+      now: NOW,
+      onSignIn: vi.fn(),
+      diff: () => Promise.resolve([changed]),
+      lines: noLines,
+      threads: noThreads,
+    };
+    const first = render(<PullsView inbox={synced([pull(7, "waiting")])} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3" }));
+    fireEvent.change(within(file).getByRole("textbox"), { target: { value: "Log the retry" } });
+    fireEvent.keyDown(within(file).getByRole("textbox"), { key: "Enter", metaKey: true });
+    first.unmount();
+
+    // A reload, after the author pushed: the draft's line may hold other code now, so it waits above the files.
+    render(<PullsView inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const others = await screen.findByRole("region", { name: "Your other drafts" });
+    expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
+    expect(others.textContent).toContain("Log the retry");
+    expect(within(await screen.findByRole("article", { name: "src/pay.ts" })).queryByText("Log the retry")).toBeNull();
+    fireEvent.click(within(others).getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("region", { name: "Your other drafts" })).toBeNull();
+    expect(localStorage.getItem("kladler.pullDrafts")).toBe("{}");
+  });
+
+  it("says when the saved drafts can't be read", async () => {
+    localStorage.setItem("kladler.pullDrafts", "not json");
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't read your drafts: /);
   });
 });

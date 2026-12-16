@@ -8,6 +8,7 @@ import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { FileDiffView, isChanged, isViewed, type Spot, STATUS, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
+import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { inReadOrder } from "./read-order.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
@@ -101,8 +102,8 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> {
 }
 
 /**
- * A teammate's pull request in the review view (plan M3 R4b): its latest iteration's files and diff, read-only. You
- * can mark files viewed and read the lines around a change; comments and a vote stay in Azure DevOps for now.
+ * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
+ * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
  */
 export function PullReview({
   pull,
@@ -130,6 +131,35 @@ export function PullReview({
   const { organization, repositoryId, id, head } = pull;
   const [split, setSplit] = useState(false);
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
+  // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => root.current?.focus(), []);
+  const [drafts, setDraftsNow] = useState<PullDraft[]>([]);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [writing, setWriteSpot] = useState<Spot | null>(null);
+  useEffect(() => {
+    try {
+      setDraftsNow(readDrafts(key));
+    } catch (err) {
+      setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
+    }
+  }, [key]);
+  // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
+  const refocus = () => root.current?.focus({ preventScroll: true });
+  const setDrafts = (next: PullDraft[]) => {
+    try {
+      writeDrafts(key, next);
+    } catch (err) {
+      // Shown, and the draft stays on screen so its text can be copied out.
+      setDraftError(`Couldn't keep your drafts: ${errorText(err)}`);
+    }
+    setDraftsNow(next);
+    refocus();
+  };
+  const setWriting = (spot: Spot | null) => {
+    setWriteSpot(spot);
+    if (spot === null) refocus();
+  };
 
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
   const loaded = useLoad(() => diff({ organization, repositoryId, id }), `${key}@${head}`);
@@ -145,6 +175,10 @@ export function PullReview({
   // Until the diff is read, nobody knows which threads go under a line: none shows, rather than all above then moving.
   const all = talk.state === "ready" && loaded.state !== "loading" ? talk.value : [];
   const above = all.filter((t) => underOf(t) === undefined);
+  // A draft shows under its line only on the push it was written on, and while its file is open; else above the files.
+  const inlineDraft = (d: PullDraft) =>
+    d.head === head && shown.get(spotKey(d.path, d.line, d.removed)) === spotKey(d.path, d.line, d.removed);
+  const draftsAbove = loaded.state === "loading" ? [] : drafts.filter((d) => !inlineDraft(d));
   const notesAt = (spot: Spot) =>
     all
       .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
@@ -171,10 +205,6 @@ export function PullReview({
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
-
-  // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
-  const root = useRef<HTMLElement>(null);
-  useEffect(() => root.current?.focus(), []);
 
   const seen = files.filter((f) => isViewed(viewed, f)).length;
   return (
@@ -213,6 +243,29 @@ export function PullReview({
         <p className="kd-review-error" role="alert">
           Couldn't read the comments: {talk.message}
         </p>
+      )}
+      {draftError && (
+        <p className="kd-review-error" role="alert">
+          {draftError}
+        </p>
+      )}
+      {draftsAbove.length > 0 && (
+        <section className="kd-review-conversation" aria-label="Your other drafts">
+          {draftsAbove.map((d) => (
+            <Comment key={`${d.path} ${d.line} ${d.text}`} author="You" when="draft">
+              <p className="kd-review-thread-where">
+                {d.path}, line {d.line}
+                {d.head !== head && " · written before the latest push"}
+              </p>
+              <p className="kd-review-comment">{d.text}</p>
+              <span>
+                <Button variant="quiet" onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
+                  Discard
+                </Button>
+              </span>
+            </Comment>
+          ))}
+        </section>
       )}
       {above.length > 0 && (
         <section className="kd-review-conversation" aria-label="Conversation">
@@ -255,11 +308,28 @@ export function PullReview({
                 folded={isViewed(viewed, f)}
                 lines={() => lines(f.blob ?? "")}
                 notesAt={notesAt}
+                comments={{
+                  drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
+                  writing: writing?.path === f.path ? writing : null,
+                  onWrite: setWriting,
+                  onAdd: (d) => {
+                    setDrafts([...drafts, { ...d, head }]);
+                    setWriteSpot(null);
+                  },
+                  onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                }}
                 split={split}
               />
             ))}
           </section>
         </div>
+      )}
+      {drafts.length > 0 && (
+        <footer className="kd-review-foot">
+          <span className="kd-review-drafts">
+            {drafts.length === 1 ? "1 draft comment" : `${drafts.length} draft comments`} · only you see them
+          </span>
+        </footer>
       )}
     </section>
   );
