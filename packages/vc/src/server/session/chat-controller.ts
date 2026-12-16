@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { CAPS, type ClientMsg, type ImageInput } from "../../shared/protocol.js";
-import { STOPPED_CODE } from "@kladler/core";
+import { type CardBroker, STOPPED_CODE } from "@kladler/core";
 import { bashContext, runShell } from "../agent/bash.js";
 import { checkImages, checkMessage } from "./caps.js";
 import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";
@@ -15,7 +15,8 @@ export const TOKEN_REJECTED = /Not logged in|OAuth access token is invalid|OAuth
 export const TOKEN_REJECTED_NOTICE =
   "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart vc.";
 
-const NO_AGENT = "Answer the card about this folder's settings first.";
+const TRUST_OPEN = "Answer the card about this folder's settings first.";
+const STARTING = "Claude Code is still starting. Run the command once it is ready.";
 
 /** The chat side of the Hub: the user's messages, `! <cmd>` runs, and the agent's chunks. */
 export class ChatController {
@@ -24,7 +25,10 @@ export class ChatController {
   /** Messages sent before Claude Code started, while the folder's settings card was open: they go once it starts. */
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
 
-  constructor(private hub: HubCore) {}
+  constructor(
+    private hub: HubCore,
+    private cards: CardBroker,
+  ) {}
 
   send(client: Client, msg: Extract<ClientMsg, { type: "send" }>): void {
     const images = checkImages(msg.images);
@@ -61,7 +65,8 @@ export class ChatController {
     const checked = checkMessage(msg.command, false);
     if (!checked.ok) return client.send({ type: "error", message: checked.error });
     const agent = this.hub.agent();
-    if (!agent) return client.send({ type: "error", message: NO_AGENT });
+    // Remembered trust starts Claude Code with no card, so only an open card is worth pointing at.
+    if (!agent) return client.send({ type: "error", message: this.cards.cards().some((c) => c.kind === "trust") ? TRUST_OPEN : STARTING });
     if (agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
     if (this.hub.busy()) return client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
     void this.runBash(checked.value.trim()).catch((e) => replyError(client, e));

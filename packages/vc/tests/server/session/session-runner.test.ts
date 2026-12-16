@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
-import type { LaunchSpec } from "@kladler/core";
+import { type LaunchSpec, trustFingerprint } from "@kladler/core";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { SessionRunner, type RunnerAgent } from "../../../src/server/session/session-runner.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
@@ -21,7 +22,7 @@ describe("SessionRunner", () => {
       hub,
       files,
       newAgent: async (spec, _trust, live) => {
-        const agent: RunnerAgent = { sessionId: null, send: () => {}, interrupt: vi.fn(async () => {}), close: vi.fn(), start: async () => {} };
+        const agent: RunnerAgent = { sessionId: null, send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn(), start: async () => {} };
         started.push({ spec, live, agent });
         return agent;
       },
@@ -94,6 +95,52 @@ describe("SessionRunner", () => {
     changed.hub.cards.answer(changed.hub.cards.cards()[0]!.id, { trusted: false });
     await asked;
     expect(started[0]!.spec).toMatchObject({ trusted: true });
+  });
+
+  it("sends the New session sheet's first message once Claude Code starts in a remembered folder, with no card and no error (#247)", async () => {
+    const here = tempDir();
+    mkdirSync(join(here, ".claude"));
+    writeFileSync(join(here, ".claude", "settings.json"), "{}");
+    const { hub, runner, started } = setup({ [here]: trustFingerprint(here) });
+    const got: ServerMsg[] = [];
+    const tab = { send: (m: ServerMsg) => void got.push(m) };
+    hub.connect(tab);
+    // Klådler sends it as soon as the session's tab has its hello, before the remembered answer starts Claude Code.
+    hub.handle(tab, { type: "send", text: "first" });
+    await runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    // Claude Code is ready (main.ts onReady).
+    hub.attachAgent(started[0]!.agent);
+    expect(hub.cards.cards()).toEqual([]);
+    expect(got.filter((m) => m.type === "error")).toEqual([]);
+    expect(started[0]!.agent.send).toHaveBeenCalledWith("first", undefined, [], expect.any(String));
+    const later: ServerMsg[] = [];
+    hub.connect({ send: (m) => void later.push(m) });
+    const hello = later[0] as Extract<ServerMsg, { type: "hello" }>;
+    const messages = hello.messages as { role: string; parts: { content?: string }[] }[];
+    expect(messages.map((m) => `${m.role}:${m.parts.map((p) => p.content).join("")}`)).toEqual([
+      "system:Trusted this folder's project settings, as you asked to remember.",
+      "system:Loaded this folder's project settings.",
+      "user:first",
+    ]);
+  });
+
+  it("refuses a ! command before Claude Code starts, naming the folder's settings card only while one is open", async () => {
+    const { hub, runner, here } = setup();
+    mkdirSync(join(here, ".claude"));
+    writeFileSync(join(here, ".claude", "settings.json"), "{}");
+    const got: ServerMsg[] = [];
+    const tab = { send: (m: ServerMsg) => void got.push(m) };
+    hub.connect(tab);
+    const errors = () => got.filter((m) => m.type === "error").map((m) => m.message);
+    const run = runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    await vi.waitFor(() => expect(hub.cards.cards()).toHaveLength(1));
+    hub.handle(tab, { type: "bash", command: "ls" });
+    expect(errors()).toEqual(["Answer the card about this folder's settings first."]);
+    hub.cards.answer(hub.cards.cards()[0]!.id, { trusted: true });
+    await run;
+    // Answered, and Claude Code is still starting: no card to point at.
+    hub.handle(tab, { type: "bash", command: "ls" });
+    expect(errors().at(-1)).toBe("Claude Code is still starting. Run the command once it is ready.");
   });
 
   it("a fork stops the old agent, makes its events stale, takes the lock and starts the copy", async () => {
