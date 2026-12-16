@@ -52,6 +52,8 @@ export type SessionEvents = {
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
+  /** A session's process ignored SIGTERM for `KILL_MS`, so it was sent SIGKILL. */
+  killed(id: string, pid: number): void;
 };
 
 /**
@@ -87,6 +89,9 @@ const ERROR_TAIL = 2000;
 
 /** How long a session's process has to say it is ready before it is stopped and its start fails. */
 export const READY_MS = 60_000;
+
+/** How long a session's process has to exit after SIGTERM before it gets SIGKILL. */
+export const KILL_MS = 5_000;
 
 export class Sessions {
   private entries = new Map<string, Entry>();
@@ -208,7 +213,7 @@ export class Sessions {
     this.entries.delete(id);
     // A restart waiting on the same exit may have forked again first; that process goes too.
     entry.stopping = true;
-    entry.child?.kill();
+    if (entry.child) this.end(id, entry.child);
     this.changed();
   }
 
@@ -230,8 +235,7 @@ export class Sessions {
     if (!child) return Promise.resolve();
     entry.stopping = true;
     const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
-    // SIGTERM on POSIX: vc denies open cards and closes Claude Code (packages/vc/src/server/cli/lifecycle.ts).
-    child.kill();
+    this.end(id, child);
     return exited;
   }
 
@@ -250,8 +254,25 @@ export class Sessions {
   stopAll(): void {
     for (const entry of this.entries.values()) {
       entry.stopping = true;
-      entry.child?.kill();
+      if (entry.child) this.end(entry.info.id, entry.child);
     }
+  }
+
+  /**
+   * Ends a process: SIGTERM on POSIX, on which vc denies open cards and closes Claude Code
+   * (packages/vc/src/server/cli/lifecycle.ts), then SIGKILL if it hasn't exited within `KILL_MS`. A host that hangs, or
+   * hangs in that shutdown, would otherwise keep its process, its port and its open files.
+   */
+  private end(id: string, child: SessionProcess): void {
+    const timer = setTimeout(() => {
+      // No pid: the process has already gone.
+      const pid = child.pid;
+      if (pid === undefined) return;
+      process.kill(pid, "SIGKILL");
+      this.events.killed(id, pid);
+    }, KILL_MS);
+    child.on("exit", () => clearTimeout(timer));
+    child.kill();
   }
 
   private entry(id: string): Entry {
@@ -302,7 +323,7 @@ export class Sessions {
         entry.info = { ...entry.info, state: "stopped", error: late };
         // Stopped on purpose, so its exit keeps this error.
         entry.stopping = true;
-        child.kill();
+        this.end(id, child);
         this.changed();
         reject(new Error(late));
       }, READY_MS);

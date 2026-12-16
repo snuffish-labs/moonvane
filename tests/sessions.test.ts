@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,11 +7,14 @@ import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../src/handoffs.js";
-import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+import { KILL_MS, READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
 
-/** A session's utilityProcess: what crosses the process boundary is faked, nothing else. */
+/**
+ * A session's utilityProcess: what crosses the process boundary is faked, nothing else. It has no pid, so nothing
+ * here can signal a real process that happens to have one.
+ */
 class FakeProcess extends EventEmitter implements SessionProcess {
-  pid = 4242;
+  pid = undefined;
   stdout = new PassThrough();
   stderr = new PassThrough();
   killed = false;
@@ -40,10 +44,90 @@ function setup() {
       forked.push(p);
       return p;
     },
-    { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info) },
+    { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info), killed: () => {} },
   );
   return { sessions, forked, starts, lists, died, last: () => forked.at(-1) as FakeProcess };
 }
+
+/**
+ * A real Node process standing in for vc's host: ready at once, and, with `ignoreTerm`, deaf to SIGTERM as a hung
+ * host is. Signals cross a real process boundary, so this is what tells SIGTERM from SIGKILL.
+ */
+class RealHost extends EventEmitter implements SessionProcess {
+  private child;
+  /** The signal that ended it, once it has. */
+  signal: Promise<NodeJS.Signals | null>;
+  constructor(ignoreTerm: boolean) {
+    super();
+    const script = `${ignoreTerm ? 'process.on("SIGTERM", () => {});' : ""} process.send({ type: "ready" }); setInterval(() => {}, 1000);`;
+    this.child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    // Sessions listens as soon as it forks, before the child can have sent anything.
+    this.child.on("message", (m) => this.emit("message", m));
+    this.signal = new Promise((resolve) =>
+      this.child.on("exit", (code, sig) => {
+        this.emit("exit", code ?? 128);
+        resolve(sig);
+      }),
+    );
+  }
+  /** As a utilityProcess's: gone once the process has exited. */
+  get pid() {
+    return this.child.exitCode === null && this.child.signalCode === null ? this.child.pid : undefined;
+  }
+  get stdout() {
+    return this.child.stdout;
+  }
+  get stderr() {
+    return this.child.stderr;
+  }
+  postMessage(): void {}
+  kill(): boolean {
+    return this.child.kill("SIGTERM");
+  }
+}
+
+describe("ending a session's process", () => {
+  const withHost = (ignoreTerm: boolean) => {
+    const host = new RealHost(ignoreTerm);
+    const killed: [string, number][] = [];
+    const sessions = new Sessions(() => host, {
+      forked: () => {},
+      changed: () => {},
+      died: () => {},
+      killed: (id, pid) => killed.push([id, pid]),
+    });
+    return { host, killed, sessions };
+  };
+
+  it(
+    "sends SIGKILL to one that ignores SIGTERM for KILL_MS, and says so",
+    async () => {
+      const { host, killed, sessions } = withHost(true);
+      await sessions.start("/work/a", null);
+      const pid = host.pid;
+      const started = Date.now();
+      await sessions.stop("1");
+      expect(Date.now() - started).toBeGreaterThanOrEqual(KILL_MS - 50);
+      expect(await host.signal).toBe("SIGKILL");
+      expect(killed).toEqual([["1", pid]]);
+      expect(sessions.list()).toMatchObject([{ state: "stopped" }]);
+    },
+    KILL_MS + 5_000,
+  );
+
+  it(
+    "sends no SIGKILL to one that exits on SIGTERM",
+    async () => {
+      const { host, killed, sessions } = withHost(false);
+      await sessions.start("/work/a", null);
+      await sessions.archive("1");
+      expect(await host.signal).toBe("SIGTERM");
+      await new Promise((r) => setTimeout(r, KILL_MS + 200));
+      expect(killed).toEqual([]);
+    },
+    KILL_MS + 5_000,
+  );
+});
 
 describe("Sessions", () => {
   it("starts a session in its own process and resolves once that is ready", async () => {
@@ -83,7 +167,7 @@ describe("Sessions", () => {
       () => {
         throw new Error("vc is not built");
       },
-      { forked: () => {}, changed: () => {}, died: () => {} },
+      { forked: () => {}, changed: () => {}, died: () => {}, killed: () => {} },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
