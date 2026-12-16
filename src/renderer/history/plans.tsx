@@ -21,9 +21,9 @@ const planName = (plan: PastPlan) => plan.title ?? plan.file;
 const phaseName = ({ number, name }: PastPlan["ran"][number]) => `Phase ${number}${name ? ` · ${name}` : ""}`;
 
 /**
- * The Plans filter's rows: each plan whose name, file or phases hold `query`, its header first and then its phases in
- * order, each with its past session. A phase whose transcript is gone has no row; the header reopens the newest phase
- * that has one, and a plan with none is left out.
+ * The Plans filter's rows: each plan whose name, file or phases hold `query`, the one whose sessions ran last first, its
+ * header first and then its phases in order, each with its past session. A phase whose transcript is gone has no row;
+ * the header reopens the newest phase that has one, and a plan with none is left out.
  */
 export function planRows(
   plans: readonly PastPlan[],
@@ -32,7 +32,7 @@ export function planRows(
 ): { session: PastSession; plan: PlanRow }[] {
   const q = query.trim().toLowerCase();
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
-  return plans.flatMap((plan) => {
+  const groups = plans.flatMap((plan) => {
     const text = [planName(plan), plan.file, ...plan.ran.map(phaseName)].join(" ");
     if (q && !fuzzyMatches(q, text)) return [];
     const phases = plan.ran.flatMap((phase) => {
@@ -40,8 +40,10 @@ export function planRows(
       return session ? [{ session, plan: { plan, phase } }] : [];
     });
     const newest = phases.at(-1);
-    return newest ? [{ session: newest.session, plan: { plan } }, ...phases] : [];
+    const ran = Math.max(...phases.map((p) => p.session.lastModified));
+    return newest ? [{ ran, rows: [{ session: newest.session, plan: { plan } }, ...phases] }] : [];
   });
+  return groups.sort((a, b) => b.ran - a.ran).flatMap((g) => g.rows);
 }
 
 /** The tokens of the phases whose transcript says, added up. */
@@ -115,7 +117,9 @@ export function PlanPreview(props: { plan: PastPlan; session: string; busy: bool
               className="kd-history-tokens-bar"
               style={{ "--used": `${Math.round(((p.tokens ?? 0) / most) * 100)}%` } as CSSProperties}
             />
-            <span className="kd-history-tokens-figure">{p.tokens === null ? "unknown" : thousands(p.tokens)}</span>
+            <span className="kd-history-tokens-figure" title={p.tokensError ?? undefined}>
+              {p.tokens === null ? "unknown" : thousands(p.tokens)}
+            </span>
           </li>
         ))}
       </ul>

@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -1237,17 +1237,18 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   });
 }
 
-/** How full a past session's context was at its end, for History's plans; null once its transcript is gone. */
+/** Each past session's transcript and its tokens as last read: a phase that ended doesn't change, so History reads it once. */
+const phaseTokensRead = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
+
+/** How full a past session's context was at its end, for History's plans; read again only once its transcript changed. */
 async function phaseTokens(sessionId: string): Promise<number | null> {
-  let file: string;
-  try {
-    file = findTranscript(sessionId);
-  } catch (err) {
-    // Claude Code deletes old transcripts; any other failure (two transcripts, no projects folder) is shown.
-    if (err instanceof Error && err.message.startsWith("No transcript")) return null;
-    throw err;
-  }
-  return contextTokens(await readFile(file, "utf8"));
+  const known = phaseTokensRead.get(sessionId);
+  const file = known?.file ?? findTranscript(sessionId);
+  const { mtimeMs } = await stat(file);
+  if (known?.file === file && known.mtimeMs === mtimeMs) return known.tokens;
+  const tokens = contextTokens(await readFile(file, "utf8"));
+  phaseTokensRead.set(sessionId, { file, mtimeMs, tokens });
+  return tokens;
 }
 
 let sessions: Sessions | null = null;

@@ -320,18 +320,44 @@ describe("History", () => {
       title: "Checkout rewrite",
       phases: 5,
       ran: [
-        { number: 1, name: "Map the cart", session: sessions[1]?.sessionId ?? "", tokens: 318_000 },
-        { number: 2, name: "Payment service", session: sessions[0]?.sessionId ?? "", tokens: 612_000 },
-        { number: 3, name: "Checkout UI", session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29", tokens: null },
+        { number: 1, name: "Map the cart", session: sessions[1]?.sessionId ?? "", tokens: 318_000, tokensError: null },
+        {
+          number: 2,
+          name: "Payment service",
+          session: sessions[0]?.sessionId ?? "",
+          tokens: 612_000,
+          tokensError: null,
+        },
+        {
+          number: 3,
+          name: "Checkout UI",
+          session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+          tokens: null,
+          tokensError: "No transcript for session 0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+        },
       ],
       error: null,
     };
-    const history = fakeHistory([], sessions, [], [], [plan]);
+    // An older plan, its one phase run 30 hours ago, lists after the plan whose phase 2 ran 2 hours ago.
+    const older: PastPlan = {
+      ...plan,
+      path: "/Users/snuffish/dotfiles/plan.md",
+      title: "Dotfiles",
+      phases: 1,
+      ran: [{ number: 1, name: "Tidy", session: sessions[1]?.sessionId ?? "", tokens: 1000, tokensError: null }],
+    };
+    const history = fakeHistory([], sessions, [], [], [older, plan]);
     const onReopened = vi.fn();
     render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
     fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
     // Phase 3's transcript is gone, so it has no row and the plan opens phase 2.
-    expect(names()).toEqual(["Checkout rewrite", "Phase 1 · Map the cart", "Phase 2 · Payment service"]);
+    expect(names()).toEqual([
+      "Checkout rewrite",
+      "Phase 1 · Map the cart",
+      "Phase 2 · Payment service",
+      "Dotfiles",
+      "Phase 1 · Tidy",
+    ]);
     expect(screen.getByRole("button", { name: /Checkout rewrite/ }).textContent).toContain(
       "Plan · docs/plan.md · 3 of 5 phases · 930k tokens",
     );

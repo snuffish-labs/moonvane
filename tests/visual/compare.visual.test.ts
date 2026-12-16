@@ -197,9 +197,9 @@ const pastPlan: PastPlan = {
   title: "Checkout rewrite",
   phases: 5,
   ran: [
-    { number: 1, name: "Map the cart", session: planPast[2]?.sessionId ?? "", tokens: 318_000 },
-    { number: 2, name: "Payment service", session: planPast[1]?.sessionId ?? "", tokens: 612_000 },
-    { number: 3, name: "Checkout UI", session: planPast[0]?.sessionId ?? "", tokens: 14_000 },
+    { number: 1, name: "Map the cart", session: planPast[2]?.sessionId ?? "", tokens: 318_000, tokensError: null },
+    { number: 2, name: "Payment service", session: planPast[1]?.sessionId ?? "", tokens: 612_000, tokensError: null },
+    { number: 3, name: "Checkout UI", session: planPast[0]?.sessionId ?? "", tokens: 14_000, tokensError: null },
   ],
   error: null,
 };

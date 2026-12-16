@@ -129,15 +129,20 @@ describe("plan runs", () => {
     ]);
     writeFileSync(other, "# Just notes\n");
     const tokens: Record<string, number> = { [CLAUDE]: 612_000, [OTHER]: 318_000 };
-    const past = await runs.past(async (session) => tokens[session] ?? null);
+    const past = await runs.past(async (session) => {
+      if (session === THIRD) throw new Error("No transcript for that session");
+      return tokens[session] ?? null;
+    });
     expect(past.map((p) => [p.file, p.title, p.phases, p.error !== null])).toEqual([
       ["plan.md", null, 1, true],
       [join("docs", "plan.md"), "Checkout rewrite", 3, false],
     ]);
-    expect(past[0]?.ran).toEqual([{ number: 1, name: null, session: THIRD, tokens: null }]);
+    expect(past[0]?.ran).toEqual([
+      { number: 1, name: null, session: THIRD, tokens: null, tokensError: "No transcript for that session" },
+    ]);
     expect(past[1]?.ran).toEqual([
-      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000 },
-      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000 },
+      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000, tokensError: null },
+      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000, tokensError: null },
     ]);
     await runs.sync([]);
   });
