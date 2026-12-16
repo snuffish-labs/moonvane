@@ -120,7 +120,18 @@ every test green. M1 builds on it.
       chat and cards now meet Klådler's; the rest keep their checks. One PR per lane of tests if it runs long.
     - **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
       its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
-      retires them; `docs/architecture.md` and vc's docs say so.
+      retires them; `docs/architecture.md` and vc's docs say so. Mostly deletions, so four PRs by what goes:
+      - **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
+        handed its cards to a running vc through `vc show`'s route. First, because it uses that route.
+      - **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
+        `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:
+        the session's own tools and panes use them.
+      - **0d5c3. The browser page and the launcher go.** vc's `main.tsx`, `index.html` and app build, the app
+        port's page, assets and `/ws`, `--dev` reloads, `--open`, `bin/vc` and `install.sh`. The host takes only
+        what Klådler passes it; the e2e harness serves `dist/renderer` itself. Screen frames and Live keep their
+        listeners.
+      - **0d5c4. The old desktop shell and the docs.** `packages/vc/desktop/`, the launcher in Klådler's
+        packaging, and vc's README, guide and architecture rewritten for a feature package of Klådler.
 
 ## M1 · Daily driver
 
