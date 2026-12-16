@@ -31,7 +31,9 @@ export function Panel(props: {
   const more = waiting.length - 1;
   return (
     <main className="kd-panel">
-      {first ? (
+      {first?.card.kind === "screen" ? (
+        <p className="kd-panel-note">A screen waits for your pick: {first.card.file}</p>
+      ) : first ? (
         <CardView key={first.card.id} card={first.card} answer={(_, a) => once(first, a)} />
       ) : (
         <p className="kd-panel-note">Nothing needs you.</p>

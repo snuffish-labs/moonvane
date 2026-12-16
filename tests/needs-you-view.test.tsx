@@ -47,9 +47,13 @@ const question: Waiting = {
 const name = (id: string) => `session ${id}`;
 
 /** Needs you with the filter held as the window holds it. */
-function NeedsYou(props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now">) {
+function NeedsYou(
+  props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now" | "onShowSession"> & {
+    onShowSession?: (id: string) => void;
+  },
+) {
   const [filter, setFilter] = useState<Filter>("all");
-  return <View {...props} now={NOW} filter={filter} onFilter={setFilter} />;
+  return <View onShowSession={() => undefined} {...props} now={NOW} filter={filter} onFilter={setFilter} />;
 }
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
@@ -137,8 +141,48 @@ describe("Needs you", () => {
     expect(screen.getByText("Trust · session 1").nextElementSibling?.textContent).toBe("2m");
     expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3 · 3h$/ })).toBeTruthy();
     expect(document.querySelector(".kd-needs-legend")?.textContent).toBe(
-      "JK move1–9 pick⌘↵ answerS skipU undo⇧R accept recommended",
+      "JK move1–9 pick⌘↵ answerS skip↵ open sessionU undo⇧R accept recommended",
     );
+  });
+
+  it("lists a screen that waits under Screens, and opens its session from the card or with Enter", () => {
+    const shot: Waiting = {
+      sessionId: "4",
+      since: NOW - 11 * 60_000,
+      card: {
+        kind: "screen",
+        id: "sc",
+        file: "account-header-v3.html",
+        asker: "Main",
+        confidence: "medium",
+        openedAt: 0,
+      },
+    };
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[question, shot]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        onShowSession={onShowSession}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Screen\s*account-header-v3\.html\s*session 4 · 11m$/ })).toBeTruthy();
+    // Enter on a question stays the focused button's.
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onShowSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Screens 1" }));
+    const card = screen.getByRole("region", { name: "account-header-v3.html" });
+    expect(card.textContent).toContain("Main · medium confidence");
+    expect(screen.getByText("Screen · session 4").nextElementSibling?.textContent).toBe("11m");
+    fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onShowSession.mock.calls).toEqual([["4"], ["4"]]);
   });
 
   it("says when nothing waits", () => {

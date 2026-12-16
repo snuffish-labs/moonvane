@@ -696,6 +696,18 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               ],
             },
           },
+          {
+            sessionId: "1",
+            since: HOME_NOW - 11 * 60_000,
+            card: {
+              kind: "screen",
+              id: "sc",
+              file: "account-header-v3.html",
+              asker: "Main",
+              confidence: "medium",
+              openedAt: HOME_NOW - 11 * 60_000,
+            },
+          },
         ]}
         sending={[
           {
@@ -711,6 +723,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
         now={HOME_NOW}
+        onShowSession={() => undefined}
         filter={needsFilter}
         onFilter={setNeedsFilter}
       />

@@ -50,16 +50,36 @@ describe("server/host-port.ts connectHostPort", () => {
     const { p, sent, fromMain } = port();
     connectHostPort(h, p);
     // The open cards, then ready: main opens the window once the session takes its tabs.
-    expect(sent).toEqual([{ type: "cards", cards: [] }, { type: "ready" }]);
+    expect(sent).toEqual([{ type: "cards", cards: [] }, { type: "screens", screens: [] }, { type: "ready" }]);
     const result = ask(h);
-    await expect.poll(() => sent.length).toBe(3);
-    const opened = sent[2];
+    await expect.poll(() => sent.length).toBe(4);
+    const opened = sent[3];
     expect(opened).toMatchObject({ type: "card", card: { kind: "question" } });
     const id = opened?.type === "card" ? opened.card.id : "";
     h.notice("hello");
     fromMain({ type: "answer", id, answer: { answers: { "Which layout?": "Rail right" } } });
     expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail right" } } });
-    expect(sent.slice(3)).toEqual([{ type: "card-closed", id }]);
+    expect(sent.slice(4)).toEqual([{ type: "card-closed", id }]);
+  });
+
+  it("tells main the screens that wait for the user: the set on connect, then each that opens and closes", async () => {
+    const h = hub();
+    void h.screens.show("first.html", "<p>one</p>");
+    const { p, sent } = port();
+    connectHostPort(h, p);
+    expect(sent[1]).toMatchObject({ type: "screens", screens: [{ file: "first.html", asker: "Main", confidence: null }] });
+    void h.screens.show("pick.html", '<div data-choice="a" data-confidence="low">two</div>', undefined, {
+      asker: { kind: "subagent", id: "a1", label: "Explore payments" },
+    });
+    const opened = sent.at(-1);
+    expect(opened).toMatchObject({
+      type: "screen",
+      screen: { file: "pick.html", asker: "Subagent · Explore payments", confidence: "low" },
+    });
+    expect(opened?.type === "screen" && typeof opened.screen.openedAt).toBe("number");
+    const id = opened?.type === "screen" ? opened.screen.id : "";
+    h.screens.cancel("subagent-ended", { only: (a) => a.kind === "subagent" });
+    expect(sent.at(-1)).toEqual({ type: "screen-closed", id });
   });
 
   it("tells main the Claude Code session it runs once that has an id, so main can resume it after a crash", () => {
@@ -68,7 +88,7 @@ describe("server/host-port.ts connectHostPort", () => {
     connectHostPort(h, p);
     h.setContext({ returnTo: "cli" });
     h.setContext({ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
-    expect(sent.slice(2)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
+    expect(sent.slice(3)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
   });
 
   it("tells main when a turn starts, and not when it ends", () => {
