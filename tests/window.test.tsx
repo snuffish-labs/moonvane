@@ -17,6 +17,7 @@ const idle: SessionState = {
   inbox: [],
   context: { cwd: "/Users/snuffish/Projects/kladler" },
   usage: EMPTY_USAGE,
+  settings: null,
 };
 
 const entry = (id: string, name: string): SessionEntry => ({

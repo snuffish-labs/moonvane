@@ -1,0 +1,123 @@
+// The session menu (plan M2, docs/design/README.md "Session menu"): the shown session's model, effort and mode, from
+// the title bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
+// refused change snaps back.
+
+import { EFFORT_LEVELS, PERMISSION_MODES } from "@kladler/core/protocol";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
+
+const MODE_NAMES: Record<string, string> = {
+  default: "Ask",
+  acceptEdits: "Accept edits",
+  plan: "Plan",
+  auto: "Auto",
+};
+
+/** What a mode changes about the approvals the user sees. */
+const MODE_NOTES: Record<string, string> = {
+  default: "Claude asks before each tool.",
+  acceptEdits: "File edits run without an approval. Other tools still ask.",
+  plan: "Claude plans and doesn't change files.",
+  auto: "A classifier approves most tools. Only risky ones still ask.",
+};
+
+/** RadioGroup values are strings, so "the session's default" is the empty string there. */
+const DEFAULT = "";
+
+/** The model's row in the session's list: the one picked, else the list's Default. */
+function modelRow(s: SessionSettings) {
+  return s.models.find((m) => m.value === (s.model ?? "default"));
+}
+
+/** The trigger's words: `Opus 5.5 · high · Ask`. */
+export function menuLabel(s: SessionSettings): string {
+  const model = modelRow(s)?.displayName ?? s.model ?? "Default model";
+  const mode = MODE_NAMES[s.mode ?? "default"] ?? s.mode;
+  return [model, s.effort, mode].filter(Boolean).join(" · ");
+}
+
+/** One row of choices, segmented. */
+function Choice(props: {
+  name: string;
+  value: string;
+  options: { value: string; label: string }[];
+  disabled: boolean;
+  onPick: (value: string) => void;
+}) {
+  const { name, value, options, disabled, onPick } = props;
+  const id = `kd-session-menu-${name.toLowerCase()}`;
+  return (
+    <div className="kd-session-menu-row">
+      <span id={id} className="kd-session-menu-name">
+        {name}
+      </span>
+      <RadioGroup
+        className="kd-segmented kd-session-menu-choices"
+        aria-labelledby={id}
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => onPick(String(v))}
+      >
+        {options.map((o) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={o.value} className="kd-segment">
+            <Radio value={o.value} className="kd-sr-only" />
+            {o.label}
+          </label>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
+export function SessionMenu(props: {
+  settings: SessionSettings;
+  /** Off while the session isn't running: it can't take a change. */
+  live: boolean;
+  change: (msg: SettingMsg) => void;
+}) {
+  const { settings, live, change } = props;
+  const models = [
+    { value: DEFAULT, label: "Default" },
+    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
+  ];
+  const efforts = modelRow(settings)?.efforts ?? [...EFFORT_LEVELS];
+  const mode = settings.mode ?? "default";
+  return (
+    <Popover>
+      <PopoverTrigger className="kd-session-menu-trigger">
+        <span className="kd-sr-only">Model, effort and mode:</span>
+        {menuLabel(settings)}
+      </PopoverTrigger>
+      <PopoverContent className="kd-session-menu" side="bottom" align="end" sideOffset={4}>
+        <PopoverTitle className="kd-session-menu-title">This session</PopoverTitle>
+        <Choice
+          name="Model"
+          value={settings.model ?? DEFAULT}
+          options={models}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-model", model: v || null })}
+        />
+        <Choice
+          name="Effort"
+          value={settings.effort ?? DEFAULT}
+          options={[{ value: DEFAULT, label: "Default" }, ...efforts.map((e) => ({ value: e, label: e }))]}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
+        />
+        <Choice
+          name="Mode"
+          value={mode}
+          options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-mode", mode: v })}
+        />
+        <p className="kd-session-menu-note">{MODE_NOTES[mode]}</p>
+        <p className="kd-session-menu-note">
+          {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
