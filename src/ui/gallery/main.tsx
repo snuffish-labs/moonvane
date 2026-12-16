@@ -11,6 +11,7 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
+import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -82,6 +83,36 @@ const turnResults = toolResults([
     ],
   },
 ]);
+
+// A small gradient PNG, so the thumbnail has something to show.
+const PIXELS =
+  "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";
+const asked: UIMessage = {
+  id: "asked",
+  role: "user",
+  parts: [
+    { type: "image", source: { type: "data", mimeType: "image/png", value: PIXELS } },
+    {
+      type: "text",
+      content: "The Live frame logs me out. This is what I see:\n```log\nSet-Cookie dropped: SameSite=Lax\n```",
+    },
+  ],
+};
+const command: UIMessage = { id: "cmd", role: "user", parts: [{ type: "text", content: "! npm run lint" }] };
+const output: UIMessage = {
+  id: "out",
+  role: "system",
+  parts: [],
+  metadata: {
+    vcBash: { command: "npm run lint", output: "src/shell.ts:12 unused import", exitCode: 1, timedOut: false },
+  },
+};
+const stopped: UIMessage = {
+  id: "stop",
+  role: "system",
+  parts: [{ type: "text", content: "Stopped." }],
+  metadata: { vcNotice: true },
+};
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
@@ -255,6 +286,13 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">CHAT TEXT</h2>
       <div className="gallery-chat">
         <ReplyMarkdown source={reply} />
+      </div>
+      <h2 className="gallery-caps">THE USER'S MESSAGE</h2>
+      <div className="gallery-chat">
+        <UserMessage message={asked} />
+        <UserMessage message={command} />
+        <SessionNote message={output} />
+        <SessionNote message={stopped} />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">

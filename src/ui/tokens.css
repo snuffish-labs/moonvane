@@ -127,6 +127,9 @@
   --dialog: 560px;
   --palette: 600px;
   --settings-nav: 232px;
+  --thumb-w: 160px; /* a pasted image in the chat */
+  --thumb-h: 120px;
+  --output-h: 240px; /* a `! <cmd>` output before it scrolls */
 
   /* Shape */
   --radius-0: 0;
