@@ -72,6 +72,8 @@ export interface PaletteContext {
   mac: boolean;
   queue: readonly Waiting[];
   sessions: readonly SessionEntry[];
+  /** Session ids in the order they were shown, most recent first; the one shown now comes first. */
+  visited: readonly string[];
   /** The selected session's id, for its Review tab; null with none selected. */
   session: string | null;
   sessionName(id: string): string;
@@ -90,6 +92,21 @@ export interface PaletteContext {
 }
 
 /**
+ * The sessions to jump to, the one shown before this one first: the others shown most recent first, then those never
+ * shown in sidebar order, and the one shown now last, since jumping to it goes nowhere.
+ */
+function recentFirst(sessions: readonly SessionEntry[], visited: readonly string[]): SessionEntry[] {
+  const [now, ...before] = visited;
+  const rank = (s: SessionEntry) => {
+    if (s.id === now) return Number.MAX_SAFE_INTEGER;
+    const at = before.indexOf(s.id);
+    return at === -1 ? before.length : at;
+  };
+  // Array sort is stable, so sessions of the same rank keep the sidebar's order.
+  return [...sessions].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * Every item the palette lists: the cards that wait, the sessions, past sessions' screens and decision records (each
  * reopening its session), the window's commands with their keys, then every Settings row, which opens Settings
  * searching for that row.
@@ -102,14 +119,18 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     detail: c.sessionName(w.sessionId),
     run: () => c.openCard(w),
   }));
-  const sessions = c.sessions.map((s, i) => ({
-    id: `session-${s.id}`,
-    group: "Sessions" as const,
-    label: s.name,
-    detail: `${s.status} · ${s.path}`,
-    ...(i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
-    run: () => c.select(s.id),
-  }));
+  const sessions = recentFirst(c.sessions, c.visited).map((s) => {
+    // ⌘1–9 follow the sidebar's order, whatever order the palette lists them in.
+    const i = c.sessions.indexOf(s);
+    return {
+      id: `session-${s.id}`,
+      group: "Sessions" as const,
+      label: s.name,
+      detail: `${s.status} · ${s.path}`,
+      ...(i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
+      run: () => c.select(s.id),
+    };
+  });
   const records = c.records.map((r) => ({
     id: r.id,
     group: "Screens and decisions" as const,
