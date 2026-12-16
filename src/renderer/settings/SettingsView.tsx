@@ -5,6 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
+import { USAGE_WARNINGS } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
@@ -89,6 +90,26 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: "needs-you",
+    title: "Needs you & alerts",
+    groups: [
+      {
+        title: "Usage",
+        rows: [
+          {
+            key: "usageWarning",
+            label: "Warn about usage at",
+            note: "The footer's 5-hour and weekly meters turn amber past this. Your plan's own warning shows either way.",
+            options: [
+              { value: "off", label: "Off" },
+              ...USAGE_WARNINGS.map((n) => ({ value: String(n), label: `${n}%` })),
+            ],
+          },
+        ],
+      },
+    ],
+  },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
   {
     id: "keyboard",
@@ -120,6 +141,7 @@ const NOT_SET = "";
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
   if (key === "systemJump") return { value: settings.systemJump ? "on" : "off" };
+  if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }
