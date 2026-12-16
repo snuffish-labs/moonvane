@@ -385,13 +385,10 @@ function PostFoot({
       {posting && (
         <PostSheet
           pull={pull}
-          comments={current.map(({ path, line, removed, text }) => ({ path, line, removed, text }))}
+          comments={current}
           older={drafts.length - current.length}
           post={post}
-          onPosted={(n) => {
-            const gone = new Set(current.slice(0, n));
-            setDrafts(drafts.filter((d) => !gone.has(d)));
-          }}
+          onPosted={(gone) => setDrafts(drafts.filter((d) => !gone.includes(d)))}
           onClose={() => {
             setPosting(false);
             refocus();

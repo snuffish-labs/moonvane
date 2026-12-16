@@ -22,16 +22,16 @@ const staying = (n: number) =>
   n === 1 ? "1 comment from an earlier push stays a draft" : `${n} comments from an earlier push stay drafts`;
 
 /**
- * Mounted while open. `comments` are the drafts written on the pull request's current push; `older` counts the ones
- * written on an earlier push, which stay drafts. `onPosted(n)` gets how many of `comments`, from the first, went out,
- * whether or not the post finished, so they stop being drafts.
+ * Mounted while open. `comments` are the drafts written on the pull request's current push, as they were when it
+ * opened; `older` counts the ones written on an earlier push, which stay drafts. `onPosted` gets the comments that went
+ * out, whether or not the post finished, so they stop being drafts.
  */
-export function PostSheet(props: {
+export function PostSheet<C extends PostComment>(props: {
   pull: { id: number; title: string };
-  comments: PostComment[];
+  comments: C[];
   older: number;
   post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
-  onPosted: (n: number) => void;
+  onPosted: (posted: C[]) => void;
   onClose: () => void;
 }) {
   const { pull, comments, older, post, onPosted, onClose } = props;
@@ -45,10 +45,13 @@ export function PostSheet(props: {
     if (vote === null || posting) return;
     setPosting(true);
     setError(null);
-    post(left, vote).then(
+    post(
+      left.map(({ path, line, removed, text }) => ({ path, line, removed, text })),
+      vote,
+    ).then(
       (outcome) => {
         setPosting(false);
-        if (outcome.posted > 0) onPosted(outcome.posted);
+        if (outcome.posted > 0) onPosted(left.slice(0, outcome.posted));
         setLeft(left.slice(outcome.posted));
         if (outcome.error === null) onClose();
         else setError(outcome.error);
