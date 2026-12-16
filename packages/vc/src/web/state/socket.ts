@@ -9,8 +9,8 @@ export type Socket = {
   onerror: (() => void) | null;
 };
 
-/** What Klådler's preload gives the page: a way to ask main for a port to the session. */
-export type KladlerBridge = { connect(): void };
+/** What Klådler's preload gives the page: a way to ask main for a port to a session (its first one when no id). */
+export type KladlerBridge = { connect(id?: string): void };
 
 /** The message the preload posts with the port, once main has sent it. */
 export const PORT_MESSAGE = "kladler:session-port";
@@ -36,7 +36,7 @@ function onPortMessage(e: MessageEvent): void {
  * text as the WebSocket. It opens when the port arrives, and closes when main refuses (null), when the session's end
  * goes, or when the caller closes it; the session then drops the tab. A port that comes after close is closed too.
  */
-function portSocket(bridge: KladlerBridge): Socket {
+function portSocket(bridge: KladlerBridge, id: string | undefined): Socket {
   let port: MessagePort | null = null;
   let state = 0;
   const end = (): void => {
@@ -70,13 +70,13 @@ function portSocket(bridge: KladlerBridge): Socket {
   if (!listening) addEventListener("message", onPortMessage);
   listening = true;
   // After the caller has set its handlers: the port may come back before this function returns.
-  queueMicrotask(() => bridge.connect());
+  queueMicrotask(() => bridge.connect(id));
   return s;
 }
 
-/** The session's socket: the port Klådler's main process hands this window. */
-export function dialSession(): Socket {
+/** Session `id`'s socket (the first session's without one): the port Klådler's main process hands this window. */
+export function dialSession(id?: string): Socket {
   const bridge = (window as { kladler?: KladlerBridge }).kladler;
   if (!bridge) throw new Error("vc's session view runs only in Klådler's window: window.kladler is missing.");
-  return portSocket(bridge);
+  return portSocket(bridge, id);
 }

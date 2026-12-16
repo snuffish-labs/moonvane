@@ -1,4 +1,5 @@
 import type { SessionState } from "visual-companion/session-view";
+import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 
 /** What a session row says about its session: the ring and the word beside it. */
@@ -40,4 +41,11 @@ export function shortPath(cwd: string): string {
 /** The folder's own name, which names the session until sessions can be renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
+}
+
+/** A session's row from main's view of its process and, once it runs, its own state. */
+export function rowStatus(process: SessionInfo["state"], state: SessionState): SessionStatus {
+  if (process === "stopped") return { ring: "idle", status: "Stopped" };
+  if (process === "starting") return { ring: "idle", status: "Starting" };
+  return statusOf(state);
 }
