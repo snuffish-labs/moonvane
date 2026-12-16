@@ -91,6 +91,13 @@ const bridge: KladlerBridge = {
         ipcRenderer.off("pulls:changed", listener);
       };
     },
+    diff: (pull) =>
+      ipcRenderer.invoke("pulls:diff", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
+    lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
