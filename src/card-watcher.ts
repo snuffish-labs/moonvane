@@ -1,6 +1,11 @@
 // Klådler: the main process's view of a session's open cards, over the port of the utilityProcess it runs in.
 
-import type { AnswerMsg, Card, HostMsg, MainMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, Card, HostMsg, MainMsg, WaitingScreen } from "@kladler/core/protocol";
+
+/** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
+export type ScreenAsk = WaitingScreen & { kind: "screen" };
+/** Whatever waits on the user in a session: a card it answers in Klådler, or a screen it answers in vc's stage. */
+export type Ask = Card | ScreenAsk;
 
 /** The part of a session's utilityProcess the watcher uses: Electron's `UtilityProcess` and a test fake both fit. */
 export type CardPort = {
@@ -10,9 +15,9 @@ export type CardPort = {
 };
 
 export type CardEvents = {
-  /** A card opened that this watcher had not seen (the first list's cards count too). */
-  opened(card: Card): void;
-  /** A card was answered here or in the window, or denied by the session. */
+  /** A card or screen opened that this watcher had not seen (the first list's count too). */
+  opened(ask: Ask): void;
+  /** A card was answered here or in the window, or denied by the session; or a screen closed. */
   closed(id: string): void;
   /** How many cards are open now, after each change. */
   count?(n: number): void;
@@ -23,13 +28,52 @@ function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
 }
 
+const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
+
+/** A waiting screen from the session host, checked where it enters; null when it isn't one. */
+function screenOf(v: unknown): WaitingScreen | null {
+  if (typeof v !== "object" || v === null) return null;
+  const s = v as Record<string, unknown>;
+  const { id, file, asker, confidence, openedAt } = s;
+  if (typeof id !== "string" || typeof file !== "string" || typeof asker !== "string") return null;
+  if (typeof openedAt !== "number" || !CONFIDENCES.includes(confidence)) return null;
+  return { id, file, asker, confidence: confidence as WaitingScreen["confidence"], openedAt };
+}
+
+/** A list of waiting screens, or null when any of it isn't one. */
+function screensOf(v: unknown): WaitingScreen[] | null {
+  if (!Array.isArray(v)) return null;
+  const screens = v.map(screenOf);
+  return screens.every((s) => s !== null) ? (screens as WaitingScreen[]) : null;
+}
+
+/** A message about the screens that wait, checked where it enters; null when it isn't a whole one. */
+function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "screens") {
+    const screens = screensOf(m.screens);
+    return screens && { type: "screens", screens };
+  }
+  if (m.type === "screen") {
+    const screen = screenOf(m.screen);
+    return screen && { type: "screen", screen };
+  }
+  return typeof m.id === "string" ? { type: "screen-closed", id: m.id } : null;
+}
+
+/** A card message: all open cards, one opened, or one closed; null when its fields are wrong. */
+function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "cards") return Array.isArray(m.cards) ? { type: "cards", cards: m.cards as Card[] } : null;
+  if (m.type === "card")
+    return typeof m.card === "object" && m.card !== null ? { type: "card", card: m.card as Card } : null;
+  return typeof m.id === "string" ? { type: "card-closed", id: m.id } : null;
+}
+
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
-  if (m.type === "cards" && Array.isArray(m.cards)) return { type: "cards", cards: m.cards as Card[] };
-  if (m.type === "card" && typeof m.card === "object" && m.card !== null) return { type: "card", card: m.card as Card };
-  if (m.type === "card-closed" && typeof m.id === "string") return { type: "card-closed", id: m.id };
+  if (m.type === "cards" || m.type === "card" || m.type === "card-closed") return cardMsgOf(m);
+  if (m.type === "screens" || m.type === "screen" || m.type === "screen-closed") return screenMsgOf(m);
   if (m.type === "ready") return { type: "ready" };
   if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
   if (m.type === "turn") return { type: "turn" };
@@ -57,6 +101,7 @@ export function answerMsgOf(data: unknown): AnswerMsg | null {
  */
 export class CardWatcher {
   private open = new Map<string, Card>();
+  private screens = new Map<string, ScreenAsk>();
 
   constructor(
     private port: CardPort,
@@ -64,7 +109,10 @@ export class CardWatcher {
     private onBadMessage: (data: unknown) => void,
   ) {
     port.on("message", (data) => this.onMessage(data));
-    port.on("exit", () => this.reset([]));
+    port.on("exit", () => {
+      this.reset([]);
+      this.resetScreens([]);
+    });
   }
 
   get cards(): Card[] {
@@ -88,6 +136,28 @@ export class CardWatcher {
     else if (msg.type === "cards") this.reset(msg.cards);
     else if (msg.type === "card") this.add(msg.card);
     else if (msg.type === "card-closed") this.remove(msg.id);
+    else if (msg.type === "screens") this.resetScreens(msg.screens);
+    else if (msg.type === "screen") this.addScreen(msg.screen);
+    else if (msg.type === "screen-closed") this.removeScreen(msg.id);
+  }
+
+  /** As for cards: the list is the whole set. */
+  private resetScreens(screens: WaitingScreen[]): void {
+    const ids = new Set(screens.map((s) => s.id));
+    for (const id of [...this.screens.keys()]) if (!ids.has(id)) this.removeScreen(id);
+    for (const s of screens) this.addScreen(s);
+  }
+
+  /** A screen updated in place comes again under its id: the first stays. */
+  private addScreen(screen: WaitingScreen): void {
+    if (this.screens.has(screen.id)) return;
+    const ask: ScreenAsk = { ...screen, kind: "screen" };
+    this.screens.set(screen.id, ask);
+    this.events.opened(ask);
+  }
+
+  private removeScreen(id: string): void {
+    if (this.screens.delete(id)) this.events.closed(id);
   }
 
   /** A list is the whole set: cards it lacks closed meanwhile. */

@@ -86,7 +86,7 @@ describe("the Settings window", () => {
     expect(onAbout).toHaveBeenCalledOnce();
   });
 
-  it("shows the theme in Appearance and saves a pick as it is made", async () => {
+  it("shows the theme and text size in Appearance and saves a pick as it is made", async () => {
     const onChange = view();
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();
     expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
@@ -94,6 +94,9 @@ describe("the Settings window", () => {
     );
     fireEvent.click(screen.getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
+    expect(checked("Default")).toEqual([true]);
+    fireEvent.click(screen.getByText("Large"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {
@@ -278,6 +281,7 @@ describe("the Settings window", () => {
         path: "/home/me/shop-api",
         name: "shop-api",
         lastUsed: now,
+        sessions: 1,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },
@@ -287,12 +291,14 @@ describe("the Settings window", () => {
         path: "/home/me/web",
         name: "web",
         lastUsed: now - 3 * 3_600_000,
+        sessions: 1,
         overrides: { model: null, defaultMode: null },
       },
       {
         path: "/home/me/broken",
         name: "broken",
         lastUsed: now,
+        sessions: 1,
         overrides: { error: "settings.json is not an object" },
       },
     ];
@@ -325,6 +331,7 @@ describe("the Settings window", () => {
         path: "/home/me/shop-api",
         name: "shop-api",
         lastUsed: Date.now(),
+        sessions: 1,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },

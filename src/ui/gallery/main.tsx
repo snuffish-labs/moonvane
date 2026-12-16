@@ -241,9 +241,9 @@ function GalleryNewSession() {
       <NewSessionSheet
         open={open}
         recent={[
-          { path: "~/Projects/shop", name: "shop", lastUsed: 3 },
-          { path: "~/Projects/kladler", name: "kladler", lastUsed: 2 },
-          { path: "~/Projects/payments-api", name: "payments-api", lastUsed: 1 },
+          { path: "~/Projects/shop", name: "shop", lastUsed: 3, sessions: 1 },
+          { path: "~/Projects/kladler", name: "kladler", lastUsed: 2, sessions: 1 },
+          { path: "~/Projects/payments-api", name: "payments-api", lastUsed: 1, sessions: 1 },
         ]}
         pickFolder={async () => "~/Projects/new-idea"}
         onStart={async () => setOpen(false)}
@@ -595,8 +595,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           covered={false}
           now={HOME_NOW}
           recent={[
-            { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000 },
-            { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000 },
+            { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
+            { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000, sessions: 1 },
           ]}
           pickFolder={async () => null}
           onStart={async () => undefined}
@@ -696,6 +696,18 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               ],
             },
           },
+          {
+            sessionId: "1",
+            since: HOME_NOW - 11 * 60_000,
+            card: {
+              kind: "screen",
+              id: "sc",
+              file: "account-header-v3.html",
+              asker: "Main",
+              confidence: "medium",
+              openedAt: HOME_NOW - 11 * 60_000,
+            },
+          },
         ]}
         sending={[
           {
@@ -711,6 +723,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
         now={HOME_NOW}
+        onShowSession={() => undefined}
         filter={needsFilter}
         onFilter={setNeedsFilter}
       />

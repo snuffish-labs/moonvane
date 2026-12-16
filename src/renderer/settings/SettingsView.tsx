@@ -87,6 +87,21 @@ export const SECTIONS: Section[] = [
           },
         ],
       },
+      {
+        title: "Type",
+        rows: [
+          {
+            key: "textSize",
+            label: "Text size",
+            note: "Scales the whole window, chat and panes.",
+            options: [
+              { value: "small", label: "Small" },
+              { value: "default", label: "Default" },
+              { value: "large", label: "Large" },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -232,6 +247,7 @@ const NOT_SET = "";
 /** A row's value, or why it can't be shown. */
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
+  if (key === "textSize") return { value: settings.textSize };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if ("error" in settings.claude) return { error: settings.claude.error };

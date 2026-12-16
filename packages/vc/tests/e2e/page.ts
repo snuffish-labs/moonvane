@@ -71,7 +71,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     // Main's one session, which is the Hub's; vc's tests start no others.
     sessions(fn) { fn([{ id: "1", cwd: ${JSON.stringify(hub.context.cwd)}, state: "running", startedAt: Date.now() }]); return () => {}; },
     // The New session sheet: its one recent folder is the Hub's, and "starting" it gives back the Hub's session.
-    recentFolders: async () => [{ path: ${JSON.stringify(hub.context.cwd)}, name: "project", lastUsed: Date.now() }],
+    recentFolders: async () => [{ path: ${JSON.stringify(hub.context.cwd)}, name: "project", lastUsed: Date.now(), sessions: 1 }],
     pickFolder: async () => null,
     claudeDefaultMode: async () => null,
     start: async () => "1",

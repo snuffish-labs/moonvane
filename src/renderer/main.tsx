@@ -453,6 +453,7 @@ function App({ views }: { views: SessionViews }) {
           filter={filter}
           onFilter={setFilter}
           sessionName={sessionName}
+          onShowSession={setPicked}
           now={now}
         />
       )}

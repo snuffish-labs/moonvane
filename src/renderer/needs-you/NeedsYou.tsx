@@ -1,23 +1,52 @@
-import type { Card, CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
+import type { Ask, ScreenAsk } from "../../card-watcher.js";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
+import { Card } from "../../ui/components/Card.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import { typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
-/** A card's one line when it is folded: what it asks. */
-export function summaryOf(card: Card): string {
+/** A card's one line when it is folded: what it asks; a screen's file. */
+export function summaryOf(card: Ask): string {
+  if (card.kind === "screen") return card.file;
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";
   return card.questions[0]?.question ?? "Question";
 }
 
 /** What a card asks for, as its row and the open card's head name it (board C-queue). */
-const KIND: Record<Card["kind"], string> = { question: "Question", approval: "Approve", trust: "Trust" };
+const KIND: Record<Ask["kind"], string> = {
+  question: "Question",
+  approval: "Approve",
+  trust: "Trust",
+  screen: "Screen",
+};
+
+/**
+ * A screen that waits in vc (board G-Needs): who asked and how sure Claude is. Its pick, comments and drawings
+ * happen on the screen itself, so the card opens its session.
+ */
+function ScreenView({ screen, onOpen }: { screen: ScreenAsk; onOpen: () => void }) {
+  return (
+    <Card label={screen.file}>
+      <p className="kd-card-note">
+        {screen.asker}
+        {screen.confidence && ` · ${screen.confidence} confidence`}
+      </p>
+      <p className="kd-card-note">Pick on the screen in its session: comment, draw or compare there.</p>
+      <footer className="kd-card-actions">
+        <Button variant="primary" kbd="↵" onClick={onOpen}>
+          Open in session
+        </Button>
+      </footer>
+    </Card>
+  );
+}
 
 /** Needs you's keys, as the row under the cards lists them. */
 const LEGEND: [string[], string][] = [
@@ -25,6 +54,7 @@ const LEGEND: [string[], string][] = [
   [["1–9"], "pick"],
   [["⌘↵"], "answer"],
   [["S"], "skip"],
+  [["↵"], "open session"],
   [["U"], "undo"],
   [["⇧R"], "accept recommended"],
 ];
@@ -34,12 +64,20 @@ const FILTERS = [
   { value: "all", label: "All" },
   { value: "questions", label: "Questions" },
   { value: "approvals", label: "Approvals" },
+  { value: "screens", label: "Screens" },
 ] as const;
 export type Filter = (typeof FILTERS)[number]["value"];
 
+/** Which chip a card falls under. */
+const CHIP: Record<Ask["kind"], Filter> = {
+  question: "questions",
+  approval: "approvals",
+  trust: "approvals",
+  screen: "screens",
+};
+
 /** Whether the filter shows the card. */
-export const fits = (card: Card, filter: Filter) =>
-  filter === "all" || (card.kind === "question") === (filter === "questions");
+export const fits = (card: Ask, filter: Filter) => filter === "all" || CHIP[card.kind] === filter;
 
 /** The cards the filter shows, in the queue's order. */
 function filtered(queue: readonly Waiting[], filter: Filter): readonly Waiting[] {
@@ -89,6 +127,8 @@ interface NeedsYouProps {
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
+  /** Shows a session: where a screen in the queue is picked. */
+  onShowSession: (sessionId: string) => void;
   /** The window's clock, for how long each card has waited. */
   now: number;
   /** A sheet is open over the view: its keys are the sheet's. */
@@ -122,6 +162,7 @@ export function NeedsYou(props: NeedsYouProps) {
     answer,
     undo,
     sessionName,
+    onShowSession,
     now,
     covered = false,
     filter,
@@ -152,6 +193,9 @@ export function NeedsYou(props: NeedsYouProps) {
         if (newest !== undefined) undo(newest);
       },
     };
+    // ↵ opens the session of a screen; on a card, Enter stays the focused button's.
+    const screen = current?.card.kind === "screen" ? current : undefined;
+    if (screen) keys.Enter = () => onShowSession(screen.sessionId);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
       // A held key would undo one answer after another, or run through the cards.
@@ -161,7 +205,7 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered]);
+  }, [shown, current, after, newest, onOpen, undo, covered, onShowSession]);
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <header className="kd-needs-head">
@@ -198,7 +242,7 @@ export function NeedsYou(props: NeedsYouProps) {
         </div>
       ))}
       {queue.length === 0 && sending.length === 0 && (
-        <p className="kd-needs-empty">Nothing needs you. Questions and approvals land here.</p>
+        <p className="kd-needs-empty">Nothing needs you. Questions, approvals and screens land here.</p>
       )}
       {queue.length > 0 && shown.length === 0 && (
         <p className="kd-needs-empty">Nothing here. {queue.length} waiting under All.</p>
@@ -213,7 +257,11 @@ export function NeedsYou(props: NeedsYouProps) {
               </span>
               <span className="kd-needs-age">{waited(item)}</span>
             </p>
-            <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
+            {item.card.kind === "screen" ? (
+              <ScreenView screen={item.card} onOpen={() => onShowSession(item.sessionId)} />
+            ) : (
+              <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
+            )}
             {shown.length > 1 && (
               <div className="kd-needs-actions">
                 <Button variant="secondary" kbd="S" onClick={skip}>

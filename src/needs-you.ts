@@ -2,10 +2,13 @@
 // it came. No Electron import here, so Vitest runs it in plain Node.
 
 import type { AnswerMsg, Card } from "@kladler/core/protocol";
-import { type CardPort, CardWatcher } from "./card-watcher.js";
+import { type Ask, type CardPort, CardWatcher } from "./card-watcher.js";
 
-/** One card waiting on the user, the session it blocks, and when it joined the queue (ms since the epoch). */
-export type Waiting = { sessionId: string; card: Card; since: number };
+/**
+ * One card or screen waiting on the user, the session it blocks, and since when (ms since the epoch): when a card
+ * joined the queue, or when a screen opened in vc.
+ */
+export type Waiting = { sessionId: string; card: Ask; since: number };
 
 /**
  * How long an answer from the window waits in the outbox before it leaves, so Undo can take it back
@@ -47,7 +50,9 @@ export class NeedsYou {
     const watcher: CardWatcher = new CardWatcher(
       port,
       {
-        opened: (card) => this.current(sessionId, watcher) && this.add({ sessionId, card, since: Date.now() }),
+        opened: (card) =>
+          this.current(sessionId, watcher) &&
+          this.add({ sessionId, card, since: card.kind === "screen" ? card.openedAt : Date.now() }),
         closed: (id) => this.current(sessionId, watcher) && this.remove(sessionId, id),
       },
       (data) => this.current(sessionId, watcher) && this.onBadMessage(sessionId, data),

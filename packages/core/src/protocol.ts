@@ -55,7 +55,23 @@ export type HostMsg =
   | { type: "turn" }
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
-  | { type: "spent"; usd: number };
+  | { type: "spent"; usd: number }
+  /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
+  | { type: "screens"; screens: WaitingScreen[] }
+  | { type: "screen"; screen: WaitingScreen }
+  | { type: "screen-closed"; id: string };
+
+/**
+ * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or
+ * "Subagent · <its description>"), how sure Claude is of its recommendation, and when it opened (ms since the epoch).
+ */
+export type WaitingScreen = {
+  id: string;
+  file: string;
+  asker: string;
+  confidence: "high" | "medium" | "low" | null;
+  openedAt: number;
+};
 /**
  * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.
@@ -196,8 +212,11 @@ export type StoredSession = {
   gitBranch: string | null;
 };
 
-/** A folder Claude Code worked in: its path, its last part as the name, and when it was last used (ms). */
-export type RecentFolder = { path: string; name: string; lastUsed: number };
+/**
+ * A folder Claude Code worked in: its path, its last part as the name, when it was last used (ms), and how many of
+ * Claude Code's sessions it has.
+ */
+export type RecentFolder = { path: string; name: string; lastUsed: number; sessions: number };
 
 /** One message of a past session's preview, as plain text. */
 export type PreviewLine = { role: "user" | "assistant"; text: string };

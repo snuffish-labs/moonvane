@@ -1,6 +1,6 @@
-import type { AnswerMsg, HostMsg } from "@kladler/core/protocol";
+import type { AnswerMsg, HostMsg, WaitingScreen } from "@kladler/core/protocol";
 import type { Client, Hub } from "./session/hub.js";
-import { CAPS, type ServerMsg } from "../shared/protocol.js";
+import { CAPS, type ScreenCard, type ServerMsg } from "../shared/protocol.js";
 
 /** A port Klådler's main process hands the session for its window (Electron's MessagePortMain), or a test's stand-in. */
 export type TabPort = {
@@ -16,17 +16,42 @@ export type HostPort = {
   on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
 };
 
+/** A screen that waits for the user, as Needs you lists it; null for one shown without waiting (no asker). */
+function waitingOf(card: ScreenCard): WaitingScreen | null {
+  if (!card.asker) return null;
+  const { kind, label } = card.asker;
+  return {
+    id: card.id,
+    file: card.file,
+    asker: kind === "main" ? "Main" : `Subagent${label ? ` · ${label}` : ""}`,
+    confidence: card.confidence ?? null,
+    openedAt: card.openedAt ?? Date.now(),
+  };
+}
+
 /**
- * The messages of the Hub's stream that Klådler's main process reads: cards, the session's id and the start of each
- * turn (the session turning busy); null for the rest.
+ * The messages of the Hub's stream that Klådler's main process reads: cards, the screens that wait for the user, the
+ * session's id and the start of each turn (the session turning busy); none for the rest.
  */
-function hostMsgOf(msg: ServerMsg): HostMsg | null {
-  if (msg.type === "hello") return { type: "cards", cards: msg.cards };
-  if (msg.type === "context") return msg.context.sessionId ? { type: "session", id: msg.context.sessionId } : null;
-  if (msg.type === "card") return { type: "card", card: msg.card };
-  if (msg.type === "card-closed") return { type: "card-closed", id: msg.id };
-  if (msg.type === "busy") return msg.busy ? { type: "turn" } : null;
-  return null;
+function hostMsgsOf(msg: ServerMsg): HostMsg[] {
+  if (msg.type === "hello") {
+    const screens = msg.openScreens.flatMap((c) => waitingOf(c) ?? []);
+    return [
+      { type: "cards", cards: msg.cards },
+      { type: "screens", screens },
+    ];
+  }
+  if (msg.type === "context") return msg.context.sessionId ? [{ type: "session", id: msg.context.sessionId }] : [];
+  if (msg.type === "card") return [{ type: "card", card: msg.card }];
+  if (msg.type === "card-closed") return [{ type: "card-closed", id: msg.id }];
+  // A screen updated in place comes again: main keeps the first.
+  if (msg.type === "screen") {
+    const screen = waitingOf(msg.screen);
+    return screen ? [{ type: "screen", screen }] : [];
+  }
+  if (msg.type === "screen-closed") return [{ type: "screen-closed", id: msg.id }];
+  if (msg.type === "busy") return msg.busy ? [{ type: "turn" }] : [];
+  return [];
 }
 
 /** An answer from main, checked where it enters; null when the message is not one. */
@@ -82,8 +107,7 @@ export function connectHostPort(hub: Hub, port: HostPort): void {
   let reported = 0;
   const client: Client = {
     send: (msg) => {
-      const out = hostMsgOf(msg);
-      if (out) port.postMessage(out);
+      for (const out of hostMsgsOf(msg)) port.postMessage(out);
       if (msg.type !== "usage" || msg.usage.costUsd === reported) return;
       const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
       reported = msg.usage.costUsd;

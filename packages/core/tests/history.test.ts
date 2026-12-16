@@ -165,14 +165,19 @@ describe("history.ts historyPreview", () => {
 describe("history.ts recentFolders", () => {
   const s = (cwd: string, lastModified: number) => ({ sessionId: "x", title: "t", cwd, lastModified, gitBranch: null });
 
-  it("lists each folder once, newest first, leaves out folders that are gone, and stops at the limit", () => {
+  it("lists each folder once with its session count, newest first, leaves out gone folders and stops at the limit", () => {
     const sessions = [s("/w/a", 1), s("/w/b", 5), s("/w/gone", 9), s("/w/a", 7), s("/w/c", 3)];
     const exists = (p: string) => p !== "/w/gone";
     expect(recentFolders(sessions, exists, 10)).toEqual([
-      { path: "/w/a", name: "a", lastUsed: 7 },
-      { path: "/w/b", name: "b", lastUsed: 5 },
-      { path: "/w/c", name: "c", lastUsed: 3 },
+      { path: "/w/a", name: "a", lastUsed: 7, sessions: 2 },
+      { path: "/w/b", name: "b", lastUsed: 5, sessions: 1 },
+      { path: "/w/c", name: "c", lastUsed: 3, sessions: 1 },
     ]);
     expect(recentFolders(sessions, exists, 2).map((f) => f.path)).toEqual(["/w/a", "/w/b"]);
+  });
+
+  it("leaves out folders other tools run Claude Code in, named by a dash and a number, but keeps hidden ones", () => {
+    const sessions = [s("/u/obs/-2233", 9), s("/u/.dotfiles", 8), s("/u/Projects/shop", 1)];
+    expect(recentFolders(sessions, () => true, 10).map((f) => f.path)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
   });
 });

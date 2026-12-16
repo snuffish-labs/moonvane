@@ -7,8 +7,8 @@ afterEach(cleanup);
 
 const NOW = 1_000_000_000;
 const recent = [
-  { path: "/home/me/Projects/kladler", name: "kladler", lastUsed: NOW - 3_600_000 },
-  { path: "/home/me/dotfiles", name: "dotfiles", lastUsed: NOW - 2 * 86_400_000 },
+  { path: "/home/me/Projects/kladler", name: "kladler", lastUsed: NOW - 3_600_000, sessions: 1 },
+  { path: "/home/me/dotfiles", name: "dotfiles", lastUsed: NOW - 2 * 86_400_000, sessions: 1 },
 ];
 
 function home(

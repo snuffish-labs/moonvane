@@ -33,15 +33,22 @@ const projects: Project[] = [
     path: "/home/me/Projects/shop-api",
     name: "shop-api",
     lastUsed: 0,
+    sessions: 1,
     overrides: { model: { value: "sonnet", file: "settings.local.json" }, defaultMode: null },
   },
-  { path: "/home/me/Projects/kladler", name: "kladler", lastUsed: 0, overrides: { model: null, defaultMode: null } },
+  {
+    path: "/home/me/Projects/kladler",
+    name: "kladler",
+    lastUsed: 0,
+    sessions: 1,
+    overrides: { model: null, defaultMode: null },
+  },
 ];
 
 /** Main's side of `window.kladler` for the Settings page: these answers, and nothing changes. */
 const stub = `(() => {
   const settings = ${JSON.stringify(settings)};
-  const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000 }));
+  const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
   window.kladler = {
     settings: {
       onChange(fn) { fn(settings); return () => {}; },
