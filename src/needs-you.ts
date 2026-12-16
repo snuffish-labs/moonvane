@@ -99,13 +99,12 @@ export class NeedsYou {
 
   /**
    * Puts an answer in the outbox and says how long it waits there, in ms; null when its card no longer waits. With no
-   * wait it leaves at once.
+   * wait it still passes through the outbox, so the card folds at once and a second answer to it is refused.
    */
   hold(sessionId: string, msg: AnswerMsg): number | null {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
     if (!item || this.held.has(msg.id)) return null;
     const wait = this.outboxMs();
-    if (wait === 0) return this.answer(sessionId, msg) ? 0 : null;
     this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
     this.changed();
     return wait;

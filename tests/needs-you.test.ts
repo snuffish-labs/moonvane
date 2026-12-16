@@ -195,6 +195,8 @@ describe("the outbox", () => {
   it("sends at once, with no undo, when the undo window is off", () => {
     const { q, port, sending } = held(0);
     expect(q.hold("s1", msg("x"))).toBe(0);
+    expect(q.hold("s1", msg("x"))).toBeNull();
+    vi.advanceTimersByTime(0);
     expect(port.sent).toEqual([msg("x")]);
     expect(sending()).toEqual([]);
     expect(q.undo("x")).toBe(false);
