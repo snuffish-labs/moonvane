@@ -80,6 +80,7 @@ import {
   type Settings,
   themeSource,
   writeSettings,
+  zoomFactor,
 } from "./settings.js";
 import {
   devOpsSyncPath,
@@ -930,6 +931,11 @@ app.on("before-quit", (e) => {
   devOpsSync.stop();
 });
 
+// Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
+// window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
+app.on("browser-window-created", (_, w) => {
+  w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+});
 app.on("activate", () => showWindow());
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
@@ -1044,7 +1050,7 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-/** Writes Klådler's settings with `change`, and applies the theme and ⌥⌘J. Call it in `inTurn`. */
+/** Writes Klådler's settings with `change`, and applies the theme, text size and ⌥⌘J. Call it in `inTurn`. */
 async function saveSettings(change: Partial<Settings>): Promise<void> {
   const next = { ...settings, ...change };
   // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
@@ -1057,6 +1063,9 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
   if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? needsYou.waiting.length : 0);
   if (change.statusRing !== undefined) applyStatusRing();
+  if (change.textSize !== undefined) {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+  }
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
 }
 
