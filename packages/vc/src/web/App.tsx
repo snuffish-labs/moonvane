@@ -215,7 +215,6 @@ function Rail(props: {
           starters: STARTERS,
           cards: state.cards,
           answer,
-          question: (card) => <QuestionPrompt key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />,
           subagents,
         })}
       </div>

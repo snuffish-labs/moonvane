@@ -172,17 +172,8 @@ export function screenOrigin(url: string, base = typeof location === "undefined"
   return new URL(url, base).origin;
 }
 
-export const PREVIEW_SANDBOX = "";
-
-/** Question previews: no scripts, no network, inline styles and data: images only. */
-export function previewDoc(html: string): string {
-  return (
-    '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">" +
-    "<style>body{margin:0;padding:8px;font:12px system-ui,sans-serif;background:#fff;color:#1d1d1f}</style>" +
-    `</head><body>${html}</body></html>`
-  );
-}
+// Question previews live in the core, so Klådler's question card frames them the same way.
+export { PREVIEW_SANDBOX, previewDoc } from "@kladler/core/protocol";
 
 // ---- The Live pane: the user's own app, framed through the live port with the live runtime added.
 // The app's scripts share the page with that runtime, so they could post these too; the pane accepts

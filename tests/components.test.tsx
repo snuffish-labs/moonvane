@@ -68,6 +68,21 @@ describe("QuestionCard", () => {
   });
 });
 
+describe("QuestionCard in the chat", () => {
+  it("has no Skip without onSkip", () => {
+    render(<QuestionCard session="kladler" question="Where to start?" options={options} onAnswer={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+  });
+
+  it("answers with the Other text alone once it is filled", () => {
+    const { answer, onAnswer } = question({ other: true });
+    fireEvent.click(screen.getByLabelText(/Spark first/));
+    fireEvent.change(screen.getByLabelText("Other answer"), { target: { value: "  Both at once " } });
+    fireEvent.click(answer());
+    expect(onAnswer).toHaveBeenCalledWith(["Both at once"]);
+  });
+});
+
 describe("Button", () => {
   it("shows its shortcut as a key chip, as the last child", () => {
     const html = renderToStaticMarkup(
