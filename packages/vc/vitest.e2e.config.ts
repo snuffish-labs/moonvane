@@ -1,7 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-/** End-to-end tests: the real server and web build in headless Chrome (`npm run test:e2e`, after `npm run build`). */
+/**
+ * End-to-end tests: vc's real server with Klådler's page in headless Chrome (`npm run test:e2e`, after `npm run build`
+ * here and at the repository root).
+ */
 export default defineConfig({
   // Tests run @kladler/core from its source, so it needs no build first.
   resolve: {

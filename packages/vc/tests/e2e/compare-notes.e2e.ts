@@ -47,6 +47,6 @@ describe.skipIf(!canRun)("end to end: notes in the compare view", () => {
     expect(text).toMatch(/2\. Boxed an area \d+×\d+ px .*"Too much padding"; covers `#box`; image 1 below/);
     expect(images).toHaveLength(1);
     await expect.poll(() => pane.locator(".compare-sum").textContent()).toBe("Comment or draw on layout-v2.html to send Claude notes");
-    expect(await page.locator(".rail .chat").textContent()).toContain("Closer to the first one");
+    expect(await page.locator(".rail .kd-chat").textContent()).toContain("Closer to the first one");
   });
 });

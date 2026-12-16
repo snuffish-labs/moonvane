@@ -111,7 +111,7 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
     expect(images).toHaveLength(1);
     expect(images[0]!.mimeType).toBe("image/png");
     // The message is in the chat, and the queue and the frame's pins are cleared.
-    await expect.poll(() => page.locator(".rail .chat").textContent()).toContain("Tidy the settings page");
+    await expect.poll(() => page.locator(".rail .kd-chat").textContent()).toContain("Tidy the settings page");
     await expect.poll(() => page.locator(".live-queue li").count()).toBe(0);
     // The app never saw the picks as clicks: still on the settings page, its field empty.
     expect(await f.locator("input[name=name]").inputValue()).toBe("");

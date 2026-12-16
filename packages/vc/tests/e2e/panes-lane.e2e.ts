@@ -83,7 +83,7 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await expect.poll(() => panel.count()).toBe(0);
   });
 
-  it("Question: options are one radio group with working previews; the popover survives focus in the screen and a fold", async () => {
+  it("Question: an in-chat card whose options are radios with sandboxed previews, answered with the pick", async () => {
     app = await openApp();
     const { hub, page } = app;
     void hub.screens.show("first.html", PICK);
@@ -105,42 +105,26 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
       },
       { signal: new AbortController().signal, toolUseID: "t1" } as never,
     );
-    const stub = page.getByRole("button", { name: /Question 1 of 1/ });
-    const dialog = page.getByRole("dialog", { name: "Question" });
-    await expect.poll(() => dialog.count()).toBe(1);
+    // Klådler's question card sits in the chat: one radio per option, each with its preview.
+    const card = page.getByRole("group", { name: /Question · Empty state/ });
+    await expect.poll(() => card.count()).toBe(1);
     // The preview iframes render their markup (sandboxed, no permissions).
     await expect.poll(() => page.frameLocator('iframe[title="Preview: Illustration"]').getByText("preview-one").count()).toBe(1);
     await expect.poll(() => page.frameLocator('iframe[title="Preview: Checklist"]').getByText("preview-two").count()).toBe(1);
     expect(await page.locator('iframe[title="Preview: Checklist"]').getAttribute("sandbox")).toBe("");
 
-    // Arrow keys move between the options and pick them.
-    expect(await checked(app, "Empty state")).toEqual(["false", "false"]);
-    await page.getByRole("radio", { name: /Illustration/ }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => checked(app!, "Empty state")).toEqual(["false", "true"]);
-    expect(await focusedName(app)).toContain("Checklist");
+    // Nothing is preselected; the arrow keys move between the options and pick them, as native radios do.
+    const radios = card.getByRole("radio");
+    const picks = () => radios.evaluateAll((els) => els.map((e) => (e as unknown as { checked: boolean }).checked));
+    expect(await picks()).toEqual([false, false]);
+    await card.getByRole("radio", { name: /Illustration/ }).check();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(picks).toEqual([false, true]);
 
-    // Focus into the screen and a click on it (below the popover, which covers the top of it): the question stays.
+    // A click in the screen leaves the pick; Answer sends it.
     await page.locator("iframe.screen-frame").click({ position: { x: 60, y: 560 } });
-    await page.waitForFunction(`document.activeElement?.tagName === "IFRAME"`);
-    await page.waitForTimeout(300);
-    expect(await dialog.count()).toBe(1);
-
-    // Escape folds it into the stub, and the pick is still there when the stub opens it again.
-    await page.getByRole("radio", { name: /Checklist/ }).focus();
-    await page.keyboard.press("Escape");
-    await expect.poll(() => dialog.count()).toBe(0);
-    expect(await stub.getAttribute("aria-expanded")).toBe("false");
-    expect(await focusedName(app)).toContain("Question 1 of 1");
-    await stub.click();
-    await expect.poll(() => dialog.count()).toBe(1);
-    expect(await checked(app, "Empty state")).toEqual(["false", "true"]);
-
-    // × folds it too; Answer sends the pick.
-    await page.getByRole("button", { name: "Hide the question" }).click();
-    await expect.poll(() => dialog.count()).toBe(0);
-    await stub.click();
-    await page.getByRole("button", { name: "Answer", exact: true }).click();
+    expect(await picks()).toEqual([false, true]);
+    await card.getByRole("button", { name: /Answer/ }).click();
     const r = await answer;
     expect(r).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which empty state?": "Checklist" } } });
   });
