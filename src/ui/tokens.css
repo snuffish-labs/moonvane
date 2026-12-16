@@ -138,6 +138,7 @@
   --preview-h: 160px; /* a question option's preview frame */
   --switch-w: 32px; /* an on/off switch */
   --switch-h: 18px;
+  --dock-tile: 48px; /* Settings' Dock icon picks */
 
   /* Shape */
   --radius-0: 0;
