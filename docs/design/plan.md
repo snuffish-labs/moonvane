@@ -83,7 +83,19 @@ every test green. M1 builds on it.
           - [x] **0d4c2b2. Pasted images.** Paste or drop images: scaled to Claude's limits, shown as removable
             thumbnails, sent with the next message.
         - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
-          stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d.
+          stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d. vc still
+          lays out the window until 0d4d (drawer, phone tabs, the screen's Send sharing the draft), so the column
+          goes into vc's layout through one slot rather than beside it. Two PRs:
+          - **0d4c2c1. The chat log.** The message list from a session's messages (`ClaudeTurn`, `UserMessage`,
+            `SessionNote`), following new output only while the reader is at the bottom, the Working line (the
+            region's one Twinkle spinner, phase, elapsed time and Stop) and the empty chat's starter chips, as
+            Klådler components with tests and gallery entries.
+          - **0d4c2c2. The chat slot.** vc's session view takes a `chat` render function from Klådler, typed in
+            `session-view.api.d.ts`: vc hands it what it still owns (the draft and its setter, so the screen's Send
+            and quotes keep working, `send`, busy and live state, slash commands, the attachments, and its cards,
+            subagent bar and drawer header as rendered nodes), and Klådler returns the column: `useChat` on the
+            session's chat stream, the chat log and the message box with `⌘L`. vc's own `Rail` and chat
+            components stay only for its browser page, and go with it in 0d5.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
         `Card` and `QuestionCard`, answered over the same session; vc's card views go.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
