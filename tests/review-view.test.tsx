@@ -62,7 +62,7 @@ describe("ReviewView", () => {
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
     expect(file.textContent).toContain("removed: old line");
     expect(file.textContent).toContain("added: new line");
-    expect(screen.getByText("0 of 2 viewed")).toBeTruthy();
+    expect(screen.getByText(/0 of 2 viewed/)).toBeTruthy();
   });
 
   it("folds a file once it is marked viewed, and counts it", async () => {
@@ -71,7 +71,7 @@ describe("ReviewView", () => {
     );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).not.toContain("new line");
-    expect(screen.getByText("1 of 2 viewed")).toBeTruthy();
+    expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
   });
 
   it("keeps what was viewed per session: another session starts fresh, coming back finds it", async () => {
@@ -87,6 +87,24 @@ describe("ReviewView", () => {
     expect(await viewedBox()).toBe(true);
   });
 
+  it("V marks the file the focus is in, else the next one not viewed", async () => {
+    render(
+      <ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([changed, renamed])} />,
+    );
+    const diffs = await screen.findByRole("region", { name: "Diffs" });
+    fireEvent.keyDown(diffs, { key: "v" });
+    expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
+    fireEvent.keyDown(diffs, { key: "v" });
+    expect(screen.getByText(/2 of 2 viewed/)).toBeTruthy();
+    // From inside a file, V takes that one back.
+    fireEvent.keyDown(screen.getByText("src/a.ts", { selector: "h3" }), { key: "v" });
+    expect((screen.getByRole("checkbox", { name: "Viewed src/a.ts" }) as HTMLInputElement).checked).toBe(false);
+    // Typing a comment is not a shortcut.
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5, removed" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), { key: "v" });
+    expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
+  });
+
   it("brings back a viewed file that changed since, marked changed", async () => {
     let now = changed;
     render(<ReviewView sessionId={sid} reviewed={done} send={noSend} diff={() => Promise.resolve([now])} />);
@@ -96,10 +114,10 @@ describe("ReviewView", () => {
     const row = await screen.findByText("changed");
     expect(row.closest(".kd-file")?.textContent).toContain("src/a.ts");
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).toContain("new line");
-    expect(screen.getByText("0 of 1 viewed")).toBeTruthy();
+    expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/a.ts" }));
     expect(screen.queryByText("changed")).toBeNull();
-    expect(screen.getByText("1 of 1 viewed")).toBeTruthy();
+    expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();
   });
 
   it("asks for the scope picked, starting with Since my review", async () => {
