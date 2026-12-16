@@ -68,10 +68,10 @@ import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
-import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
-import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
+import { redact } from "./feedback.js";
+import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { contextTokens, Handoffs, handoffChecks } from "./handoffs.js";
+import { contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
   DevOpsState,
@@ -89,8 +89,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
-import type { PhaseDone } from "./phase-checks.js";
-import { defaultPlanFile, PlanRuns } from "./plans.js";
+import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
@@ -307,10 +306,22 @@ const plans = new PlanRuns(
     );
   },
   (id, phase) =>
-    void checkPhase(id, phase).catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
+    void phasesDone
+      .check(id, phase)
+      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
 );
 /** The last phase each session ended, with Klådler's checks, for its Phase done card. */
-const phasesDone = new Map<string, PhaseDone>();
+const phasesDone = new PhasesDone({
+  session(id) {
+    const info = sessions?.list().find((s) => s.id === id);
+    const claude = info && sessions?.claudeSession(id);
+    return info && claude ? { cwd: info.cwd, claude } : null;
+  },
+  plans,
+  // Called, not read: `yourPulls` is defined further down.
+  yourPulls: () => yourPulls(),
+  send: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
+});
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -845,33 +856,26 @@ function inboxPull(value: unknown): InboxPull {
 }
 
 /** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
-function servePulls(appUrl: string): void {
-  ipcMain.handle(PULLS_GET, (e) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_GET} is only for Klådler's page`);
-    return inbox;
-  });
-  ipcMain.handle(PULLS_DIFF, async (e, value: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_DIFF} is only for Klådler's page`);
+function servePulls(): void {
+  handle(PULLS_GET, () => inbox);
+  handle(PULLS_DIFF, async (value) => {
     const pull = inboxPull(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullDiff(pull, await authHeader(signIn), fetch, await pullCache());
   });
-  ipcMain.handle(PULLS_LINES, async (e, blob: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_LINES} is only for Klådler's page`);
+  handle(PULLS_LINES, async (blob) => {
     if (typeof blob !== "string") throw new Error("A blob id is text");
     return blobLines(await pullCache(), blob);
   });
-  ipcMain.handle(PULLS_THREADS, async (e, value: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_THREADS} is only for Klådler's page`);
+  handle(PULLS_THREADS, async (value) => {
     const pull = inboxPull(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
   });
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
-  ipcMain.handle(PULLS_POST, async (e, value: unknown): Promise<PostOutcome> => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_POST} is only for Klådler's page`);
+  handle(PULLS_POST, async (value): Promise<PostOutcome> => {
     const pull = inboxPull(value);
     const { comments, vote } = postOf(value);
     const signIn = await devOpsSignIn().read();
@@ -893,24 +897,12 @@ function servePulls(appUrl: string): void {
   });
 }
 
-function serveUsage(appUrl: string): void {
+function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
-  ipcMain.handle(USAGE_WARNING, (e) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${USAGE_WARNING} is only for Klådler's page`);
-    return settings.usageWarning;
-  });
-  ipcMain.handle(SPINNER, (e) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
-    return settings.workingSpinner;
-  });
-  ipcMain.handle(VIM, (e) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
-    return vimOf(settings);
-  });
-  ipcMain.handle(USAGE_DAYS, (e) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
-    return spend.days(Date.now());
-  });
+  handle(USAGE_WARNING, () => settings.usageWarning);
+  handle(SPINNER, () => settings.workingSpinner);
+  handle(VIM, () => vimOf(settings));
+  handle(USAGE_DAYS, () => spend.days(Date.now()));
 }
 
 /** Where sent feedback is kept on this computer (decision 0014). */
@@ -950,36 +942,17 @@ function serveFeedback(appUrl: string): void {
     if (fromPage(e, appUrl)) return void openFeedback();
     log.warn(`refused ${FEEDBACK_ASK} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
-  ipcMain.handle(FEEDBACK_SEND, async (e, value: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${FEEDBACK_SEND} is only for Klådler's page`);
-    const report = parseReport(value);
-    const ctx = {
-      version: report.version ? await versionText() : "",
-      diagnostics: report.logs
-        ? diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8"))
-        : "",
+  handle(FEEDBACK_SEND, (value) =>
+    sendFeedback(value, {
+      dir: feedbackDir(),
       home: homedir(),
-    };
-    const saved = await saveFeedback(feedbackDir(), report, ctx, new Date());
-    log.info(`feedback saved in ${saved.folder}`);
-    const folder = redact(saved.folder, homedir());
-    try {
-      const title = titleOf(report, homedir());
-      const parts = {
-        ...saved,
-        folder: basename(saved.folder),
-        title,
-        png: pngOf(report.marked),
-        more: report.more.map(pngOf),
-      };
-      const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
-      log.info(`feedback filed as ${issue.url}`);
-      return { folder, issue };
-    } catch (err) {
-      const id = log.error("filing feedback as an issue", err);
-      return { folder, issue: { error: `${err instanceof Error ? err.message : String(err)} (error id ${id})` } };
-    }
-  });
+      version: versionText,
+      diagnostics: async () =>
+        diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
+      file: async (parts) => fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts),
+      log,
+    }),
+  );
 }
 
 /** What each session changed, for the Review tab (plan step 6). */
@@ -987,26 +960,22 @@ const reviews = new Reviews();
 const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
 
 /** The Review tab's diffs: a session's changes in one scope. */
-function serveReview(appUrl: string): void {
-  ipcMain.handle(REVIEW_DIFF, (e, sessionId: unknown, scope: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DIFF} is only for Klådler's page`);
+function serveReview(): void {
+  handle(REVIEW_DIFF, (sessionId, scope) => {
     const known = SCOPES.find((s) => s === scope);
     if (typeof sessionId !== "string" || !known) throw new Error("Klådler got a review request it can't read.");
     return reviews.diff(sessionId, known);
   });
-  ipcMain.handle(REVIEW_DONE, (e, sessionId: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DONE} is only for Klådler's page`);
+  handle(REVIEW_DONE, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
     return reviews.reviewed(sessionId);
   });
-  ipcMain.handle(REVIEW_LINES, (e, sessionId: unknown, blob: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_LINES} is only for Klådler's page`);
+  handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("Klådler got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
   });
-  ipcMain.handle(REVIEW_REVERT, (e, sessionId: unknown, path: unknown, hunk: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_REVERT} is only for Klådler's page`);
+  handle(REVIEW_REVERT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("Klådler got a revert request it can't read.");
     return reviews.revert(sessionId, path, hunkOf(hunk));
@@ -1037,13 +1006,11 @@ function serveHandoffs(handoffs: Handoffs): void {
   handle(HANDOFF_ASK, (from, question) => handoffs.ask(from, question));
 }
 
-/** The plan file to run in `cwd`: its default one, else the one the user picks; null when they cancel. */
-async function planFile(cwd: string): Promise<string | null> {
-  const found = await defaultPlanFile(cwd);
-  if (found) return found;
+/** Asks the user for the plan file to run in `folder`, which has no default one; null when they cancel. */
+async function pickPlanFile(folder: string): Promise<string | null> {
   const options: OpenDialogOptions = {
     title: "Run a plan as phases",
-    defaultPath: cwd,
+    defaultPath: folder,
     filters: [{ name: "Markdown", extensions: ["md"] }],
     properties: ["openFile"],
   };
@@ -1051,64 +1018,16 @@ async function planFile(cwd: string): Promise<string | null> {
   return r.canceled ? null : (r.filePaths[0] ?? null);
 }
 
-/**
- * Run as phases: a new session in the folder runs the plan's first phase not done. Resolves with the session and the
- * first message the page sends it, or null when the user cancels picking a plan file.
- */
-async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id: string; message: string } | null> {
-  if (!sessions) throw new Error("Klådler has no sessions yet");
-  const folder = projectFolder(cwd, app.getPath("home"));
-  const file = await planFile(folder);
-  if (!file) return null;
-  const { phase, message } = await plans.next(file, folder);
-  const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model));
-  await plans.link(id, file, folder, phase);
-  return { id, message };
-}
-
 /** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
 const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
 
-/** Klådler's checks of a phase that ended, kept for the session's Phase done card and pushed to the page. */
-async function checkPhase(id: string, phase: number): Promise<void> {
-  const info = sessions?.list().find((s) => s.id === id);
-  const claude = info && sessions?.claudeSession(id);
-  if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
-  const transcript = await readFile(findTranscript(claude), "utf8");
-  const checks = await handoffChecks(info.cwd, transcript, yourPulls());
-  const view = plans.view(id);
-  if (!view) throw new Error(`Session ${id} runs no plan`);
-  const done: PhaseDone = {
-    phase,
-    name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
-    file: basename(view.file),
-    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
-    tests: checks.tests,
-    uncommitted: checks.uncommitted,
-    pull: checks.pull,
-    tokens: checks.tokens,
-  };
-  phasesDone.set(id, done);
-  win?.webContents.send(PHASE_DONE, id, done);
-}
-
-function servePlans(appUrl: string): void {
-  ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
-    const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
-    if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
-    return runPlan(cwd, mode, model);
-  });
-  ipcMain.handle(PLAN_GET, (e, id: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
+function servePlans(all: Sessions): void {
+  handle(PLAN_RUN, (arg) => runPlan(arg, { sessions: all, plans, pick: pickPlanFile, home: app.getPath("home") }));
+  handle(PLAN_GET, (id) => {
     if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
     return plans.view(id);
   });
-  ipcMain.handle(PHASE_GET, (e, id: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${PHASE_GET} is only for Klådler's page`);
-    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
-    return phasesDone.get(id) ?? null;
-  });
+  handle(PHASE_GET, (id) => phasesDone.get(id));
 }
 
 /** A session id the page sent, checked where it enters. */
@@ -2042,7 +1961,7 @@ app.whenReady().then(async () => {
     );
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
-    serveReview(PAGE_URL);
+    serveReview();
     serveHandoffs(
       new Handoffs({
         sessions,
@@ -2052,10 +1971,10 @@ app.whenReady().then(async () => {
         log,
       }),
     );
-    servePlans(PAGE_URL);
-    serveUsage(PAGE_URL);
+    servePlans(sessions);
+    serveUsage();
     serveFeedback(PAGE_URL);
-    servePulls(PAGE_URL);
+    servePulls();
     win = createWindow(PAGE_URL);
     applyJump();
     applyDock();

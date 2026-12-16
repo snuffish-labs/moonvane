@@ -1,7 +1,11 @@
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileIssue, ghToken } from "../src/feedback-issue.js";
+import { fileIssue, ghToken, sendFeedback } from "../src/feedback-issue.js";
+import { openLog } from "../src/log.js";
 
 type Seen = { method: string; path: string; auth: string; body: Record<string, unknown> | null };
 
@@ -145,5 +149,49 @@ describe("ghToken", () => {
       throw Object.assign(new Error("not found"), { code: "ENOENT" });
     };
     await expect(ghToken(missing)).rejects.toThrow("can't find the GitHub CLI (gh)");
+  });
+});
+
+describe("sendFeedback", () => {
+  const PNG = `data:image/png;base64,${Buffer.from("png bytes").toString("base64")}`;
+  const report = {
+    summary: "The count is off by one",
+    view: "Home",
+    marks: [],
+    marked: PNG,
+    original: null,
+    more: [],
+    version: true,
+    logs: false,
+  };
+  const setup = (file: () => Promise<{ number: number; url: string }>) => {
+    const home = mkdtempSync(join(tmpdir(), "kladler-send-"));
+    const dir = join(home, "feedback");
+    const log = openLog(join(home, "logs"), "main", 100_000);
+    return {
+      dir,
+      log,
+      deps: { dir, home, version: async () => "Klådler 1.0", diagnostics: async () => "", file, log },
+    };
+  };
+
+  it("saves the report in its own folder, then files it, and answers with both", async () => {
+    const { dir, deps } = setup(async () => ({ number: 7, url: "https://github.com/o/r/issues/7" }));
+    const sent = await sendFeedback(report, deps);
+    const [folder] = readdirSync(dir);
+    expect(sent).toEqual({
+      folder: `~/feedback/${folder}`,
+      issue: { number: 7, url: "https://github.com/o/r/issues/7" },
+    });
+    expect(readFileSync(join(dir, folder ?? "", "feedback.md"), "utf8")).toContain("Klådler 1.0");
+  });
+
+  it("keeps the saved folder when filing fails, and says why with the error id", async () => {
+    const { log, deps } = setup(async () => {
+      throw new Error("gh is not signed in");
+    });
+    const sent = await sendFeedback(report, deps);
+    const id = /\[([0-9a-f]{6})\] filing feedback as an issue/.exec(readFileSync(log.path, "utf8"))?.[1];
+    expect(sent.issue).toEqual({ error: `gh is not signed in (error id ${id})` });
   });
 });
