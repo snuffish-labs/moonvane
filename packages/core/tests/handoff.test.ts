@@ -1,7 +1,7 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import type { ReadQuery } from "../src/first-read.js";
-import { type Handoff, handoffMarkdown, readHandoff, writeHandoff } from "../src/handoff.js";
+import { askSession, type Handoff, handoffMarkdown, readHandoff, writeHandoff } from "../src/handoff.js";
 
 const init = { type: "system", subtype: "init", apiKeySource: "none" } as unknown as SDKMessage;
 const result = (extra: Record<string, unknown>) =>
@@ -70,6 +70,32 @@ describe("writeHandoff", () => {
   it("stops a fork that runs past its time limit", async () => {
     const { query } = fake([init], true);
     await expect(writeHandoff(request, { ...cfg(query), timeoutMs: 20 })).rejects.toThrow("took longer than");
+  });
+});
+
+describe("askSession", () => {
+  it("asks a read-only fork that keeps no session, so the earlier session's transcript stays as it was", async () => {
+    const { query, asked } = fake([init, result({ result: "  Three: card_declined, requires_action and network.\n" })]);
+    const answer = await askSession(request, "Which error kinds can confirm() throw?", cfg(query));
+    expect(answer).toBe("Three: card_declined, requires_action and network.");
+    expect(asked[0]?.options).toMatchObject({
+      cwd: "/work/shop-web",
+      resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+      forkSession: true,
+      persistSession: false,
+      settingSources: [],
+      tools: ["Read", "Grep", "Glob"],
+      permissionMode: "dontAsk",
+    });
+    expect(asked[0]?.options.outputFormat).toBeUndefined();
+    expect(asked[0]?.prompt).toContain("Which error kinds can confirm() throw?");
+  });
+
+  it("is an error when the fork answers with nothing or fails", async () => {
+    const empty = fake([init, result({ result: " " })]);
+    await expect(askSession(request, "Why?", cfg(empty.query))).rejects.toThrow("answered with nothing");
+    const failed = fake([init, { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
+    await expect(askSession(request, "Why?", cfg(failed.query))).rejects.toThrow("stopped: error_max_turns");
   });
 });
 
