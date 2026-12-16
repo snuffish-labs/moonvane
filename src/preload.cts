@@ -45,7 +45,7 @@ const bridge: KladlerBridge = {
     },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
-  openSettings: () => ipcRenderer.invoke("settings:open"),
+  openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
@@ -83,6 +83,16 @@ const bridge: KladlerBridge = {
       ipcRenderer.on("settings:changed", listener);
       void ipcRenderer.invoke("settings:get").then(fn);
       return () => ipcRenderer.off("settings:changed", listener);
+    },
+    onFind(fn) {
+      // Main only nudges; the page takes the find itself, so one asked before the page listens isn't lost.
+      const take = () =>
+        void ipcRenderer.invoke("settings:take-find").then((text: string | null) => {
+          if (text !== null) fn(text);
+        });
+      ipcRenderer.on("settings:find", take);
+      take();
+      return () => ipcRenderer.off("settings:find", take);
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),

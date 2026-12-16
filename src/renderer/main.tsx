@@ -413,9 +413,9 @@ function App({ views }: { views: SessionViews }) {
           next,
           review: () => setReviewing(true),
           shortcuts: () => setOverlay("shortcuts"),
-          settings: () =>
+          settings: (find) =>
             bridge()
-              .openSettings()
+              .openSettings(find)
               .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`)),
         }}
       />

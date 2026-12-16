@@ -268,6 +268,19 @@ describe("the built app", () => {
     await settings.close();
   }, 30_000);
 
+  it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
+    const page = await app.firstWindow();
+    const opened = app.waitForEvent("window");
+    await page.evaluate(`kladler.openSettings("Permission mode")`);
+    const settings = await opened;
+    const search = settings.getByRole("searchbox", { name: "Search settings" });
+    await expect.poll(() => search.inputValue()).toBe("Permission mode");
+    await page.evaluate(`kladler.openSettings("Theme")`);
+    await expect.poll(() => search.inputValue()).toBe("Theme");
+    await expect(page.evaluate(`kladler.openSettings(42)`)).rejects.toThrow(/short string/);
+    await settings.close();
+  });
+
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
     expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
