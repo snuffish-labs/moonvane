@@ -2,7 +2,8 @@
 // never the token once it is sent.
 
 import { useCallback, useEffect, useState } from "react";
-import type { DevOpsBridge, DevOpsState, DevOpsSyncNote } from "../../ipc.js";
+import type { DevOpsBridge, DevOpsState, DevOpsSyncNote, SettingsBridge } from "../../ipc.js";
+import type { InboxRepo } from "../../never-read.js";
 import { Button } from "../../ui/components/Button.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
@@ -185,8 +186,25 @@ function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
 /** Claude Code's page on what is sent to Anthropic and how it is kept, for both kinds of Claude account. */
 const DATA_TERMS = "https://code.claude.com/docs/en/data-usage";
 
-/** Settings › Accounts' "How it is sent": what Claude reads goes to the user's Claude account, and nowhere else. */
-export function HowItIsSent() {
+/** What Accounts' Per-repo opt out asks main. */
+export type OptOut = Pick<SettingsBridge, "repos" | "neverRead" | "readAgain">;
+
+/**
+ * Settings › Accounts' "How it is sent": what Claude reads goes to the user's Claude account and nowhere else, and the
+ * repositories Claude must never read.
+ */
+export function HowItIsSent({
+  neverRead,
+  optOut,
+  shownError,
+}: {
+  neverRead: Record<string, string>;
+  optOut: OptOut;
+  shownError: (work: Promise<void>) => void;
+}) {
+  // null while the list of repositories to add from is closed.
+  const [adding, setAdding] = useState<InboxRepo[] | null>(null);
+  const add = () => shownError(optOut.repos().then((repos) => setAdding(repos.filter((r) => !(r.key in neverRead)))));
   return (
     <div className="kd-settings-group">
       <h2 className="kd-settings-caps">How it is sent</h2>
@@ -202,6 +220,49 @@ export function HowItIsSent() {
             Read the terms ↗
           </a>
         </div>
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label">Per-repo opt out</span>
+            <span className="kd-settings-note">Repos Claude must never read.</span>
+          </div>
+          <Button variant="secondary" aria-expanded={adding !== null} onClick={adding ? () => setAdding(null) : add}>
+            {adding ? "Done" : "Add repo"}
+          </Button>
+        </div>
+        {adding?.length === 0 && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">
+              No other repo has an open pull request for you. Repos show here once the inbox has synced them.
+            </span>
+          </div>
+        )}
+        {adding?.map((r) => (
+          <div key={r.key} className="kd-settings-row">
+            <code className="kd-settings-rule">{r.name}</code>
+            <Button
+              variant="secondary"
+              aria-label={`Never read ${r.name}`}
+              onClick={() => {
+                setAdding(adding.filter((a) => a !== r));
+                shownError(optOut.neverRead(r.key));
+              }}
+            >
+              Never read
+            </Button>
+          </div>
+        ))}
+        {Object.entries(neverRead).map(([key, name]) => (
+          <div key={key} className="kd-settings-row">
+            <code className="kd-settings-rule">{name}</code>
+            <Button
+              variant="secondary"
+              aria-label={`Read ${name} again`}
+              onClick={() => shownError(optOut.readAgain(key))}
+            >
+              Read again
+            </Button>
+          </div>
+        ))}
       </div>
     </div>
   );

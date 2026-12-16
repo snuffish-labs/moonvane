@@ -12,7 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
-import { HowItIsSent } from "./Accounts.js";
+import { HowItIsSent, type OptOut } from "./Accounts.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
@@ -440,6 +440,8 @@ type Props = {
   onAction: (action: Action) => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
+  /** Accounts' Per-repo opt out. */
+  optOut: OptOut;
   projects: Projects;
   /** Sets or, with null, removes a project's own model or mode. */
   onSetProject: (path: string, key: ProjectKey, value: string | null) => Promise<void>;
@@ -474,6 +476,7 @@ export function SettingsView({
   onForgetFolder,
   onAction,
   accounts,
+  optOut,
   projects,
   onSetProject,
   onAbout,
@@ -603,7 +606,13 @@ export function SettingsView({
             )}
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
-            {s.accounts && <HowItIsSent />}
+            {s.accounts && (
+              <HowItIsSent
+                neverRead={settings.neverRead}
+                optOut={optOut}
+                shownError={(work) => void shownError(work)}
+              />
+            )}
             {s.vc && <VcPreferences rows={vcRows(q)} />}
             {s.projects && (
               <ProjectList
