@@ -1,5 +1,7 @@
 // Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
+import { fuzzyScore } from "./fuzzy.js";
+
 /** One row of the shortcuts sheet. */
 export interface Shortcut {
   keys: string;
@@ -175,11 +177,22 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
   ];
 }
 
-/** The groups with only the rows whose name or keys hold `query` (any case); a group left empty goes. */
+/**
+ * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group; a
+ * group left empty goes.
+ */
 export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...groups];
+  if (!query.trim()) return [...groups];
   return groups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => `${r.name} ${r.keys}`.toLowerCase().includes(q)) }))
+    .map((g) => ({
+      ...g,
+      rows: g.rows
+        .flatMap((r) => {
+          const score = fuzzyScore(query, [r.name, r.keys]);
+          return score === null ? [] : [{ r, score }];
+        })
+        .sort((a, b) => b.score - a.score)
+        .map(({ r }) => r),
+    }))
     .filter((g) => g.rows.length > 0);
 }
