@@ -288,7 +288,7 @@ export class SessionViews {
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
     const state = view.session.getSnapshot().state;
-    const { ring, status } = rowStatus(info.state, state);
+    const { ring, status } = rowStatus(info, state);
     const since = status === view.snap.status ? view.snap.since : Date.now();
     const approval = state.cards.find((c) => c.kind === "approval");
     return {

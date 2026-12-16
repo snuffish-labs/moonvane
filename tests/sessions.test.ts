@@ -250,6 +250,7 @@ describe("Sessions", () => {
         model: null,
         title: null,
         handoff: null,
+        done: false,
       },
     ]);
   });
@@ -325,11 +326,38 @@ describe("Sessions", () => {
     await restarted;
     expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
     expect(sessions.open()).toEqual([
-      { cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments", handoff: null },
+      { cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments", handoff: null, done: false },
     ]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
     expect(sessions.open()).toMatchObject([{ title: null }]);
+  });
+
+  it("marks a session done and not done, keeping the mark across restarts and launches", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    expect(sessions.list()[0]).not.toHaveProperty("done");
+    sessions.markDone("1", true);
+    expect(lists.at(-1)).toMatchObject([{ done: true }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(sessions.list()).toMatchObject([{ state: "running", done: true }]);
+    const saved = sessions.open();
+    expect(saved).toMatchObject([{ done: true }]);
+    // The next launch, from what this one saved.
+    const next = setup();
+    const [back] = next.sessions.bringBack(saved);
+    next.last().ready();
+    await back?.ready;
+    expect(next.sessions.list()).toMatchObject([{ state: "running", done: true }]);
+    next.sessions.markDone("1", false);
+    expect(next.sessions.list()[0]).not.toHaveProperty("done");
+    expect(next.sessions.open()).toMatchObject([{ done: false }]);
+    expect(() => sessions.markDone("9", true)).toThrow("No session 9");
   });
 
   it("says what a session is about once Claude Code names it, telling the window only of a new name", async () => {
@@ -411,6 +439,7 @@ describe("Sessions", () => {
       model: null,
       title: null,
       handoff: null,
+      done: false,
     }));
     const back = sessions.bringBack(saved);
     // At once, while none is ready yet: the window shows them starting.

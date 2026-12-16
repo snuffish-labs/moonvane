@@ -26,6 +26,7 @@ const bridge: KladlerBridge = {
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id) => ipcRenderer.invoke("session:archive", id),
+  markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
   setupChecks: () => ipcRenderer.invoke("setup:checks"),
