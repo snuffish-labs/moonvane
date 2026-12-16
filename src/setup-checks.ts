@@ -1,4 +1,4 @@
-import { delimiter, join } from "node:path";
+import { delimiter, join, sep } from "node:path";
 
 /** One line of home's setup checks (board *First run*): whether a session can start, and how alerts arrive. */
 export type SetupCheck = {
@@ -26,9 +26,11 @@ export type SetupFacts = {
 
 /** The Claude Code that sessions run, found the way vc finds it: VC_CLAUDE, ~/.local/bin/claude, then PATH. */
 function claudeFound({ env, home, exists }: SetupFacts): boolean {
-  if (env.VC_CLAUDE) return exists(env.VC_CLAUDE);
-  if (exists(join(home, ".local", "bin", "claude"))) return true;
-  return (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, "claude")));
+  // A bare name is looked up on PATH, as spawn does with it.
+  const onPath = (name: string) =>
+    (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, name)));
+  if (env.VC_CLAUDE) return env.VC_CLAUDE.includes(sep) ? exists(env.VC_CLAUDE) : onPath(env.VC_CLAUDE);
+  return exists(join(home, ".local", "bin", "claude")) || onPath("claude");
 }
 
 function claudeCheck(facts: SetupFacts): SetupCheck {

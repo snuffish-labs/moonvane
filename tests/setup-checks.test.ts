@@ -29,6 +29,9 @@ describe("home's setup checks", () => {
   it("finds Claude Code on PATH, or only where VC_CLAUDE points", () => {
     expect(labels(facts({}, ["/bin/claude"]))[0]).toBe("✓ Claude Code found, signed in");
     expect(labels(facts({ env: { VC_CLAUDE: "/opt/claude" } }))[0]).toBe("○ Claude Code not found");
+    expect(
+      labels(facts({ env: { VC_CLAUDE: "claude-beta", PATH: "/usr/local/bin" } }, ["/usr/local/bin/claude-beta"]))[0],
+    ).toBe("✓ Claude Code found, signed in");
   });
 
   it("says why Claude Code isn't signed in", () => {
