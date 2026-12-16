@@ -32,6 +32,9 @@ function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof
     retry: vi.fn(),
     save: vi.fn(async (file: string, outline: HandoffOutline) => ({ ...written, file, outline })),
     onSaved: vi.fn(),
+    defaultModel: "Opus 5.5 · high" as string | null,
+    start: vi.fn(async () => ({ id: "4", message: "Go on from the handoff" })),
+    onStarted: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
@@ -100,6 +103,35 @@ describe("HandoffSheet", () => {
     await screen.findByRole("textbox", { name: "Next steps" });
     fireEvent.click(screen.getByRole("button", { name: /^Save only/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save the handoff: EACCES");
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("saves the edits, then starts the next session with ⌘↵ in the model and mode picked, and hands it on", async () => {
+    const props = sheet(Promise.resolve(written));
+    const next = await screen.findByRole("textbox", { name: "Next steps" });
+    fireEvent.change(next, { target: { value: "Payment step" } });
+    const section = screen.getByRole("region", { name: "Next session" });
+    expect(section.textContent).toContain("Same folder");
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveProperty("value", "");
+    expect(screen.getByRole("option", { name: "Opus 5.5 · high" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "acceptEdits" } });
+    fireEvent.keyDown(next, { key: "Enter", metaKey: true });
+    // A second ⌘↵ while it starts starts nothing more.
+    fireEvent.keyDown(next, { key: "Enter", metaKey: true });
+    await vi.waitFor(() => expect(props.onStarted).toHaveBeenCalledWith("4", "Go on from the handoff"));
+    expect(props.save).toHaveBeenCalledWith(written.file, { ...written.outline, next: ["Payment step"] });
+    expect(props.start).toHaveBeenCalledTimes(1);
+    expect(props.start).toHaveBeenCalledWith(written.file, "acceptEdits", "sonnet");
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("shows why the next session didn't start and stays open", async () => {
+    const props = sheet(Promise.resolve(written), { start: vi.fn(async () => Promise.reject(new Error("vc exited"))) });
+    await screen.findByRole("textbox", { name: "Next steps" });
+    fireEvent.click(screen.getByRole("button", { name: /^Start/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't start the next session: vc exited");
+    expect(props.onStarted).not.toHaveBeenCalled();
     expect(props.onClose).not.toHaveBeenCalled();
   });
 });

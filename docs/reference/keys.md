@@ -71,6 +71,7 @@ and Esc closes; when nothing runs, the line says why.
 | ⇧⌘A | Show the subagents |
 | ⇧⌘H | Hand off to a new session |
 | ⌘S | Save the handoff, in the handoff sheet |
+| ⌘↵ | Start the next session, in the handoff sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |

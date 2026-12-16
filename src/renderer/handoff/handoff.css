@@ -135,3 +135,34 @@
 .kd-handoff-foot .kd-sheet-note {
   flex: 1;
 }
+/* Next session (board 2): the model and mode as chips you can change, and the folder, which stays. */
+.kd-handoff-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-handoff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-handoff-chip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-handoff-chip:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-handoff-starts {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
