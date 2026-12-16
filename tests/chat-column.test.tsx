@@ -43,6 +43,8 @@ function column(
     onReview: vi.fn(),
     onOpenHandoff: vi.fn(),
     askPhase: vi.fn(),
+    onWriteHandoff: vi.fn(),
+    watchPhases: vi.fn(() => () => {}),
   };
   render(
     <ChatColumn

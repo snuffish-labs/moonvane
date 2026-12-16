@@ -397,6 +397,15 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K4a. vc's maximize moves from F to Z.
     - [x] K4b. f shows hints.
   - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
+  - [ ] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
+    [#332](https://github.com/snuffish/kladler/issues/332)).
+    - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
+      ([#327](https://github.com/snuffish/kladler/issues/327)).
+    - [ ] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
+    - [ ] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
+    - [ ] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
+    - [ ] K6e. Rebind the leader, hint and command keys, and the key map file
+      ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
@@ -475,9 +484,11 @@ first.
   - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
   - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
     A done phase's row says Done; its session's tokens and its handoff link come with HO2c, which links handoffs to phases.
-  - **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+  - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+    The note says what a fresh session starts with, not the board's "about 14k": Klådler can't know the handoff's size
+    before it is written.
 - **HO3 · The chain.**
-  - **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
+  - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
   - **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)). Two parts: the Plans filter with each plan's phase sessions and tokens by phase first, then its handoffs, once HO2c links them to a phase.
   - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
     From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
@@ -548,7 +559,7 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
   submenus, ⌥⌘J system-wide.
 - **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
-- **Keyboard rebinding** with conflict checks.
+- **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
 - **Update notice and About.**
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.

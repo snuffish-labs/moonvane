@@ -37,6 +37,23 @@ afterAll(async () => {
   await app?.close();
 });
 
+const SETTINGS_URL = "app://kladler/settings.html";
+
+/** Closes a Settings window an earlier test left open, and waits until main has let go of it. */
+async function closeSettings(): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, url) => {
+    for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL() === url) w.destroy();
+  }, SETTINGS_URL);
+  await expect
+    .poll(() =>
+      app.evaluate(
+        ({ BrowserWindow }, url) => BrowserWindow.getAllWindows().some((w) => w.webContents.getURL() === url),
+        SETTINGS_URL,
+      ),
+    )
+    .toBe(false);
+}
+
 describe("the built app", () => {
   it("opens one window on Klådler's renderer, which shows vc's session view", async () => {
     const page = await app.firstWindow();
@@ -284,16 +301,18 @@ describe("the built app", () => {
       .getByText(/only in the installed app/)
       .waitFor();
     expect(existsSync(join(home, ".config", "autostart"))).toBe(false);
-    // Open at launch: home, even with sessions to bring back (the relaunch below checks it).
+    // Open at launch: home, even with sessions to bring back.
     await settings.getByRole("radiogroup", { name: "Open at launch" }).getByText("Home", { exact: true }).click();
+    const file = join(home, ".config", "kladler", "settings.json");
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"openAt": "home"');
     await settings.getByRole("button", { name: "Appearance" }).click();
     await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
-    const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
-    // Main writes settings.json before it sets the theme, so wait for the theme too.
+    // The file is on disk once the rename lands, but main sets the theme only when its event loop gets back to the
+    // save, and app.evaluate can run before that: wait for the theme, don't read it once.
     await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
     await expect.poll(() => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(false);
-    // Text size scales every window, the main one too, and stays for the relaunch below.
+    // Text size scales every window, the main one too.
     await settings.getByText("Large", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
     // The working spinner reaches the main window as an attribute its Sparks follow.
@@ -317,7 +336,7 @@ describe("the built app", () => {
       .toBe(1.2);
     await settings.getByText("Large", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
-    // Reduce motion On stills the main window too, and stays for the relaunch below.
+    // Reduce motion On stills the main window too.
     await settings.getByRole("radiogroup", { name: "Reduce motion" }).getByText("On", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"reduceMotion": "on"');
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
@@ -414,6 +433,8 @@ describe("the built app", () => {
   });
 
   it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
+    // A failed test above can leave Settings open, and then no new window would come.
+    await closeSettings();
     const page = await app.firstWindow();
     const opened = app.waitForEvent("window");
     await page.evaluate(`kladler.openSettings("Permission mode")`);
@@ -518,7 +539,6 @@ describe("the built app, launched again", () => {
     expect(JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({
       [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
-    expect(readFileSync(join(home, ".config", "kladler", "settings.json"), "utf8")).toContain('"openAt": "home"');
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
   }, 60_000);
 
@@ -529,12 +549,28 @@ describe("the built app, launched again", () => {
     expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([
       { cwd: join(home, "project"), mode: null, title: "Fix the login" },
     ]);
+    // What this launch applies is written here, so it doesn't hang on the Settings test getting that far.
+    const file = join(home, ".config", "kladler", "settings.json");
+    const picked = { openAt: "home", textSize: "large", reduceMotion: "on" };
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...picked }, null, 2));
+    const launched = performance.now();
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
     const page = await app.firstWindow();
+    const shown = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some((w) => w.webContents.getURL() === "app://kladler/" && w.isVisible()),
+      );
+    await expect.poll(shown, { timeout: 30_000, interval: 10 }).toBe(true);
+    const windowShown = performance.now() - launched;
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
     await expect
-      .poll(list, { timeout: 30_000 })
+      .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
+    const sessionsReady = performance.now() - launched;
+    // Straight to stdout: Vitest hides a passing test's console, and CI's log should show these.
+    process.stdout.write(
+      `Startup: window shown in ${Math.round(windowShown)} ms, resumed sessions ready in ${Math.round(sessionsReady)} ms\n`,
+    );
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
@@ -547,6 +583,9 @@ describe("the built app, launched again", () => {
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
+    // About 8 times what a launch takes, locally and on CI (#360), so only a real slowdown fails it.
+    expect(windowShown).toBeLessThan(5_000);
+    expect(sessionsReady).toBeLessThan(8_000);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {

@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../src/handoffs.js";
-import { type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
 
 /** A session's utilityProcess: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -298,6 +298,51 @@ describe("Sessions", () => {
     expect(sessions.list()).toEqual([]);
   });
 
+  it("stops a session that doesn't say it is ready in time, and fails its start saying so", async () => {
+    vi.useFakeTimers();
+    try {
+      const { sessions, last, died } = setup();
+      const started = sessions.start("/work/a", null);
+      const failed = expect(started).rejects.toThrow("vc didn't say it was ready within 60 s");
+      await vi.advanceTimersByTimeAsync(READY_MS);
+      await failed;
+      expect(last().killed).toBe(true);
+      // A ready that comes too late doesn't bring it back.
+      last().ready();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
+      expect(sessions.open()).toEqual([]);
+      expect(died).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
+    const { sessions, forked } = setup();
+    const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: `claude-${cwd}`,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+    }));
+    const back = sessions.bringBack(saved);
+    // At once, while none is ready yet: the window shows them starting.
+    expect(back.map((s) => [s.id, s.cwd])).toEqual([
+      ["1", "/work/a"],
+      ["2", "/work/b"],
+      ["3", "/work/c"],
+    ]);
+    expect(sessions.list().map((s) => s.state)).toEqual(["starting", "starting", "starting"]);
+    forked[0]?.ready();
+    forked[2]?.exit(1);
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[2]?.ready).rejects.toThrow("vc exited (1) before it was ready");
+    expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
+  });
+
   it("errors on a session it doesn't know", async () => {
     const { sessions } = setup();
     expect(() => sessions.stop("9")).toThrow("No session 9");
@@ -321,7 +366,14 @@ describe("starting from a handoff", () => {
       readFirst: ["src/payments/gateway.ts", "src/payments/errors.ts"],
       questions: [],
     };
-    const checks = { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 };
+    const checks = {
+      branch: "checkout/payments",
+      commit: "a41c9e2",
+      uncommitted: 0,
+      tokens: 612_000,
+      tests: null,
+      pull: null,
+    };
     writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
     return file;
   }

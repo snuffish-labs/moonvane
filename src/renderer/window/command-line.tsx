@@ -3,6 +3,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ranked } from "../fuzzy.js";
+import { useActiveInView } from "../in-view.js";
 import { typing } from "../keys.js";
 
 /** A command the line runs: `name`, or `session <name>` for the one that takes a session. */
@@ -64,10 +65,11 @@ const opensLine = (e: KeyboardEvent) =>
 /**
  * : opens the line. It listens on the document as the key goes down, after the window's own capture listeners: a :
  * the Space leader or the hints took never gets here, and no listener in the page that stops the key can keep it from
- * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. Returns whether
- * the line is open, how to open it (Space :), and how to close it.
+ * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. With Settings › Vim's
+ * Vim keys off (`on` false), : opens nothing. Returns whether the line is open, how to open it (Space :), and how to
+ * close it.
  */
-export function useCommandLine(): [boolean, () => void, () => void] {
+export function useCommandLine(on: boolean): [boolean, () => void, () => void] {
   const [open, setOpen] = useState(false);
   const back = useRef<Element | null>(null);
   const show = useCallback(() => {
@@ -80,7 +82,7 @@ export function useCommandLine(): [boolean, () => void, () => void] {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!opensLine(e)) return;
+      if (!on || !opensLine(e)) return;
       e.preventDefault();
       show();
     };
@@ -92,29 +94,43 @@ export function useCommandLine(): [boolean, () => void, () => void] {
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keydown", onPassed);
     };
-  }, [show]);
+  }, [show, on]);
   return [open, show, close];
 }
 
-/** The line in the status bar and its completions above it; ↵ runs, Tab completes, ↑ and ↓ pick, Esc closes. */
+/** The id of the row at `index`, which the line's aria-activedescendant names; by place, as two fills may differ only in punctuation. */
+const rowId = (index: number) => `kd-cmd-${index}`;
+
+/**
+ * The line in the status bar and its completions above it; ↵ runs, Tab completes, ↑ and ↓ pick, Esc closes. Typing
+ * picks the best match; a row picked with ↑ or ↓ stays picked, and in sight, while the list changes under it (sessions
+ * come and go). With `wrap` (Settings › Vim's Wrap at the ends), ↑ and ↓ go round the ends.
+ */
 export function CommandLine(props: {
   commands: readonly LineCommand[];
   sessions: readonly string[];
+  wrap: boolean;
   onClose: () => void;
 }) {
-  const { commands, sessions, onClose } = props;
+  const { commands, sessions, wrap, onClose } = props;
   const [text, setText] = useState("");
-  const [at, setAt] = useState(0);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rows = complete(commands, sessions, text);
-  const picked = rows[Math.min(at, rows.length - 1)];
+  const picked = rows.find((r) => r.fill === chosen) ?? rows[0];
+  const at = picked ? rows.indexOf(picked) : -1;
+  useActiveInView(picked && rowId(at), rows.map((r) => r.fill).join("\n"));
   const type = (next: string) => {
     setText(next);
-    setAt(0);
+    setChosen(null);
     setError(null);
   };
   const fill = (r: Completion) => type(r.fill === "session" ? "session " : r.fill);
-  const move = (step: number) => setAt((i) => Math.max(0, Math.min(i + step, rows.length - 1)));
+  const move = (step: -1 | 1) => {
+    const to = at + step;
+    const next = wrap ? (to + rows.length) % rows.length : Math.max(0, Math.min(to, rows.length - 1));
+    setChosen(rows[next]?.fill ?? null);
+  };
   const run = () => {
     const failed = runLine(commands, text, picked);
     if (failed === undefined) onClose();
@@ -146,11 +162,11 @@ export function CommandLine(props: {
           aria-label="Commands"
           onMouseDown={(e) => e.preventDefault()}
         >
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: Tab, ↑ ↓ and ↵ are handled on the line that owns this list.
             <div
               key={r.fill}
-              id={`kd-cmd-${r.fill.replace(/\W+/g, "-")}`}
+              id={rowId(i)}
               className="kd-cmd-row"
               role="option"
               tabIndex={-1}
@@ -172,7 +188,7 @@ export function CommandLine(props: {
           aria-label="Command"
           aria-expanded={rows.length > 0}
           aria-controls="kd-cmd-list"
-          aria-activedescendant={picked ? `kd-cmd-${picked.fill.replace(/\W+/g, "-")}` : undefined}
+          aria-activedescendant={picked ? rowId(at) : undefined}
           // biome-ignore lint/a11y/noAutofocus: the line opens on : to be typed in, as the palette's search does.
           autoFocus
           spellCheck={false}

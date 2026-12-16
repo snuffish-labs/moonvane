@@ -2,9 +2,10 @@
 // settings file (~/.claude/settings.json), never copied, so the CLI and Klådler always agree. Only the keys Klådler
 // shows are touched; everything else in the file stays as it was. No Electron import.
 
-import { chmod, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** The model aliases Claude Code resolves to the newest of each family. */
 export const MODELS = ["opus", "sonnet", "haiku"] as const;
@@ -87,10 +88,7 @@ export async function writeClaudeDefault(link: string, change: ClaudeChange): Pr
     () => 0o600,
   );
   await mkdir(dirname(file), { recursive: true });
-  const tmp = `${file}.kladler.tmp`;
-  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode });
-  await chmod(tmp, mode);
-  await rename(tmp, file);
+  await writeJsonAtomic(file, data, mode);
 }
 
 /** One change from the Settings window, checked where it enters main; null asks for Claude Code's own default. */
@@ -149,19 +147,8 @@ export async function readProjectOverrides(cwd: string): Promise<ProjectOverride
 }
 
 async function readObject(file: string): Promise<Record<string, unknown>> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw err;
-  }
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch (err) {
-    throw new Error(`${file}: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
-  return data as Record<string, unknown>;
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  return data;
 }

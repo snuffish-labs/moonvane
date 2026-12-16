@@ -26,6 +26,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0017. Handoffs start a fresh session, written by a read-only fork and kept git-ignored in the repo](0017-handoffs-between-phases.md) | Accepted | 2026-12-16 |
 | [0018. Search boxes match fuzzily, by runs and word starts](0018-fuzzy-search.md) | Accepted | 2026-12-16 |
 | [0019. History leaves out the sessions other tools run for themselves](0019-tool-sessions-left-out.md) | Accepted | 2026-12-16 |
+| [0020. Screens get no web permissions and open links only on a press](0020-screens-get-no-web-permissions.md) | Accepted | 2026-12-16 |
 
 ## Adding a record
 

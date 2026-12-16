@@ -30,7 +30,7 @@ Klådler looks for `docs/plan.md`, then `plan.md`, in the session's folder. With
   session in the same folder.
 
 Klådler starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
-checkboxes as it finishes them.
+checkboxes as it finishes them, then say the phase is done.
 
 ## Follow it
 
@@ -38,8 +38,22 @@ The plan strip across the top of the session shows **PLAN** with the file, then 
 this session's outlined. The chips follow the file, so a box Claude ticks shows at once.
 
 Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
-with the tokens its context holds, then Done, Next or Not started. **Screens** hides the pane; **Review** opens the
+with the tokens its context holds, then Done, Next or Not started. A phase that wrote a handoff shows the tokens it used
+and a link, **Handoff 1 → 2**, that opens the handoff to read. **Screens** hides the pane; **Review** opens the
 Review tab.
 
+## When a phase is done
+
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, the chat shows the
+**Phase done** card. Klådler checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
+run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
+that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
+
+- **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
+  [hand off to a new session](hand-off-to-a-new-session.md) says.
+- **Keep going here** hides the card and the session goes on.
+- **Compact instead** hides it and sends `/compact`.
+
 Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
-next phase, [hand off to a new session](hand-off-to-a-new-session.md).
+next phase, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the handoff runs
+the plan's next phase not done, and its first message names it.

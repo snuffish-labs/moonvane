@@ -3,6 +3,7 @@ import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
+import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 
@@ -26,6 +27,8 @@ export type BridgeData = {
   answer?: string;
   /** The plan each session runs a phase of, by session id. */
   plans?: Record<string, PlanView>;
+  /** The phase each session ended, with Klådler's checks, by session id. */
+  phasesDone?: Record<string, PhaseDone>;
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
 };
@@ -107,6 +110,10 @@ export function installBridge(data: BridgeData): void {
         fn(data.plans?.[id] ?? null);
         return () => {};
       },
+      onPhaseDone: (id, fn) => {
+        fn(data.phasesDone?.[id] ?? null);
+        return () => {};
+      },
     },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
@@ -114,7 +121,12 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     onWorkingSpinner: (fn) => {
-      fn("twinkle");
+      fn("turn");
+      return () => {};
+    },
+    onVimKeys: (fn) => {
+      // Written out: the page gets this function as source, without the imports of this file.
+      fn({ vimKeys: true, modeChip: true, hintLetters: "home-row", listWrap: false });
       return () => {};
     },
     settings: {

@@ -29,7 +29,7 @@ import {
   sessionCwd,
   sessionTitle,
 } from "@kladler/core";
-import type { MainMsg, StoredSession } from "@kladler/core/protocol";
+import type { MainMsg, PermissionMode, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -100,6 +100,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import type { PhaseDone } from "./phase-checks.js";
 import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -114,11 +115,13 @@ import {
   readSettings,
   type Settings,
   themeSource,
+  vimOf,
   writeSettings,
   zoomFactor,
 } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
 import {
+  allowsPermission,
   devOpsSyncPath,
   firstReadHost,
   handoffHost,
@@ -136,6 +139,7 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  userPresses,
   vcHistory,
   vcHome,
   vcHost,
@@ -186,6 +190,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
+const VIM = "keys:vim";
+const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
@@ -200,6 +206,8 @@ const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
+const PHASE_GET = "phase:get";
+const PHASE_DONE = "phase:done";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -292,7 +300,11 @@ const plans = new PlanRuns(
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   },
+  (id, phase) =>
+    void checkPhase(id, phase).catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
 );
+/** The last phase each session ended, with Klådler's checks, for its Phase done card. */
+const phasesDone = new Map<string, PhaseDone>();
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -321,6 +333,20 @@ function vcPassThrough(argv: string[]): string[] {
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
+/** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
+function fromHost(id: string, child: SessionProcess, data: unknown): void {
+  const msg = hostMsgOf(data);
+  if (msg?.type === "turn") void reviews.turnStarted(id);
+  // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+  if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+    followTurn(id, msg.type === "turn");
+  if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  // Only a session that runs a plan has a phase to check.
+  if (msg?.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  // The popover reads the same file, so a failure here shows there.
+  if (msg?.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+}
+
 function sessionsFor(host: string, extra: string[]): Sessions {
   const all: Sessions = new Sessions(
     (cwd, start) => {
@@ -343,17 +369,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.watch(id, child);
         describeFrom(all, id, child);
         turnsFrom.set(id, child);
-        child.on("message", (data) => {
-          const msg = hostMsgOf(data);
-          if (msg?.type === "turn") void reviews.turnStarted(id);
-          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
-          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
-            followTurn(id, msg.type === "turn");
-          if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
-          // The popover reads the same file, so a failure here shows there.
-          if (msg?.type === "spent")
-            spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
-        });
+        child.on("message", (data) => fromHost(id, child, data));
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -384,11 +400,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
 }
 
 /**
- * Brings back the sessions open when Klådler last ran, and starts one in `--dir` unless one already works there; with
- * neither, asks for a folder. Resolves with the session the page shows first, or null when none started. A session
- * that doesn't come back is in `failures`, and the rest start anyway.
+ * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in `--dir`
+ * unless one of those works there; with neither, asks for a folder. Resolves with the session the page shows first,
+ * or null when there is none, and `failures`, which resolves once every session has started or failed, with why each
+ * one that didn't come back failed.
  */
-async function openSessions(sessions: Sessions, argv: string[], failures: string[]): Promise<string | null> {
+async function openSessions(
+  sessions: Sessions,
+  argv: string[],
+): Promise<{ first: string | null; failures: Promise<string[]> }> {
+  const failures: string[] = [];
   const fail = (what: string, err: unknown) => {
     const id = log.error(what, err);
     failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
@@ -397,23 +418,34 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(
-    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
-  );
-  resumed.forEach((r, i) => {
-    if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
-  });
-  const ids = resumed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  const dir = projectDir(argv) ?? (ids.length > 0 ? null : await askProjectDir());
-  if (!dir) return ids[0] ?? null;
+  const back = sessions.bringBack(saved).map((s) => ({
+    ...s,
+    back: s.ready.then(
+      () => true,
+      (err: unknown) => {
+        fail(`Resuming the session in ${s.cwd}`, err);
+        return false;
+      },
+    ),
+  }));
+  const settled = (...more: Promise<unknown>[]) =>
+    Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
+  const dir = projectDir(argv) ?? (back.length > 0 ? null : await askProjectDir());
+  if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
   const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = sessions.list().find((s) => s.cwd === cwd && ids.includes(s.id));
-  if (there) return there.id;
+  const there = back.find((s) => s.cwd === cwd);
+  if (there) {
+    // Should it not come back, the launch folder gets a new session all the same.
+    const fresh = there.back.then((ok) =>
+      ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
+    );
+    return { first: there.id, failures: settled(fresh) };
+  }
   try {
-    return await sessions.start(cwd, null);
+    return { first: await sessions.start(cwd, null), failures: settled() };
   } catch (err) {
     fail(`Starting a session in ${cwd}`, err);
-    return ids[0] ?? null;
+    return { first: back[0]?.id ?? null, failures: settled() };
   }
 }
 
@@ -451,6 +483,31 @@ function servePage(webDist: string): void {
   });
 }
 
+/**
+ * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key press
+ * in it: a screen can't open tabs by itself.
+ */
+function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean): void {
+  const presses = userPresses();
+  // Not `input-event`: that misses presses inside screens, which are frames of their own process.
+  w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
+  w.webContents.on("before-input-event", (_e, key) => presses.input(key));
+  const open = (target: string) => {
+    if (!opensExternally(target)) return;
+    if (presses.take()) void shell.openExternal(target);
+    else log.warn(`didn't open ${target}: no click or key press asked for it`);
+  };
+  w.webContents.setWindowOpenHandler(({ url: target }) => {
+    open(target);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (e, target) => {
+    if (staysIn(target)) return;
+    e.preventDefault();
+    open(target);
+  });
+}
+
 function createWindow(url: string): BrowserWindow {
   const w = new BrowserWindow({
     width: 1400,
@@ -472,15 +529,7 @@ function createWindow(url: string): BrowserWindow {
     },
   });
   w.once("ready-to-show", () => w.show());
-  w.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (opensExternally(target)) void shell.openExternal(target);
-    return { action: "deny" };
-  });
-  w.webContents.on("will-navigate", (e, target) => {
-    if (staysInWindow(target, url)) return;
-    e.preventDefault();
-    if (opensExternally(target)) void shell.openExternal(target);
-  });
+  openLinksOnPress(w, (target) => staysInWindow(target, url));
   w.on("close", (e) => {
     if (onWindowClose(process.platform, quitting) === "hide") {
       e.preventDefault();
@@ -816,6 +865,10 @@ function serveUsage(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
     return settings.workingSpinner;
   });
+  ipcMain.handle(VIM, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
+    return vimOf(settings);
+  });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
     return spend.days(Date.now());
@@ -959,10 +1012,30 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
   const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
-  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
+  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
+  await plans.handedOff(id, sessionId, written.file, checks.tokens);
   return written;
+}
+
+/** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
+async function startNext(
+  all: Sessions,
+  file: string,
+  source: { cwd: string; from: string },
+  mode: PermissionMode | null,
+  model: string | null,
+): Promise<{ id: string; message: string }> {
+  // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
+  const next = await plans.after(source.from).catch((err: unknown) => {
+    log.error("finding the plan phase after a handoff", err);
+    return null;
+  });
+  const started = await startFromHandoff(all, file, source, mode, model);
+  if (!next) return started;
+  await plans.link(started.id, next.file, next.cwd, next.phase);
+  return { id: started.id, message: `${started.message}\n\n${next.message}` };
 }
 
 function serveHandoffs(appUrl: string): void {
@@ -985,13 +1058,14 @@ function serveHandoffs(appUrl: string): void {
     const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
     if (typeof file !== "string" || !source || !sessions)
       throw new Error("Klådler starts only from handoffs it wrote.");
-    return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+    return startNext(sessions, file, source, modeOf(mode), modelOf(model));
   });
   ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
     // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
     const known =
-      typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
+      typeof file === "string" &&
+      (handoffFiles.has(file) || plans.isHandoff(file) || sessions?.list().some((s) => s.handoff?.file === file));
     if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
     return { ...readHandoff(await readFile(file, "utf8")), file };
   });
@@ -1039,6 +1113,32 @@ async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id
   return { id, message };
 }
 
+/** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
+const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
+
+/** Klådler's checks of a phase that ended, kept for the session's Phase done card and pushed to the page. */
+async function checkPhase(id: string, phase: number): Promise<void> {
+  const info = sessions?.list().find((s) => s.id === id);
+  const claude = info && sessions?.claudeSession(id);
+  if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
+  const transcript = await readFile(findTranscript(claude), "utf8");
+  const checks = await handoffChecks(info.cwd, transcript, yourPulls());
+  const view = plans.view(id);
+  if (!view) throw new Error(`Session ${id} runs no plan`);
+  const done: PhaseDone = {
+    phase,
+    name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    file: basename(view.file),
+    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
+    tests: checks.tests,
+    uncommitted: checks.uncommitted,
+    pull: checks.pull,
+    tokens: checks.tokens,
+  };
+  phasesDone.set(id, done);
+  win?.webContents.send(PHASE_DONE, id, done);
+}
+
 function servePlans(appUrl: string): void {
   ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
@@ -1050,6 +1150,11 @@ function servePlans(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
     if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
     return plans.view(id);
+  });
+  ipcMain.handle(PHASE_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PHASE_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    return phasesDone.get(id) ?? null;
   });
 }
 
@@ -1431,14 +1536,7 @@ function openSettings(find?: string): void {
     },
   });
   w.once("ready-to-show", () => w.show());
-  w.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (opensExternally(target)) void shell.openExternal(target);
-    return { action: "deny" };
-  });
-  w.webContents.on("will-navigate", (e, target) => {
-    e.preventDefault();
-    if (opensExternally(target)) void shell.openExternal(target);
-  });
+  openLinksOnPress(w, () => false);
   // Claude Code's file may have changed in the CLI meanwhile.
   w.on("focus", () => void pushSettings());
   w.on("closed", () => {
@@ -1489,10 +1587,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("readCode" in change || "neverRead" in change) followReadSettings();
 }
 
-/** The settings the main window reads itself: the usage warning and the working spinner. */
+/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
 
 /**
@@ -1949,6 +2048,13 @@ function setMenu(): void {
 }
 
 app.whenReady().then(async () => {
+  // Every window, frame and screen shares the default session: what isn't on the list is refused.
+  session.defaultSession.setPermissionRequestHandler((_w, permission, done, d) =>
+    done(allowsPermission(permission, d.requestingUrl)),
+  );
+  session.defaultSession.setPermissionCheckHandler((_w, permission, _origin, d) =>
+    allowsPermission(permission, d.requestingUrl ?? ""),
+  );
   await loadSettings();
   serveSettings();
   serveDevOps();
@@ -1969,16 +2075,26 @@ app.whenReady().then(async () => {
         withErrorId(err instanceof Error ? err.message : String(err), id),
       );
     });
-    sessions = sessionsFor(host, vcPassThrough(argv));
-    const failures: string[] = [];
-    const first = await openSessions(sessions, argv, failures);
-    if (failures.length > 0) {
-      dialog.showErrorBox(
-        first ? "Some sessions didn't come back" : "Klådler could not start vc",
-        [...failures, "Klådler won't try these again on the next launch."].join("\n\n"),
-      );
+    const all = sessionsFor(host, vcPassThrough(argv));
+    sessions = all;
+    const { first, failures } = await openSessions(all, argv);
+    const showFailures = (title: string, list: string[]) => {
+      // Quitting stops the sessions still starting: that is no failure to show.
+      if (list.length === 0 || quitting) return;
+      dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
+    };
+    if (!first) {
+      showFailures("Klådler could not start vc", await failures);
+      return app.quit();
     }
-    if (!first) return app.quit();
+    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
+    // back it stays open, so a session can be started again or a new one started from it.
+    void failures.then((list) =>
+      showFailures(
+        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
+        list,
+      ),
+    );
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);

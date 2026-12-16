@@ -1,4 +1,4 @@
-// Fuzzy search for the window's search boxes: the palette, the shortcuts sheet, Settings, History and Review's files.
+// Fuzzy search for the window's search boxes: the palette, the shortcuts sheet, Settings, History, Review's files and the chat's / menu.
 
 // A run counts for most, so "new" finds "new session" before "Next waiting".
 const START = 1;

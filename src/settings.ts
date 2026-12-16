@@ -1,7 +1,7 @@
 // Klådler's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { QUIET_HOURS, type QuietHours } from "./quiet-hours.js";
 import { SWITCHES, type Switch } from "./switches.js";
 
@@ -27,8 +27,8 @@ export type CodeFont = (typeof CODE_FONTS)[number];
 export const ACCENTS = ["mauve", "pink", "blue", "teal", "green", "peach", "red"] as const;
 export type Accent = (typeof ACCENTS)[number];
 
-/** Settings › Appearance › Working spinner: Twinkle (Orbit below 16px, as DESIGN.md has it), Orbit or a still Spark. */
-export const WORKING_SPINNERS = ["twinkle", "orbit", "still"] as const;
+/** Settings › Appearance › Working spinner: how the Spark moves while a session works (DESIGN.md). */
+export const WORKING_SPINNERS = ["turn", "twinkle", "arc", "orbit", "still"] as const;
 export type WorkingSpinner = (typeof WORKING_SPINNERS)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
@@ -49,6 +49,10 @@ export type Sound = (typeof SOUNDS)[number];
 /** How long an answer waits before it leaves, in seconds, so Undo can take it back; 0 sends at once. */
 export const UNDO_WINDOWS = [0, 5, 8, 15] as const;
 export type UndoWindow = (typeof UNDO_WINDOWS)[number];
+
+/** The order hints hand letters out in: the home row first, or a to z. */
+export const HINT_LETTERS = ["home-row", "alphabet"] as const;
+export type HintLetters = (typeof HINT_LETTERS)[number];
 
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
@@ -92,13 +96,25 @@ export type Settings = {
   neverRead: Record<string, string>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
+  /** Settings › Vim's Hint letters. */
+  hintLetters: HintLetters;
 } & Record<Switch, boolean>;
+
+/** The settings the main window's Vim-style keys read (Settings › Vim). */
+export type VimSettings = Pick<Settings, "vimKeys" | "modeChip" | "hintLetters" | "listWrap">;
+
+export const vimOf = ({ vimKeys, modeChip, hintLetters, listWrap }: Settings): VimSettings => ({
+  vimKeys,
+  modeChip,
+  hintLetters,
+  listWrap,
+});
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
   dockIcon: "auto",
-  workingSpinner: "twinkle",
+  workingSpinner: "turn",
   reduceMotion: "system",
   density: "comfortable",
   codeFont: "jetbrains-mono",
@@ -113,26 +129,24 @@ export const DEFAULT_SETTINGS: Settings = {
   statusRing: true,
   countScreens: true,
   readCode: true,
+  vimKeys: true,
+  modeChip: true,
+  listWrap: false,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",
   usageWarning: 80,
   undoWindow: 8,
   archivedSessions: [],
+  hintLetters: "home-row",
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
 export async function readSettings(file: string): Promise<Settings> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ...DEFAULT_SETTINGS };
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
-  const read = data as Record<string, unknown>;
+  const data = await readJsonFile(file);
+  if (data === undefined) return { ...DEFAULT_SETTINGS };
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  const read = data;
   const {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
@@ -152,6 +166,7 @@ export async function readSettings(file: string): Promise<Settings> {
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     archivedSessions = [],
+    hintLetters = DEFAULT_SETTINGS.hintLetters,
   } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
@@ -179,6 +194,7 @@ export async function readSettings(file: string): Promise<Settings> {
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     archivedSessions: archivedOf(archivedSessions, file),
+    hintLetters: hintLettersOf(hintLetters),
   };
 }
 
@@ -190,9 +206,7 @@ export function archiveChange(id: string, archived: boolean, now: Settings): Pic
 
 /** Replaces the file in one step, so a crash mid-write leaves the old settings, not half a file. */
 export async function writeSettings(file: string, settings: Settings): Promise<void> {
-  const tmp = `${file}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(settings, null, 2)}\n`);
-  await rename(tmp, file);
+  await writeJsonAtomic(file, settings);
 }
 
 /**
@@ -248,6 +262,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
+  if (key === "hintLetters") return { hintLetters: hintLettersOf(value) };
   return null;
 }
 
@@ -309,6 +324,12 @@ function archivedOf(value: unknown, file: string): string[] {
     throw new Error(`${file}: "archivedSessions" is not a list of session ids`);
   }
   return value;
+}
+
+function hintLettersOf(value: unknown): HintLetters {
+  const known = HINT_LETTERS.find((h) => h === value);
+  if (!known) throw new Error(`Hint letters must be one of ${HINT_LETTERS.join(", ")}`);
+  return known;
 }
 
 function soundOf(value: unknown): Sound {

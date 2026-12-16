@@ -77,16 +77,26 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-history-row:hover,
-.kd-history-item[data-picked] > .kd-history-row {
-  background: var(--surface-high);
-}
 .kd-history-row:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-offset) * -1);
 }
 .kd-history-row:disabled {
   cursor: default;
+}
+.kd-history-row:hover,
+.kd-history-item[data-picked] > .kd-history-row {
+  background: var(--surface-high);
+}
+.kd-history-name {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  font-weight: 600;
+}
+.kd-history-meta {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }
 /* The title, its folder and, at the far end, when it ran: one line, the title cut short first. */
 .kd-history-line {
@@ -107,16 +117,6 @@
 }
 .kd-history-when {
   margin-left: auto;
-}
-.kd-history-name {
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
-  font-weight: 600;
-}
-.kd-history-meta {
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
 }
 /* --fg-2, not --fg-3: the picked row's --surface-high is too light in Latte for --fg-3 to read. */
 .kd-history-path,

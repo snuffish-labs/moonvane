@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -129,6 +129,23 @@ describe("history.ts", () => {
     expect(out[1]!.snippet).toBe("fix the rewind bug");
     expect(await searchHistory("r", [ID], { root })).toEqual([]);
     expect(await searchHistory("rewind", [ID, ID2], { root, stale: () => true })).toEqual([]);
+  });
+
+  it("searchHistory finds nothing in a missing folder or transcript, and reports any other read error", async () => {
+    const root = tempDir();
+    expect(await searchHistory("rewind", [ID], { root: join(root, "gone") })).toEqual([]);
+    mkdirSync(join(root, "-p-a"));
+    writeFileSync(join(root, "-p-a", `${ID}.jsonl`), "");
+    const fail = (code: string) => () => Promise.reject(Object.assign(new Error(`${code}: read`), { code }));
+    expect(await searchHistory("rewind", [ID], { root, read: fail("ENOENT") })).toEqual([]);
+    await expect(searchHistory("rewind", [ID], { root, read: fail("EACCES") })).rejects.toThrow("EACCES");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("searchHistory reports a projects folder it may not read", async () => {
+    const root = tempDir();
+    mkdirSync(join(root, "-p-a"), { mode: 0 });
+    await expect(searchHistory("rewind", [ID], { root })).rejects.toThrow("EACCES");
+    chmodSync(join(root, "-p-a"), 0o700);
   });
 
   it("historyMessages refuses anything but a session id", async () => {

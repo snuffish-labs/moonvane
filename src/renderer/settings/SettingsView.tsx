@@ -9,7 +9,7 @@ import { UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { Spark } from "../../ui/components/Spark.js";
+import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
@@ -170,9 +170,11 @@ export const SECTIONS: Section[] = [
           {
             key: "workingSpinner",
             label: "Working spinner",
-            note: "Twinkle everywhere; Orbit below 16px.",
+            note: "How the Spark moves while a session works.",
             options: [
+              { value: "turn", label: "Turn" },
               { value: "twinkle", label: "Twinkle" },
+              { value: "arc", label: "Arc" },
               { value: "orbit", label: "Orbit" },
               { value: "still", label: "Still" },
             ],
@@ -370,6 +372,54 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: "vim",
+    title: "Vim",
+    groups: [
+      {
+        title: "Vim keys",
+        rows: [
+          {
+            key: "vimKeys",
+            label: "Vim keys",
+            note: "Space, f, :, j/k and gg/G where you aren't typing. Off leaves the ⌘ keys, the arrows and Esc.",
+            options: ON_OFF,
+          },
+          {
+            key: "modeChip",
+            label: "Mode chip",
+            note: "NORMAL, INSERT, SPACE, HINTS or COMMAND at the status bar's left.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
+        title: "Hints",
+        rows: [
+          {
+            key: "hintLetters",
+            label: "Hint letters",
+            note: "Home row hands out a s d f g h j k l first.",
+            options: [
+              { value: "home-row", label: "Home row" },
+              { value: "alphabet", label: "Alphabet" },
+            ],
+          },
+        ],
+      },
+      {
+        title: "Moving",
+        rows: [
+          {
+            key: "listWrap",
+            label: "Wrap at the ends",
+            note: "j on the last row of the sidebar, History or Pull requests goes to the first, as ↓ does in the command line.",
+            options: ON_OFF,
+          },
+        ],
+      },
+    ],
+  },
   { id: "visual", title: "Visual Companion", vc: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
@@ -411,6 +461,7 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M4 7h1M7 7h1M10 7h2M5 9.5h6" />
     </>
   ),
+  vim: <path d="M3.5 3.5l4.5 9 4.5-9" />,
   visual: (
     <>
       <rect x="2" y="3" width="12" height="8.5" rx="1" />
@@ -449,6 +500,7 @@ const AS_IS = [
   "queueOrder",
   "sound",
   "quietHours",
+  "hintLetters",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
@@ -488,9 +540,7 @@ type Projects = Project[] | { error: string } | null;
 
 /** Projects whose name or path match a search: all of them without one. */
 const projectsFor = (projects: Projects, query: string): Projects =>
-  projects && !("error" in projects)
-    ? projects.filter((p) => `${p.name} ${p.path}`.toLowerCase().includes(query))
-    : projects;
+  projects && !("error" in projects) ? projects.filter((p) => fuzzyMatches(query, `${p.name} ${p.path}`)) : projects;
 
 const anyProject = (projects: Projects) => Array.isArray(projects) && projects.length > 0;
 
@@ -518,14 +568,14 @@ type Props = {
 function rulesFor(settings: SettingsSnapshot, query: string): Record<RuleList, string[]> | { error: string } {
   if ("error" in settings.claude) return settings.claude;
   const { rules } = settings.claude;
-  const keep = (list: string[]) => list.filter((r) => r.toLowerCase().includes(query));
+  const keep = (list: string[]) => list.filter((r) => fuzzyMatches(query, r));
   return query ? { allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) } : rules;
 }
 
 /** Folders the trust card remembered, A to Z, that match a search. */
 const foldersFor = (settings: SettingsSnapshot, query: string) =>
   Object.keys(settings.trustedFolders)
-    .filter((cwd) => cwd.toLowerCase().includes(query))
+    .filter((cwd) => fuzzyMatches(query, cwd))
     .sort();
 
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
@@ -781,7 +831,7 @@ function RowControl({
     return (
       <span className="kd-settings-spinner">
         {/* The pick, running beside its menu. */}
-        <Spark size={16} spinner={value === "orbit" ? "orbit" : value === "still" ? "none" : "twinkle"} />
+        <Spark size={16} spinner={spinnerOf(value)} />
         <select
           className="kd-settings-pick"
           aria-labelledby={labelId}
@@ -1061,4 +1111,10 @@ function Actions({ actions, run }: { actions: typeof ACTIONS; run: (action: Acti
       </div>
     </div>
   );
+}
+
+/** The pick's own spinner for its preview, so it shows the one picked whatever the root says. */
+function spinnerOf(value: string | null): Spinner {
+  const known = (["turn", "twinkle", "arc", "orbit"] as const).find((s) => s === value);
+  return known ?? "none";
 }

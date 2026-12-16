@@ -60,6 +60,7 @@ describe("PlanStrip", () => {
   it("names the plan file and marks the done phases and this session's", () => {
     const plan = {
       file: "docs/plan.md",
+      path: "/Users/me/work/shop-web/docs/plan.md",
       title: "Checkout rewrite",
       phases: [
         { number: 1, name: "Map the cart", done: true },
@@ -67,6 +68,7 @@ describe("PlanStrip", () => {
         { number: 3, name: "Checkout UI", done: false },
       ],
       current: 2,
+      handoffs: [],
       error: null,
     };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
@@ -80,9 +82,11 @@ describe("PlanStrip", () => {
   it("says why the plan file can't be read, keeping the phases it read last", () => {
     const plan = {
       file: "plan.md",
+      path: "/Users/me/work/shop-web/plan.md",
       title: null,
       phases: [{ number: 1, name: "Map the cart", done: false }],
       current: 1,
+      handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
@@ -92,7 +96,15 @@ describe("PlanStrip", () => {
 
   it("shows or hides the Plan pane from the plan file's button", () => {
     const onPane = vi.fn();
-    const plan = { file: "docs/plan.md", title: null, phases: [], current: 1, error: null };
+    const plan = {
+      file: "docs/plan.md",
+      path: "/Users/me/work/shop-web/docs/plan.md",
+      title: null,
+      phases: [],
+      current: 1,
+      handoffs: [],
+      error: null,
+    };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane={false} onPane={onPane} />);
     const button = screen.getByRole("button", { name: "Plan docs/plan.md" });
     expect(button.getAttribute("aria-pressed")).toBe("false");

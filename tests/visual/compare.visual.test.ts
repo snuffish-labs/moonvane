@@ -81,6 +81,7 @@ const phaseSessions: SessionInfo[] = [
 /** The board's plan: five phases, the first two done, phase 2 this session's. */
 const phasePlan = {
   file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
   title: "Checkout rewrite",
   phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
     number: i + 1,
@@ -88,7 +89,21 @@ const phasePlan = {
     done: i < 2,
   })),
   current: 2,
+  // Phase 1's session wrote the handoff phase 2 started from.
+  handoffs: [{ number: 1, file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md", tokens: 318_000 }],
   error: null,
+};
+
+/** Phase 2 ended a minute ago: the board's checks, 212 tests passed and PR 48 open. */
+const phaseDone = {
+  phase: 2,
+  name: "Payment service",
+  file: "plan.md",
+  ticked: true,
+  tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+  uncommitted: 0,
+  pull: { number: 48, url: "https://dev.azure.com/acme/shop/_git/shop-web/pullrequest/48" },
+  tokens: 612_000,
 };
 
 /** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
@@ -134,8 +149,20 @@ const phaseHello = {
   },
 };
 
-/** The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty. */
-const nextSessions: SessionInfo[] = phaseSessions.map((s, i) =>
+/**
+ * The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty, and
+ * phase 2's session still open behind the plan's one row.
+ */
+const nextSessions: SessionInfo[] = [
+  ...phaseSessions,
+  {
+    id: "5",
+    title: "Checkout rewrite",
+    cwd: "/Users/me/work/shop-web",
+    state: "running" as const,
+    startedAt: now - 2 * HOUR,
+  },
+].map((s, i) =>
   i === 0
     ? {
         ...s,
@@ -185,7 +212,14 @@ const handoff: WrittenHandoff = {
     readFirst: ["docs/plan.md", "src/payments/gateway.ts", "src/payments/errors.ts", "src/checkout/flags.ts"],
     questions: ["Should Apple Pay be in phase 3 or wait for phase 5?"],
   },
-  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
+  checks: {
+    branch: "checkout/payments",
+    commit: "a41c9e2",
+    uncommitted: 0,
+    tokens: 612_000,
+    tests: phaseDone.tests,
+    pull: phaseDone.pull,
+  },
   file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
 };
 
@@ -531,6 +565,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [phaseHello] },
       plans: { "1": phasePlan },
+      phasesDone: { "1": phaseDone },
     },
   },
   {
@@ -566,6 +601,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [nextHello] },
+      plans: { "1": { ...phasePlan, current: 3 }, "5": phasePlan },
     },
   },
   {
@@ -595,6 +631,7 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
 const SETTINGS_BOARDS = [
   { board: "F-Set-General", section: "General" },
   { board: "Settings", section: "Appearance" },
+  { board: "K-settings", section: "Vim" },
 ];
 
 beforeAll(async () => {

@@ -3,12 +3,15 @@
 // real files.
 
 import { type FSWatcher, watch } from "node:fs";
-import { access, readFile, rename, writeFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { type Plan, readPlan, SESSION_ID } from "@kladler/core";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
-type PlanRun = { file: string; cwd: string; phases: { phase: number; session: string }[] };
+type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
+/** A phase that ran: its Claude Code session, and once it wrote one, its handoff and the tokens the phase used. */
+type RanPhase = { phase: number; session: string; handoff?: string; tokens?: number | null };
 
 /**
  * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
@@ -17,9 +20,13 @@ type PlanRun = { file: string; cwd: string; phases: { phase: number; session: st
  */
 export type PlanView = {
   file: string;
+  /** The plan file's full path, which names its run: every phase's session shares it, whatever folder it runs in. */
+  path: string;
   title: string | null;
   phases: { number: number; name: string; done: boolean }[];
   current: number;
+  /** The phases that wrote a handoff: its file and the tokens the phase used then. */
+  handoffs: { number: number; file: string; tokens: number | null }[];
   error: string | null;
 };
 
@@ -57,17 +64,9 @@ export async function defaultPlanFile(cwd: string): Promise<string | null> {
   return null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-
 async function readRuns(file: string): Promise<PlanRun[]> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
+  const data = await readJsonFile(file);
+  if (data === undefined) return [];
   if (!Array.isArray(data)) throw new Error(`${file} is not a list of plan runs`);
   return data.map((run: unknown) => {
     if (!isObject(run) || typeof run.file !== "string" || typeof run.cwd !== "string" || !Array.isArray(run.phases))
@@ -75,11 +74,17 @@ async function readRuns(file: string): Promise<PlanRun[]> {
     const phases = run.phases.map((p: unknown) => {
       if (!isObject(p) || !Number.isInteger(p.phase) || typeof p.session !== "string" || !SESSION_ID.test(p.session))
         throw new Error(`${file}: a phase of ${run.file} has no number or session`);
-      return { phase: p.phase as number, session: p.session };
+      const handoff = typeof p.handoff === "string" ? { handoff: p.handoff } : {};
+      const tokens = typeof p.tokens === "number" ? { tokens: p.tokens } : {};
+      return { phase: p.phase as number, session: p.session, ...handoff, ...tokens };
     });
     return { file: run.file, cwd: run.cwd, phases };
   });
 }
+
+/** The first message's line that names a session's phase and asks for its checkboxes and phase_done. */
+const phaseMessage = (phase: { number: number; name: string }, file: string) =>
+  `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`;
 
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
 type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
@@ -91,6 +96,9 @@ export class PlanRuns {
   readonly #file: string;
   readonly #changed: (id: string, view: PlanView) => void;
   readonly #failed: (err: unknown) => void;
+  readonly #done: (id: string, phase: number) => void;
+  /** The phases whose end was told, as `file#phase`, so an edit after the tick doesn't tell it again. */
+  readonly #told = new Set<string>();
   #runs: PlanRun[] = [];
   readonly #running = new Map<string, Running>();
   readonly #followed = new Map<string, Followed>();
@@ -98,12 +106,18 @@ export class PlanRuns {
 
   /**
    * `file` is plans.json; `changed` gets a session's view after its plan file changed; `failed` gets a save that
-   * failed or a watcher that stopped.
+   * failed or a watcher that stopped; `done` gets a session whose phase the file now ticks, once per phase.
    */
-  constructor(file: string, changed: (id: string, view: PlanView) => void, failed: (err: unknown) => void) {
+  constructor(
+    file: string,
+    changed: (id: string, view: PlanView) => void,
+    failed: (err: unknown) => void,
+    done: (id: string, phase: number) => void,
+  ) {
     this.#file = file;
     this.#changed = changed;
     this.#failed = failed;
+    this.#done = done;
   }
 
   /** Reads the saved runs; before the sessions come back, so `sync` finds the phase each one runs. */
@@ -119,10 +133,49 @@ export class PlanRuns {
     const plan = readPlan(await readFile(file, "utf8"));
     const phase = plan.phases.find((p) => !p.done);
     if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
+    return { phase: phase.number, message: phaseMessage(phase, relative(cwd, file)) };
+  }
+
+  /**
+   * The phase a session started from the handoff Claude Code session `from` wrote goes on with: when `from` ran a
+   * phase of a plan, the first phase after it not done, with its first message's line. Null otherwise. Throws when
+   * the plan file can't be read.
+   */
+  async after(from: string): Promise<{ file: string; cwd: string; phase: number; message: string } | null> {
+    const run = this.#runs.find((r) => r.phases.some((p) => p.session === from));
+    const ran = run?.phases.find((p) => p.session === from)?.phase;
+    if (!run || ran === undefined) return null;
+    const plan = this.#followed.get(run.file)?.plan ?? readPlan(await readFile(run.file, "utf8"));
+    // Not the phase that wrote the handoff, even when its boxes aren't all ticked yet.
+    const phase = plan.phases.find((p) => p.number > ran && !p.done);
+    if (!phase) return null;
     return {
+      file: run.file,
+      cwd: run.cwd,
       phase: phase.number,
-      message: `Do phase ${phase.number} of ${relative(cwd, file)}: ${phase.name}. Tick its checkboxes in the file as you finish them.`,
+      message: phaseMessage(phase, relative(run.cwd, run.file)),
     };
+  }
+
+  /**
+   * Session `id`, Claude Code session `claude`, wrote a handoff: kept on the phase it runs, with the tokens it used, for
+   * the Plan pane. Nothing for a session that runs no plan.
+   */
+  async handedOff(id: string, claude: string, file: string, tokens: number | null): Promise<void> {
+    const running = this.#running.get(id);
+    if (!running) return;
+    this.#learn(running, claude);
+    const ran = running.run.phases.find((p) => p.phase === running.phase && p.session === claude);
+    if (!ran) return;
+    ran.handoff = file;
+    ran.tokens = tokens;
+    await this.#save();
+    this.#push(running.run.file);
+  }
+
+  /** True for a handoff a phase of a saved run wrote: the page may read it back. */
+  isHandoff(file: string): boolean {
+    return this.#runs.some((r) => r.phases.some((p) => p.handoff === file));
   }
 
   /** Records that window session `id` runs `phase` of `file`, going on with `file`'s run when there is one. */
@@ -134,6 +187,9 @@ export class PlanRuns {
     }
     this.#running.set(id, { run, phase });
     await this.#follow(file);
+    // The page may have asked for this session's plan as the session appeared, before it was linked.
+    const view = this.view(id);
+    if (view) this.#changed(id, view);
   }
 
   /**
@@ -221,15 +277,34 @@ export class PlanRuns {
   }
 
   /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
+  /**
+   * Claude called phase_done in a session: its phase is told now, unless it was told already. A phase the file doesn't
+   * tick yet is told again when the file ticks it, so the card's checks catch up. False when the session runs no plan.
+   */
+  calledDone(id: string): boolean {
+    const running = this.#running.get(id);
+    if (!running) return false;
+    const key = `${running.run.file}#${running.phase}`;
+    if (this.#told.has(key)) return true;
+    const plan = this.#followed.get(running.run.file)?.plan;
+    if (plan?.phases.find((p) => p.number === running.phase)?.done) this.#told.add(key);
+    this.#done(id, running.phase);
+    return true;
+  }
+
   view(id: string): PlanView | null {
     const running = this.#running.get(id);
     const followed = running && this.#followed.get(running.run.file);
     if (!running || !followed) return null;
     return {
       file: relative(running.run.cwd, running.run.file),
+      path: running.run.file,
       title: followed.plan?.title ?? null,
       phases: (followed.plan?.phases ?? []).map(({ number, name, done }) => ({ number, name, done })),
       current: running.phase,
+      handoffs: running.run.phases
+        .filter((p) => p.handoff !== undefined)
+        .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
       error: followed.error,
     };
   }
@@ -240,7 +315,9 @@ export class PlanRuns {
     this.#followed.set(file, followed);
     try {
       followed.watcher = watch(dirname(file), (_event, name) => {
-        if (name === basename(file)) void this.#read(file).then(() => this.#push(file));
+        if (name !== basename(file)) return;
+        const before = this.#followed.get(file)?.plan ?? null;
+        void this.#read(file).then(() => this.#edited(file, before));
       });
       followed.watcher.on("error", (err) => this.#failed(err));
     } catch (err) {
@@ -262,6 +339,24 @@ export class PlanRuns {
     }
   }
 
+  /**
+   * After an edit: every session on the file sees it, and one whose phase the edit ticked is told so; a phase done
+   * before, as when a session comes back after a launch, was told then.
+   */
+  #edited(file: string, before: Plan | null): void {
+    this.#push(file);
+    const plan = this.#followed.get(file)?.plan;
+    const done = (p: Plan | null | undefined, phase: number) => p?.phases.find((x) => x.number === phase)?.done;
+    for (const [id, running] of this.#running) {
+      const key = `${file}#${running.phase}`;
+      if (running.run.file !== file || this.#told.has(key)) continue;
+      // Only a phase read as done before is skipped: a half-written file can read without it.
+      if (!done(plan, running.phase) || done(before, running.phase) === true) continue;
+      this.#told.add(key);
+      this.#done(id, running.phase);
+    }
+  }
+
   #push(file: string): void {
     for (const [id, running] of this.#running) {
       const view = running.run.file === file ? this.view(id) : null;
@@ -274,9 +369,7 @@ export class PlanRuns {
     const runs = this.#runs.filter((r) => r.phases.length > 0);
     this.#saving = this.#saving
       .then(async () => {
-        const tmp = `${this.#file}.tmp`;
-        await writeFile(tmp, `${JSON.stringify(runs, null, 2)}\n`);
-        await rename(tmp, this.#file);
+        await writeJsonAtomic(this.#file, runs);
       })
       .catch(this.#failed);
     return this.#saving;

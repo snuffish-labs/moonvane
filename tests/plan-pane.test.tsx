@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 const plan: PlanView = {
   file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
   title: "Checkout rewrite",
   phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
     number: i + 1,
@@ -15,6 +16,7 @@ const plan: PlanView = {
     done: i < 2,
   })),
   current: 2,
+  handoffs: [],
   error: null,
 };
 
@@ -22,14 +24,14 @@ const rows = () => within(screen.getByRole("list")).getAllByRole("listitem");
 
 describe("the Plan pane", () => {
   it("lists the phases: this session's with its tokens, then Next and Not started", () => {
-    render(<PlanPane plan={plan} tokens={612_400} onScreens={vi.fn()} onReview={vi.fn()} />);
+    render(<PlanPane plan={plan} tokens={612_400} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
       "PlanCheckout rewrite · 5 phasesScreensReview",
     );
     expect(screen.getByText(/^Read from the headings and checkboxes in/).textContent).toContain("docs/plan.md");
     expect(rows().map((r) => r.textContent)).toEqual([
       "1Map the cartDone",
-      "Done: 2Payment serviceSession 2 · 612k tokens",
+      "Done: 2Payment serviceSession 2 · 612k tokensHandoff not written yet",
       "3Checkout UINext",
       "4ReceiptsNot started",
       "5Clean upNot started",
@@ -38,22 +40,55 @@ describe("the Plan pane", () => {
   });
 
   it("follows the plan as it changes", () => {
-    const { rerender } = render(<PlanPane plan={plan} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} />);
+    const { rerender } = render(
+      <PlanPane plan={plan} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />,
+    );
     const edited = { ...plan, phases: plan.phases.map((p) => (p.number === 3 ? { ...p, done: true } : p)) };
-    rerender(<PlanPane plan={edited} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} />);
+    rerender(<PlanPane plan={edited} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
     expect(rows().map((r) => r.textContent?.replace(/^.*?\d/, ""))).toEqual([
       "Map the cartDone",
-      "Payment serviceSession 2",
+      "Payment serviceSession 2Handoff not written yet",
       "Checkout UIDone",
       "ReceiptsNext",
       "Clean upNot started",
     ]);
   });
 
+  it("shows the tokens and the handoff of a phase that wrote one, and opens it", () => {
+    const file = "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md";
+    const onOpenHandoff = vi.fn();
+    const handedOff = {
+      ...plan,
+      handoffs: [
+        { number: 1, file, tokens: 318_000 },
+        { number: 2, file: "2-to-3.md", tokens: null },
+      ],
+    };
+    render(
+      <PlanPane
+        plan={handedOff}
+        tokens={612_400}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={onOpenHandoff}
+      />,
+    );
+    expect(
+      rows()
+        .map((r) => r.textContent)
+        .slice(0, 2),
+    ).toEqual([
+      "1Map the cartSession 1 · 318k tokensHandoff 1 → 2",
+      "Done: 2Payment serviceSession 2 · 612k tokensHandoff 2 → 3",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Handoff 1 → 2" }));
+    expect(onOpenHandoff).toHaveBeenCalledWith(file);
+  });
+
   it("goes back to the screens and to Review from its header", () => {
     const onScreens = vi.fn();
     const onReview = vi.fn();
-    render(<PlanPane plan={plan} tokens={null} onScreens={onScreens} onReview={onReview} />);
+    render(<PlanPane plan={plan} tokens={null} onScreens={onScreens} onReview={onReview} onOpenHandoff={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Screens" }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect([onScreens.mock.calls.length, onReview.mock.calls.length]).toEqual([1, 1]);

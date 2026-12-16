@@ -5,6 +5,7 @@
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import type { Pull } from "@kladler/azure-devops/protocol";
 import {
   type Handoff,
   type HandoffChecks,
@@ -14,6 +15,7 @@ import {
   readHandoff,
 } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
+import { lastTestRun, openPull } from "./phase-checks.js";
 import type { Sessions } from "./sessions.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
@@ -77,15 +79,23 @@ export function contextTokens(transcript: string): number | null {
   return tokens;
 }
 
-/** Klådler's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. */
-export async function handoffChecks(cwd: string, transcript: string): Promise<HandoffChecks> {
+/**
+ * Klådler's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. `yours`
+ * is the user's own pull requests in Azure DevOps, null while signed out.
+ */
+export async function handoffChecks(
+  cwd: string,
+  transcript: string,
+  yours: readonly Pull[] | null,
+): Promise<HandoffChecks> {
   const [branch, commit, status] = await Promise.all([
     git(cwd, ["symbolic-ref", "--short", "-q", "HEAD"]),
     git(cwd, ["rev-parse", "--short", "-q", "--verify", "HEAD"]),
     git(cwd, ["status", "--porcelain"]),
   ]);
   const uncommitted = (status ?? "").split("\n").filter(Boolean).length;
-  return { branch, commit, uncommitted, tokens: contextTokens(transcript) };
+  const pull = branch ? await openPull(cwd, branch, yours) : null;
+  return { branch, commit, uncommitted, tokens: contextTokens(transcript), tests: lastTestRun(transcript), pull };
 }
 
 /** A folder name from a title: `Checkout rewrite` is `checkout-rewrite`. */

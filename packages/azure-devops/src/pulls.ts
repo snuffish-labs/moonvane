@@ -57,7 +57,41 @@ function reviewerOf(r: Json): Reviewer {
   };
 }
 
-const branch = (ref: unknown) => text(ref, "a branch").replace(/^refs\/heads\//, "");
+/** Text that is safe as one folder name: the clones folder joins the organization and repository id into a path. */
+function segment(v: unknown, what: string): string {
+  const s = text(v, what);
+  if (!/^\w[\w.-]*$/.test(s))
+    throw new Error(`Azure DevOps sent ${what} that isn't a safe folder name: ${JSON.stringify(s)}`);
+  return s;
+}
+
+/** A commit id, or null when there is none yet; it goes to git as an argument, so nothing else may pass. */
+function commitOf(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || !/^[0-9a-f]{40,64}$/.test(v)) {
+    throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
+  }
+  return v;
+}
+
+/**
+ * Whether `name` is a branch name git takes, by the rules `git check-ref-format --branch` applies: the source branch
+ * goes into a fetch refspec, so a `:`, `..` or leading `-` could fetch something else or read as an option.
+ */
+function isBranchName(name: string): boolean {
+  if (name === "" || name === "@" || name === "HEAD" || name.startsWith("-")) return false;
+  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return false;
+  // Control characters and space, then ~ ^ : ? * [ and \, and the sequences .., // and @{.
+  if ([...name].some((c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f)) return false;
+  if (/[~^:?*[\\]|\.\.|\/\/|@\{/.test(name)) return false;
+  return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
+function branch(ref: unknown): string {
+  const name = text(ref, "a branch").replace(/^refs\/heads\//, "");
+  if (!isBranchName(name)) throw new Error(`Azure DevOps sent a branch name git doesn't take: ${JSON.stringify(name)}`);
+  return name;
+}
 
 /** Azure DevOps' own id for the build policy type. */
 const BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241";
@@ -120,6 +154,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
   const author = isObject(p.createdBy) ? p.createdBy : {};
   const head = isObject(p.lastMergeSourceCommit) ? p.lastMergeSourceCommit : {};
   if (typeof p.pullRequestId !== "number") throw new Error("Azure DevOps sent a pull request without an id");
+  segment(organization, "an organization");
   const projectName = text(project.name, "a project");
   const repoName = text(repo.name, "a repository");
   const at = (s: string) => encodeURIComponent(s);
@@ -128,7 +163,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     project: projectName,
     projectId: text(project.id, "a project"),
     repository: repoName,
-    repositoryId: text(repo.id, "a repository"),
+    repositoryId: segment(repo.id, "a repository id"),
     id: p.pullRequestId,
     title: text(p.title, "a title"),
     author: { id: text(author.id, "an author"), name: text(author.displayName, "an author") },
@@ -137,7 +172,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     source: branch(p.sourceRefName),
     target: branch(p.targetRefName),
     // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
-    head: typeof head.commitId === "string" ? head.commitId : null,
+    head: commitOf(head.commitId),
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map(reviewerOf) : [],
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };

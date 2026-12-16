@@ -50,7 +50,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Docs | `npm run lint:docs`: [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) (`.markdownlint-cli2.jsonc`) and `scripts/check-docs.ts`, in its own job on every pull request, prose-only ones too | Markdown that breaks the [style](style.md) rules, a relative link or `#heading` that doesn't exist, an `npm run` script no `package.json` defines, a page under `docs/` its folder's `README.md` doesn't link, an em-dash or a filler word the style guide rules out |
 | Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
-| App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc | The window doesn't open on vc's loopback page, or the page can reach Node |
+| App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc, and logs how long a relaunch takes to show the window and to bring its sessions back (`Startup:` in the log) | The window doesn't open on vc's loopback page, the page can reach Node, or a relaunch takes over 5 s to show the window or over 8 s to bring its sessions back |
 | Visual and accessibility | `npm run test:visual`: Playwright opens the built component gallery at 1440×900 with reduced motion, saves a screenshot of the Mocha and the Latte half to `dist/screenshots` (uploaded as the `screenshots` artifact), and runs axe-core over the page | A serious or critical axe issue in either mode |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
@@ -60,6 +60,13 @@ runners. One job, `check`, gathers their results, and it is the status branch pr
 that only changes prose (`docs/` apart from the board renders, and Markdown at the root or a package's root) skips the
 builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
 because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
+
+The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
+`main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
+on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check. Its macOS
+job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not acquired
+by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the job
+causes it; re-run the failed job.
 
 The user guide's pictures come from the build: `npm run docs:screenshots` builds the window, takes `npm run compare`'s
 shots with each board's example data, and copies them into `docs/guide/images`: Mocha as `<view>.png`, which GitHub
@@ -91,6 +98,9 @@ must pass (`scripts/hooks/check-before-stop.mjs`), or the output goes back to th
 
 - Squash-merge only, so `main` has one commit per PR. The PR title is that commit's subject: a plain imperative
   sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
+- A PR closes only the issue it finishes: `Fixes #N` once, on its own line under *Plan step*, and Fixes, Closes or
+  Resolves nowhere else in its title, description or commits, since GitHub closes every issue they name. An earlier
+  part of a multi-part step writes `Part of #N`.
 - Agent branches are named by the session (`claude/…`); a person's branches by topic.
 - No force-pushes to `main`. Merged branches are deleted.
 

@@ -48,27 +48,44 @@ describe("plan runs", () => {
 
   it("starts at the first phase not done, naming it in the first message", async () => {
     const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(profile, () => {}, fail);
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     expect(await runs.next(plan, cwd)).toEqual({
       phase: 2,
-      message: "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them.",
+      message:
+        "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them, then call phase_done.",
     });
   });
 
   it("brings a run back after a restart, by the Claude Code session that ran the phase", async () => {
     const { cwd, plan, profile } = folders();
-    const before = new PlanRuns(profile, () => {}, fail);
+    const before = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     await before.link("1", plan, cwd, 2);
     // The Claude Code session comes with the session's first turn.
     await before.sync([{ id: "1", claude: null }]);
     await before.sync([{ id: "1", claude: CLAUDE }]);
     await before.sync([]);
 
-    const after = new PlanRuns(profile, () => {}, fail);
+    const after = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     await after.load();
     await after.sync([{ id: "4", claude: CLAUDE }]);
     expect(after.view("4")).toEqual({
       file: join("docs", "plan.md"),
+      path: plan,
       title: "Checkout rewrite",
       phases: [
         { number: 1, name: "Payment API", done: true },
@@ -76,15 +93,75 @@ describe("plan runs", () => {
         { number: 3, name: "Ship it", done: false },
       ],
       current: 2,
+      handoffs: [],
       error: null,
     });
     await after.sync([]);
   });
 
+  it("keeps each phase's handoff across a launch, and runs the next phase from it", async () => {
+    const { cwd, plan, profile } = folders();
+    const handoff = join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md");
+    const before = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await before.link("1", plan, cwd, 2);
+    await before.handedOff("2", CLAUDE, handoff, 1);
+    await before.handedOff("1", CLAUDE, handoff, 612_000);
+    expect(before.view("1")?.handoffs).toEqual([{ number: 2, file: handoff, tokens: 612_000 }]);
+    await before.sync([]);
+
+    const after = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await after.load();
+    expect(after.isHandoff(handoff)).toBe(true);
+    expect(after.isHandoff(plan)).toBe(false);
+    expect(await after.after(OTHER)).toBeNull();
+    // Phase 2's boxes aren't ticked, but it wrote the handoff: the next session runs phase 3.
+    const next = await after.after(CLAUDE);
+    expect(next).toEqual({
+      file: plan,
+      cwd,
+      phase: 3,
+      message:
+        "Do phase 3 of docs/plan.md: Ship it. Tick its checkboxes in the file as you finish them, then call phase_done.",
+    });
+    await after.link("5", plan, cwd, 3);
+    expect(after.view("5")).toMatchObject({ current: 3, handoffs: [{ number: 2, file: handoff, tokens: 612_000 }] });
+    await after.sync([]);
+  });
+
+  it("sends a session's plan once it is linked, for a page that asked before", async () => {
+    const { cwd, plan, profile } = folders();
+    const sent: [string, number][] = [];
+    const runs = new PlanRuns(
+      profile,
+      (id, view) => sent.push([id, view.current]),
+      fail,
+      () => {},
+    );
+    expect(runs.view("1")).toBeNull();
+    await runs.link("1", plan, cwd, 2);
+    expect(sent).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
   it("follows edits to the plan file", async () => {
     const { cwd, plan, profile } = folders();
     let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(profile, (id, view) => id === "1" && changed(view), fail);
+    const runs = new PlanRuns(
+      profile,
+      (id, view) => id === "1" && changed(view),
+      fail,
+      () => {},
+    );
     await runs.link("1", plan, cwd, 2);
     const next = new Promise<PlanView>((resolve) => {
       changed = (view) => view.phases[1]?.done && resolve(view);
@@ -97,7 +174,12 @@ describe("plan runs", () => {
   it("says why the plan file can't be read, keeping the phases it read last", async () => {
     const { cwd, plan, profile } = folders();
     let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(profile, (_id, view) => changed(view), fail);
+    const runs = new PlanRuns(
+      profile,
+      (_id, view) => changed(view),
+      fail,
+      () => {},
+    );
     await runs.link("1", plan, cwd, 2);
     const next = new Promise<PlanView>((resolve) => {
       changed = (view) => view.error && resolve(view);
@@ -109,11 +191,98 @@ describe("plan runs", () => {
     await runs.sync([]);
   });
 
+  it("tells once when an edit ticks a session's phase, not for a phase done before", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    await runs.link("2", plan, cwd, 1);
+    const edit = async (text: string) => {
+      const seen = new Promise<void>((resolve) => {
+        edited = resolve;
+      });
+      writeFileSync(plan, text);
+      await seen;
+    };
+    const ticked = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+    await edit(ticked);
+    await edit(PLAN);
+    await edit(ticked);
+    await edit(`${ticked}\nNotes.\n`);
+    expect(told).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
+  it("tells once for phase_done and a tick together, and again for a tick after a call that came too early", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    await runs.link("2", plan, cwd, 1);
+    expect(runs.calledDone("3")).toBe(false);
+    expect(runs.calledDone("1")).toBe(true);
+    const seen = new Promise<void>((resolve) => {
+      edited = resolve;
+    });
+    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    await seen;
+    runs.calledDone("1");
+    runs.calledDone("2");
+    runs.calledDone("2");
+    expect(told).toEqual([
+      ["1", 2],
+      ["1", 2],
+      ["2", 1],
+    ]);
+    await runs.sync([]);
+  });
+
+  it("tells when the edit before the tick read the phase as missing, as a half-written file does", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    const edit = async (text: string) => {
+      const seen = new Promise<void>((resolve) => {
+        edited = resolve;
+      });
+      writeFileSync(plan, text);
+      await seen;
+    };
+    await edit(PLAN.slice(0, PLAN.indexOf("## 2.")));
+    await edit(PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    expect(told).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
   it("lists past runs for History, newest first, each phase that ran with its session and tokens", async () => {
     const { cwd, plan, profile } = folders();
     const other = join(cwd, "plan.md");
     writeFileSync(other, PLAN);
-    const runs = new PlanRuns(profile, () => {}, fail);
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
     await runs.link("1", plan, cwd, 2);
     await runs.sync([{ id: "1", claude: CLAUDE }]);
     await runs.link("2", plan, cwd, 1);

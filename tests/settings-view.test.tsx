@@ -91,6 +91,7 @@ describe("the Settings window", () => {
       "Accounts",
       "Projects",
       "Keyboard",
+      "Vim",
       "Visual Companion",
       "Advanced",
       "Klådler · About",
@@ -147,9 +148,10 @@ describe("the Settings window", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
     const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
-    expect(spinner.value).toBe("twinkle");
-    fireEvent.change(spinner, { target: { value: "orbit" } });
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "orbit"));
+    expect(spinner.value).toBe("turn");
+    expect([...spinner.options].map((o) => o.text)).toEqual(["Turn", "Twinkle", "Arc", "Orbit", "Still"]);
+    fireEvent.change(spinner, { target: { value: "arc" } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "arc"));
   });
 
   it("takes a custom text size as a percent, sent on Enter", async () => {
@@ -286,6 +288,16 @@ describe("the Settings window", () => {
     expect(screen.getByText("Read(./docs/**)")).toBeTruthy();
     expect(screen.queryByText("Bash(npm test)")).toBeNull();
     expect(screen.queryByText("Never allowed")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bnpm" } });
+    expect(screen.getByText("Bash(npm test)")).toBeTruthy();
+    expect(screen.queryByText("Read(./docs/**)")).toBeNull();
+  });
+
+  it("finds a remembered folder by a fuzzy search", () => {
+    view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "wshop" } });
+    expect(screen.getByText("/work/shop")).toBeTruthy();
+    expect(screen.queryByText("/work/api")).toBeNull();
   });
 
   it("turns ⌥⌘J from any app off and on under Keyboard, and lists the window's keys", async () => {
@@ -300,6 +312,21 @@ describe("the Settings window", () => {
     const everywhere = screen.getByLabelText("Everywhere");
     expect(everywhere.textContent).toContain("Show History");
     expect(everywhere.textContent).toContain("⌘Y");
+  });
+
+  it("turns the Vim keys and the mode chip off, picks the hint letters and turns wrapping on, under Vim", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(["Vim keys", "Mode chip", "Wrap at the ends"].map(on)).toEqual([true, true, false]);
+    expect(checked("Home row")).toEqual([true]);
+    fireEvent.click(screen.getByRole("switch", { name: "Vim keys" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("vimKeys", "off"));
+    fireEvent.click(screen.getByRole("switch", { name: "Mode chip" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("modeChip", "off"));
+    fireEvent.click(screen.getByRole("radio", { name: "Alphabet" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintLetters", "alphabet"));
+    fireEvent.click(screen.getByRole("switch", { name: "Wrap at the ends" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
@@ -471,6 +498,9 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "me/web" } });
     expect(screen.getByText("Projects · 1")).toBeTruthy();
     expect(screen.queryByText("shop-api")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "shopapi" } });
+    expect(screen.getByText("Projects · 1")).toBeTruthy();
+    expect(screen.getByText("shop-api")).toBeTruthy();
   });
 
   it("says why the projects can't be listed", () => {

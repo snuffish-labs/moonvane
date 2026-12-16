@@ -100,6 +100,8 @@ async function main(): Promise<number> {
     process.stderr.write("vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n");
     return 1;
   }
+  // Checked above; agents start in functions declared below, which don't see that check.
+  const host: HostPort = parentPort;
   // Claude Code and the commands it runs inherit this environment: the key stays in vc.
   delete process.env.KLADLER_LIVE_KEY;
   // The folders the user trusted for good, by the fingerprint of their settings then (plan M2, S3).
@@ -332,7 +334,7 @@ async function main(): Promise<number> {
         model: settings.model,
         effort: settings.effort,
         // A new feature per session: an MCP server instance stays bound to the transport it first connected to.
-        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live }),
+        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }) }),
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);

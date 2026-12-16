@@ -40,6 +40,7 @@ import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
+import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -146,6 +147,12 @@ const commands = [
   { name: "review", description: "Review the current diff", argumentHint: "" },
   { name: "compact", description: "Free up context", argumentHint: "[focus]" },
   { name: "code-review", description: "Review a pull request for bugs", argumentHint: "[effort] [target]" },
+  // More than the menu shows at once, so ↑ and ↓ can be checked past its last row.
+  ...["init", "help", "clear", "memory", "cost", "doctor", "model", "status", "login", "hooks"].map((name) => ({
+    name,
+    description: `The ${name} command`,
+    argumentHint: "",
+  })),
 ];
 
 /** The message box with its own draft and pasted images; sending empties both. */
@@ -225,8 +232,10 @@ function GalleryComposer({ start }: { start: string }) {
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
-  { spinner: "twinkle", name: "Twinkle", use: "Working" },
-  { spinner: "orbit", name: "Orbit", use: "Working, 12–16px" },
+  { spinner: "turn", name: "Turn", use: "Working" },
+  { spinner: "twinkle", name: "Twinkle", use: "Working, picked" },
+  { spinner: "arc", name: "Arc", use: "Working, picked" },
+  { spinner: "orbit", name: "Orbit", use: "Working, picked" },
   { spinner: "breathe", name: "Breathe", use: "Launch" },
   { spinner: "ripple", name: "Ripple", use: "Card arrived" },
 ];
@@ -479,6 +488,7 @@ function WindowSample() {
         onReview={() => undefined}
         onTheme={() => undefined}
         onSettings={() => undefined}
+        vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         onNext={() => undefined}
