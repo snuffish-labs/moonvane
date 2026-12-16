@@ -22,13 +22,18 @@ const bridge: KladlerBridge = {
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
   needsYou: {
     onQueue(fn) {
-      const listener = (_e: unknown, queue: Parameters<typeof fn>[0]) => fn(queue);
+      type Queue = Parameters<typeof fn>[0];
+      const listener = (_e: unknown, waiting: Queue, sending: Queue) => fn(waiting, sending);
       ipcRenderer.on("needs-you:queue", listener);
       // The pushes only say what changed after this; the current queue comes first.
-      void ipcRenderer.invoke("needs-you:get").then(fn);
+      void ipcRenderer
+        .invoke("needs-you:get")
+        .then((q: { waiting: Queue; sending: Queue }) => fn(q.waiting, q.sending));
       return () => ipcRenderer.off("needs-you:queue", listener);
     },
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
+    hold: (sessionId, msg) => ipcRenderer.invoke("needs-you:hold", sessionId, msg),
+    undo: (cardId) => ipcRenderer.invoke("needs-you:undo", cardId),
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
   history: {

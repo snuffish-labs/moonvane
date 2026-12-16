@@ -417,9 +417,17 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
           },
         ]}
+        sending={[
+          {
+            sessionId: "1",
+            card: { id: "s", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
+          },
+        ]}
+        said="Your answer goes to kladler in 8 seconds. U undoes it."
         open={null}
         onOpen={() => undefined}
-        answer={async () => true}
+        answer={() => undefined}
+        undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
       />
       <h2 className="gallery-caps">SESSIONS</h2>
