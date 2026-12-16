@@ -16,6 +16,7 @@ import "../../renderer/usage/usage.css";
 import "./gallery.css";
 import { EMPTY_USAGE, type SubagentInfo } from "@kladler/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxPull } from "../../ipc.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
@@ -349,6 +350,45 @@ const usageSample: SessionUsage[] = [
   { id: "b", name: "visual-companion", usage: { ...EMPTY_USAGE, costUsd: 0.87, turns: 3, tokens: tokens(9000) } },
 ];
 
+const threadsSample: PullThread[] = [
+  {
+    id: 1,
+    status: "active",
+    path: null,
+    line: null,
+    removed: false,
+    comments: [
+      {
+        id: 1,
+        author: "Jonas B",
+        text: "Looks good overall. Can we keep the old size as the default?",
+        published: new Date(HOME_NOW - 3 * 3_600_000).toISOString(),
+      },
+    ],
+  },
+  {
+    id: 2,
+    status: "fixed",
+    path: "src/ui/components/Spark.tsx",
+    line: 13,
+    removed: false,
+    comments: [
+      {
+        id: 1,
+        author: "Jonas B",
+        text: "Should the label say what Claude is working on?",
+        published: new Date(HOME_NOW - 2 * 3_600_000).toISOString(),
+      },
+      {
+        id: 2,
+        author: "Anna Lind",
+        text: "Not yet, the session view says it.",
+        published: new Date(HOME_NOW - 3_600_000).toISOString(),
+      },
+    ],
+  },
+];
+
 const pullSample = (
   id: number,
   group: InboxPull["group"],
@@ -449,6 +489,7 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             lines={() => Promise.resolve([])}
+            threads={() => Promise.resolve([])}
           />
         ) : (
           <p className="gallery-window-stage">The selected session's view</p>
@@ -767,6 +808,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           pull={pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0)}
           diff={() => Promise.resolve(changes)}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
+          now={HOME_NOW}
+          syncedAt="2026-12-16T11:58:00Z"
+          threads={() => Promise.resolve(threadsSample)}
           onBack={() => undefined}
         />
       </div>

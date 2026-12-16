@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import { PullsView, pullsCount } from "../src/renderer/pulls/PullsView.js";
@@ -45,9 +46,26 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
 
 const noDiff = () => Promise.resolve([]);
 const noLines = () => Promise.resolve([]);
+const noThreads = () => Promise.resolve([]);
+
+const thread = (
+  id: number,
+  path: string | null,
+  line: number | null,
+  text: string,
+  over: Partial<PullThread> = {},
+): PullThread => ({
+  id,
+  status: "active",
+  path,
+  line,
+  removed: false,
+  comments: [{ id: 1, author: "Anna Lind", text, published: "2026-12-16T10:00:00Z" }],
+  ...over,
+});
 
 const view = (inbox: Inbox, onSignIn = vi.fn()) => {
-  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} diff={noDiff} lines={noLines} />);
+  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} diff={noDiff} lines={noLines} threads={noThreads} />);
   return onSignIn;
 };
 
@@ -172,7 +190,9 @@ describe("the pull request inbox", () => {
     const diff = vi.fn((_: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise.resolve([changed]));
     const lines = vi.fn((_: string) => Promise.resolve(["one", "two", "pay(card)", "four", "five"]));
     const inbox = synced([pull(1, "waiting"), pull(2, "waiting")]);
-    const { rerender } = render(<PullsView inbox={inbox} now={NOW} onSignIn={vi.fn()} diff={diff} lines={lines} />);
+    const { rerender } = render(
+      <PullsView inbox={inbox} now={NOW} onSignIn={vi.fn()} diff={diff} lines={lines} threads={noThreads} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /!2/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 
@@ -200,6 +220,7 @@ describe("the pull request inbox", () => {
         onSignIn={vi.fn()}
         diff={diff}
         lines={lines}
+        threads={noThreads}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(1);
@@ -210,6 +231,7 @@ describe("the pull request inbox", () => {
         onSignIn={vi.fn()}
         diff={diff}
         lines={lines}
+        threads={noThreads}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(2);
@@ -224,13 +246,22 @@ describe("the pull request inbox", () => {
     const read = { summary: "Adds retries to payments.", order: [{ path: "src/pay.ts", why: "The change itself." }] };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
-      <PullsView inbox={inbox(null)} now={NOW} onSignIn={vi.fn()} diff={noDiff} lines={noLines} />,
+      <PullsView inbox={inbox(null)} now={NOW} onSignIn={vi.fn()} diff={noDiff} lines={noLines} threads={noThreads} />,
     );
     const preview = () => screen.getByRole("complementary", { name: "Preview" });
     expect(within(preview()).queryByText("Claude's first read")).toBeNull();
 
     const show = (firstRead: InboxPull["firstRead"]) =>
-      rerender(<PullsView inbox={inbox(firstRead)} now={NOW} onSignIn={vi.fn()} diff={noDiff} lines={noLines} />);
+      rerender(
+        <PullsView
+          inbox={inbox(firstRead)}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={noDiff}
+          lines={noLines}
+          threads={noThreads}
+        />,
+      );
     show({ state: "queued" });
     expect(preview().textContent).toContain("Claude reads this after the ones before it.");
     show({ state: "reading" });
@@ -263,6 +294,7 @@ describe("the pull request inbox", () => {
         onSignIn={vi.fn()}
         diff={diff}
         lines={noLines}
+        threads={noThreads}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -277,14 +309,28 @@ describe("the pull request inbox", () => {
   it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
     const diff = () => Promise.reject(new Error("TF401019: no access to web-shop"));
     const { rerender } = render(
-      <PullsView inbox={synced([pull(1, "waiting")])} now={NOW} onSignIn={vi.fn()} diff={diff} lines={noLines} />,
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={noLines}
+        threads={noThreads}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the changes: TF401019: no access to web-shop",
     );
     rerender(
-      <PullsView inbox={synced([pull(3, "waiting")])} now={NOW} onSignIn={vi.fn()} diff={diff} lines={noLines} />,
+      <PullsView
+        inbox={synced([pull(3, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={noLines}
+        threads={noThreads}
+      />,
     );
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
     // Picking another row only previews it, and the dropped one coming back doesn't reopen its review.
@@ -295,10 +341,129 @@ describe("the pull request inbox", () => {
         onSignIn={vi.fn()}
         diff={diff}
         lines={noLines}
+        threads={noThreads}
       />,
     );
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /!3/ }));
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
+  });
+
+  it("shows teammates' threads under the line they are on, and the rest above the files", async () => {
+    const threads = vi.fn((_: Pick<InboxPull, "organization" | "repositoryId" | "id">) =>
+      Promise.resolve<PullThread[]>([
+        thread(1, null, null, "Why a new endpoint?"),
+        thread(2, "src/pay.ts", 3, "Retry once?", { status: "fixed" }),
+        thread(3, "src/pay.ts", 3, "Keep the old call", { removed: true }),
+        thread(4, "src/pay.ts", 90, "Far below the change"),
+      ]),
+    );
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={threads}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(threads).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1 });
+
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    const onAdded = await within(file).findByRole("region", { name: "Thread 2" });
+    expect(onAdded.textContent).toContain("Resolved");
+    expect(onAdded.textContent).toContain("Anna Lind · 2h");
+    expect(onAdded.textContent).toContain("Retry once?");
+    // The removed line 3 and the added line 3 are different lines.
+    expect(within(file).getByRole("region", { name: "Thread 3" }).textContent).toContain("Keep the old call");
+
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(
+      within(conversation)
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-label")),
+    ).toEqual(["Thread 1", "Thread 4"]);
+    expect(within(conversation).getByRole("region", { name: "Thread 4" }).textContent).toContain("src/pay.ts, line 90");
+  });
+
+  it("puts a thread on either side of an unchanged line under it, and a viewed file's threads above", async () => {
+    const withContext: FileDiff = {
+      ...changed,
+      hunks: [
+        {
+          oldStart: 2,
+          oldLines: 2,
+          newStart: 2,
+          newLines: 3,
+          section: "",
+          lines: [
+            { kind: "context", old: 2, new: 2, text: "const card = read()" },
+            { kind: "add", new: 3, text: "log(card)" },
+            { kind: "context", old: 3, new: 4, text: "pay(card)" },
+          ],
+        },
+      ],
+    };
+    const props = {
+      now: NOW,
+      onSignIn: vi.fn(),
+      diff: () => Promise.resolve([withContext]),
+      lines: noLines,
+      threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
+    };
+    render(<PullsView inbox={synced([pull(1, "waiting")])} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    // Old line 3 is the unchanged "pay(card)", new line 4.
+    expect((await within(file).findByRole("region", { name: "Thread 1" })).textContent).toContain("Left side of pay");
+    expect(screen.queryByRole("region", { name: "Conversation" })).toBeNull();
+
+    fireEvent.keyDown(file, { key: "v" });
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(within(conversation).getByRole("region", { name: "Thread 1" })).toBeTruthy();
+  });
+
+  it("reads the threads again on each sync, keeping the ones shown meanwhile", async () => {
+    const threads = vi.fn((_: unknown) => Promise.resolve([thread(1, null, null, "First")]));
+    const view = (at: string) => (
+      <PullsView
+        inbox={synced([pull(1, "waiting")], { at })}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={threads}
+      />
+    );
+    const { rerender } = render(view("2026-12-16T11:58:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(await screen.findByText("First")).toBeTruthy();
+    threads.mockImplementation(() =>
+      Promise.resolve([thread(1, null, null, "First"), thread(2, null, null, "Second")]),
+    );
+    rerender(view("2026-12-16T12:03:00Z"));
+    expect(screen.getByText("First")).toBeTruthy();
+    expect(await screen.findByText("Second")).toBeTruthy();
+    expect(threads).toHaveBeenCalledTimes(2);
+  });
+
+  it("still shows the changes when the comments can't be read, and says why", async () => {
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.reject(new Error("Azure DevOps refused the sign-in"))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read the comments: Azure DevOps refused the sign-in",
+    );
+    expect(await screen.findByRole("article", { name: "src/pay.ts" })).toBeTruthy();
   });
 });
