@@ -82,4 +82,5 @@ export function connectHostPort(hub: Hub, port: HostPort): void {
     else if (msg) hub.handle(client, msg);
     else process.stderr.write(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
+  port.postMessage({ type: "ready" });
 }

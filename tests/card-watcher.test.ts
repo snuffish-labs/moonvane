@@ -53,6 +53,8 @@ describe("card-watcher.ts with a fake port", () => {
     p.host({ type: "card", card: card("b") });
     p.host({ type: "card-closed", id: "a" });
     p.host({ type: "cards", cards: [card("c")] });
+    // The session listening is main's business, not a card's.
+    p.host({ type: "ready" });
     p.host("not a message");
     p.host({ type: "card" });
     expect(log).toEqual(["+a", "#1", "+b", "#2", "-a", "#1", "-b", "#0", "+c", "#1"]);

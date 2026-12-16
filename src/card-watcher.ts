@@ -19,12 +19,13 @@ export type CardEvents = {
 };
 
 /** A message from the session host, checked where it enters; null for anything else. */
-function hostMsgOf(data: unknown): HostMsg | null {
+export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
   if (m.type === "cards" && Array.isArray(m.cards)) return { type: "cards", cards: m.cards as Card[] };
   if (m.type === "card" && typeof m.card === "object" && m.card !== null) return { type: "card", card: m.card as Card };
   if (m.type === "card-closed" && typeof m.id === "string") return { type: "card-closed", id: m.id };
+  if (m.type === "ready") return { type: "ready" };
   return null;
 }
 
@@ -64,7 +65,7 @@ export class CardWatcher {
     if (!msg) this.onBadMessage(data);
     else if (msg.type === "cards") this.reset(msg.cards);
     else if (msg.type === "card") this.add(msg.card);
-    else this.remove(msg.id);
+    else if (msg.type === "card-closed") this.remove(msg.id);
   }
 
   /** A list is the whole set: cards it lacks closed meanwhile. */
