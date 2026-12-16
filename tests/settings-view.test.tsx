@@ -112,10 +112,16 @@ describe("the Settings window", () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();
-    expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByText("Latte"));
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    expect(within(theme).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(theme).getByText("Latte"));
+    const motion = screen.getByRole("radiogroup", { name: "Reduce motion" });
+    expect(within(motion).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(motion).getByText("On"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("reduceMotion", "on"));
+    expect(checked("Comfortable")).toEqual([true]);
+    fireEvent.click(screen.getByText("Compact"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("density", "compact"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));

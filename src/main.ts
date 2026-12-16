@@ -91,6 +91,7 @@ import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
+  densityCss,
   otherTheme,
   readSettings,
   type Settings,
@@ -1019,8 +1020,59 @@ app.on("before-quit", (e) => {
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
-  w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+  w.webContents.on("did-finish-load", () => {
+    w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+    // A load drops inserted styles, so each page takes the density again once any earlier insert has settled.
+    const pending = densityStyles.get(w.webContents) ?? Promise.resolve(null);
+    densityStyles.set(
+      w.webContents,
+      pending.then(() => null),
+    );
+    applyDensity(w.webContents);
+  });
+  reduceMotion(w.webContents);
 });
+
+/** The style each window got for Settings' Density (its key once inserted), to take it out when the density changes. */
+const densityStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
+
+/** Chained per window, so a quick Compact then Comfortable never leaves the first insert behind. */
+function applyDensity(contents: Electron.WebContents): void {
+  const before = densityStyles.get(contents) ?? Promise.resolve(null);
+  const next = before
+    .then(async (old) => {
+      if (old) await contents.removeInsertedCSS(old);
+      const css = densityCss(settings.density);
+      return css ? contents.insertCSS(css) : null;
+    })
+    .catch((err: unknown) => {
+      log.error("setting the density", err);
+      return null;
+    });
+  densityStyles.set(contents, next);
+}
+
+/**
+ * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window, so every rule that already
+ * honours it stills the page, through Chromium's own media emulation (the DevTools protocol, the only way to set a
+ * media feature at run time). System clears it.
+ */
+function reduceMotion(contents: Electron.WebContents): void {
+  const on = settings.reduceMotion === "on";
+  if (!on && !contents.debugger.isAttached()) return;
+  try {
+    if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
+  } catch (err) {
+    // Another DevTools client can hold the window; motion then follows the system there.
+    log.error("attaching for reduced motion", err);
+    return;
+  }
+  contents.debugger
+    .sendCommand("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
+    })
+    .catch((err: unknown) => log.error("setting reduced motion", err));
+}
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => {
   doneUnseen = false;
@@ -1155,9 +1207,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.statusRing !== undefined) applyStatusRing();
   // The theme can change what Auto shows too.
   applyDock();
-  if (change.textSize !== undefined) {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-  }
+  applyToWindows(change);
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
   if ("readCode" in change || "neverRead" in change) followReadSettings();
@@ -1170,6 +1220,15 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 function followReadSettings(): void {
   if (inbox.state === "synced") afterSync(inbox);
   else firstReads.stop();
+}
+
+/** The settings every window shows alike: text size, reduced motion and density. */
+function applyToWindows(change: Partial<Settings>): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+    if (change.reduceMotion) reduceMotion(w.webContents);
+    if (change.density) applyDensity(w.webContents);
+  }
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */

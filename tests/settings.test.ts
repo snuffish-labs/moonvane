@@ -32,6 +32,8 @@ describe("Klådler's settings", () => {
       theme: "latte" as const,
       textSize: "large" as const,
       dockIcon: "latte" as const,
+      reduceMotion: "on" as const,
+      density: "compact" as const,
       openAt: "needs-you" as const,
       dockBounce: "until-seen" as const,
       trustedFolders: { "/work/a": "ab12" },
@@ -42,7 +44,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "reduceMotion": "on",\n  "density": "compact",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -60,6 +62,8 @@ describe("Klådler's settings", () => {
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"dockBounce":"twice"}', /Dock bounce must be one of never, once, until-seen/],
+      ['{"density":"cosy"}', /Density must be one of comfortable, compact/],
+      ['{"reduceMotion":"off"}', /Reduce motion must be one of system, on/],
       ['{"dockIcon":"dark"}', /Dock icon must be one of auto, mocha, latte/],
       ['{"textSize":"huge"}', /text size must be one of small, default, large/],
       ['{"textSize":200}', /whole percent from 75 to 150/],
@@ -81,6 +85,8 @@ describe("Klådler's settings", () => {
     expect(() => changeOf("theme", "dark", now)).toThrow(/must be one of/);
     expect(changeOf("textSize", "small", now)).toEqual({ textSize: "small" });
     expect(changeOf("dockIcon", "mocha", now)).toEqual({ dockIcon: "mocha" });
+    expect(changeOf("density", "compact", now)).toEqual({ density: "compact" });
+    expect(changeOf("reduceMotion", "on", now)).toEqual({ reduceMotion: "on" });
     expect(changeOf("dockBounce", "never", now)).toEqual({ dockBounce: "never" });
     expect(() => changeOf("dockBounce", "always", now)).toThrow(/Dock bounce must be one of/);
     expect(changeOf("openAt", "home", now)).toEqual({ openAt: "home" });

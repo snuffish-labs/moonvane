@@ -311,6 +311,17 @@ describe("the built app", () => {
       .toBe(1.2);
     await settings.getByText("Large", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
+    // Reduce motion On stills the main window too, and stays for the relaunch below.
+    await settings.getByRole("radiogroup", { name: "Reduce motion" }).getByText("On", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"reduceMotion": "on"');
+    await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
+    // Density: Compact tightens the main window's spacing; Comfortable gives it back.
+    const density = () =>
+      page.evaluate("Number(getComputedStyle(document.documentElement).getPropertyValue('--density'))");
+    await settings.getByText("Compact", { exact: true }).click();
+    await expect.poll(density).toBe(0.75);
+    await settings.getByText("Comfortable", { exact: true }).click();
+    await expect.poll(density).toBe(1);
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
@@ -479,6 +490,7 @@ describe("the built app, launched again", () => {
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
+    await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {

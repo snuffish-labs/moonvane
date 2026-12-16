@@ -119,6 +119,8 @@ export type SettingKey =
   | "theme"
   | "textSize"
   | "dockIcon"
+  | "reduceMotion"
+  | "density"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"
