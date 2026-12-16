@@ -69,6 +69,8 @@ export class FirstReads {
   readonly #failed = new Map<string, { head: string; error: string }>();
   #queue: Grouped[] = [];
   #reading: { key: string; head: string } | null = null;
+  /** The pull requests the last `want` named: a read that ends for one no longer named is not kept. */
+  #named = new Set<string>();
 
   /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
   constructor(file: string, read: (pull: Grouped) => Promise<FirstRead>, changed: () => void) {
@@ -94,10 +96,12 @@ export class FirstReads {
 
   /**
    * After each sync: queues the pull requests waiting on you, or changed since your review, at a head not read yet.
-   * Reads of pull requests no longer open are forgotten, except in organizations that failed this sync.
+   * `pulls` are those Claude may read: reads of any other are forgotten (and one running now isn't kept), except in
+   * organizations that failed this sync.
    */
   want(pulls: Grouped[], failedOrgs: string[]): void {
     const open = new Set(pulls.map(pullKey));
+    this.#named = open;
     for (const key of Object.keys(this.#kept)) {
       if (!open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`))) delete this.#kept[key];
     }
@@ -108,7 +112,7 @@ export class FirstReads {
     this.#next();
   }
 
-  /** At sign-out, or with Settings' Code in PRs and branches off: nothing more starts; a read already running still ends and is kept. */
+  /** At sign-out: nothing more starts; a read already running still ends and is kept. */
   stop(): void {
     this.#queue = [];
     this.#changed();
@@ -134,6 +138,8 @@ export class FirstReads {
     this.#read(pull)
       .then(
         async (read) => {
+          // Opted out (or Claude's reading turned off) while it ran.
+          if (!this.#named.has(reading.key)) return;
           this.#kept[reading.key] = { head: reading.head, read };
           await writeFile(`${this.#file}.tmp`, `${JSON.stringify(this.#kept, null, 2)}\n`);
           await rename(`${this.#file}.tmp`, this.#file);

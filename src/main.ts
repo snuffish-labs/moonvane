@@ -1164,11 +1164,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 }
 
 /**
- * After Accounts' Code in PRs and branches or Per-repo opt out changed: the queue of first reads follows. A read
- * already running still ends, as at sign-out.
+ * After Accounts' Code in PRs and branches or Per-repo opt out changed: the queue of first reads follows, and reads of
+ * what Claude may no longer read are forgotten, a running one included once it ends.
  */
 function followReadSettings(): void {
-  if (settings.readCode) afterSync(inbox);
+  if (inbox.state === "synced") afterSync(inbox);
   else firstReads.stop();
 }
 
@@ -1463,7 +1463,8 @@ const firstReads = new FirstReads(
 /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  if (settings.readCode) firstReads.want(readable(next.pulls, settings.neverRead), unread(next.failures));
+  // With Code in PRs and branches off Claude reads none, and the reads kept so far are forgotten.
+  firstReads.want(settings.readCode ? readable(next.pulls, settings.neverRead) : [], unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 

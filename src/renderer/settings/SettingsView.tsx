@@ -299,7 +299,7 @@ export const SECTIONS: Section[] = [
           {
             key: "readCode",
             label: "Code in PRs and branches",
-            note: "Needed for Claude's first read of the pull requests that wait on you. Off: Klådler doesn't clone or read them.",
+            note: "Needed for Claude's first read of the pull requests that wait on you. Off: Klådler doesn't clone or read them, and forgets the reads it kept.",
             options: ON_OFF,
           },
         ],

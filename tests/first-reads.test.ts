@@ -137,6 +137,19 @@ describe("Claude's first reads", () => {
     expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
   });
 
+  it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
+    const at = file();
+    const r = reader();
+    const reads = new FirstReads(at, r.read, () => undefined);
+    reads.want([pull(1), pull(2)], []);
+    // Pull request 1's repo is opted out while Claude reads it.
+    reads.want([pull(2)], []);
+    r.end();
+    await settle();
+    expect(reads.stateOf(pull(1))).toBeNull();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
+  });
+
   it("takes only a read or a failure from the read's process", () => {
     expect(replyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
     const comments = [{ path: "a", line: 3, text: "Why?" }];
