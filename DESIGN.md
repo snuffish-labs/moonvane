@@ -273,6 +273,10 @@ A card for an `AskUserQuestion` or an approval.
 
 - History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`, each followed by its handoff's row with the same link icon. A handoff's preview lists each section's items one to a line, indented `--space-4`, under the caps heads.
 
+### Settings row
+
+- Label in `--text-sm` weight 600 over its note in `--text-xs` `--fg-2`, the control at the right. A row kept in Claude Code's own file (Settings › Sessions' Model and Permission mode) has a `~/.claude` chip after its label, as Visual Companion's rows have `vc`: mono `--text-xs` `--fg-3`, a `--rule` `--line-control` border, `--radius-1`, inline padding `--space-1`, `--space-2` from the label.
+
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.

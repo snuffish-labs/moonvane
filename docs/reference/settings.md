@@ -34,6 +34,16 @@ or a default here differs from the code's.
 Launch at login is kept by the system, not in this file: Electron's login item on macOS, and an XDG autostart entry
 (`~/.config/autostart/kladler.desktop`) on Linux.
 
+## Sessions
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `phaseEnd` | `auto`, `ask`, `off` | `"auto"` | What happens when a plan's phase is done: start the next phase on its own, ask each time, or nothing. Read by the steps that hand off on their own (plan HO4). |
+| `handoffAt` | `50`, `60`, `70` | `60` | How full a plan session's context gets, in percent, before the meter turns peach and Klådler suggests a handoff (plan HO4). |
+
+Handoffs are always saved in the repository's `docs/handoffs/`, which git ignores
+([decision 0017](../decisions/0017-handoffs-between-phases.md)); no setting changes that.
+
 ## Needs you & alerts
 
 | Key | Values | Default | Does |
@@ -86,7 +96,8 @@ The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile fo
 
 ## Claude Code's settings in the window
 
-The Sessions, Permissions and Projects sections also show Claude Code's own settings. Klådler reads them each time
+The Sessions, Permissions and Projects sections also show Claude Code's own settings; under Sessions those rows carry a
+`~/.claude` chip. Klådler reads them each time
 and writes them in place, keeping every other key and the file's mode, and never over a file that doesn't parse.
 
 | File | Keys | Changed from Settings |
