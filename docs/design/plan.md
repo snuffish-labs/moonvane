@@ -112,7 +112,7 @@ every test green. M1 builds on it.
       view lays out the window, with Klådler's chat and cards in its slot.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
     renderer. Three steps, the tests first so nothing goes untested while the entry goes:
-    - **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
+    - [x] **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
       (folder, ports, the page origin and Live key) instead of running `bin/vc` and reading its
       `Visual Companion: <url>` line. The `vc` launcher is left only for the terminal until 0d5c.
     - **0d5b. vc's end-to-end tests drive Klådler's page.** The harness serves `dist/renderer` and hands the page

@@ -1,29 +1,18 @@
-// Klådler: how the shell starts vc, finds its URL, and treats the window. No Electron import here.
+// Klådler: how the shell starts vc and treats the window. No Electron import here.
 
 import { extname, join, resolve } from "node:path";
 
 /**
- * vc's launcher: `$VC_HOME/bin/vc`; in a packaged app, the `vc` folder in its resources; else this repository's
+ * vc's session host module: in `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's
  * `packages/vc`, which must be built (`npm run vc:build`).
  */
-export function vcBin(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
+export function vcHost(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
   const home = env.VC_HOME
     ? resolve(env.VC_HOME)
     : packagedResources
       ? join(packagedResources, "vc")
       : resolve(kladlerRoot, "packages", "vc");
-  return join(home, "bin", "vc");
-}
-
-/** vc prints this line once it listens (src/server/cli/main.ts). */
-const URL_LINE = /^Visual Companion: (http:\/\/127\.0\.0\.1:(\d+)\/)\s*$/m;
-
-/** The app URL from vc's stdout so far, or null until the line is complete. Only loopback is taken. */
-export function vcUrlFrom(stdout: string): string | null {
-  const [, url, digits] = URL_LINE.exec(stdout) ?? [];
-  if (!url) return null;
-  const port = Number(digits);
-  return port > 0 && port < 65536 ? url : null;
+  return join(home, "dist", "server", "cli", "host.js");
 }
 
 /** vc's arguments: the window replaces the browser, so always `--no-open`, then the user's own (`--continue`, …). */

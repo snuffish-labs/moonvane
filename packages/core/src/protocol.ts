@@ -22,9 +22,15 @@ export type QuestionAnswer = { answers: Record<string, string>; annotations?: Re
 export type TrustAnswer = { trusted: boolean };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
 
-/** What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change. */
+/**
+ * What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change, and
+ * `ready` once it listens and takes the window's tabs (plan 0d5a).
+ */
 export type HostMsg =
-  { type: "cards"; cards: Card[] } | { type: "card"; card: Card } | { type: "card-closed"; id: string };
+  | { type: "cards"; cards: Card[] }
+  | { type: "card"; card: Card }
+  | { type: "card-closed"; id: string }
+  | { type: "ready" };
 /**
  * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.

@@ -48,16 +48,17 @@ describe("server/host-port.ts connectHostPort", () => {
     const h = hub();
     const { p, sent, fromMain } = port();
     connectHostPort(h, p);
-    expect(sent).toEqual([{ type: "cards", cards: [] }]);
+    // The open cards, then ready: main opens the window once the session takes its tabs.
+    expect(sent).toEqual([{ type: "cards", cards: [] }, { type: "ready" }]);
     const result = ask(h);
-    await expect.poll(() => sent.length).toBe(2);
-    const opened = sent[1];
+    await expect.poll(() => sent.length).toBe(3);
+    const opened = sent[2];
     expect(opened).toMatchObject({ type: "card", card: { kind: "question" } });
     const id = opened?.type === "card" ? opened.card.id : "";
     h.notice("hello");
     fromMain({ type: "answer", id, answer: { answers: { "Which layout?": "Rail right" } } });
     expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail right" } } });
-    expect(sent.slice(2)).toEqual([{ type: "card-closed", id }]);
+    expect(sent.slice(3)).toEqual([{ type: "card-closed", id }]);
   });
 
   it("keeps a card open while main is the only one connected (window hidden or closed)", async () => {

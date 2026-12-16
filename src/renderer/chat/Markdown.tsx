@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { type AnchorHTMLAttributes, type HTMLAttributes, isValidElement, memo, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { FILE, parseFile, REPLY } from "./markdown.js";
+import { FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
 /** Links open outside the app, never in place of it. */
 function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {

@@ -3,6 +3,7 @@
 // notifications while the window is hidden, minimised or behind another app.
 
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,7 +23,7 @@ import {
   type UtilityProcess,
   utilityProcess,
 } from "electron";
-import { CardWatcher } from "./card-watcher.js";
+import { CardWatcher, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import {
@@ -35,8 +36,7 @@ import {
   shouldNotify,
   staysInWindow,
   vcArgs,
-  vcBin,
-  vcUrlFrom,
+  vcHost,
 } from "./shell.js";
 
 /** This repository: main.js runs from dist/. */
@@ -100,11 +100,12 @@ function vcPassThrough(argv: string[]): string[] {
 }
 
 /**
- * Starts vc's session host in a utilityProcess (plan 0d1) and resolves its URL. It runs on Electron's own Node, so a
- * Finder launch needs no Node on PATH, and Electron reaps it when the app quits.
+ * Starts vc's session host in a utilityProcess (plan 0d1) and resolves once it is ready for the window (plan 0d5a).
+ * It runs on Electron's own Node, so a Finder launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
-function startVc(bin: string, cwd: string, extra: string[]): Promise<string> {
-  const child = utilityProcess.fork(bin, vcArgs(extra), {
+function startVc(host: string, cwd: string, extra: string[]): Promise<void> {
+  if (!existsSync(host)) return Promise.reject(new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`));
+  const child = utilityProcess.fork(host, vcArgs(extra), {
     cwd,
     stdio: "pipe",
     serviceName: "vc session",
@@ -123,18 +124,15 @@ function startVc(bin: string, cwd: string, extra: string[]): Promise<string> {
     err = (err + d.toString()).slice(-2000);
   });
   return new Promise((resolve, reject) => {
-    let out = "";
-    child.stdout?.on("data", (d: Buffer) => {
-      process.stdout.write(d);
-      out += d.toString();
-      const url = vcUrlFrom(out);
-      if (url) resolve(url);
+    child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
+    child.on("message", (data) => {
+      if (hostMsgOf(data)?.type === "ready") resolve();
     });
     child.once("error", (type, location) => reject(new Error(`vc's process failed (${type} at ${location})`)));
     child.once("exit", (code) => {
       vc = null;
       log.info(`vc exited (${code})`);
-      reject(new Error(err.trim() || `vc exited (${code}) before it printed its URL`));
+      reject(new Error(err.trim() || `vc exited (${code}) before it was ready`));
       if (!quitting) app.quit();
     });
   });
@@ -312,10 +310,10 @@ app.whenReady().then(async () => {
   const dir = await projectDir(argv);
   if (!dir) return app.quit();
   try {
-    const bin = vcBin(root, process.env, app.isPackaged ? process.resourcesPath : null);
+    const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
     servePage(join(root, "dist", "renderer"));
-    // vc's URL line says the session listens; the window loads the page from Klådler itself.
-    await startVc(bin, dir, vcPassThrough(argv));
+    // The window loads the page from Klådler itself once the session takes its tabs.
+    await startVc(host, dir, vcPassThrough(argv));
     connectSession(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {

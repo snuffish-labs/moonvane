@@ -7,26 +7,17 @@ import {
   shouldNotify,
   staysInWindow,
   vcArgs,
-  vcBin,
-  vcUrlFrom,
+  vcHost,
 } from "../src/shell.js";
 
 describe("shell.ts", () => {
-  it("finds vc's URL line once it is complete, loopback only", () => {
-    expect(vcUrlFrom("Visual Companion: http://127.0.0.1:5173")).toBeNull();
-    expect(vcUrlFrom("Warning: x\nVisual Companion: http://127.0.0.1:5173/\nOpen the URL")).toBe(
-      "http://127.0.0.1:5173/",
+  it("finds vc's session host in VC_HOME, else in a packaged app's resources, else in this repository", () => {
+    const host = "dist/server/cli/host.js";
+    expect(vcHost("/p/kladler", {}, null)).toBe(`/p/kladler/packages/vc/${host}`);
+    expect(vcHost("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
+      `/Applications/Klådler.app/Contents/Resources/vc/${host}`,
     );
-    expect(vcUrlFrom("Visual Companion: http://evil.example:80/\n")).toBeNull();
-    expect(vcUrlFrom("Visual Companion: http://127.0.0.1:99999/\n")).toBeNull();
-  });
-
-  it("finds vc in VC_HOME, else in a packaged app's resources, else in this repository's packages/vc", () => {
-    expect(vcBin("/p/kladler", {}, null)).toBe("/p/kladler/packages/vc/bin/vc");
-    expect(vcBin("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
-      "/Applications/Klådler.app/Contents/Resources/vc/bin/vc",
-    );
-    expect(vcBin("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe("/opt/vc/bin/vc");
+    expect(vcHost("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe(`/opt/vc/${host}`);
   });
 
   it("always passes --no-open, once", () => {
