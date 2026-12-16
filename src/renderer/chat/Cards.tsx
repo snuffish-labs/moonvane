@@ -223,5 +223,13 @@ export function CardView(props: {
   if (card.kind === "approval")
     return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
-  return <Question card={card} keys={props.keys ?? false} onSkip={props.onSkip} onOpen={props.onOpen} onAnswer={(a) => answer(card.id, a)} />;
+  return (
+    <Question
+      card={card}
+      keys={props.keys ?? false}
+      onSkip={props.onSkip}
+      onOpen={props.onOpen}
+      onAnswer={(a) => answer(card.id, a)}
+    />
+  );
 }

@@ -197,7 +197,12 @@ export function NeedsYou(props: NeedsYouProps) {
     if (current) keys.Enter = () => onShowSession(current.sessionId);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
-      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button, input, textarea, select, a, label")) return;
+      if (
+        e.key === "Enter" &&
+        e.target instanceof Element &&
+        e.target.closest("button, input, textarea, select, a, label")
+      )
+        return;
       // A held key would undo one answer after another, or run through the cards.
       if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       e.preventDefault();

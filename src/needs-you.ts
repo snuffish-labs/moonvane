@@ -26,7 +26,8 @@ const SURENESS = { low: 0, medium: 1, high: 2 } as const;
 const sureness = (w: Waiting) => SURENESS[(w.card.kind === "screen" && w.card.confidence) || "medium"];
 
 /** The queue's order: least sure first, then oldest. */
-const inOrder = (items: readonly Waiting[]) => [...items].sort((a, b) => sureness(a) - sureness(b) || a.since - b.since);
+const inOrder = (items: readonly Waiting[]) =>
+  [...items].sort((a, b) => sureness(a) - sureness(b) || a.since - b.since);
 
 export type NeedsYouEvents = {
   /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
