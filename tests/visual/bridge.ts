@@ -1,4 +1,5 @@
 import type { FileDiff } from "../../src/diff.js";
+import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
 import type { SessionInfo } from "../../src/sessions.js";
@@ -15,6 +16,8 @@ export type BridgeData = {
   diffs: FileDiff[];
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
+  /** The handoff main writes for any session; without one, Hand off is refused. */
+  handoff?: WrittenHandoff;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -79,7 +82,7 @@ export function installBridge(data: BridgeData): void {
       continueFrom: refused,
     },
     review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
-    handoff: { write: refused, save: refused },
+    handoff: { write: async () => data.handoff ?? refused(), save: refused },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);

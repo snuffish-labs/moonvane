@@ -1,0 +1,34 @@
+# Hand off to a new session
+
+A long session fills its context, and Claude Code then compacts it into a summary you can't see. A handoff is the
+other way: Claude writes down what the next session needs, you check and edit it, and a fresh session can start from
+it with a lean context ([decision 0017](../decisions/0017-handoffs-between-phases.md)).
+
+## See how full the context is
+
+The plan strip across the top of a session shows **Context** with the tokens the session holds and the percent of its
+window, as the status bar's `ctx` does. The tick on the bar is where Claude Code compacts on its own; hover the bar to
+see the percent.
+
+## Write the handoff
+
+1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
+2. The handoff sheet says Claude is writing. A read-only copy of the session writes it, so the session itself and its
+   chat stay as they were. This takes a minute or two.
+3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read
+   first and open questions. Edit any of them. In a list, each line is one item.
+4. On the right, **Klådler checks and adds** shows what Klådler read itself rather than taking Claude's word: the
+   branch, the last commit, uncommitted files and how many tokens the session used.
+
+The handoff is saved as soon as Claude has written it, in `docs/handoffs/` in the session's repository. Git ignores
+it: Klådler adds the folder to the repository's own `.git/info/exclude`, never to a file you commit. A folder that
+isn't in a git repository can't keep a handoff, and the sheet says so.
+
+## Save your edits
+
+Press **Save only** (⌘S) to write your edits over the file. The sheet closes and the status bar says where the file
+is. **Cancel** (Esc) closes the sheet and leaves the file as Claude wrote it.
+
+If Claude couldn't write the handoff, the sheet says why and stays open; press **Try again**.
+
+Starting the next session from the handoff comes in a later step of the [build plan](../design/plan.md#m4--handoffs-between-phases).

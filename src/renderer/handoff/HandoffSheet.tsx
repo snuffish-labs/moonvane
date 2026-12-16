@@ -140,7 +140,13 @@ export function HandoffSheet(props: {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet kd-handoff" aria-label="Hand off" onKeyDown={onKeyDown}>
+      <DialogContent
+        className="kd-sheet kd-handoff"
+        aria-label="Hand off"
+        // On the handoff, not Close: Tab goes on to its first section, and ↵ closes nothing by mistake.
+        initialFocus=".kd-handoff-main"
+        onKeyDown={onKeyDown}
+      >
         <header className="kd-handoff-head">
           <div className="kd-handoff-heading">
             <h2 className="kd-handoff-title">Hand off to a new session</h2>
@@ -151,7 +157,7 @@ export function HandoffSheet(props: {
           </button>
         </header>
         <div className="kd-handoff-body">
-          <div className="kd-handoff-main">
+          <div className="kd-handoff-main" tabIndex={-1}>
             {handoff && draft ? (
               <>
                 <p className="kd-handoff-file">

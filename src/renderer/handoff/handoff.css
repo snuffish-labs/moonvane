@@ -47,6 +47,10 @@
   padding: var(--space-4);
   border-right: var(--rule) solid var(--line);
 }
+/* Where the sheet puts focus as it opens; the sections and buttons in it show their own. */
+.kd-handoff-main:focus {
+  outline: none;
+}
 .kd-handoff-file {
   display: flex;
   justify-content: space-between;
