@@ -120,7 +120,10 @@ describe("Needs you", () => {
     fireEvent.keyDown(window, { key: "s" });
     const field = document.body.appendChild(document.createElement("input"));
     fireEvent.keyDown(field, { key: "k" });
-    expect(onOpen.mock.calls).toEqual([["q"], ["t"]]);
+    // A focused option takes no text, so its keys are still shortcuts.
+    const option = document.body.appendChild(Object.assign(document.createElement("input"), { type: "radio" }));
+    fireEvent.keyDown(option, { key: "s" });
+    expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 
   it("says when nothing waits", () => {
@@ -143,7 +146,7 @@ describe("Needs you", () => {
     expect(nextCard(queue, "approvals", "a", true)?.card.id).toBe("t");
     // Outside Needs you nothing is shown there, so ⌘J opens the oldest that fits.
     expect(nextCard(queue, "approvals", "t", false)?.card.id).toBe("t");
-    expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("a");
+    expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("t");
     expect(nextCard([], "all", null, true)).toBeUndefined();
   });
 

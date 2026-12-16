@@ -32,9 +32,12 @@ interface QuestionCardProps {
   keys?: boolean;
 }
 
-/** A key typed into a field is text, not a shortcut. */
+/** A key typed into a text field is text, not a shortcut; one pressed on an option still is. */
 const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  target instanceof HTMLElement &&
+  (target instanceof HTMLInputElement
+    ? !/^(radio|checkbox)$/.test(target.type)
+    : target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName));
 
 /** What a key does to the card in Needs you: pick an option (alone for ⇧R), answer, or nothing. */
 function keyAction(
@@ -84,11 +87,12 @@ export function QuestionCard({
   useEffect(() => {
     if (!keys || answered !== undefined) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      // Inside the card the card's own ⌘↵ answers, and a field takes digits as text.
-      if (e.repeat || typing(e.target) || (e.target instanceof Node && box.current?.contains(e.target))) return;
+      // A text field takes digits as text, and inside the card the card's own ⌘↵ answers.
+      if (e.repeat || typing(e.target)) return;
       const { options: opts, multiSelect: many, onAnswer: send, answer: now } = latest.current;
       const act = keyAction(e, opts, now);
-      if (!act) return;
+      const inside = e.target instanceof Node && box.current?.contains(e.target);
+      if (!act || (act === "answer" && inside)) return;
       e.preventDefault();
       if (act === "answer") send(now);
       else setChosen((was) => picked(was, act.label, act.alone || !many));

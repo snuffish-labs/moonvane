@@ -5,6 +5,7 @@ import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
+import { typing } from "../keys.js";
 
 /** A card's one line when it is folded: what it asks. */
 export function summaryOf(card: Card): string {
@@ -41,9 +42,10 @@ export function nextCard(
   inView: boolean,
 ): Waiting | undefined {
   const fitting = filtered(waiting, filter);
-  const walk = fitting.length > 0 ? fitting : waiting;
-  const showing = inView ? shownCard(walk, open) : undefined;
-  return walk[(showing ? walk.indexOf(showing) + 1 : 0) % walk.length];
+  // A filter that shows nothing shows no card either: ⌘J opens the oldest.
+  if (fitting.length === 0) return waiting[0];
+  const showing = inView ? shownCard(fitting, open) : undefined;
+  return fitting[(showing ? fitting.indexOf(showing) + 1 : 0) % fitting.length];
 }
 
 /** The card Needs you shows open: the picked one while it waits, else the oldest. */
@@ -72,10 +74,6 @@ interface NeedsYouProps {
   filter: Filter;
   onFilter: (filter: Filter) => void;
 }
-
-/** A key typed into a field is text, not a shortcut. */
-const typing = (e: KeyboardEvent) =>
-  e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
 
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
 function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, wrap: boolean): Waiting | undefined {
@@ -120,7 +118,7 @@ export function NeedsYou(props: NeedsYouProps) {
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
       // A held key would undo one answer after another, or run through the cards.
-      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       e.preventDefault();
       act();
     };

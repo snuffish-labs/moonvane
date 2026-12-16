@@ -80,6 +80,13 @@ describe("QuestionCard in the chat", () => {
     expect(onAnswer).toHaveBeenCalledWith(["Tokens first (recommended)"]);
   });
 
+  it("in Needs you, still takes a number with an option focused", () => {
+    question({ keys: true });
+    fireEvent.click(screen.getByLabelText(/Tokens first/));
+    fireEvent.keyDown(screen.getByLabelText(/Tokens first/), { key: "2" });
+    expect(screen.getByLabelText(/Spark first/)).toHaveProperty("checked", true);
+  });
+
   it("takes no keys from the window in the chat, or as text in a field", () => {
     const { onAnswer } = question({ other: true });
     fireEvent.keyDown(window, { key: "1" });
