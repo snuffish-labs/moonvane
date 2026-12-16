@@ -56,12 +56,35 @@ export type ReviewBridge = {
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
 };
 
+/** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
+export type PastSession = StoredSession & { screens: number; decisions: number };
+
+/** A screen vc showed in a past session: its file name and when it was first shown (ms). */
+export type PastScreen = { sessionId: string; file: string; at: number };
+
+/** A decision record a past session wrote: its number, topic, date (YYYY-MM-DD) and status. */
+export type PastDecision = {
+  sessionId: string;
+  id: string;
+  topic: string;
+  date: string;
+  status: "active" | "superseded" | "revoked";
+};
+
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
-  list(): Promise<StoredSession[]>;
+  list(): Promise<PastSession[]>;
+  /** Every screen vc showed in a past session, newest first. */
+  screens(): Promise<PastScreen[]>;
+  /** Every decision record a past session wrote in its repository, newest first. */
+  decisions(): Promise<PastDecision[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** The past sessions archived in History, by id; History hides them until restored. */
+  archived(): Promise<string[]>;
+  /** Archives a past session in History, or restores it; resolves with the archived ids after the change. */
+  archive(sessionId: string, archived: boolean): Promise<string[]>;
   /** A past session's preview: the message it started with and its last few, as plain text. */
   preview(sessionId: string): Promise<SessionPreview>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
@@ -189,4 +212,8 @@ export type Inbox =
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
+  /** A pull request in the inbox as the review view's files, read from Azure DevOps (R4); rejects with why. */
+  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FileDiff[]>;
+  /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
+  lines(blob: string): Promise<string[]>;
 };

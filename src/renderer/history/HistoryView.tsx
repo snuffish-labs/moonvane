@@ -1,6 +1,7 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
-import type { HistoryBridge } from "../../ipc.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -11,8 +12,12 @@ const SEARCH_DELAY_MS = 250;
 
 /** A row of History: a past session, with the transcript's words around a match when the search found one there. */
 export interface HistoryRow {
-  session: StoredSession;
+  session: PastSession;
   snippet: string | null;
+  /** Under Screens: the screen this row is, shown in `session`. */
+  screen?: PastScreen;
+  /** Under Decisions: the decision record this row is, written in `session`. */
+  decision?: PastDecision;
 }
 
 /**
@@ -20,7 +25,7 @@ export interface HistoryRow {
  * those whose transcript does (`matches`, from the transcript search). Newest first, as Claude Code lists them.
  */
 export function historyRows(
-  sessions: readonly StoredSession[],
+  sessions: readonly PastSession[],
   query: string,
   matches: readonly SessionMatch[],
 ): HistoryRow[] {
@@ -167,6 +172,259 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
 }
 
 /**
+ * What History lists: past sessions with their screens and decision records (All), only the sessions, only the screens,
+ * only the records, the last shown session's folder's sessions, or the archived ones.
+ */
+type Scope = "all" | "sessions" | "screens" | "decisions" | "project" | "archived";
+
+/** The filters History offers, in order; `title` explains one that isn't obvious. */
+const SCOPES: { value: Scope; label: string; title?: string }[] = [
+  { value: "all", label: "All" },
+  { value: "sessions", label: "Sessions" },
+  { value: "screens", label: "Screens", title: "Sessions that showed screens" },
+  { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
+  { value: "project", label: "This project" },
+  { value: "archived", label: "Archived" },
+];
+
+/** The filters with something to show under them, All always; nothing with All alone. */
+function ScopePicker(props: {
+  scope: Scope;
+  offered: ReadonlySet<Scope>;
+  project: string | null;
+  onScope: (s: Scope) => void;
+}) {
+  const { scope, offered, project, onScope } = props;
+  const options = SCOPES.filter((o) => offered.has(o.value));
+  if (options.length === 1) return null;
+  return (
+    <RadioGroup
+      className="kd-segmented kd-history-scope"
+      aria-label="Show"
+      value={scope}
+      onValueChange={(v) => onScope(options.find((o) => o.value === v)?.value ?? "all")}
+    >
+      {options.map((o) => (
+        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+        <label
+          key={o.value}
+          className="kd-segment"
+          title={o.value === "project" && project !== null ? shortPath(project) : o.title}
+        >
+          <Radio value={o.value} className="kd-sr-only" />
+          {o.label}
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** The archived past sessions' ids (null while they load), and archiving or restoring one. */
+function useArchived(
+  history: HistoryBridge,
+  onError: (message: string) => void,
+): [ReadonlySet<string> | null, (id: string, archived: boolean) => void] {
+  const [ids, setIds] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    history.archived().then(
+      (list) => setIds(new Set(list)),
+      (err: unknown) => onError(`Couldn't read the archived sessions: ${errorText(err)}`),
+    );
+  }, [history, onError]);
+  const change = (id: string, archived: boolean) => {
+    history.archive(id, archived).then(
+      (list) => setIds(new Set(list)),
+      (err: unknown) => onError(`Couldn't ${archived ? "archive" : "restore"} the session: ${errorText(err)}`),
+    );
+  };
+  return [ids, change];
+}
+
+/** " · 3 screens", for a past session's line; nothing when there are none. */
+const countText = (n: number, one: string, many: string) => (n === 0 ? "" : ` · ${n} ${n === 1 ? one : many}`);
+
+/** Whether a past session belongs under a filter that narrows the unarchived ones. */
+const IN_SCOPE: Partial<Record<Scope, (s: PastSession, project: string | null) => boolean>> = {
+  screens: (s) => s.screens > 0,
+  decisions: (s) => s.decisions > 0,
+  project: (s, project) => s.cwd === project,
+};
+
+/**
+ * Screens' rows: each screen of a past session in `sessions`, newest first, those whose name or session's title holds
+ * `query` when there is one.
+ */
+export function screenRows(
+  sessions: readonly PastSession[],
+  screens: readonly PastScreen[],
+  query: string,
+): HistoryRow[] {
+  const q = query.trim().toLowerCase();
+  const byId = new Map(sessions.map((s) => [s.sessionId, s]));
+  return screens.flatMap((screen) => {
+    const session = byId.get(screen.sessionId);
+    if (!session || (q && !`${screen.file} ${session.title}`.toLowerCase().includes(q))) return [];
+    return [{ session, snippet: null, screen }];
+  });
+}
+
+/**
+ * Decisions' rows: each decision record a past session in `sessions` wrote, newest first, those whose number, topic or
+ * session's title holds `query` when there is one.
+ */
+export function decisionRows(
+  sessions: readonly PastSession[],
+  decisions: readonly PastDecision[],
+  query: string,
+): HistoryRow[] {
+  const q = query.trim().toLowerCase();
+  const byId = new Map(sessions.map((s) => [s.sessionId, s]));
+  return decisions.flatMap((decision) => {
+    const session = byId.get(decision.sessionId);
+    if (!session || (q && !`${decision.id} ${decision.topic} ${session.title}`.toLowerCase().includes(q))) return [];
+    return [{ session, snippet: null, decision }];
+  });
+}
+
+/** The screens and decision records of past sessions, read once while History is open; none until they load. */
+function useRecords(
+  history: HistoryBridge,
+  onError: (message: string) => void,
+): { screens: PastScreen[]; decisions: PastDecision[] } {
+  const [screens, setScreens] = useState<PastScreen[]>([]);
+  const [decisions, setDecisions] = useState<PastDecision[]>([]);
+  useEffect(() => {
+    history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`));
+    history
+      .decisions()
+      .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`));
+  }, [history, onError]);
+  return { screens, decisions };
+}
+
+/** What a scope's rows are, for "No … matches". */
+const NOUN: Record<Scope, string> = {
+  all: "session",
+  sessions: "session",
+  screens: "screen",
+  decisions: "decision",
+  project: "session",
+  archived: "session",
+};
+
+/** A row's key: its session, and the screen or decision record it is. */
+const rowKey = ({ session, screen, decision }: HistoryRow) =>
+  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""}`;
+
+/** A screen's name as History shows it: its file name without `.html`. */
+const screenName = (file: string) => file.replace(/\.html$/i, "");
+
+/** The filters with something under them, All always. */
+function offeredScopes(
+  live: readonly PastSession[],
+  archived: ReadonlySet<string> | null,
+  project: string | null,
+): ReadonlySet<Scope> {
+  const offered = new Set<Scope>(["all"]);
+  for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
+    if (live.some((s) => keeps(s, project)) || (scope === "project" && project !== null)) offered.add(scope);
+  }
+  if (archived?.size) offered.add("archived");
+  // Sessions alone differs from All only once screens or records mix in.
+  if (offered.has("screens") || offered.has("decisions")) offered.add("sessions");
+  return offered;
+}
+
+/**
+ * The filters with something under them, the scope History shows (all when the chosen one has nothing left), and the
+ * rows it lists there.
+ */
+function listed(
+  sessions: readonly PastSession[] | null,
+  archived: ReadonlySet<string> | null,
+  by: {
+    chosen: Scope;
+    project: string | null;
+    query: string;
+    matches: readonly SessionMatch[];
+    screens: readonly PastScreen[];
+    decisions: readonly PastDecision[];
+  },
+): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
+  const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
+  const offered = offeredScopes(live, archived, by.project);
+  const scope = offered.has(by.chosen) ? by.chosen : "all";
+  const screens = scope === "all" || scope === "screens" ? screenRows(live, by.screens, by.query) : [];
+  const decisions = scope === "all" || scope === "decisions" ? decisionRows(live, by.decisions, by.query) : [];
+  if (scope === "screens" || scope === "decisions") return { offered, scope, rows: [...screens, ...decisions] };
+  const keeps = IN_SCOPE[scope];
+  const pool =
+    scope === "archived"
+      ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
+      : live.filter((s) => keeps?.(s, by.project) ?? true);
+  const rows = historyRows(pool, by.query, by.matches);
+  return { offered, scope, rows: scope === "all" ? newestFirst([...rows, ...screens, ...decisions]) : rows };
+}
+
+/**
+ * When a row's session ran, or its screen was shown or its record dated, in ms. A record arrives with any clone, so one
+ * whose date doesn't parse goes by its session.
+ */
+function rowTime({ session, screen, decision }: HistoryRow): number {
+  if (screen) return screen.at;
+  const dated = decision ? Date.parse(decision.date) : Number.NaN;
+  return Number.isNaN(dated) ? session.lastModified : dated;
+}
+
+/** All's rows: sessions, screens and records together, newest first. */
+const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));
+
+/** A record's own line: the screen's name, or the decision's number and topic (and why it no longer holds). */
+function RecordName({ row }: { row: HistoryRow }) {
+  const { screen, decision } = row;
+  if (screen) return <span className="kd-history-name">{screenName(screen.file)}</span>;
+  if (!decision) return null;
+  return (
+    <span className="kd-history-name">
+      {decision.id} {decision.topic}
+      {decision.status !== "active" && ` (${decision.status})`}
+    </span>
+  );
+}
+
+/**
+ * A row's text: a past session's title and where and when it ran, or under Screens and Decisions the record and the
+ * session it came from.
+ */
+function RowText({ row, now }: { row: HistoryRow; now: number }) {
+  const { session, snippet, screen, decision } = row;
+  const age = (at: number) => ageOf(Math.max(0, now - at));
+  if (screen || decision) {
+    return (
+      <>
+        <RecordName row={row} />
+        <span className="kd-history-meta">
+          {session.title} · {folderName(session.cwd)} · {screen ? age(screen.at) : decision?.date}
+        </span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="kd-history-name">{session.title}</span>
+      <span className="kd-history-meta">
+        {folderName(session.cwd)}
+        {session.gitBranch && ` · ${session.gitBranch}`} · {age(session.lastModified)}
+        {countText(session.screens, "screen", "screens")}
+        {countText(session.decisions, "decision", "decisions")}
+      </span>
+      <span className="kd-history-path">{shortPath(session.cwd)}</span>
+      {snippet && <span className="kd-history-snippet">{snippet}</span>}
+    </>
+  );
+}
+
+/**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
  * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation.
  * The window then shows that session.
@@ -175,15 +433,18 @@ export function HistoryView({
   history,
   mac,
   now,
+  project,
   onReopened,
 }: {
   history: HistoryBridge;
   mac: boolean;
   now: number;
+  /** The folder of the session the window showed last, for the This project filter; null with none. */
+  project: string | null;
   /** The window's session that goes on with the chosen one, reopened or continued in a new session. */
   onReopened: (id: string) => void;
 }) {
-  const [sessions, setSessions] = useState<StoredSession[] | null>(null);
+  const [sessions, setSessions] = useState<PastSession[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
@@ -193,7 +454,10 @@ export function HistoryView({
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
   }, [history]);
   const matches = useMatches(history, sessions, query, setError);
-  const rows = sessions ? historyRows(sessions, query, matches) : [];
+  const [archived, archive] = useArchived(history, setError);
+  const [chosen, setScope] = useState<Scope>("all");
+  const { screens, decisions } = useRecords(history, setError);
+  const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches, screens, decisions });
   const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -222,6 +486,7 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <ScopePicker scope={scope} offered={offered} project={project} onScope={setScope} />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -230,43 +495,42 @@ export function HistoryView({
         {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
         {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
         {sessions && sessions.length > 0 && rows.length === 0 && (
-          <p className="kd-history-note">No session matches “{query.trim()}”.</p>
+          <p className="kd-history-note">
+            No {NOUN[scope]} matches “{query.trim()}”.
+          </p>
         )}
         <ul className="kd-history-list">
-          {rows.map(({ session, snippet }) => (
+          {rows.map((row) => (
             <li
-              key={session.sessionId}
+              key={rowKey(row)}
               className="kd-history-item"
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
                 e.preventDefault();
-                void open(session.sessionId, "continueFrom");
+                void open(row.session.sessionId, "continueFrom");
               }}
             >
               <button
                 type="button"
                 className="kd-history-row"
                 disabled={reopening !== null}
-                onClick={() => void open(session.sessionId, "reopen")}
-                onFocus={() => setPicked(session.sessionId)}
-                onMouseEnter={() => setPicked(session.sessionId)}
+                onClick={() => void open(row.session.sessionId, "reopen")}
+                onFocus={() => setPicked(row.session.sessionId)}
+                onMouseEnter={() => setPicked(row.session.sessionId)}
               >
-                <span className="kd-history-name">{session.title}</span>
-                <span className="kd-history-meta">
-                  {folderName(session.cwd)}
-                  {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
-                  {reopening === session.sessionId && " · Opening…"}
-                </span>
-                <span className="kd-history-path">{shortPath(session.cwd)}</span>
-                {snippet && <span className="kd-history-snippet">{snippet}</span>}
+                <RowText row={row} now={now} />
+                {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}
               </button>
               <Button
                 variant="quiet"
                 kbd={modKey(mac, "↵")}
                 disabled={reopening !== null}
-                onClick={() => void open(session.sessionId, "continueFrom")}
+                onClick={() => void open(row.session.sessionId, "continueFrom")}
               >
                 Continue in a new session
+              </Button>
+              <Button variant="quiet" onClick={() => archive(row.session.sessionId, scope !== "archived")}>
+                {scope === "archived" ? "Restore" : "Archive"}
               </Button>
             </li>
           ))}

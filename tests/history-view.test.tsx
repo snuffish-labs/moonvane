@@ -2,7 +2,7 @@
 import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge } from "../src/ipc.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
 import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -11,12 +11,14 @@ afterEach(() => {
 });
 
 const NOW = Date.UTC(2026, 11, 16, 12);
-const stored = (n: number, title: string, cwd: string, hoursAgo: number): StoredSession => ({
+const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens = 0, decisions = 0): PastSession => ({
   sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${n}`,
   title,
   cwd,
   lastModified: NOW - hoursAgo * 3_600_000,
   gitBranch: n === 1 ? "main" : null,
+  screens,
+  decisions,
 });
 const sessions = [
   stored(1, "Fix the Safari export button", "/Users/snuffish/Projects/kladler", 2),
@@ -24,17 +26,30 @@ const sessions = [
 ];
 
 /** History's side of the preload bridge: main and Claude Code's files are across the process boundary. */
-function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: string[] } {
+function fakeHistory(
+  matches: SessionMatch[] = [],
+  listed = sessions,
+  screens: PastScreen[] = [],
+  decisions: PastDecision[] = [],
+): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
+  let archived: string[] = [];
   return {
     searched,
-    list: vi.fn(async () => sessions),
+    list: vi.fn(async () => listed),
+    screens: vi.fn(async () => screens),
+    decisions: vi.fn(async () => decisions),
     search: vi.fn(async (query: string) => {
       searched.push(query);
       return matches;
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    archived: vi.fn(async () => archived),
+    archive: vi.fn(async (id: string, on: boolean) => {
+      archived = on ? [...archived, id] : archived.filter((a) => a !== id);
+      return archived;
+    }),
     preview: vi.fn(async (id: string) => {
       if (id === sessions[1]?.sessionId) throw new Error("The transcript is gone");
       return {
@@ -64,7 +79,7 @@ describe("History", () => {
   it("lists past sessions newest first with folder, branch and age, and reopens one", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     const first = screen.getByRole("button", { name: /Fix the Safari export button/ });
     expect(first.textContent).toContain("kladler · main · 2h");
@@ -77,7 +92,7 @@ describe("History", () => {
   it("searches the transcripts once typing pauses and shows where the words were", async () => {
     vi.useFakeTimers();
     const history = fakeHistory([{ sessionId: sessions[1]?.sessionId ?? "", snippet: "…brew install zsh…" }]);
-    render(<HistoryView history={history} mac now={NOW} onReopened={vi.fn()} />);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await act(async () => {});
     const find = screen.getByRole("searchbox", { name: "Search titles and transcripts" });
     fireEvent.change(find, { target: { value: "z" } });
@@ -97,7 +112,7 @@ describe("History", () => {
   it("continues a past session in a new one with its button or ⌘↵", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
     const row = await screen.findByRole("button", { name: /Tidy the dotfiles/ });
     fireEvent.keyDown(row, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onReopened).toHaveBeenCalledWith("4"));
@@ -115,7 +130,7 @@ describe("History", () => {
       throw new Error("That session is no longer in Claude Code's history");
     });
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
     fireEvent.click(await screen.findByRole("button", { name: /Tidy the dotfiles/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't reopen the session: That session is no longer in Claude Code's history",
@@ -125,7 +140,7 @@ describe("History", () => {
 
   it("previews the first session, then the one pointed at or focused, with why one can't be read", async () => {
     const history = fakeHistory();
-    render(<HistoryView history={history} mac now={NOW} onReopened={vi.fn()} />);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     const pane = () => screen.getByRole("complementary", { name: "Preview" });
     await waitFor(() => expect(pane().textContent).toContain("The export button does nothing on Safari"));
     expect(pane().textContent).toContain("Fix the Safari export button");
@@ -144,10 +159,93 @@ describe("History", () => {
     expect(history.preview).toHaveBeenCalledTimes(2);
   });
 
+  it("narrows to the project the window showed last with This project, and offers it only with one", async () => {
+    const { unmount } = render(
+      <HistoryView history={fakeHistory()} mac now={NOW} project="/Users/snuffish/dotfiles" onReopened={vi.fn()} />,
+    );
+    await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
+    fireEvent.click(screen.getByRole("radio", { name: "This project" }));
+    expect(names()).toEqual(["Tidy the dotfiles"]);
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(names()).toHaveLength(2);
+    unmount();
+    render(<HistoryView history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  });
+
+  it("counts each session's screens, and lists each screen under Screens to reopen its session", async () => {
+    const shop = stored(1, "Pick the onboarding layout", "/w/shop", 1, 2);
+    const shots = [
+      { sessionId: shop.sessionId, file: "checkout-v2.html", at: NOW - 3 * 3_600_000 },
+      { sessionId: shop.sessionId, file: "checkout-v1.html", at: NOW - 4 * 3_600_000 },
+      // A session Claude Code no longer lists can't be reopened, so its screen isn't shown.
+      { sessionId: "gone", file: "lost.html", at: NOW },
+    ];
+    const history = fakeHistory([], [shop, ...sessions.slice(1)], shots);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    // All mixes the sessions and their screens, newest first; Sessions leaves the screens out.
+    await waitFor(() =>
+      expect(names()).toEqual(["Pick the onboarding layout", "checkout-v2", "checkout-v1", "Tidy the dotfiles"]),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
+    expect(names()).toEqual(["Pick the onboarding layout", "Tidy the dotfiles"]);
+    expect(screen.getByRole("button", { name: /Pick the onboarding layout/ }).textContent).toContain("1h · 2 screens");
+    expect(screen.getByRole("button", { name: /Tidy the dotfiles/ }).textContent).not.toContain("screen");
+    fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
+    await waitFor(() => expect(names()).toEqual(["checkout-v2", "checkout-v1"]));
+    expect(screen.getByRole("button", { name: /checkout-v2/ }).textContent).toContain(
+      "Pick the onboarding layout · shop · 3h",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "V1" } });
+    expect(names()).toEqual(["checkout-v1"]);
+    fireEvent.click(screen.getByRole("button", { name: /checkout-v1/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(shop.sessionId));
+    // Archived, its screens no longer count: the filter goes and History shows all.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[0] as HTMLElement);
+    await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
+    expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
+  });
+
+  it("counts each session's decisions, and lists each record under Decisions to reopen its session", async () => {
+    const shop = stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 2);
+    const records: PastDecision[] = [
+      { sessionId: shop.sessionId, id: "0007", topic: "Checkout", date: "2026-12-16", status: "active" },
+      { sessionId: shop.sessionId, id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" },
+      // Hand-edited: a date that doesn't parse sorts with its session.
+      { sessionId: shop.sessionId, id: "0009", topic: "Odd", date: "someday", status: "active" },
+    ];
+    const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() =>
+      expect(names()).toEqual([
+        "Fix the Safari export button",
+        "Settle the checkout layout",
+        "0009 Odd",
+        "0007 Checkout",
+        "0004 Cart (superseded)",
+      ]),
+    );
+    expect(screen.getByRole("button", { name: /^Settle the checkout layout/ }).textContent).toContain(
+      "5h · 2 screens · 2 decisions",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    await waitFor(() => expect(names()).toEqual(["0007 Checkout", "0004 Cart (superseded)", "0009 Odd"]));
+    expect(screen.getByRole("button", { name: /0007 Checkout/ }).textContent).toContain(
+      "Settle the checkout layout · shop · 2026-12-16",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
+    expect(screen.getByText("No decision matches “nothing”.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cart" } });
+    fireEvent.click(screen.getByRole("button", { name: /0004 Cart/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(shop.sessionId));
+  });
+
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<HistoryView history={fakeHistory()} mac now={NOW} onReopened={vi.fn()} />);
+    render(<HistoryView history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Back to CLI" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Copied. Paste it in a terminal to go on there."),
@@ -160,5 +258,22 @@ describe("History", () => {
     writeText.mockRejectedValueOnce(new Error("Not allowed"));
     fireEvent.click(screen.getByRole("button", { name: "Back to CLI" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Couldn't copy the command: Not allowed"));
+  });
+
+  it("archives a session out of the list, shows it under Archived, and restores it", async () => {
+    const history = fakeHistory();
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() => expect(names()).toHaveLength(2));
+    // No filter to pick while nothing is archived and no session is shown.
+    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[1] as HTMLElement);
+    await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
+    expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);
+    fireEvent.click(screen.getByRole("radio", { name: "Archived" }));
+    expect(names()).toEqual(["Tidy the dotfiles"]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    // Nothing archived is left, so History shows all again and the filter goes.
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.queryByRole("radio", { name: "Archived" })).toBeNull();
   });
 });

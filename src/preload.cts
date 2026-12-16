@@ -48,8 +48,12 @@ const bridge: KladlerBridge = {
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
+    screens: () => ipcRenderer.invoke("history:screens"),
+    decisions: () => ipcRenderer.invoke("history:decisions"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
     preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
+    archived: () => ipcRenderer.invoke("history:archived"),
+    archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },
@@ -89,6 +93,13 @@ const bridge: KladlerBridge = {
         ipcRenderer.off("pulls:changed", listener);
       };
     },
+    diff: (pull) =>
+      ipcRenderer.invoke("pulls:diff", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
+    lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),

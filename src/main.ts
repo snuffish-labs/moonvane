@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
@@ -39,17 +39,35 @@ import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
+import { pullDiff } from "./devops-diff.js";
 import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
-import { hunkOf } from "./diff.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, SettingsSnapshot } from "./ipc.js";
+import { blobLines, cacheRepo, hunkOf } from "./diff.js";
+import type {
+  DevOpsState,
+  DevOpsSyncNote,
+  Inbox,
+  InboxPull,
+  PastDecision,
+  PastScreen,
+  PastSession,
+  SettingsSnapshot,
+} from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
-import { changeOf, DEFAULT_SETTINGS, readSettings, type Settings, themeSource, writeSettings } from "./settings.js";
+import {
+  archiveChange,
+  changeOf,
+  DEFAULT_SETTINGS,
+  readSettings,
+  type Settings,
+  themeSource,
+  writeSettings,
+} from "./settings.js";
 import {
   devOpsSyncPath,
   modeOf,
@@ -65,12 +83,15 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  vcHistory,
+  vcHome,
   vcHost,
 } from "./shell.js";
 import { spendFile } from "./spend.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const vcFolder = () => vcHome(root, process.env, app.isPackaged ? process.resourcesPath : null);
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
@@ -114,16 +135,22 @@ const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
 const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
+const PULLS_DIFF = "pulls:diff";
+const PULLS_LINES = "pulls:lines";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
 const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
+const HISTORY_SCREENS = "history:screens";
+const HISTORY_DECISIONS = "history:decisions";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
+const HISTORY_ARCHIVED = "history:archived";
+const HISTORY_ARCHIVE = "history:archive";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
@@ -573,11 +600,40 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 }
 
 /** The usage popover's spend per day (plan M2 "Cost and usage"). */
+/** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
+const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
+
+/** A pull request the page names, found in the inbox: the page can only ask for one Klådler synced. */
+function inboxPull(value: unknown): InboxPull {
+  const { organization, repositoryId, id } = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const pull =
+    inbox.state === "synced"
+      ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId && p.id === id)
+      : undefined;
+  if (!pull) throw new Error("That pull request isn't in the inbox any more");
+  return pull;
+}
+
 /** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
 function servePulls(appUrl: string): void {
   ipcMain.handle(PULLS_GET, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${PULLS_GET} is only for Klådler's page`);
     return inbox;
+  });
+  ipcMain.handle(PULLS_DIFF, async (e, value: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_DIFF} is only for Klådler's page`);
+    const pull = inboxPull(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    return pullDiff(pull, await authHeader(signIn), fetch, await pullCache());
+  });
+  ipcMain.handle(PULLS_LINES, async (e, blob: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_LINES} is only for Klådler's page`);
+    if (typeof blob !== "string") throw new Error("A blob id is text");
+    return blobLines(await pullCache(), blob);
   });
 }
 
@@ -626,6 +682,23 @@ function serveReview(appUrl: string): void {
 
 /** A session id the page sent, checked where it enters. */
 /** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
+/** vc's module for History, from vc's build beside the host it forks. */
+const vcHistoryModule = (): Promise<typeof import("visual-companion/history")> =>
+  import(pathToFileURL(vcHistory(vcFolder())).href);
+
+/** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
+const foldersOf = (past: readonly StoredSession[]) => past.map((s) => s.cwd).filter((cwd) => existsSync(cwd));
+const pastFolders = async () => foldersOf(await listHistory());
+
+/** History's list: Claude Code's past sessions, each with how many screens vc showed and decisions it recorded. */
+async function pastSessions(): Promise<PastSession[]> {
+  const vc = await vcHistoryModule();
+  const screens = vc.screensBySession();
+  const past = await listHistory();
+  const decisions = await vc.decisionsBySession(foldersOf(past));
+  return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
+}
+
 async function pastSession(id: unknown): Promise<StoredSession> {
   if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
   const stored = (await listHistory()).find((s) => s.sessionId === id);
@@ -742,7 +815,17 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
-  handle(HISTORY_LIST, () => listHistory());
+  handle(HISTORY_LIST, () => pastSessions());
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
+    const vc = await vcHistoryModule();
+    const records = await vc.pastDecisions(await pastFolders());
+    return records.map(({ session, ...d }) => ({ sessionId: session, ...d }));
+  });
+  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => {
+    const vc = await vcHistoryModule();
+    // The page gets no paths: a screen row only reopens its session.
+    return vc.pastScreens().map((s) => ({ sessionId: s.session, file: s.file, at: s.at }));
+  });
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
@@ -751,6 +834,15 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return searchHistory(query, ids);
   });
   // Core checks it is a session id before reading anything.
+  handle(HISTORY_ARCHIVED, () => settings.archivedSessions);
+  handle(HISTORY_ARCHIVE, async (arg) => {
+    const { id, archived } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof id !== "string" || !SESSION_ID.test(id) || typeof archived !== "boolean") {
+      throw new Error("Archiving takes a past session's id and whether to archive it");
+    }
+    await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
+    return settings.archivedSessions;
+  });
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1162,7 +1254,7 @@ app.whenReady().then(async () => {
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
-    const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
+    const host = vcHost(vcFolder());
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
     sessions = sessionsFor(host, vcPassThrough(argv));

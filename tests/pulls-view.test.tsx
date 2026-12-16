@@ -12,6 +12,8 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   organization: "contoso",
   project: "Shop",
   repository: "web-shop",
+  projectId: "p-shop",
+  repositoryId: "r-web-shop",
   id,
   title: `Change ${id}`,
   author: { id: "anna", name: "Anna Lind" },
@@ -21,7 +23,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   target: "main",
   head: "abc",
   reviewers: [
-    { id: "me", name: "Christoffer E", vote: 0, required: true },
+    { id: "me", name: "Sam K", vote: 0, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
   checks: { build: "passed", policies: { passed: 1, required: 2 } },
@@ -47,7 +49,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn()) => {
 describe("the pull request inbox", () => {
   it("groups the pull requests by what they want from you, and counts the ones that wait on you", () => {
     const inbox = synced([
-      pull(4, "yours", { author: { id: "me", name: "Christoffer E" } }),
+      pull(4, "yours", { author: { id: "me", name: "Sam K" } }),
       pull(1, "waiting"),
       pull(3, "reviewed"),
       pull(2, "updated", { draft: true }),
@@ -75,7 +77,7 @@ describe("the pull request inbox", () => {
     const preview = screen.getByRole("complementary", { name: "Preview" });
     expect(within(preview).getByRole("heading", { name: "Change 1" })).toBeTruthy();
     expect(within(preview).getByText("No vote yet").textContent).toBe("No vote yet");
-    expect(within(preview).getByText("Christoffer E (required)")).toBeTruthy();
+    expect(within(preview).getByText("Sam K (required)")).toBeTruthy();
     expect(within(preview).getByText("Approved with suggestions")).toBeTruthy();
     const second = screen.getByRole("button", { name: /Paginate users/ });
     // Pointing or tabbing past a row leaves the preview, so its link stays the one you picked.

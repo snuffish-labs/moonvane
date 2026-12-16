@@ -20,6 +20,8 @@ export type Settings = {
   trustedFolders: Record<string, string>;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
   usageWarning: number | null;
+  /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
+  archivedSessions: string[];
 } & Record<Switch, boolean>;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockBadge: true,
   statusRing: true,
   usageWarning: 80,
+  archivedSessions: [],
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
@@ -44,7 +47,12 @@ export async function readSettings(file: string): Promise<Settings> {
   const data: unknown = JSON.parse(text);
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
   const read = data as Record<string, unknown>;
-  const { theme = DEFAULT_SETTINGS.theme, trustedFolders = {}, usageWarning = DEFAULT_SETTINGS.usageWarning } = read;
+  const {
+    theme = DEFAULT_SETTINGS.theme,
+    trustedFolders = {},
+    usageWarning = DEFAULT_SETTINGS.usageWarning,
+    archivedSessions = [],
+  } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
     const value = read[key] ?? DEFAULT_SETTINGS[key];
@@ -56,7 +64,14 @@ export async function readSettings(file: string): Promise<Settings> {
     theme: themeOf(theme),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     usageWarning: usageWarningOf(usageWarning),
+    archivedSessions: archivedOf(archivedSessions, file),
   };
+}
+
+/** Archives the Claude Code session `id` in History, or restores it; each id is kept once. */
+export function archiveChange(id: string, archived: boolean, now: Settings): Pick<Settings, "archivedSessions"> {
+  const rest = now.archivedSessions.filter((a) => a !== id);
+  return { archivedSessions: archived ? [...rest, id] : rest };
 }
 
 /** Replaces the file in one step, so a crash mid-write leaves the old settings, not half a file. */
@@ -103,6 +118,13 @@ function trustedFoldersOf(value: unknown, file: string): Record<string, string> 
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "trustedFolders" is not a map of folder to fingerprint`);
   return value as Record<string, string>;
+}
+
+function archivedOf(value: unknown, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
+    throw new Error(`${file}: "archivedSessions" is not a list of session ids`);
+  }
+  return value;
 }
 
 function themeOf(value: unknown): Theme {

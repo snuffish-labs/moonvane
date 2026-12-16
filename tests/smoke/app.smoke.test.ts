@@ -175,10 +175,29 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
   });
 
+  it("lists History with vc's screen counts, loading vc's history module from its build", async () => {
+    const page = await app.firstWindow();
+    // This profile's Claude Code has no history yet; a missing vc build would reject here.
+    expect(await page.evaluate("kladler.history.list()")).toEqual([]);
+    expect(await page.evaluate("kladler.history.screens()")).toEqual([]);
+    expect(await page.evaluate("kladler.history.decisions()")).toEqual([]);
+  });
+
   it("previews only a past session's id, refusing a path", async () => {
     const page = await app.firstWindow();
     await expect(page.evaluate(`kladler.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);
     await expect(page.evaluate("kladler.history.preview(42)")).rejects.toThrow(/must be a string/);
+  });
+
+  it("archives a past session in Klådler's settings, by its id only", async () => {
+    const page = await app.firstWindow();
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+    await expect(page.evaluate(`kladler.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
+    expect(await page.evaluate(`kladler.history.archive("${id}", true)`)).toEqual([id]);
+    const file = join(home, ".config", "kladler", "settings.json");
+    expect(JSON.parse(readFileSync(file, "utf8")).archivedSessions).toEqual([id]);
+    expect(await page.evaluate(`kladler.history.archive("${id}", false)`)).toEqual([]);
+    expect(await page.evaluate("kladler.history.archived()")).toEqual([]);
   });
 
   it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
@@ -262,7 +281,7 @@ describe("the built app", () => {
     expect(before).toBeGreaterThan(0);
     await settings.getByText("Off", { exact: true }).nth(1).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBadge": false');
-    expect(await badge()).toBe(0);
+    await expect.poll(badge).toBe(0);
     await settings.getByText("On", { exact: true }).nth(1).click();
     await expect.poll(badge).toBe(before);
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
