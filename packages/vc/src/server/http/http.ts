@@ -20,11 +20,6 @@ export type AppServerOptions = {
   screenCap: string;
   webDist: string;
   runtimeDist: string;
-<<<<<<< HEAD
-=======
-  /** `vc --dev`: read the screen runtime fresh for every screen instead of once. */
-  dev?: boolean;
->>>>>>> origin/main
   /** Run by Klådler (plan 0d4a): its window's page origin may frame screens and Live, and Live lets in `liveKey`. */
   kladler?: { pageOrigin: string; liveKey: string };
 };

@@ -21,17 +21,9 @@ export type VcArgs = {
   returnTo: ReturnTarget | null;
   /** `--back-to`: with --fork, which session Back hands over; null: the original. */
   backTo: BackTo | null;
-<<<<<<< HEAD
 };
 
 export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--port <n>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
-=======
-  /** `--dev`: rebuild src/web and src/runtime on save and reload the open pages. */
-  dev: boolean;
-};
-
-export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--no-open] [--port <n>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy] [--dev]
->>>>>>> origin/main
 
   --fork <id>     Continue a Claude Code session in the browser as a copy; the original is left as it was, and
                   ⟲ Back returns to it with a hand-back note (handback.md) of what was decided.
@@ -51,11 +43,7 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--
 vc always binds 127.0.0.1; there is no --host.`;
 
 export function parseArgs(argv: string[]): VcArgs {
-<<<<<<< HEAD
   const out: VcArgs = { fork: null, continue: false, force: false, brief: null, port: 0, help: false, permissionMode: null, returnTo: null, backTo: null };
-=======
-  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, open: true, port: 0, help: false, permissionMode: null, returnTo: null, backTo: null, dev: false };
->>>>>>> origin/main
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;

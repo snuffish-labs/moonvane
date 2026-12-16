@@ -23,10 +23,6 @@ vc                                  # new session in the current folder (asks be
 vc --fork "$CLAUDE_CODE_SESSION_ID" # continue the session you are in as a copy; Back returns to it
 vc --continue                       # resume the last vc session of this folder, in place
 vc --brief "Show me 3 header styles"
-<<<<<<< HEAD
-=======
-vc --no-open --port 4321
->>>>>>> origin/main
 ```
 
 `vc --fork` continues a session in the browser as a copy and leaves the original's transcript alone. **⟲ Back** returns to the original: it writes `handback.md` (the copy's id, the picks, each build contract's state, Claude's last reply) in the vc session folder and prints one line naming it, which reaches the launching session when vc runs as its background job. `--back-to copy` hands over the copy instead, and the original is then the older one. `vc --continue` picks up the last vc session of the current folder in place (the same session id, its trust answer and its screens); when vc stops it prints that command. After **⟲ Back to CLI** the terminal may be using the session, so `--continue` forks it instead; add `--force` to resume in place once the terminal is closed. **⟲ Back to CLI** denies anything still waiting, stops the turn and shows the `claude --resume` command for the session it returns to.

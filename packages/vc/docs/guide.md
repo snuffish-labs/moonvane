@@ -12,10 +12,6 @@ vc --brief "Show me 3 header styles" # start with a first message (text, or a pa
 vc --fork "$CLAUDE_CODE_SESSION_ID"  # continue the session you are in as a copy; Back returns to it
 vc --continue                        # resume the last vc session of this folder, in place (--force after Back to CLI)
 vc --permission-mode acceptEdits     # default | acceptEdits | plan | auto
-<<<<<<< HEAD
-=======
-vc --no-open --port 4321             # print the URL instead of opening a browser
->>>>>>> origin/main
 ```
 
 `vc` prints its URL (`http://127.0.0.1:<port>/`, no key) and opens it. A new session first asks whether to load the folder's project settings and hooks (**Trust**), or to run with your user settings only.
