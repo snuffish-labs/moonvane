@@ -545,8 +545,10 @@ export function SettingsView({
   mac,
   find,
 }: Props) {
-  const [shown, setShown] = useState(SECTIONS[0]?.id);
-  const [query, setQuery] = useState(find);
+  // A find that names a section, as the shortcuts sheet's Keyboard settings button does, opens that section.
+  const named = SECTIONS.find((s) => s.title.toLowerCase() === find.trim().toLowerCase());
+  const [shown, setShown] = useState(named?.id ?? SECTIONS[0]?.id);
+  const [query, setQuery] = useState(named ? "" : find);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
