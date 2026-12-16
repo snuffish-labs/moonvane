@@ -120,6 +120,7 @@ export type SettingKey =
   | "textSize"
   | "dockIcon"
   | "reduceMotion"
+  | "density"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"

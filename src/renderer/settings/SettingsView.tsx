@@ -111,6 +111,15 @@ export const SECTIONS: Section[] = [
               { value: "latte", label: "Latte" },
             ],
           },
+          {
+            key: "density",
+            label: "Density",
+            note: "Compact fits more session rows; touch targets stay 28px.",
+            options: [
+              { value: "comfortable", label: "Comfortable" },
+              { value: "compact", label: "Compact" },
+            ],
+          },
         ],
       },
       {
@@ -401,6 +410,7 @@ const AS_IS = [
   "theme",
   "textSize",
   "dockIcon",
+  "density",
   "reduceMotion",
   "dockBounce",
   "openAt",
