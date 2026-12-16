@@ -36,6 +36,11 @@ type ReviewProps = {
   lines: (sessionId: string, blob: string) => Promise<string[]>;
   /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
+  /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
+  askTurn?: boolean;
+  onTurnShown?: () => void;
+  /** The tool an approval card in the chat waits on: the review's verdict is a message and doesn't answer it. */
+  approvalWaiting?: string | null;
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
@@ -52,9 +57,16 @@ const NONE: Viewed = new Map();
 const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
 const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
-export function ReviewView({ sessionId, diff, reviewed, send, lines, revert }: ReviewProps) {
+export function ReviewView(props: ReviewProps) {
+  const { sessionId, diff, reviewed, send, lines, revert, askTurn, onTurnShown, approvalWaiting } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
+  // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
+  useEffect(() => {
+    if (!askTurn) return;
+    setScope("turn");
+    onTurnShown?.();
+  }, [askTurn, onTurnShown]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
   const [drafts, setDrafts] = useState<DraftComment[]>([]);
@@ -169,6 +181,12 @@ export function ReviewView({ sessionId, diff, reviewed, send, lines, revert }: R
           </span>
         )}
       </header>
+      {approvalWaiting && (
+        <p className="kd-review-note" role="status">
+          Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
+          doesn't answer it.
+        </p>
+      )}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
