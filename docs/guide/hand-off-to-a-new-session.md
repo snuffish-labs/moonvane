@@ -31,4 +31,11 @@ is. **Cancel** (Esc) closes the sheet and leaves the file as Claude wrote it.
 
 If Claude couldn't write the handoff, the sheet says why and stays open; press **Try again**.
 
-Starting the next session from the handoff comes in a later step of the [build plan](../design/plan.md#m4--handoffs-between-phases).
+## Start the next session
+
+Under **Next session**, pick the model and mode the next session starts with. It starts in the same folder.
+
+Press **Start** (⌘↵). Klådler saves your edits, then starts a fresh session: not a resumed or compacted one, so
+CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells
+Claude to read the handoff and the files under *read first*. The window shows the new session; the one that wrote the
+handoff stays open and in History. If the new session can't start, the sheet says why and stays open.

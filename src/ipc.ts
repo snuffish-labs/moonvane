@@ -78,6 +78,11 @@ export type HandoffBridge = {
   write(sessionId: string): Promise<WrittenHandoff>;
   /** Saves the sheet's edits over the outline of a handoff `write` made; its checks stay Klådler's. */
   save(file: string, outline: HandoffOutline): Promise<WrittenHandoff>;
+  /**
+   * Start (HO1d): a fresh session in the folder of the session that wrote the handoff `file`, in `mode` and on `model`
+   * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
+   */
+  start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */

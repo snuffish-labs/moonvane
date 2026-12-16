@@ -72,7 +72,14 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
+import {
+  editHandoff,
+  handoffChecks,
+  handoffReplyOf,
+  saveHandoff,
+  startFromHandoff,
+  type WrittenHandoff,
+} from "./handoffs.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -180,6 +187,8 @@ const REVIEW_REVERT = "review:revert";
 const HANDOFF_WRITE = "handoff:write";
 /** The handoff sheet's edits, saved over a handoff main wrote (HO1c). */
 const HANDOFF_SAVE = "handoff:save";
+/** The handoff sheet's Start: a fresh session from a handoff main wrote (HO1d). */
+const HANDOFF_START = "handoff:start";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
@@ -379,7 +388,9 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model)));
+  const resumed = await Promise.allSettled(
+    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
+  );
   resumed.forEach((r, i) => {
     if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
   });
@@ -917,8 +928,11 @@ function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
   });
 }
 
-/** The handoff files main wrote since launch: the only files the page may save edits over. */
-const handoffFiles = new Set<string>();
+/**
+ * The handoff files main wrote since launch, with the folder and Claude Code session each came from: the only files the
+ * page may save edits over or start from.
+ */
+const handoffFiles = new Map<string, { cwd: string; from: string }>();
 
 /** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
 async function writeHandoff(id: string): Promise<WrittenHandoff> {
@@ -929,7 +943,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const outline = await askHandoff({ cwd: info.cwd, sessionId });
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
-  handoffFiles.add(written.file);
+  handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
   return written;
 }
 
@@ -947,6 +961,13 @@ function serveHandoffs(appUrl: string): void {
     // The page names the file, so it can only be one main wrote: never any other path on disk.
     if (typeof file !== "string" || !handoffFiles.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
     return editHandoff(file, outlineOf(outline));
+  });
+  ipcMain.handle(HANDOFF_START, (e, file: unknown, mode: unknown, model: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_START} is only for Klådler's page`);
+    const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
+    if (typeof file !== "string" || !source || !sessions)
+      throw new Error("Klådler starts only from handoffs it wrote.");
+    return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
   });
 }
 
