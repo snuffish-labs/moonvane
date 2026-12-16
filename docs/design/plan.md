@@ -247,6 +247,15 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
+  - ✓ **S1.** Klådler's `settings.json`, the Settings window (⌘,) with its section list and search, and its first
+    row: Appearance › Theme (System, Mocha, Latte).
+  - **S2.** Sessions and Permissions: default model, effort and permission mode, and the always-allow rules, read
+    from and written to Claude Code's own settings files.
+  - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
+    folder's settings, and listed under Permissions › Trusted folders.
+  - **S4.** The `?` shortcuts sheet.
+  - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
+    Advanced, Accounts).
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
