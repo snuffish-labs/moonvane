@@ -36,6 +36,18 @@ describe("diffSince", () => {
     expect(hunk?.lines.at(-1)).toEqual({ kind: "context", text: "line 8", old: 8, new: 8 });
   });
 
+  it("names each file's blob as it is now, so a later edit gives a new one", async () => {
+    const cwd = repo({ "a.txt": "a\n", "old.txt": "same\n" });
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    renameSync(join(cwd, "old.txt"), join(cwd, "new.txt"));
+    const [edited, renamed] = await diffSince(cwd, "HEAD");
+    expect(edited?.blob).toBe(git(cwd, "hash-object", "a.txt").trim());
+    // An exact rename has no index line: the content didn't change.
+    expect(renamed).toMatchObject({ path: "new.txt", blob: null });
+    writeFileSync(join(cwd, "a.txt"), "c\n");
+    expect((await diffSince(cwd, "HEAD"))[0]?.blob).toBe(git(cwd, "hash-object", "a.txt").trim());
+  });
+
   it("counts untracked files as added and leaves ignored ones out", async () => {
     const cwd = repo({ ".gitignore": "build/\n" });
     writeFileSync(join(cwd, "new.ts"), "export {};\n");

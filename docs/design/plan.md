@@ -231,8 +231,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 - **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
-- **Review, the rest:** viewed state per file and hash, "changed since you viewed it", scopes (this turn, since my
-  review, session, branch vs main), split diff, show more lines, revert hunk.
+- **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
+  on a file Claude edits after you viewed it (the scopes came in M1 step 6); split diff, show more lines, revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
