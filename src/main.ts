@@ -21,6 +21,7 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  nativeTheme,
   type OpenDialogOptions,
   protocol,
   session,
@@ -29,11 +30,14 @@ import {
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
+import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import type { SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
+import { changeOf, DEFAULT_SETTINGS, readSettings, type Settings, themeSource, writeSettings } from "./settings.js";
 import {
   modeOf,
   onWindowClose,
@@ -43,6 +47,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
+  SETTINGS_URL,
   sessionArgs,
   shouldNotify,
   staysInWindow,
@@ -467,11 +472,141 @@ app.on("before-quit", () => {
 app.on("activate", () => showWindow());
 app.on("window-all-closed", () => app.quit());
 
+let settings: Settings = DEFAULT_SETTINGS;
+let settingsWin: BrowserWindow | null = null;
+const settingsFile = () => join(app.getPath("userData"), "settings.json");
+
+/** Reads Klådler's settings at launch; an unreadable file is shown, and the defaults hold until the next change. */
+async function loadSettings(): Promise<void> {
+  try {
+    settings = await readSettings(settingsFile());
+  } catch (err) {
+    const id = log.error("reading the settings", err);
+    dialog.showErrorBox(
+      "Klådler could not read its settings",
+      withErrorId(
+        `It uses the defaults, and saves over the file at your next change. ${err instanceof Error ? err.message : String(err)}`,
+        id,
+      ),
+    );
+  }
+  nativeTheme.themeSource = themeSource(settings.theme);
+}
+
+/** The Settings window (⌘,), one at a time: asking again brings it to the front. */
+function openSettings(): void {
+  if (settingsWin) {
+    settingsWin.focus();
+    return;
+  }
+  const w = new BrowserWindow({
+    // DESIGN.md: the Settings window is 1120×800.
+    width: 1120,
+    height: 800,
+    title: "Settings",
+    show: false,
+    webPreferences: {
+      preload: join(root, "dist", "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  w.once("ready-to-show", () => w.show());
+  w.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (opensExternally(target)) void shell.openExternal(target);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (e, target) => {
+    e.preventDefault();
+    if (opensExternally(target)) void shell.openExternal(target);
+  });
+  // Claude Code's file may have changed in the CLI meanwhile.
+  w.on("focus", () => void pushSettings());
+  w.on("closed", () => (settingsWin = null));
+  void w.loadURL(SETTINGS_URL);
+  settingsWin = w;
+}
+
+/** Only the Settings window's own page reads and changes the settings. */
+function fromSettings(e: IpcMainInvokeEvent): boolean {
+  return (
+    settingsWin !== null &&
+    e.sender === settingsWin.webContents &&
+    e.senderFrame === settingsWin.webContents.mainFrame &&
+    e.senderFrame.url === SETTINGS_URL
+  );
+}
+
+/** Claude Code's user settings, which its Sessions and Permissions rows read and write (plan M2, S2). */
+const claudeSettingsFile = () => join(app.getPath("home"), ".claude", "settings.json");
+
+/** What the Settings window shows; Claude Code's file is read each time, since the CLI may have changed it. */
+async function settingsSnapshot(): Promise<SettingsSnapshot> {
+  const claude = await readClaudeDefaults(claudeSettingsFile()).catch((err: unknown) => {
+    log.error("reading Claude Code's settings", err);
+    return { error: err instanceof Error ? err.message : String(err) };
+  });
+  return { ...settings, claude };
+}
+
+async function pushSettings(): Promise<void> {
+  settingsWin?.webContents.send("settings:changed", await settingsSnapshot());
+}
+
+function serveSettings(): void {
+  ipcMain.handle("settings:get", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
+    return settingsSnapshot();
+  });
+  // One change at a time: two quick picks would otherwise write the same temporary file at once.
+  let queue = Promise.resolve();
+  ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
+    if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
+    const claude = claudeChangeOf(key, value);
+    const change = claude ? null : changeOf(key, value);
+    const done = queue.then(async () => {
+      if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
+      else {
+        const next = { ...settings, ...change };
+        await writeSettings(settingsFile(), next);
+        settings = next;
+        nativeTheme.themeSource = themeSource(settings.theme);
+      }
+      await pushSettings();
+    });
+    // The window gets the failure through `done`; the queue only needs to go on.
+    queue = done.catch(() => undefined);
+    return done;
+  });
+}
+
 function setMenu(): void {
+  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: openSettings };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
-      { role: "fileMenu" },
+      // The app menu as Electron builds it, with Settings… where macOS puts it.
+      ...(process.platform === "darwin"
+        ? [
+            {
+              label: app.name,
+              submenu: [
+                { role: "about" as const },
+                { type: "separator" as const },
+                settingsItem,
+                { type: "separator" as const },
+                { role: "services" as const },
+                { type: "separator" as const },
+                { role: "hide" as const },
+                { role: "hideOthers" as const },
+                { role: "unhide" as const },
+                { type: "separator" as const },
+                { role: "quit" as const },
+              ],
+            },
+            { role: "fileMenu" as const },
+          ]
+        : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
       { role: "editMenu" },
       // The View menu without Reset Zoom and Force Reload: their ⌘0 and ⇧⌘R (Ctrl elsewhere) open Needs you and the
       // Review tab, and a menu's key wins over the page's.
@@ -494,6 +629,8 @@ function setMenu(): void {
 }
 
 app.whenReady().then(async () => {
+  await loadSettings();
+  serveSettings();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {

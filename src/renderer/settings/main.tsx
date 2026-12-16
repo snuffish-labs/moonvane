@@ -1,0 +1,28 @@
+// The Settings window's page (plan M2): a second entry of Klådler's renderer build, served as app://kladler/settings.html.
+
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "../../ui/fonts.js";
+import "../../ui/tokens.css";
+import "../../ui/components.css";
+import "./settings.css";
+import type { SettingsSnapshot } from "../../ipc.js";
+import { bridge } from "../bridge.js";
+import { SettingsView } from "./SettingsView.js";
+
+const mac = navigator.userAgent.includes("Macintosh");
+
+function App() {
+  const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
+  useEffect(() => bridge().settings.onChange(setSettings), []);
+  if (!settings) return null;
+  return <SettingsView settings={settings} onChange={(key, value) => bridge().settings.set(key, value)} mac={mac} />;
+}
+
+const root = document.getElementById("root");
+if (!root) throw new Error("The Settings page has no #root");
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

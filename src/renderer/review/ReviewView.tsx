@@ -87,7 +87,13 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
   const finish = (verdict: Verdict) => {
     if (verdict === "changes" && drafts.length === 0) return;
     const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
-    send(reviewMessage(verdict, label, drafts));
+    try {
+      send(reviewMessage(verdict, label, drafts));
+    } catch (err) {
+      // The drafts stay, so nothing is lost when the session isn't running.
+      setSendError(`The review wasn't sent: ${errorText(err)}`);
+      return;
+    }
     setDrafts([]);
     setWriting(null);
     setSendError(null);

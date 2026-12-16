@@ -121,12 +121,15 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
 export function ContactStrip({ browse, current }: { browse: ScreenBrowse; current: string }) {
   // A topic's second version turns its frame into a stack, a new element: focus goes back to it.
   const focused = useRef<HTMLElement | null>(null);
+  // This strip, not the page's first: Klådler keeps every session's view in the page.
+  const strip = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const was = focused.current;
     if (!was || was.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
-    document.querySelector<HTMLElement>(`.strip [data-topic="${was.dataset.topic}"]`)?.focus();
+    strip.current?.querySelector<HTMLElement>(`[data-topic="${was.dataset.topic}"]`)?.focus();
   }, [browse.topics]);
   const track = (e: FocusEvent) => {
+    strip.current = e.currentTarget as HTMLElement;
     focused.current = (e.target as HTMLElement).closest<HTMLElement>("[data-topic]");
   };
   return (

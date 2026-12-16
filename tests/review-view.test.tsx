@@ -185,6 +185,23 @@ describe("ReviewView", () => {
     );
   });
 
+  it("keeps the drafts and says why when the session can't take the review", async () => {
+    const reviewed = vi.fn(done);
+    const send = () => {
+      throw new Error("The session isn't running");
+    };
+    render(<ReviewView sessionId={sid} diff={() => Promise.resolve([changed])} reviewed={reviewed} send={send} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "Fine to drop." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
+    expect(screen.getByRole("alert").textContent).toBe("The review wasn't sent: The session isn't running");
+    expect(screen.getByText("Fine to drop.")).toBeTruthy();
+    expect(reviewed).not.toHaveBeenCalled();
+  });
+
   it("says so when the review went but Since my review didn't move", async () => {
     render(
       <ReviewView

@@ -179,6 +179,35 @@ describe("the built app", () => {
     expect(seen["/fetch"]).toBeUndefined();
   });
 
+  it("opens Settings from the menu, saves the theme to settings.json and applies it to the app", async () => {
+    const page = await app.firstWindow();
+    // The main window's page can't change settings: only the Settings window's own page can.
+    await expect(page.evaluate(`kladler.settings.set("theme", "mocha")`)).rejects.toThrow(
+      /only for the Settings window/,
+    );
+    const opened = app.waitForEvent("window");
+    await app.evaluate(({ Menu }) => {
+      for (const item of Menu.getApplicationMenu()?.items ?? []) {
+        item.submenu?.items.find((i) => i.label === "Settings…")?.click();
+      }
+    });
+    const settings = await opened;
+    expect(settings.url()).toBe("app://kladler/settings.html");
+    await settings.getByRole("heading", { name: "Appearance" }).waitFor();
+    await settings.getByText("Latte", { exact: true }).click();
+    const file = join(home, ".config", "kladler", "settings.json");
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
+    await expect.poll(() => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(false);
+    // Claude Code's defaults go to Claude Code's own file, not Klådler's.
+    await settings.getByRole("button", { name: "Sessions" }).click();
+    await settings.getByText("Plan only", { exact: true }).click();
+    const claude = join(home, ".claude", "settings.json");
+    await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
+    expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
+    await settings.close();
+  }, 30_000);
+
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
     expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
