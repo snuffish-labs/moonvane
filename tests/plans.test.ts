@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { defaultPlanFile, PlanRuns, type PlanView } from "../src/plans.js";
 
 const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+const OTHER = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2c";
+const THIRD = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2d";
 
 const PLAN = `# Checkout rewrite
 
@@ -115,6 +117,44 @@ describe("plan runs", () => {
     const view = await next;
     expect(view.error).toMatch(/no phases/);
     expect(view.phases).toHaveLength(3);
+    await runs.sync([]);
+  });
+
+  it("lists past runs for History, newest first, each phase that ran with its session and tokens", async () => {
+    const { cwd, plan, profile } = folders();
+    const other = join(cwd, "plan.md");
+    writeFileSync(other, PLAN);
+    const runs = new PlanRuns(profile, () => {}, fail);
+    await runs.link("1", plan, cwd, 2);
+    await runs.sync([{ id: "1", claude: CLAUDE }]);
+    await runs.link("2", plan, cwd, 1);
+    await runs.sync([
+      { id: "1", claude: CLAUDE },
+      { id: "2", claude: OTHER },
+    ]);
+    await runs.link("3", other, cwd, 1);
+    await runs.sync([
+      { id: "1", claude: CLAUDE },
+      { id: "2", claude: OTHER },
+      { id: "3", claude: THIRD },
+    ]);
+    writeFileSync(other, "# Just notes\n");
+    const tokens: Record<string, number> = { [CLAUDE]: 612_000, [OTHER]: 318_000 };
+    const past = await runs.past(async (session) => {
+      if (session === THIRD) throw new Error("No transcript for that session");
+      return tokens[session] ?? null;
+    });
+    expect(past.map((p) => [p.file, p.title, p.phases, p.error !== null])).toEqual([
+      ["plan.md", null, 1, true],
+      [join("docs", "plan.md"), "Checkout rewrite", 3, false],
+    ]);
+    expect(past[0]?.ran).toEqual([
+      { number: 1, name: null, session: THIRD, tokens: null, tokensError: "No transcript for that session" },
+    ]);
+    expect(past[1]?.ran).toEqual([
+      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000, tokensError: null },
+      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000, tokensError: null },
+    ]);
     await runs.sync([]);
   });
 });
