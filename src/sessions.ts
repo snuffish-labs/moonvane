@@ -18,6 +18,9 @@ export type SessionInfo = {
   error?: string;
 };
 
+/** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
+export type SessionStart = { resume: string | null; mode: PermissionMode | null; from: string | null };
+
 /** The part of Electron's `UtilityProcess` a session uses. */
 export type SessionProcess = {
   readonly pid?: number | undefined;
@@ -47,6 +50,8 @@ type Entry = {
   child: SessionProcess | null;
   stopping: boolean;
   resume: string | null;
+  /** History's Continue in a new session: the Claude Code session it starts from, until it has its own. */
+  from: string | null;
   mode: PermissionMode | null;
 };
 
@@ -59,7 +64,7 @@ export class Sessions {
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
-    private fork: (cwd: string, start: { resume: string | null; mode: PermissionMode | null }) => SessionProcess,
+    private fork: (cwd: string, start: SessionStart) => SessionProcess,
     private events: SessionEvents,
   ) {}
 
@@ -77,13 +82,31 @@ export class Sessions {
    * Starts a session in `cwd`, in `mode` or the user's default (null), going on with the Claude Code session `resume`
    * when given; resolves with its id once it is ready, rejects if its process ends first.
    */
-  async start(cwd: string, mode: PermissionMode | null, resume: string | null = null): Promise<string> {
+  start(cwd: string, mode: PermissionMode | null, resume: string | null = null): Promise<string> {
+    return this.begin(cwd, mode, resume, null);
+  }
+
+  /**
+   * History's Continue in a new session: a new session in `cwd` that starts with a copy of the Claude Code session
+   * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
+   */
+  continueFrom(cwd: string, from: string): Promise<string> {
+    return this.begin(cwd, null, null, from);
+  }
+
+  private async begin(
+    cwd: string,
+    mode: PermissionMode | null,
+    resume: string | null,
+    from: string | null,
+  ): Promise<string> {
     const id = String(this.nextId++);
     const entry: Entry = {
       info: { id, cwd, state: "starting", startedAt: 0 },
       child: null,
       stopping: false,
       resume,
+      from,
       mode,
     };
     this.entries.set(id, entry);
@@ -151,7 +174,8 @@ export class Sessions {
     entry.info = { id, cwd, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      child = this.fork(cwd, { resume: entry.resume, mode: entry.mode });
+      // Once it has a session of its own, a restart resumes that, not the one it started from.
+      child = this.fork(cwd, { resume: entry.resume, mode: entry.mode, from: entry.resume ? null : entry.from });
     } catch (err) {
       entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
       this.changed();

@@ -41,6 +41,9 @@ export type HistoryBridge = {
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;
+  /** Starts a new session in a past session's folder from a copy of its conversation, leaving that one as it was;
+   * resolves with the new session's id once it runs. */
+  continueFrom(sessionId: string): Promise<string>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
