@@ -40,18 +40,34 @@ const visualCompanionDirs = (roots: string[]) => [...new Set(roots)].map(vcDir);
 /** Only screens vc itself saved: a log line can't point the screen route at any other file. */
 const savedByVc = (bases: string[]) => (p: string) => bases.some((b) => resolve(p).startsWith(b + sep)) && p.endsWith(".html");
 
-/** How many screens each session showed, counted like findScreens counts them, for every session under `roots`. */
-export function screenCounts(roots: string[]): Map<string, number> {
+/** A screen vc showed under a Claude Code session: its file name, saved copy and when it was first shown. */
+export type ShownScreen = { session: string; file: string; path: string; at: number };
+
+/**
+ * Every screen each session showed, counted like findScreens counts them (vc's own, existing file, once per session),
+ * for every session under `roots`, newest first.
+ */
+export function shownScreens(roots: string[]): ShownScreen[] {
   const bases = visualCompanionDirs(roots);
   const ours = savedByVc(bases);
-  const paths = new Map<string, Set<string>>();
+  const seen = new Map<string, ShownScreen>();
   for (const dir of appSessionDirs(roots)) {
     for (const l of readScreenLog(dir)) {
       if (l.t !== "shown" || typeof l.session !== "string" || typeof l.path !== "string" || !ours(l.path) || !existsSync(l.path)) continue;
-      paths.set(l.session, (paths.get(l.session) ?? new Set()).add(l.path));
+      const key = `${l.session}\n${l.path}`;
+      const at = typeof l.at === "number" ? l.at : 0;
+      const had = seen.get(key);
+      if (!had || at < had.at) seen.set(key, { session: l.session, file: typeof l.file === "string" ? l.file : l.path, path: l.path, at });
     }
   }
-  return new Map([...paths].map(([session, set]) => [session, set.size]));
+  return [...seen.values()].sort((a, b) => b.at - a.at);
+}
+
+/** How many screens each session showed, counted like shownScreens, for every session under `roots`. */
+export function screenCounts(roots: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const s of shownScreens(roots)) counts.set(s.session, (counts.get(s.session) ?? 0) + 1);
+  return counts;
 }
 
 /**
