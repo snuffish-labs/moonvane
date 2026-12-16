@@ -31,7 +31,7 @@ function waitingOf(card: ScreenCard): WaitingScreen | null {
 
 /**
  * The messages of the Hub's stream that Klådler's main process reads: cards, the screens that wait for the user, the
- * session's id and the start of each turn (the session turning busy); none for the rest.
+ * session's id and the start and end of each turn (the session turning busy, then idle); none for the rest.
  */
 function hostMsgsOf(msg: ServerMsg): HostMsg[] {
   if (msg.type === "hello") {
@@ -50,7 +50,7 @@ function hostMsgsOf(msg: ServerMsg): HostMsg[] {
     return screen ? [{ type: "screen", screen }] : [];
   }
   if (msg.type === "screen-closed") return [{ type: "screen-closed", id: msg.id }];
-  if (msg.type === "busy") return msg.busy ? [{ type: "turn" }] : [];
+  if (msg.type === "busy") return [{ type: msg.busy ? "turn" : "idle" }];
   return [];
 }
 
