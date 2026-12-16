@@ -147,6 +147,12 @@ const commands = [
   { name: "review", description: "Review the current diff", argumentHint: "" },
   { name: "compact", description: "Free up context", argumentHint: "[focus]" },
   { name: "code-review", description: "Review a pull request for bugs", argumentHint: "[effort] [target]" },
+  // More than the menu shows at once, so ↑ and ↓ can be checked past its last row.
+  ...["init", "help", "clear", "memory", "cost", "doctor", "model", "status", "login", "hooks"].map((name) => ({
+    name,
+    description: `The ${name} command`,
+    argumentHint: "",
+  })),
 ];
 
 /** The message box with its own draft and pasted images; sending empties both. */

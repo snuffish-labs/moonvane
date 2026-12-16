@@ -8,6 +8,7 @@ import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
+import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
@@ -827,7 +828,7 @@ describe("hints", () => {
 });
 
 describe("the command line", () => {
-  function lineWin(view: ReactNode = <button type="button">elsewhere</button>) {
+  function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
     const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
     render(
       <Window
@@ -851,7 +852,7 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
-        vim={VIM}
+        vim={vim}
         messages={[]}
         {...props}
       >
@@ -887,6 +888,49 @@ describe("the command line", () => {
       "NORMAL",
       from,
     ]);
+  });
+
+  it("keeps the picked row in sight and picked while typing keeps it a match, and wraps with Wrap at the ends", () => {
+    const seen: string[] = [];
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.id);
+    });
+    lineWin(undefined, { ...VIM, listWrap: true });
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    const picked = () => screen.getByRole("option", { selected: true });
+    const shown = () => [
+      picked().querySelector(".kd-cmd-name")?.textContent,
+      line()?.getAttribute("aria-activedescendant"),
+    ];
+    // The list opens with its first row picked and in sight.
+    expect([seen.at(-1), scrolled.mock.lastCall]).toEqual([picked().id, [{ block: "nearest" }]]);
+    for (let i = 1; i < rows().length; i++) key("ArrowDown");
+    const last = screen.getAllByRole("option").at(-1);
+    expect([picked(), seen.at(-1), line()?.getAttribute("aria-activedescendant")]).toEqual([last, last?.id, last?.id]);
+    key("ArrowDown");
+    expect(picked()).toBe(screen.getAllByRole("option")[0]);
+    key("ArrowUp");
+    expect(picked()).toBe(screen.getAllByRole("option").at(-1));
+    typeLine("se");
+    key("ArrowDown");
+    expect(shown()).toEqual([":settings", picked().id]);
+    // Still a match: still picked, and scrolled to where the narrower list put it.
+    typeLine("set");
+    expect([shown(), seen.at(-1)]).toEqual([[":settings", picked().id], picked().id]);
+    // Gone: the best match is picked.
+    typeLine("sea");
+    expect(shown()[0]).toBe(":search");
+    scrolled.mockRestore();
+  });
+
+  it("stops at the ends with Wrap at the ends off", () => {
+    lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("se");
+    key("ArrowUp");
+    expect(screen.getByRole("option", { selected: true })).toBe(screen.getAllByRole("option")[0]);
+    for (let i = 0; i < 10; i++) key("ArrowDown");
+    expect(screen.getByRole("option", { selected: true })).toBe(screen.getAllByRole("option").at(-1));
   });
 
   it("completes with Tab, and :session goes to the session whose name holds what follows", () => {

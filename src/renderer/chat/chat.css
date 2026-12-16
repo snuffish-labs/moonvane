@@ -480,6 +480,7 @@
 }
 .kd-menu-item[data-highlighted] {
   background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
 .kd-menu-name {
   flex: none;

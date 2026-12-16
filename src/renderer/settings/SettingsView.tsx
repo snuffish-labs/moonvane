@@ -411,7 +411,7 @@ export const SECTIONS: Section[] = [
           {
             key: "listWrap",
             label: "Wrap at the ends",
-            note: "j on the last row of the sidebar, History or Pull requests goes to the first.",
+            note: "j on the last row of the sidebar, History or Pull requests goes to the first, as ↓ does in the command line.",
             options: ON_OFF,
           },
         ],

@@ -66,7 +66,7 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `vimKeys` | `true`, `false` | `true` | Space, f, :, j/k and gg/G act where you aren't typing ([decision 0016](../decisions/0016-vim-style-keys.md)). Off leaves the ⌘ keys, the arrows and Esc, and hides the mode chip. |
 | `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, SPACE, HINTS or COMMAND chip. |
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
-| `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last. |
+| `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 
 ## Permissions and accounts
 
