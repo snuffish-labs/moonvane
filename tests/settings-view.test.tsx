@@ -4,14 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsSnapshot } from "../src/ipc.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
+import { DEFAULT_SETTINGS } from "../src/settings.js";
 
 afterEach(cleanup);
 
 const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["Bash(rm -rf:*)"] };
 const snapshot: SettingsSnapshot = {
-  theme: "system",
-  trustedFolders: {},
-  systemJump: true,
+  ...DEFAULT_SETTINGS,
   claude: { model: null, defaultMode: "plan", rules },
 };
 
@@ -78,9 +77,7 @@ describe("the Settings window", () => {
 
   it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
     view(vi.fn(), {
-      theme: "system",
-      trustedFolders: {},
-      systemJump: true,
+      ...snapshot,
       claude: { model: "claude-opus-5-5", defaultMode: null, rules },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
@@ -136,6 +133,19 @@ describe("the Settings window", () => {
     const everywhere = screen.getByLabelText("Everywhere");
     expect(everywhere.textContent).toContain("Show History");
     expect(everywhere.textContent).toContain("⌘Y");
+  });
+
+  it("turns notifications, the icon's badge and the status ring off and on under Needs you & alerts", async () => {
+    const onChange = view(
+      vi.fn(async () => undefined),
+      { ...snapshot, dockBadge: false },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("On")).toEqual([true, false, true]);
+    fireEvent.click(screen.getAllByText("Off")[2] as HTMLElement);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("statusRing", "off"));
+    fireEvent.click(screen.getAllByText("On")[1] as HTMLElement);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBadge", "on"));
   });
 
   it("finds a shortcut by its name in the search", () => {
