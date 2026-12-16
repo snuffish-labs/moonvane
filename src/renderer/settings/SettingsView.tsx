@@ -167,8 +167,18 @@ export const SECTIONS: Section[] = [
           {
             key: "dockBadge",
             label: "Badge on the app icon",
-            note: "How many cards wait, on Klådler's icon. On a Mac the Dock also bounces once when the first one opens.",
+            note: "How many cards wait, on Klådler's icon.",
             options: ON_OFF,
+          },
+          {
+            key: "dockBounce",
+            label: "Bounce the Dock",
+            note: "When the first card opens while you're away, never for working. Macs only.",
+            options: [
+              { value: "never", label: "Never" },
+              { value: "once", label: "Once" },
+              { value: "until-seen", label: "Until seen" },
+            ],
           },
           {
             key: "statusRing",
@@ -266,6 +276,7 @@ const NOT_SET = "";
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
   if (key === "textSize") return { value: settings.textSize };
+  if (key === "dockBounce") return { value: settings.dockBounce };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
