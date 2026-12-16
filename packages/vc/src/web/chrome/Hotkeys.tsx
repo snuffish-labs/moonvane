@@ -37,7 +37,7 @@ export const appHotkeys = defineAppHotkeys({
   "screen.forward.arrow": { hotkey: "Alt+ArrowRight", meta: { name: "Step forward to the next topic (arrow)", group: "Screen" } },
   "layout.narrower": { hotkey: "Mod+Alt+[BracketLeft]", meta: { name: "Narrow the chat", group: "Layout" } },
   "layout.wider": { hotkey: "Mod+Alt+[BracketRight]", meta: { name: "Widen the chat", group: "Layout" } },
-  "layout.maximize": { hotkey: "F", meta: { name: "Maximize the screen (hide the chat), or restore", group: "Layout" } },
+  "layout.maximize": { hotkey: "Z", meta: { name: "Maximize the screen (hide the chat), or restore", group: "Layout" } },
   // Escape keys reach text fields, so this works while typing; the screen frame does the same for its own fields.
   // preventDefault off: a prevented first Escape no longer closes ui-sdk popups (the composer's / menu).
   "field.leave": { hotkey: ["Escape", "Escape"], meta: { name: "Leave the text field (unfocus it)", group: "App" }, options: { timeout: DOUBLE_ESC_MS, preventDefault: false } },

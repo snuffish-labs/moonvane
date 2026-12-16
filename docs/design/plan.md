@@ -392,6 +392,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     left or right.
   - [ ] **K4. Hints.** f labels everything you can click in the window or the open sheet; vc's F (maximize) moves
     to Z.
+    - [x] K4a. vc's maximize moves from F to Z.
+    - [ ] K4b. f shows hints.
   - [ ] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
 
 ## M3 · Teammates' pull requests (Azure DevOps)

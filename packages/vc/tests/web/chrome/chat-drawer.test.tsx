@@ -45,8 +45,8 @@ const reply = (id: string, text: string) => ({
 });
 
 const body = () => document.querySelector(".body")!;
-// F hides the chat and shows it again; the View menu's Maximize does the same.
-const toggleChat = () => fireEvent.keyDown(document.body, { key: "f", code: "KeyF" });
+// Z hides the chat and shows it again; the View menu's Maximize does the same.
+const toggleChat = () => fireEvent.keyDown(document.body, { key: "z", code: "KeyZ" });
 const card = { id: "s1", file: "header-styles.html", index: 1, total: 1, url: "/cap/c/s1" };
 
 describe("the chat drawer", () => {
@@ -62,7 +62,7 @@ describe("the chat drawer", () => {
     expect(document.querySelector(".drawer-header")).toBeNull();
   });
 
-  it("stays open beside a screen that arrives; F closes it and opens it again", async () => {
+  it("stays open beside a screen that arrives; Z closes it and opens it again", async () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
