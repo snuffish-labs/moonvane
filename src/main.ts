@@ -1164,10 +1164,15 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.textSize !== undefined) {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
   }
-  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
-  if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  tellWindow(change);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
   if ("readCode" in change || "neverRead" in change) followReadSettings();
+}
+
+/** The settings the main window reads itself: the usage warning and the working spinner. */
+function tellWindow(change: Partial<Settings>): void {
+  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
 }
 
 /**
