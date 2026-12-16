@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { FileDiff } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
-import { DiffLine, FileRow } from "../../ui/components/Diff.js";
+import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
+import { familyOf, tokenize } from "./syntax.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "session", label: "Whole session" },
@@ -111,6 +112,7 @@ export function ReviewView({ sessionId, diff }: ReviewProps) {
 
 /** One file's hunks; a viewed file folds to its header. */
 function FileDiffView({ file, folded }: { file: FileDiff; folded: boolean }) {
+  const family = familyOf(file.path);
   return (
     <article className="kd-review-file" aria-label={file.path}>
       <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
@@ -130,7 +132,16 @@ function FileDiffView({ file, folded }: { file: FileDiff; folded: boolean }) {
                 oldNo={l.old}
                 newNo={l.new}
               >
-                {l.text}
+                {tokenize(l.text, family).map((t, j) =>
+                  t.role ? (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+                    <Code key={j} kind={t.role}>
+                      {t.text}
+                    </Code>
+                  ) : (
+                    t.text
+                  ),
+                )}
               </DiffLine>
             ))}
           </div>

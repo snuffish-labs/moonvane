@@ -183,9 +183,6 @@ changed.
 ### 5. Starting a session
 
 - ⌘N sheet and the trust prompt for a folder with hooks.
-  ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
-  servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
-  settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
 
 ### 6. Reviewing Claude's changes
 
@@ -198,7 +195,8 @@ changed.
   - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
     scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
     selected session with ⇧⌘R once it shows several sessions.
-  - **6b3. Syntax colours** in the diff's lines.
+  - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
+    library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
   - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
     each review.
 - **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
