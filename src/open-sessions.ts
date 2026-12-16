@@ -11,7 +11,7 @@ export type OpenSession = {
   /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
   resume: string | null;
   mode: PermissionMode | null;
-  /** The name the user gave it; null names it after its folder. */
+  /** The name the user gave it; null names it after what it is about, else its folder. */
   title: string | null;
 };
 

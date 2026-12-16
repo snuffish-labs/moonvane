@@ -223,6 +223,24 @@ describe("Sessions", () => {
     expect(sessions.open()).toMatchObject([{ title: null }]);
   });
 
+  it("says what a session is about once Claude Code names it, telling the window only of a new name", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const before = lists.length;
+    sessions.describe("1", "Fix sheet height");
+    sessions.describe("1", "Fix sheet height");
+    sessions.describe("9", "gone");
+    expect(lists.length).toBe(before + 1);
+    expect(lists.at(-1)).toMatchObject([{ id: "1", task: "Fix sheet height" }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    expect(sessions.list()).toMatchObject([{ state: "starting", task: "Fix sheet height" }]);
+    last().ready();
+    await restarted;
+  });
+
   it("archives a session: its process ends and it leaves the list and the sessions a launch brings back", async () => {
     const { sessions, forked, died, lists } = setup();
     const a = sessions.start("/work/a", null);

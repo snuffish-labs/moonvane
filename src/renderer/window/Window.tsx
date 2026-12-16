@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type DragEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
@@ -37,6 +37,8 @@ interface WindowProps {
   onNext: () => void;
   /** ⌘N: the New session sheet. */
   onNew: () => void;
+  /** A folder dropped on the sidebar's "No sessions yet": a session starts there. */
+  onDropFolder: (folder: File) => void;
   /** `?`: the shortcuts sheet. */
   onShortcuts: () => void;
   /** ⌘K: the palette. */
@@ -98,8 +100,39 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
 
 /** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
 function statusWords(shown: SessionEntry | undefined, count: number): string {
-  if (!shown) return count === 1 ? "1 session" : `${count} sessions`;
+  if (!shown) return count === 0 ? "No sessions running" : count === 1 ? "1 session" : `${count} sessions`;
   return [shown.ring === "waiting" ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
+}
+
+/** The sidebar's SESSIONS while there are none (board First): where a dropped folder starts one. */
+function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) {
+  const [over, setOver] = useState(false);
+  const hover = (e: DragEvent) => {
+    e.preventDefault();
+    setOver(true);
+  };
+  const drop = (e: DragEvent) => {
+    e.preventDefault();
+    setOver(false);
+    const folder = e.dataTransfer.files[0];
+    if (folder) onDropFolder(folder);
+  };
+  return (
+    <section
+      className="kd-sidebar-empty"
+      aria-label="No sessions yet"
+      data-over={over || undefined}
+      onDragOver={hover}
+      onDragLeave={() => setOver(false)}
+      onDrop={drop}
+    >
+      <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" />
+      </svg>
+      <span className="kd-sidebar-empty-title">No sessions yet</span>
+      <span>Drop a folder here to start one. Each session is Claude Code working in one folder.</span>
+    </section>
+  );
 }
 
 /** The views of the window's own, named in the breadcrumb across all projects. */
@@ -270,6 +303,7 @@ export function Window(props: WindowProps) {
         </button>
         <h2 className="kd-sidebar-caps">Sessions</h2>
         <div className="kd-sidebar-list">
+          {sessions.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           {sessions.map((s, i) => (
             <SessionRow
               key={s.id}

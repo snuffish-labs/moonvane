@@ -40,6 +40,7 @@ export {
   findInTranscript,
   historyMessages,
   historyPreview,
+  type InfoFn,
   type ListFn,
   listHistory,
   type MessagesFn,
@@ -49,6 +50,7 @@ export {
   SESSION_ID,
   type SearchOptions,
   searchHistory,
+  sessionTitle,
   storedMessages,
   toUIMessages,
 } from "./history.js";

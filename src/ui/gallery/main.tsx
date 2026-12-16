@@ -308,7 +308,12 @@ function GalleryRename() {
         Rename…
       </Button>
       {open && (
-        <RenameSheet name="Fix the login" folder="shop" rename={async () => undefined} onClose={() => setOpen(false)} />
+        <RenameSheet
+          name="Fix the login"
+          unnamed="shop"
+          rename={async () => undefined}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );
@@ -459,6 +464,7 @@ function WindowSample() {
         review={false}
         onReview={() => undefined}
         onTheme={() => undefined}
+        onDropFolder={() => undefined}
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
