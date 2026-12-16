@@ -162,6 +162,7 @@ const bridge: KladlerBridge = {
     save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
     start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
     read: (file) => ipcRenderer.invoke("handoff:read", file),
+    ask: (from, question) => ipcRenderer.invoke("handoff:ask", from, question),
   },
   plan: {
     run: (cwd, mode, model) => ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null }),
