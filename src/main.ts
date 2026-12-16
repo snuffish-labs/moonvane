@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { release } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import type { MainMsg } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -29,6 +31,7 @@ import {
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
+import { diagnostics } from "./diagnostics.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type ReviewScope, Reviews } from "./review.js";
@@ -409,6 +412,27 @@ app.on("before-quit", () => {
 app.on("activate", () => showWindow());
 app.on("window-all-closed", () => app.quit());
 
+/** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
+async function copyDiagnostics(): Promise<void> {
+  const versions = {
+    app: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    os: `${process.platform} ${process.arch} ${release()}`,
+  };
+  try {
+    const mainLog = await readFile(log.path, "utf8");
+    clipboard.writeText(diagnostics(versions, sessions?.list() ?? [], app.getPath("logs"), mainLog));
+  } catch (err) {
+    const id = log.error("copying diagnostics", err);
+    dialog.showErrorBox(
+      "Klådler could not copy diagnostics",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  }
+}
+
 function setMenu(): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -430,7 +454,13 @@ function setMenu(): void {
         ],
       },
       { role: "windowMenu" },
-      { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
+      {
+        role: "help",
+        submenu: [
+          { label: "Reveal logs", click: () => shell.showItemInFolder(log.path) },
+          { label: "Copy diagnostics", click: () => void copyDiagnostics() },
+        ],
+      },
     ]),
   );
 }

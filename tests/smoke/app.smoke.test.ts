@@ -196,6 +196,21 @@ describe("the built app", () => {
         ?.items.find((item) => item.role === "help")
         ?.submenu?.items.map((item) => item.label),
     );
-    expect(help).toEqual(["Reveal logs"]);
+    expect(help).toEqual(["Reveal logs", "Copy diagnostics"]);
+  });
+
+  it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
+    await app.evaluate(({ clipboard, Menu }) => {
+      clipboard.writeText("");
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.role === "help")
+        ?.submenu?.items.find((item) => item.label === "Copy diagnostics")
+        ?.click();
+    });
+    const copied = () => app.evaluate(({ clipboard }) => clipboard.readText());
+    await expect.poll(copied).toMatch(/^Klådler [\d.]+\nElectron /);
+    const text = await copied();
+    expect(text).toContain(`  1 running in ${join(home, "project")}`);
+    expect(text).toMatch(/ info Klådler [\d.]+ started /);
   });
 });
