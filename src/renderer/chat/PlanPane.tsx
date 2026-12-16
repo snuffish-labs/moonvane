@@ -32,11 +32,10 @@ export function PlanPane(props: {
   const { plan, tokens } = props;
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
   return (
-    <section className="kd-plan-pane" aria-labelledby="kd-plan-pane-title">
+    // Named apart from the strip, which is the Plan region too.
+    <section className="kd-plan-pane" aria-label="Plan pane">
       <header className="kd-plan-pane-head">
-        <h2 id="kd-plan-pane-title" className="kd-plan-pane-title">
-          Plan
-        </h2>
+        <h2 className="kd-plan-pane-title">Plan</h2>
         <span className="kd-plan-pane-sub">{plan.title ? `${plan.title} · ${phases}` : phases}</span>
         <span className="kd-plan-pane-gap" />
         <Button variant="quiet" onClick={props.onScreens}>

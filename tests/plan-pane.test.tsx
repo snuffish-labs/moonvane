@@ -23,7 +23,7 @@ const rows = () => within(screen.getByRole("list")).getAllByRole("listitem");
 describe("the Plan pane", () => {
   it("lists the phases: this session's with its tokens, then Next and Not started", () => {
     render(<PlanPane plan={plan} tokens={612_400} onScreens={vi.fn()} onReview={vi.fn()} />);
-    expect(screen.getByRole("region", { name: "Plan" }).querySelector("header")?.textContent).toBe(
+    expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
       "PlanCheckout rewrite · 5 phasesScreensReview",
     );
     expect(screen.getByText(/^Read from the headings and checkboxes in/).textContent).toContain("docs/plan.md");
