@@ -164,6 +164,10 @@ changed.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
   The Settings window joined it (each section), then the main window with no session running: home, Needs you,
   Pull requests, History, the palette and the shortcuts sheet, each over a typed stub of main's bridge.
+  A session joined through vc's end-to-end harness (`tests/e2e/axe.e2e.ts`: the session view with an approval and a
+  question card, the Review tab, Needs you with both waiting). Left: vc's pane buttons whose names leave out their
+  visible key chips and numbers (topic arrows, the strip, Back to 100%, the version sheet; WCAG 2.5.3), so that one
+  axe rule is off in that check until they're fixed.
 
 ### 3. vc's panes in Klådler
 
