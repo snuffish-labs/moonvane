@@ -5,7 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
-import { UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
+import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -405,6 +405,20 @@ export const SECTIONS: Section[] = [
         ],
       },
       {
+        title: "Leader and command line",
+        rows: [
+          {
+            key: "leaderPause",
+            label: "Show what comes next after",
+            note: "Keys typed before the panel opens still work.",
+            options: [
+              { value: "off", label: "Off" },
+              ...LEADER_PAUSES.filter((n) => n > 0).map((n) => ({ value: String(n), label: `${n} ms` })),
+            ],
+          },
+        ],
+      },
+      {
         title: "Hints",
         rows: [
           {
@@ -516,13 +530,17 @@ const AS_IS = [
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
+/** A number a row offers Off for: 0 is Off. */
+const offAtZero = (n: number) => (n === 0 ? "off" : String(n));
+
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (isAsIs(key)) return { value: settings[key] };
   if (key === "textSize") return { value: String(settings.textSize) };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
-  if (key === "undoWindow") return { value: settings.undoWindow === 0 ? "off" : String(settings.undoWindow) };
+  if (key === "undoWindow") return { value: offAtZero(settings.undoWindow) };
+  if (key === "leaderPause") return { value: offAtZero(settings.leaderPause) };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }
@@ -785,6 +803,9 @@ function SettingRow({
   );
 }
 
+/** A row the board draws as a menu, not a segmented pick. */
+const MENUS: SettingKey[] = ["leaderPause"];
+
 /** A row's control: a switch for on or off, the board's tiles or menu where it draws one, else a segmented pick. */
 function RowControl({
   row,
@@ -857,6 +878,22 @@ function RowControl({
           ))}
         </select>
       </span>
+    );
+  }
+  if (MENUS.includes(row.key)) {
+    return (
+      <select
+        className="kd-settings-pick"
+        aria-labelledby={labelId}
+        value={value ?? ""}
+        onChange={(e) => onPick(row.key, e.target.value)}
+      >
+        {row.options.map((o) => (
+          <option key={o.value} value={o.value ?? ""}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     );
   }
   return (
