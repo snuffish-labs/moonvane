@@ -174,7 +174,7 @@ export type KladlerBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
-  /** Names a session (⌘R); a blank name names it after its folder again. Main keeps the name across launches. */
+  /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
   rename(id: string, title: string): Promise<void>;
   /** Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. */
   archive(id: string): Promise<void>;
