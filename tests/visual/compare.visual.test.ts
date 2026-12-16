@@ -609,6 +609,7 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
 const SETTINGS_BOARDS = [
   { board: "F-Set-General", section: "General" },
   { board: "Settings", section: "Appearance" },
+  { board: "K-settings", section: "Vim" },
 ];
 
 beforeAll(async () => {

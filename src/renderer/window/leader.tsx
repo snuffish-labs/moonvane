@@ -9,8 +9,8 @@ import { sheetOver } from "./focus.js";
  * Space with no modifier in normal mode, with no sheet open, and not on a checkbox, radio or switch, which Space
  * toggles. An open sheet keeps Space even when focus has slipped out of it onto the page.
  */
-function opensLeader(e: KeyboardEvent, main: HTMLElement | null): boolean {
-  if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return false;
+function opensLeader(e: KeyboardEvent, main: HTMLElement | null, on: boolean): boolean {
+  if (!on || e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return false;
   if (main && sheetOver(main)) return false;
   if (!(e.target instanceof Element)) return true;
   return (
@@ -36,9 +36,13 @@ function nextKey(e: KeyboardEvent): string | null | undefined {
  * Space opens the panel. While it is open, the next key is the leader's alone: it is taken ahead of every other
  * listener (the view's own single keys among them), acts, and closes the panel. Esc, another key, a click outside or
  * leaving the window only close it. `main` is the window's main region, to tell a sheet over it from its own overlays.
- * Returns whether the panel is open, and how to close it.
+ * `on` is Settings › Vim's Vim keys: off, Space opens nothing. Returns whether the panel is open, and how to close it.
  */
-export function useLeader(main: RefObject<HTMLElement | null>, act: (key: string) => void): [boolean, () => void] {
+export function useLeader(
+  main: RefObject<HTMLElement | null>,
+  act: (key: string) => void,
+  on: boolean,
+): [boolean, () => void] {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   // The latest act, so the listeners don't come and go with each render.
@@ -46,7 +50,7 @@ export function useLeader(main: RefObject<HTMLElement | null>, act: (key: string
   acts.current = act;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!open && !opensLeader(e, main.current)) return;
+      if (!open && !opensLeader(e, main.current, on)) return;
       const key = nextKey(e);
       if (key === undefined) return;
       e.preventDefault();
@@ -68,7 +72,7 @@ export function useLeader(main: RefObject<HTMLElement | null>, act: (key: string
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", close);
     };
-  }, [open, close, main]);
+  }, [open, close, main, on]);
   return [open, close];
 }
 

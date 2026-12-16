@@ -397,6 +397,15 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K4a. vc's maximize moves from F to Z.
     - [x] K4b. f shows hints.
   - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
+  - [ ] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
+    [#332](https://github.com/snuffish/kladler/issues/332)).
+    - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
+      ([#327](https://github.com/snuffish/kladler/issues/327)).
+    - [ ] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
+    - [ ] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
+    - [ ] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
+    - [ ] K6e. Rebind the leader, hint and command keys, and the key map file
+      ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
@@ -548,7 +557,7 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
   submenus, ⌥⌘J system-wide.
 - **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
-- **Keyboard rebinding** with conflict checks.
+- **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
 - **Update notice and About.**
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.

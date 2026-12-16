@@ -114,6 +114,7 @@ import {
   readSettings,
   type Settings,
   themeSource,
+  vimOf,
   writeSettings,
   zoomFactor,
 } from "./settings.js";
@@ -186,6 +187,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
+const VIM = "keys:vim";
+const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
@@ -815,6 +818,10 @@ function serveUsage(appUrl: string): void {
   ipcMain.handle(SPINNER, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
     return settings.workingSpinner;
+  });
+  ipcMain.handle(VIM, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
+    return vimOf(settings);
   });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
@@ -1489,10 +1496,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("readCode" in change || "neverRead" in change) followReadSettings();
 }
 
-/** The settings the main window reads itself: the usage warning and the working spinner. */
+/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
 
 /**

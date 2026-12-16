@@ -1,4 +1,5 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
@@ -61,6 +62,8 @@ interface WindowProps {
   onTheme: () => void;
   /** ⌘, and Space ,: Settings. */
   onSettings: () => void;
+  /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
+  vim: VimSettings;
   /** Space f: Send feedback, as ⇧⌘F does. */
   onFeedback: () => void;
   /** ⌘R: rename the selected session. */
@@ -204,6 +207,20 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   ];
 }
 
+/** The status bar's mode chip, unless Settings › Vim turns it or the Vim keys off. */
+function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
+  if (!vim.vimKeys || !vim.modeChip) return null;
+  return (
+    <span
+      className="kd-mode"
+      data-mode={chip}
+      title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
+    >
+      {chip.toUpperCase()}
+    </span>
+  );
+}
+
 /**
  * The status bar after the mode chip: the shown session's ring and words, or a notice, then the session menu. A click
  * on the words opens or closes the earlier messages.
@@ -337,6 +354,7 @@ export function Window(props: WindowProps) {
     onTheme,
     onSettings,
     onFeedback,
+    vim,
     notice,
     meters,
     setup,
@@ -346,7 +364,7 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
-  const [command, openCommand, closeCommand] = useCommandLine();
+  const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const acts: LeaderProps = {
     sessions,
@@ -367,12 +385,12 @@ export function Window(props: WindowProps) {
     onMessages: openMessages,
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
-  const { hints, typed } = useHints();
-  const [leader, closeLeader] = useLeader(main, (key) => leaderAction(key, acts, main.current)?.());
+  const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters);
+  const [leader, closeLeader] = useLeader(main, (key) => leaderAction(key, acts, main.current)?.(), vim.vimKeys);
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (normalKey(e, main.current, lastG.current)) return;
+      if (normalKey(e, main.current, lastG.current, vim)) return;
       if (opensShortcuts(e)) {
         e.preventDefault();
         return onShortcuts();
@@ -411,6 +429,7 @@ export function Window(props: WindowProps) {
     onRename,
     onArchive,
     onHandOff,
+    vim,
   ]);
 
   // Every session in the window, with plans' earlier phases that have no row of their own.
@@ -525,13 +544,7 @@ export function Window(props: WindowProps) {
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leader && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
       <footer className="kd-window-footer">
-        <span
-          className="kd-mode"
-          data-mode={chip}
-          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
-        >
-          {chip.toUpperCase()}
-        </span>
+        <ModeChip chip={chip} vim={vim} />
         {command ? (
           <CommandLine
             commands={lineCommands(acts, mac)}
