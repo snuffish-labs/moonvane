@@ -23,6 +23,7 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
+import { chime } from "./chime.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
@@ -375,6 +376,7 @@ function App({ views }: { views: SessionViews }) {
   const jump = useRef(next);
   jump.current = next;
   useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
+  useEffect(() => bridge().needsYou.onChime(chime), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.

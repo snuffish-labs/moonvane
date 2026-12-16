@@ -175,6 +175,18 @@ body {
 .kd-settings-label {
   font-weight: 600;
 }
+/* Marks a row that sets a feature package's own option (Visual Companion's "vc"), as the boards draw it. */
+.kd-settings-feature {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: var(--leading-xs);
+}
 .kd-settings-note {
   margin: 0;
   color: var(--fg-2);

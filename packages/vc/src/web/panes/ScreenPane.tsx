@@ -6,7 +6,8 @@ import { Kbd } from "../chrome/Hotkeys";
 import { DrawTools, type DrawToolSpec } from "./DrawTools";
 import { TokensPanel } from "./TokensPanel";
 import { AppPopover } from "../ui/AppPopover";
-import { isOptionsLayout, OptionsLayouts, saveOptionsLayout, savedOptionsLayout, step as stepZoom, ViewWidths, ZoomControl, type OptionsLayout } from "./ZoomControl";
+import { OptionsLayouts, step as stepZoom, ViewWidths, ZoomControl, type OptionsLayout } from "./ZoomControl";
+import { isOptionsLayout, onPreferences, saveOptionsLayout, savedOptionsLayout, savedScreenTheme } from "../preferences";
 import { LIVE_KEY } from "./LivePane";
 import { CAPS, type ScreenCard, type Verdict } from "../../shared/protocol";
 import { QUOTE_MAX, frameKeyEvent, type DrawTool, type ParentMsg } from "../../shared/frame-protocol";
@@ -170,6 +171,12 @@ export function FrameCaption({ index, total, name, version, versions, strip, car
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
 /** The screen pane: header, cross-origin frame, footer summary and Send (pick A layout, pick B comments). */
+/** The saved screen theme as the pane's dark pick: null follows the app. */
+const themePick = (): boolean | null => {
+  const theme = savedScreenTheme();
+  return theme === "app" ? null : theme === "dark";
+};
+
 export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPane({ screen, sent, disabled, onSend, onEvent, onSelection, nav, preview, hidden, draftKey, onCompare, onLive, onSurfaces, onMaximize, maximized, onFrameKey, inbox, onAccept, contract, offline, exportButton }, ref) {
   const frame = useRef<HTMLIFrameElement>(null);
   /** The scrolling stage: a zoomed fixed-width frame is bigger than it, and Space+drag in the frame pans it once the frame's own page has scrolled as far as it goes. */
@@ -186,7 +193,8 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
   const [viewWidth, setViewWidth] = useState<number | null>(null);
   // Screens wear the app's theme (Mocha or Latte) until ☾ Dark is pressed; after that the press wins.
   const appDark = useMediaQuery("(prefers-color-scheme: dark)");
-  const [darkPick, setDark] = useState<boolean | null>(null);
+  /** null follows the app's theme; Settings can make screens open light or dark, and ☾ Dark switches this pane. */
+  const [darkPick, setDark] = useState<boolean | null>(themePick);
   const dark = darkPick ?? appDark;
   /**
    * Options one per row, or side by side (each `.options` as a grid of columns), reflowed or scaled.
@@ -239,6 +247,17 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
   const { summary: frameSummary, commentMode, drawMode, editMode, drawTool, tokens, editable, acceptable, carriedFrom, note, title } = snap;
   // "dark" is news only when the user pressed ☾ Dark; following the app's own theme isn't something they picked.
   const summary = darkPick === null ? frameSummary.split(" · ").filter((p) => p !== "dark").join(" · ") || "Nothing picked yet" : frameSummary;
+
+  // Settings changed a preference: the open screen takes it now, as the next one would.
+  useEffect(
+    () =>
+      onPreferences((changed) => {
+        if (changed === "theme") setDark(themePick());
+        // A screen that asked for its own layout keeps it.
+        else if (!askedTaken.current) setLayout(savedOptionsLayout());
+      }),
+    [],
+  );
 
   useEffect(() => {
     session.reset();

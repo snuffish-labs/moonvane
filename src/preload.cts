@@ -47,6 +47,11 @@ const bridge: KladlerBridge = {
       ipcRenderer.on("needs-you:jump", listener);
       return () => ipcRenderer.off("needs-you:jump", listener);
     },
+    onChime(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("needs-you:chime", listener);
+      return () => ipcRenderer.off("needs-you:chime", listener);
+    },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),

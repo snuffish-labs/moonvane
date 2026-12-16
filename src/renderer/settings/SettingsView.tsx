@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
+import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
 type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
@@ -20,6 +21,7 @@ type Row = { key: SettingKey; label: string; note: string; options: { value: str
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
  * `advanced`: the section shows the troubleshooting actions.
  * `accounts`: the section is the Azure DevOps sign-in. `projects`: the section lists the folders Claude Code worked in.
+ * `vc`: the section is Visual Companion's own screen preferences, which vc keeps.
  */
 type Section = {
   id: string;
@@ -30,6 +32,7 @@ type Section = {
   advanced?: boolean;
   accounts?: boolean;
   projects?: boolean;
+  vc?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -191,6 +194,26 @@ export const SECTIONS: Section[] = [
     title: "Needs you & alerts",
     groups: [
       {
+        title: "What counts",
+        rows: [
+          {
+            key: "countScreens",
+            label: "Screens to review",
+            note: "When Claude puts a screen up and waits for a pick. Questions and approvals always count.",
+            options: ON_OFF,
+          },
+          {
+            key: "queueOrder",
+            label: "Order",
+            note: "How the queue sorts.",
+            options: [
+              { value: "least-sure", label: "Least sure first, then oldest" },
+              { value: "oldest", label: "Oldest first" },
+            ],
+          },
+        ],
+      },
+      {
         title: "When something arrives",
         rows: [
           {
@@ -214,6 +237,26 @@ export const SECTIONS: Section[] = [
             label: "Notifications",
             note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
             options: ON_OFF,
+          },
+          {
+            key: "sound",
+            label: "Sound",
+            note: "A soft chime for waiting items only, while Klådler is out of sight.",
+            options: [
+              { value: "off", label: "Off" },
+              { value: "chime", label: "Chime" },
+            ],
+          },
+          {
+            key: "quietHours",
+            label: "Quiet hours",
+            note: "Badge only: no bounce, notification or sound.",
+            options: [
+              { value: "off", label: "Off" },
+              { value: "21:00-07:00", label: "21–07" },
+              { value: "22:00-08:00", label: "22–08" },
+              { value: "23:00-07:00", label: "23–07" },
+            ],
           },
         ],
       },
@@ -274,8 +317,16 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "visual", title: "Visual Companion", vc: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
+
+/** Where a section's changes go: Claude Code's file, vc's own store, or Klådler's settings.json. */
+function savedWhere(s: Section, file: string): string {
+  if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
+  if (s.vc) return "Saved as you change · kept by Visual Companion in this app";
+  return `Saved as you change · ${file}`;
+}
 
 /** Each section's mark in the list, a 16px line drawing as the canvas's Settings boards draw them. */
 const ICONS: Record<string, ReactNode> = {
@@ -307,6 +358,12 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M4 7h1M7 7h1M10 7h2M5 9.5h6" />
     </>
   ),
+  visual: (
+    <>
+      <rect x="2" y="3" width="12" height="8.5" rx="1" />
+      <path d="M6 14h4" />
+    </>
+  ),
   advanced: (
     <>
       <circle cx="4" cy="8" r=".8" />
@@ -323,7 +380,17 @@ const NOT_SET = "";
 
 /** A row's value, or why it can't be shown. */
 /** Rows whose value is the setting's own text. */
-const AS_IS = ["theme", "textSize", "dockIcon", "workingSpinner", "dockBounce", "openAt"] as const;
+const AS_IS = [
+  "theme",
+  "textSize",
+  "dockIcon",
+  "workingSpinner",
+  "dockBounce",
+  "openAt",
+  "queueOrder",
+  "sound",
+  "quietHours",
+] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
@@ -448,7 +515,8 @@ export function SettingsView({
             (s.keys && findShortcuts(keys, q).length > 0) ||
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && ACCOUNT_WORDS.includes(q)) ||
-            (s.projects && anyProject(projectsFor(projects, q))),
+            (s.projects && anyProject(projectsFor(projects, q))) ||
+            (s.vc && vcRows(q).length > 0),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -512,11 +580,7 @@ export function SettingsView({
           <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              {!s.advanced && !s.projects && (
-                <span className="kd-settings-saved">
-                  {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : `Saved as you change · ${settings.file}`}
-                </span>
-              )}
+              {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings.file)}</span>}
             </header>
             {s.groups.map((g) => (
               <div key={g.title} className="kd-settings-group">
@@ -541,6 +605,7 @@ export function SettingsView({
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
             {s.accounts && accounts}
+            {s.vc && <VcPreferences rows={vcRows(q)} />}
             {s.projects && (
               <ProjectList
                 projects={projectsFor(projects, q)}

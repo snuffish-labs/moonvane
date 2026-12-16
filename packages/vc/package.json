@@ -9,6 +9,10 @@
       "types": "./src/web/session-view.api.d.ts",
       "default": "./src/web/session-view.tsx"
     },
+    "./preferences": {
+      "types": "./src/web/preferences.api.d.ts",
+      "default": "./src/web/preferences.ts"
+    },
     "./history": {
       "types": "./src/server/history.api.d.ts",
       "default": "./dist/server/history.js"

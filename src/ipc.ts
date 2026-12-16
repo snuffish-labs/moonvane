@@ -45,6 +45,8 @@ export type NeedsYouBridge = {
    * the menu bar, or a notification that can't answer). Returns its unsubscribe.
    */
   onJump(fn: (cardId: string | null) => void): () => void;
+  /** Calls `fn` when a card starts waiting and Settings' Sound asks for a chime. Returns its unsubscribe. */
+  onChime(fn: () => void): () => void;
   /** From the menu-bar panel: brings the window forward on Needs you, open on `cardId` when given. */
   open(cardId: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
@@ -124,7 +126,10 @@ export type SettingKey =
   | "model"
   | "defaultMode"
   | "usageWarning"
-  | "undoWindow";
+  | "undoWindow"
+  | "queueOrder"
+  | "sound"
+  | "quietHours";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
