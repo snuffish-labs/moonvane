@@ -630,6 +630,11 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .pane-panel > .pane { min-height: 0; }
 .body.max .rail-panel, .body.max .split > .splitter { display: none; }
 .body.max .pane-panel { flex: 1 1 100% !important; }
+/* No screen yet: the strip stands in for the stage across the top, and the chat takes the whole width. */
+.body.no-stage { flex-direction: column; }
+.body.no-stage .split > .splitter { display: none; }
+.body.no-stage .split > .rail-panel { flex: 1 1 100% !important; }
+.stage-strip { flex: none; padding: var(--space-2) var(--space-4); border-bottom: var(--rule) solid var(--line); background: var(--surface-raised); }
 .split > .splitter { flex: 0 0 4px; width: 4px; background: var(--surface-high); cursor: col-resize; }
 .split > .splitter:hover, .split > .splitter:focus-visible, .split > .splitter[data-dragging] { background: var(--accent); outline: none; }
 [data-slot="toast-region"] { z-index: 70; }

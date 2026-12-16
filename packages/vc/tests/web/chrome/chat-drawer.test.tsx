@@ -80,7 +80,8 @@ describe("the chat drawer", () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
-    await sock.push(hello());
+    // An earlier screen keeps the stage up with none waiting.
+    await sock.push(hello({ screens: [card] }));
     toggleChat();
     expect(body().classList.contains("max")).toBe(true);
     await sock.push({ type: "busy", busy: true });
@@ -99,7 +100,7 @@ describe("the chat drawer", () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
-    await sock.push(hello());
+    await sock.push(hello({ screens: [card] }));
     toggleChat();
     await sock.push(reply("a1", "Built the header."));
     await tick();
@@ -115,5 +116,14 @@ describe("the chat drawer", () => {
     await tick();
     await sock.push(hello());
     expect(chatProps().starters).toContainEqual(["Map this folder", "/vc:explain "]);
+  });
+
+  it("stays open with no screen to show: F has no stage to give the window to", async () => {
+    const sock = fakeSocket();
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
+    await tick();
+    await sock.push(hello());
+    toggleChat();
+    expect(body().classList.contains("max")).toBe(false);
   });
 });
