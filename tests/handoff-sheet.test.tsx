@@ -21,7 +21,14 @@ const written: WrittenHandoff = {
     readFirst: ["docs/plan.md"],
     questions: [],
   },
-  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 2, tokens: 612_000 },
+  checks: {
+    branch: "checkout/payments",
+    commit: "a41c9e2",
+    uncommitted: 2,
+    tokens: 612_000,
+    tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
+    pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+  },
   file: "/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
 };
 
@@ -60,7 +67,9 @@ describe("HandoffSheet", () => {
       "Branchcheckout/payments",
       "Last commita41c9e2",
       "Uncommitted2 files",
-      "This session used612k tokens",
+      "Tests212 passed · 1m",
+      "Pull request48 · open",
+      "Phase 2 used612k tokens",
     ]);
   });
 

@@ -210,7 +210,14 @@ const handoff: WrittenHandoff = {
     readFirst: ["docs/plan.md", "src/payments/gateway.ts", "src/payments/errors.ts", "src/checkout/flags.ts"],
     questions: ["Should Apple Pay be in phase 3 or wait for phase 5?"],
   },
-  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
+  checks: {
+    branch: "checkout/payments",
+    commit: "a41c9e2",
+    uncommitted: 0,
+    tokens: 612_000,
+    tests: phaseDone.tests,
+    pull: phaseDone.pull,
+  },
   file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
 };
 

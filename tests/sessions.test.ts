@@ -321,7 +321,14 @@ describe("starting from a handoff", () => {
       readFirst: ["src/payments/gateway.ts", "src/payments/errors.ts"],
       questions: [],
     };
-    const checks = { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 };
+    const checks = {
+      branch: "checkout/payments",
+      commit: "a41c9e2",
+      uncommitted: 0,
+      tokens: 612_000,
+      tests: null,
+      pull: null,
+    };
     writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
     return file;
   }

@@ -194,12 +194,22 @@ const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
 
 /** "passed · 212 · 2026-12-16T21:04:00.000Z · npm test": the command last, since it may hold anything. */
 const testsText = (t: TestRun) =>
-  [t.passed ? "passed" : "failed", ...(t.count === null ? [] : [t.count]), new Date(t.at).toISOString(), t.command].join(" · ");
+  [
+    t.passed ? "passed" : "failed",
+    ...(t.count === null ? [] : [t.count]),
+    new Date(t.at).toISOString(),
+    t.command,
+  ].join(" · ");
 
 function testsOf(text: string): TestRun | null {
   const m = /^(passed|failed) · (?:(\d+) · )?(\S+) · (.+)$/.exec(text);
   if (!m) return null;
-  return { passed: m[1] === "passed", count: m[2] === undefined ? null : Number(m[2]), at: Date.parse(m[3] ?? ""), command: m[4] ?? "" };
+  return {
+    passed: m[1] === "passed",
+    count: m[2] === undefined ? null : Number(m[2]),
+    at: Date.parse(m[3] ?? ""),
+    command: m[4] ?? "",
+  };
 }
 
 function pullOf(text: string): OpenPull | "none" | null {
@@ -257,7 +267,10 @@ export function readHandoff(markdown: string): Handoff {
   const outline = Object.fromEntries(
     SECTIONS.map(([key, heading]) => [key, key === "goal" || key === "done" ? section(heading) : items(heading)]),
   ) as HandoffOutline;
-  const said = (label: string) => items(CHECKS).find((l) => l.startsWith(`${label}: `))?.slice(label.length + 2);
+  const said = (label: string) =>
+    items(CHECKS)
+      .find((l) => l.startsWith(`${label}: `))
+      ?.slice(label.length + 2);
   const check = (label: string) => {
     const hit = said(label);
     if (hit === undefined) throw new Error(`Not a handoff: its checks don't say "${label}"`);
