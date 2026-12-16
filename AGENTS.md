@@ -64,7 +64,8 @@ for the full life cycle of a change.
 | When you change | Update |
 | --- | --- |
 | A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* table) |
-| What a view does, or a new view | `docs/design/README.md`, after the canvas |
+| What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
+| How home, Needs you, the New session sheet or Review looks | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
 | How to run, build or install Klådler | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
