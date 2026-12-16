@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "..", "..");
 const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
 let app: ElectronApplication;
+const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
 
 beforeAll(async () => {
   mkdirSync(join(home, ".claude"));
@@ -25,7 +26,7 @@ beforeAll(async () => {
   app = await electron.launch({
     args: [root, "--no-sandbox", "--dir", project],
     cwd: root,
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") },
+    env,
     timeout: 60_000,
   });
 }, 90_000);
@@ -213,4 +214,19 @@ describe("the built app", () => {
     expect(text).toContain(`  1 running in ${join(home, "project")}`);
     expect(text).toMatch(/ info Klådler [\d.]+ started /);
   });
+});
+
+describe("the built app, launched again", () => {
+  it("brings back the sessions open when it quit, without asking for a folder", async () => {
+    const saved = join(home, ".config", "kladler", "open-sessions.json");
+    await app.close();
+    // Quitting stops every session, but the list is the one from before: the session that was stopped by hand is out.
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([{ cwd: join(home, "project"), mode: null }]);
+    app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
+    const page = await app.firstWindow();
+    const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
+    await expect
+      .poll(list, { timeout: 30_000 })
+      .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
+  }, 90_000);
 });

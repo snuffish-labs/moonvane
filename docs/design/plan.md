@@ -249,8 +249,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
-- **Sessions that survive:** open sessions come back on launch, resumed through the SDK; ✓ copy-diagnostics (Help menu:
-  versions, sessions with their errors, the end of main's log).
+- ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
+  `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
+  main's log).
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 

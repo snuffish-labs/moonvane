@@ -34,6 +34,7 @@ import { answerFor, noticeFor } from "./cards.js";
 import { diagnostics } from "./diagnostics.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import {
@@ -114,14 +115,36 @@ let quitting = false;
 /** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
 const notices = new Map<string, Notification>();
 
-/** `--dir <path>` or KLADLER_DIR, else ask. Everything after `--` goes to vc. */
-async function projectDir(argv: string[]): Promise<string | null> {
+/** `--dir <path>` or KLADLER_DIR. Everything after `--` goes to vc. */
+function projectDir(argv: string[]): string | null {
   const i = argv.indexOf("--dir");
-  const dir = i >= 0 ? argv[i + 1] : undefined;
-  if (dir) return dir;
-  if (process.env.KLADLER_DIR) return process.env.KLADLER_DIR;
+  return (i >= 0 ? argv[i + 1] : undefined) ?? process.env.KLADLER_DIR ?? null;
+}
+
+async function askProjectDir(): Promise<string | null> {
   const r = await dialog.showOpenDialog({ title: "Open a project in Klådler", properties: ["openDirectory"] });
   return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/** In the profile, beside the logs' folder: the sessions open when Klådler last ran (plan M2). */
+const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
+let saving = Promise.resolve();
+let savingFailed = false;
+
+/** Saves the open sessions, one write at a time, so an older list never lands after a newer one. */
+function saveOpenSessions(list: OpenSession[]): void {
+  saving = saving
+    .then(() => writeOpenSessions(openSessionsFile(), list))
+    .catch((err: unknown) => {
+      const id = log.error("saving the open sessions", err);
+      // Once: it fails the same way on every change, and the sessions themselves still work.
+      if (savingFailed) return;
+      savingFailed = true;
+      dialog.showErrorBox(
+        "Klådler can't remember its sessions",
+        withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
+      );
+    });
 }
 
 function vcPassThrough(argv: string[]): string[] {
@@ -134,7 +157,7 @@ function vcPassThrough(argv: string[]): string[] {
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
 function sessionsFor(host: string, extra: string[]): Sessions {
-  return new Sessions(
+  const all: Sessions = new Sessions(
     (cwd, start) => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
       return utilityProcess.fork(host, sessionArgs(extra, start), {
@@ -163,6 +186,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
         win?.webContents.send(SESSIONS_CHANGED, list);
+        // Quitting stops every session: the list as it was before that is the one the next launch brings back.
+        if (!quitting) saveOpenSessions(all.open());
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -170,6 +195,39 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
     },
   );
+  return all;
+}
+
+/**
+ * Brings back the sessions open when Klådler last ran, and starts one in `--dir` unless one already works there; with
+ * neither, asks for a folder. Resolves with the session the page shows first, or null when none started. A session
+ * that doesn't come back is in `failures`, and the rest start anyway.
+ */
+async function openSessions(sessions: Sessions, argv: string[], failures: string[]): Promise<string | null> {
+  const fail = (what: string, err: unknown) => {
+    const id = log.error(what, err);
+    failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
+  };
+  const saved = await readOpenSessions(openSessionsFile()).catch((err: unknown) => {
+    fail("Reading the open sessions", err);
+    return [];
+  });
+  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume)));
+  resumed.forEach((r, i) => {
+    if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
+  });
+  const ids = resumed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const dir = projectDir(argv) ?? (ids.length > 0 ? null : await askProjectDir());
+  if (!dir) return ids[0] ?? null;
+  const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
+  const there = sessions.list().find((s) => s.cwd === cwd && ids.includes(s.id));
+  if (there) return there.id;
+  try {
+    return await sessions.start(cwd, null);
+  } catch (err) {
+    fail(`Starting a session in ${cwd}`, err);
+    return ids[0] ?? null;
+  }
 }
 
 /** vc's built page, from `webDist`, with the policy vc's own server would send. */
@@ -439,12 +497,12 @@ function setMenu(): void {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" },
       { role: "editMenu" },
-      // The View menu without Reset Zoom: its ⌘0 (Ctrl0) opens Needs you, and a menu's key wins over the page's.
+      // The View menu without Reset Zoom and Force Reload: their ⌘0 and ⇧⌘R (Ctrl elsewhere) open Needs you and the
+      // Review tab, and a menu's key wins over the page's.
       {
         label: "View",
         submenu: [
           { role: "reload" },
-          { role: "forceReload" },
           { role: "toggleDevTools" },
           { type: "separator" },
           { role: "zoomIn" },
@@ -468,14 +526,20 @@ function setMenu(): void {
 app.whenReady().then(async () => {
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
-  const dir = await projectDir(argv);
-  if (!dir) return app.quit();
   try {
     const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
     sessions = sessionsFor(host, vcPassThrough(argv));
-    const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), null);
+    const failures: string[] = [];
+    const first = await openSessions(sessions, argv, failures);
+    if (failures.length > 0) {
+      dialog.showErrorBox(
+        first ? "Some sessions didn't come back" : "Klådler could not start vc",
+        [...failures, "Klådler won't try these again on the next launch."].join("\n\n"),
+      );
+    }
+    if (!first) return app.quit();
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
