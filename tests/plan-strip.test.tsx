@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../src/renderer/chat/PlanStrip.js";
 
@@ -8,7 +8,7 @@ afterEach(cleanup);
 describe("PlanStrip", () => {
   it("opens the handoff sheet from Hand off, which shows its key", () => {
     const onHandOff = vi.fn();
-    render(<PlanStrip mac={false} onHandOff={onHandOff} context={null} />);
+    render(<PlanStrip mac={false} plan={null} onHandOff={onHandOff} context={null} />);
     const button = screen.getByRole("button", { name: /^Hand off/ });
     expect(button.textContent).toBe("Hand offCtrl⇧H");
     fireEvent.click(button);
@@ -19,6 +19,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         mac
+        plan={null}
         onHandOff={vi.fn()}
         context={{ tokens: 612_400, max: 1_000_000, percent: 61.2, autoCompact: 800_000 }}
       />,
@@ -35,6 +36,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         mac
+        plan={null}
         onHandOff={vi.fn()}
         context={{ tokens: 41_000, max: 200_000, percent: 20.5, autoCompact: null }}
       />,
@@ -46,8 +48,43 @@ describe("PlanStrip", () => {
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(<PlanStrip mac onHandOff={vi.fn()} context={null} />);
+    render(<PlanStrip mac plan={null} onHandOff={vi.fn()} context={null} />);
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("names the plan file and marks the done phases and this session's", () => {
+    const plan = {
+      file: "docs/plan.md",
+      path: "/Users/me/work/shop-web/docs/plan.md",
+      title: "Checkout rewrite",
+      phases: [
+        { number: 1, name: "Map the cart", done: true },
+        { number: 2, name: "Payment service", done: false },
+        { number: 3, name: "Checkout UI", done: false },
+      ],
+      current: 2,
+      error: null,
+    };
+    render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} />);
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).toMatch(/^Plandocs\/plan\.md/);
+    const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
+    expect(phases.map((p) => p.textContent)).toEqual(["✓ done, 1Map the cart", "2Payment service", "3Checkout UI"]);
+    expect(phases.map((p) => p.getAttribute("aria-current"))).toEqual([null, "step", null]);
+    expect(phases[0]?.hasAttribute("data-done")).toBe(true);
+  });
+
+  it("says why the plan file can't be read, keeping the phases it read last", () => {
+    const plan = {
+      file: "plan.md",
+      path: "/Users/me/work/shop-web/plan.md",
+      title: null,
+      phases: [{ number: 1, name: "Map the cart", done: false }],
+      current: 1,
+      error: "The plan has no phases: no heading has checkboxes under it",
+    };
+    render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} />);
+    expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 });

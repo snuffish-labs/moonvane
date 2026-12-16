@@ -478,7 +478,8 @@ first.
 - **HO3 · The chain.**
   - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
   - **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)).
-  - **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
+  - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
+    From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
 - **HO4 · Hands off on its own.**
   - **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish/kladler/issues/304)).

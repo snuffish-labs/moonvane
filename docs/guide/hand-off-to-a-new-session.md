@@ -43,3 +43,11 @@ handoff stays open and in History. If the new session can't start, the sheet say
 The new session's chat starts with a banner: which phase's handoff it started from, the file, about how many tokens it
 is, and when. Press **Open** to read the handoff again; it opens in the sheet without anything to edit, and **Close**
 (Esc) closes it.
+
+## Ask the earlier phase
+
+When the handoff leaves something out, press **Ask phase N** on the banner, type your question and press **Ask**.
+Klådler asks a copy of the session that wrote the handoff, which can read files but not change them, so that
+session stays as it was. The answer shows under the banner. **Add to this chat** sends the question and its answer
+into this session, so Claude knows it too; **Dismiss** drops it. If the copy can't answer, the block says why, with
+**Try again**.

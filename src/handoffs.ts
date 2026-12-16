@@ -37,6 +37,14 @@ export function handoffReplyOf(value: unknown): HandoffOutline {
   return outlineOf(v.outline);
 }
 
+/** The fork's answer to Ask phase N, checked where it enters main; its error thrown. */
+export function answerOf(value: unknown): string {
+  const v = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  if (v.type === "failed" && typeof v.error === "string") throw new Error(v.error);
+  if (v.type !== "answered" || typeof v.answer !== "string") throw new Error("The earlier phase didn't answer");
+  return v.answer;
+}
+
 /** Runs git in `cwd`: its output, or null when it exits 1 (git's "there is none"); any other failure throws. */
 function git(cwd: string, args: string[]): Promise<string | null> {
   return new Promise((resolve, reject) => {

@@ -23,6 +23,11 @@ export type HomeProps = {
    * is shown under the box.
    */
   onStart: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
+  /**
+   * Run as phases (plan M4, HO2b): a session in `cwd` on the folder's plan file's first phase not done, with the
+   * message, if any, after the one naming the phase; a rejection is shown under the box.
+   */
+  onRunPlan: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
   /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
   onResume: () => void;
   /** Where a dropped folder is on disk (`kladler.pathOf`); empty for one that isn't on this computer. */
@@ -46,7 +51,7 @@ const FolderIcon = () => (
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
 export function Home(props: HomeProps) {
-  const { mac, recent, now, defaultModel, covered, pickFolder, onStart, onResume, pathOf } = props;
+  const { mac, recent, now, defaultModel, covered, pickFolder, onStart, onRunPlan, onResume, pathOf } = props;
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -62,12 +67,12 @@ export function Home(props: HomeProps) {
     pickFolder().then((picked) => {
       if (picked) setFolder(picked);
     }, fail);
-  const start = async () => {
-    if (!(ready && folder)) return;
+  const start = async (how = onStart) => {
+    if (!(folder && !starting)) return;
     setStarting(true);
     setError(null);
     try {
-      await onStart(folder, message.trim(), mode, model);
+      await how(folder, message.trim(), mode, model);
     } catch (err) {
       fail(err);
     } finally {
@@ -88,7 +93,7 @@ export function Home(props: HomeProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
-    void start();
+    if (ready) void start();
   };
 
   // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
@@ -160,6 +165,14 @@ export function Home(props: HomeProps) {
               </select>
             </span>
             <span className="kd-home-gap" />
+            <Button
+              variant="secondary"
+              disabled={folder === null || starting}
+              title="Runs the folder's docs/plan.md or plan.md one phase per session."
+              onClick={() => void start(onRunPlan)}
+            >
+              Run as phases
+            </Button>
             <Button variant="primary" kbd={`${mod}↵`} disabled={!ready} onClick={() => void start()}>
               Start
             </Button>
