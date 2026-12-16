@@ -63,7 +63,7 @@ for the full life cycle of a change.
 
 | When you change | Update |
 | --- | --- |
-| A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* table) |
+| A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* table); a channel also in `docs/reference/ipc.md` |
 | What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
 | How home, Needs you, the New session sheet or Review looks | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
