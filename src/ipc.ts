@@ -20,6 +20,7 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
+import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
@@ -247,6 +248,11 @@ export type PlanBridge = {
   run(cwd: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string } | null>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
+  /**
+   * Calls `fn` with the last phase session `id` ended and Klådler's checks of it, null before any, then each time
+   * another ends (HO2c: the plan file ticks the session's phase).
+   */
+  onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
 };
 
 export type KladlerBridge = {

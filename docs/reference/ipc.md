@@ -74,6 +74,8 @@ sending to the page, which listens with `on`.
 | `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
+| `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with Klådler's checks, once, as `fn` subscribes; null before any. |
+| `phase:done` | push | `plan.onPhaseDone(id, fn)` | A session's phase ended (its plan file ticks it), with Klådler's checks. |
 
 ## History, usage and feedback
 

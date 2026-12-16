@@ -107,6 +107,10 @@ export function installBridge(data: BridgeData): void {
         fn(data.plans?.[id] ?? null);
         return () => {};
       },
+      onPhaseDone: (_id, fn) => {
+        fn(null);
+        return () => {};
+      },
     },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
