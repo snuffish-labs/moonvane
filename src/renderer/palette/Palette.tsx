@@ -5,9 +5,9 @@ import {
   findItems,
   nextTab,
   PALETTE_GROUPS,
-  PALETTE_TABS,
   type PaletteItem,
   type PaletteTab,
+  paletteTabs,
   tabItems,
 } from "./items.js";
 import "./palette.css";
@@ -15,15 +15,20 @@ import "./palette.css";
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
  * the highlighted item and closes; Tab and ⇧Tab switch between All and one group. All lists only each group's newest
- * until something is typed. Klådler's window mounts it while open, so each open starts empty on All.
+ * until something is typed; then only the tabs with matches stay, each with its count. Klådler's window mounts it while
+ * open, so each open starts empty on All.
  */
 export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [tab, setTab] = useState<PaletteTab>("All");
-  const { shown, more } = tabItems(findItems(items, query), tab, query);
+  const [picked, setPicked] = useState<PaletteTab>("All");
+  const found = findItems(items, query);
+  const tabs = paletteTabs(found, query);
+  // A picked tab whose matches are all gone shows All, and comes back when its matches do.
+  const tab = tabs.some((t) => t.tab === picked) ? picked : "All";
+  const { shown, more } = tabItems(found, tab, query);
   const pick = (next: PaletteTab) => {
-    setTab(next);
+    setPicked(next);
     setActive(0);
   };
   const current = shown[Math.min(active, shown.length - 1)];
@@ -39,7 +44,13 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     } else if (e.key === "Tab") {
       // Focus stays in the search: Tab steps through the tabs instead of leaving it.
       e.preventDefault();
-      pick(nextTab(tab, e.shiftKey));
+      pick(
+        nextTab(
+          tabs.map((t) => t.tab),
+          tab,
+          e.shiftKey,
+        ),
+      );
     } else if (e.key === "Enter" && current) {
       e.preventDefault();
       run(current);
@@ -66,7 +77,7 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
           onKeyDown={onKeyDown}
         />
         <div className="kd-palette-tabs" role="tablist" aria-label="Show">
-          {PALETTE_TABS.map((t) => (
+          {tabs.map(({ tab: t, count }) => (
             <button
               key={t}
               type="button"
@@ -78,6 +89,7 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
               onClick={() => pick(t)}
             >
               {t}
+              {count !== null && <span className="kd-palette-count"> {count}</span>}
             </button>
           ))}
           <Kbd keys="⇥" />

@@ -93,6 +93,34 @@ describe("the palette", () => {
     expect(tab()).toBe("Settings");
   });
 
+  it("offers only the tabs with matches once something is typed, each with its count, and All for a picked tab with none", () => {
+    render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
+    const tab = () => screen.getByRole("tab", { selected: true }).textContent;
+    expect(tabs()).toEqual(["All", "Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"]);
+    fireEvent.keyDown(find(), { key: "Tab" });
+    fireEvent.change(find(), { target: { value: "dot" } });
+    expect(tabs()).toEqual(["All 2", "Needs you 1", "Sessions 1"]);
+    expect(tab()).toBe("Needs you 1");
+    // Tab and ⇧Tab step through the tabs that are there.
+    fireEvent.keyDown(find(), { key: "Tab" });
+    fireEvent.keyDown(find(), { key: "Tab" });
+    expect(tab()).toBe("All 2");
+    fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
+    expect(tab()).toBe("Sessions 1");
+    fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
+    // Needs you has nothing for "show hist", so All lists the match; clearing the search brings Needs you back.
+    fireEvent.change(find(), { target: { value: "show hist" } });
+    expect(tabs()).toEqual(["All 1", "Commands 1"]);
+    expect(tab()).toBe("All 1");
+    expect(options()).toEqual(["Show History"]);
+    fireEvent.change(find(), { target: { value: "zebra" } });
+    expect(tabs()).toEqual(["All 0"]);
+    fireEvent.change(find(), { target: { value: "" } });
+    expect(tab()).toBe("Needs you");
+    expect(options()).toEqual(["Approve Bash?"]);
+  });
+
   it("lists the cards that wait, the sessions, then the commands, each with its key", () => {
     const items = paletteItems(context()).filter((i) => i.group !== "Settings");
     expect(items.map((i) => [i.group, i.label, i.detail ?? "", i.keys ?? ""])).toEqual([
