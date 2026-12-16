@@ -2,7 +2,7 @@
 // (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
 // chat slot (0d4c2c2).
 
-import type { CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import "../ui/fonts.js";
@@ -17,6 +17,7 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
@@ -51,6 +52,33 @@ function useQueue(): readonly Waiting[] {
   return queue;
 }
 
+/**
+ * The ⌘N sheet, with the recent folders read again each time it opens. A new session is shown once it runs, and the
+ * first message goes to it then.
+ */
+function NewSession(props: {
+  open: boolean;
+  onClose: () => void;
+  onStarted: (id: string, firstMessage: string) => void;
+}) {
+  const { open, onClose, onStarted } = props;
+  const [recent, setRecent] = useState<RecentFolder[]>([]);
+  useEffect(() => {
+    if (open) void bridge().recentFolders().then(setRecent);
+  }, [open]);
+  return (
+    <NewSessionSheet
+      open={open}
+      recent={recent}
+      pickFolder={bridge().pickFolder}
+      onStart={async (cwd, firstMessage) => {
+        onStarted(await bridge().start(cwd), firstMessage);
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [picked, setPicked] = useState<string | null>(null);
@@ -61,6 +89,7 @@ function App({ views }: { views: SessionViews }) {
   const [reviewing, setReviewing] = useState(false);
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const session = selected === NEEDS_YOU ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
@@ -102,6 +131,7 @@ function App({ views }: { views: SessionViews }) {
       selected={selected}
       onSelect={setPicked}
       onNext={next}
+      onNew={() => setStarting(true)}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       footer={[footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
@@ -130,6 +160,15 @@ function App({ views }: { views: SessionViews }) {
           />
         </div>
       )}
+      <NewSession
+        open={starting}
+        onClose={() => setStarting(false)}
+        onStarted={(id, firstMessage) => {
+          if (firstMessage) views.send(id, firstMessage);
+          setStarting(false);
+          setPicked(id);
+        }}
+      />
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>

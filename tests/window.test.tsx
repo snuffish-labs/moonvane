@@ -26,7 +26,7 @@ const entry = (id: string, name: string): SessionEntry => ({
   path: `~/Projects/${name}`,
 });
 
-function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview = vi.fn()) {
+function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview = vi.fn(), onNew = vi.fn()) {
   const onSelect = vi.fn();
   render(
     <Window
@@ -36,6 +36,7 @@ function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview 
       review={false}
       onReview={onReview}
       onNext={onNext}
+      onNew={onNew}
       selected="a"
       onSelect={onSelect}
       footer={["Ready", "2 sessions"]}
@@ -52,10 +53,11 @@ describe("the window", () => {
     const rows = within(screen.getByRole("navigation")).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
+      "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
     ]);
-    expect(rows[1]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[2]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
   });
@@ -74,7 +76,7 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation")).getAllByRole("button")[2]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation")).getAllByRole("button")[3]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -87,6 +89,15 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the New session sheet with ⌘N or its entry", () => {
+    const onNew = vi.fn();
+    win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /New session/ }));
+    expect(onNew).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
   });
 
   it("opens the selected session's Review tab with ⇧⌘R or its button, and goes back with Session", () => {

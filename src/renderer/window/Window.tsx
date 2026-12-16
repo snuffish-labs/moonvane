@@ -28,6 +28,8 @@ interface WindowProps {
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
   onNext: () => void;
+  /** ⌘N: the New session sheet. */
+  onNew: () => void;
   /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
@@ -43,13 +45,14 @@ function windowKey(e: KeyboardEvent, mac: boolean): string | null {
   return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
 }
 
-/** What a window key does: ⌘0 Needs you, ⌘J the next card, ⇧⌘R the Review tab, ⌘1–9 a session. */
+/** What a window key does: ⌘0 Needs you, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
 function keyAction(
   key: string,
-  p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "review" | "onReview">,
+  p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview">,
 ): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
   if (key === "j") return p.onNext;
+  if (key === "n") return p.onNew;
   const review = p.review;
   if (key === "⇧r" && review !== null) return () => p.onReview(!review);
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
@@ -61,19 +64,19 @@ function keyAction(
  * the selected session beside it, and the footer.
  */
 export function Window(props: WindowProps) {
-  const { mac, sessions, waiting, selected, onSelect, onNext, review, onReview, footer, children } = props;
+  const { mac, sessions, waiting, selected, onSelect, onNext, onNew, review, onReview, footer, children } = props;
   const mod = mac ? "⌘" : "Ctrl";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = windowKey(e, mac);
-      const act = key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, review, onReview });
+      const act = key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, onNew, review, onReview });
       if (!act) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, review, onReview]);
+  }, [mac, sessions, onSelect, onNext, onNew, review, onReview]);
 
   return (
     <div className="kd-window">
@@ -102,6 +105,14 @@ export function Window(props: WindowProps) {
           <span className="kd-sidebar-entry-name">Needs you</span>
           <span className="kd-sidebar-count">{waiting}</span>
           <Kbd keys={`${mod}0`} />
+        </button>
+        <button type="button" className="kd-sidebar-entry" onClick={onNew}>
+          {/* The same 14px box as Needs you's ring, so the two names line up. */}
+          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+            <path d="M7 2v10M2 7h10" />
+          </svg>
+          <span className="kd-sidebar-entry-name">New session</span>
+          <Kbd keys={`${mod}N`} />
         </button>
         <h2 className="kd-sidebar-caps">Sessions</h2>
         <div className="kd-sidebar-list">
