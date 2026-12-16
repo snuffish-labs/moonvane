@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { FileDiffView, isChanged, isViewed, STATUS, type Viewed } from "../review/ReviewView.js";
+import { inReadOrder } from "./read-order.js";
 
 type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
 
@@ -54,7 +55,7 @@ export function PullReview({
     };
   }, [diff, organization, repositoryId, id, head]);
 
-  const files = loaded.state === "ready" ? loaded.files : [];
+  const files = loaded.state === "ready" ? inReadOrder(loaded.files, pull.firstRead) : [];
   const toggle = (f: FileDiff) => {
     const next = new Map(viewed);
     if (isViewed(viewed, f)) next.delete(f.path);
