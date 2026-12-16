@@ -3,6 +3,7 @@
 
 import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
 import { hostMsgOf } from "./card-watcher.js";
+import type { OpenSession } from "./open-sessions.js";
 
 export type SessionInfo = {
   id: string;
@@ -31,7 +32,7 @@ export type SessionProcess = {
 export type SessionEvents = {
   /** Its process was forked: main follows its cards and log here, before the first message. */
   forked(id: string, child: SessionProcess): void;
-  /** The list after every change of any session. */
+  /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
@@ -73,21 +74,28 @@ export class Sessions {
   }
 
   /**
-   * Starts a session in `cwd`, in `mode` or the user's default (null); resolves with its id once it is ready, rejects
-   * if its process ends first.
+   * Starts a session in `cwd`, in `mode` or the user's default (null), going on with the Claude Code session `resume`
+   * when given; resolves with its id once it is ready, rejects if its process ends first.
    */
-  async start(cwd: string, mode: PermissionMode | null): Promise<string> {
+  async start(cwd: string, mode: PermissionMode | null, resume: string | null = null): Promise<string> {
     const id = String(this.nextId++);
     const entry: Entry = {
       info: { id, cwd, state: "starting", startedAt: 0 },
       child: null,
       stopping: false,
-      resume: null,
+      resume,
       mode,
     };
     this.entries.set(id, entry);
     await this.spawn(entry);
     return id;
+  }
+
+  /** The sessions still starting or running, as a launch would bring them back. */
+  open(): OpenSession[] {
+    return [...this.entries.values()]
+      .filter((e) => e.info.state !== "stopped")
+      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode }));
   }
 
   /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
@@ -149,7 +157,11 @@ export class Sessions {
       child.on("message", (data) => {
         const msg = hostMsgOf(data);
         if (entry.child !== child) return;
-        if (msg?.type === "session") entry.resume = msg.id;
+        // A change too, though the list looks the same: main saves which Claude Code session to resume.
+        if (msg?.type === "session" && msg.id !== entry.resume) {
+          entry.resume = msg.id;
+          this.changed();
+        }
         if (msg?.type !== "ready") return;
         entry.info = { ...entry.info, state: "running" };
         this.changed();

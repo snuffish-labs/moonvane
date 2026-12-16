@@ -241,8 +241,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
-  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ show more lines (the unchanged lines
-  between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
+  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
@@ -250,7 +250,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
-- **Sessions that survive:** open sessions come back on launch, resumed through the SDK; copy-diagnostics.
+- **Sessions that survive:** ✓ open sessions come back on launch, each resumed in place with `--resume`, kept in
+  `open-sessions.json` in the profile; copy-diagnostics.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
