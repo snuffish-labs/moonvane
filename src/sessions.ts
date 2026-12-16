@@ -153,6 +153,11 @@ export class Sessions {
       .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode, model: e.model, title: e.info.title ?? null }));
   }
 
+  /** The Claude Code session a session goes on with; null until its first turn has made one. */
+  claudeSession(id: string): string | null {
+    return this.entry(id).resume;
+  }
+
   /** Names a session; a blank name gives it back its folder's. */
   rename(id: string, title: string): void {
     const entry = this.entry(id);

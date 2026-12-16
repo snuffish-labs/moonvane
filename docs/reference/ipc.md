@@ -60,6 +60,12 @@ sending to the page, which listens with `on`.
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:post` | ask | `pulls.post(pull, comments, vote)` | Posts your comments and vote. |
 
+## Handoffs
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
+
 ## History, usage and feedback
 
 | Channel | Kind | Bridge | Does |

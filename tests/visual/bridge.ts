@@ -79,6 +79,7 @@ export function installBridge(data: BridgeData): void {
       continueFrom: refused,
     },
     review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
+    handoff: { write: refused },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);

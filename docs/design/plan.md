@@ -464,7 +464,7 @@ first.
 
 - ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish/kladler/issues/293)).
 - **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
-  - **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
+  - ✓ **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
     goes in `docs/handoffs/` ([#294](https://github.com/snuffish/kladler/issues/294)).
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish/kladler/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.

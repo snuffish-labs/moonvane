@@ -12,11 +12,12 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadRequest } from "@kladler/core";
+import type { FirstRead, FirstReadRequest, HandoffOutline, HandoffRequest } from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
   defaultModel,
+  findTranscript,
   historyPreview,
   listHistory,
   loadToken,
@@ -70,6 +71,7 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
+import { handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -106,6 +108,7 @@ import { setupChecks } from "./setup-checks.js";
 import {
   devOpsSyncPath,
   firstReadHost,
+  handoffHost,
   modelOf,
   modeOf,
   onWindowClose,
@@ -171,6 +174,8 @@ const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
 const REVIEW_REVERT = "review:revert";
+/** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
+const HANDOFF_WRITE = "handoff:write";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -868,6 +873,49 @@ function serveReview(appUrl: string): void {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("Klådler got a revert request it can't read.");
     return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
+}
+
+/** One handoff in its own process: a read-only fork of the session answers with the outline once and ends. */
+function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
+  const path = handoffHost(root, app.isPackaged ? process.resourcesPath : null);
+  if (!existsSync(path)) throw new Error(`Claude's handoff is not built: ${path} is missing. Run npm run vc:build.`);
+  const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's handoff", cwd: request.cwd });
+  log.info(`handoff started in ${request.cwd} (pid ${child.pid})`);
+  if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`handoff: ${l}`));
+  if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`handoff: ${l}`));
+  return new Promise((resolve, reject) => {
+    child.once("message", (value: unknown) => {
+      try {
+        resolve(handoffReplyOf(value));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    child.once("exit", (code) => reject(new Error(`Claude's handoff ended (code ${code}) before it answered`)));
+    child.postMessage(request);
+  });
+}
+
+/** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
+async function writeHandoff(id: string): Promise<WrittenHandoff> {
+  const info = sessions?.list().find((s) => s.id === id);
+  if (!sessions || !info) throw new Error(`No session ${id}`);
+  const sessionId = sessions.claudeSession(id);
+  if (!sessionId) throw new Error("This session has no conversation to hand off yet");
+  const outline = await askHandoff({ cwd: info.cwd, sessionId });
+  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
+  return saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
+}
+
+function serveHandoffs(appUrl: string): void {
+  ipcMain.handle(HANDOFF_WRITE, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_WRITE} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a handoff request it can't read.");
+    return writeHandoff(id).catch((err: unknown) => {
+      log.error(`writing a handoff from session ${id}`, err);
+      throw err;
+    });
   });
 }
 
@@ -1777,6 +1825,7 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
+    serveHandoffs(PAGE_URL);
     serveUsage(PAGE_URL);
     serveFeedback(PAGE_URL);
     servePulls(PAGE_URL);
