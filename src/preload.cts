@@ -49,6 +49,7 @@ const bridge: KladlerBridge = {
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
+    preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },
@@ -96,6 +97,11 @@ const bridge: KladlerBridge = {
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
+    devOps: {
+      account: () => ipcRenderer.invoke("devops:account"),
+      signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
+      signOut: () => ipcRenderer.invoke("devops:sign-out"),
+    },
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);

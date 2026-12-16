@@ -8,6 +8,7 @@ import "../../ui/components.css";
 import "./settings.css";
 import type { SettingsSnapshot } from "../../ipc.js";
 import { bridge } from "../bridge.js";
+import { Accounts } from "./Accounts.js";
 import { SettingsView } from "./SettingsView.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -27,6 +28,7 @@ function App() {
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
+      accounts={<Accounts devOps={bridge().settings.devOps} />}
       mac={mac}
     />
   );

@@ -175,6 +175,12 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
   });
 
+  it("previews only a past session's id, refusing a path", async () => {
+    const page = await app.firstWindow();
+    await expect(page.evaluate(`kladler.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);
+    await expect(page.evaluate("kladler.history.preview(42)")).rejects.toThrow(/must be a string/);
+  });
+
   it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
     const page = await app.firstWindow();
     await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
