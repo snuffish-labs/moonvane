@@ -11,6 +11,8 @@ export const NEEDS_YOU = "needs-you";
 export const HISTORY = "history";
 /** The sidebar entry for the Azure DevOps pull request inbox, selected like one. */
 export const PULLS = "pulls";
+/** The window's home, picked on purpose: shown even while sessions are open, until the user picks something else. */
+export const HOME = "home";
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -87,7 +89,7 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
 
 /**
  * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⌘Y History, ⌘J the next card, ⌘N a new
- * session, ⌘1–9 a session.
+ * session in the sheet, ⇧⌘N home's composer, ⌘1–9 a session.
  */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
@@ -95,6 +97,7 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
+  if (key === "⇧n") return () => p.onSelect(HOME);
   if (key === "k") return p.onPalette;
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
   return session ? () => p.onSelect(session.id) : sessionKey(key, p);

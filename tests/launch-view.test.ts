@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOME, LAST_SHOWN, launchPick, useLaunchView } from "../src/renderer/launch-view.js";
-import { NEEDS_YOU } from "../src/renderer/window/Window.js";
+import { LAST_SHOWN, launchPick, useLaunchView } from "../src/renderer/launch-view.js";
+import { HOME, NEEDS_YOU } from "../src/renderer/window/Window.js";
 
 const sessions = [
   { id: "1", cwd: "/work/a" },
