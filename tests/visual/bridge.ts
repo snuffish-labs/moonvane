@@ -134,6 +134,8 @@ export function installBridge(data: BridgeData): void {
         leaderPause: 400,
         hintLetters: "home-row",
         listWrap: false,
+        hlPanes: "after-space",
+        keys: { leader: "Space", hints: "f", command: ":" },
       });
       return () => {};
     },

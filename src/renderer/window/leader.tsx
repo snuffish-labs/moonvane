@@ -2,15 +2,17 @@
 // which-key panel at the foot of the view with the keys that can follow, and the next key acts and closes it.
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type LeaderGroup, typing } from "../keys.js";
+import { keyLabel, type LeaderGroup, pressed, typing } from "../keys.js";
 import { sheetOver } from "./focus.js";
 
 /**
- * Space with no modifier in normal mode, with no sheet open, and not on a checkbox, radio or switch, which Space
- * toggles. An open sheet keeps Space even when focus has slipped out of it onto the page.
+ * The leader key (Space, unless the key map says otherwise) with no modifier in normal mode, with no sheet open, and
+ * not on a checkbox, radio or switch, which Space toggles. An open sheet keeps the key even when focus has slipped out
+ * of it onto the page. Shift stays allowed for a key the layout types with it.
  */
-function opensLeader(e: KeyboardEvent, main: HTMLElement | null, on: boolean): boolean {
-  if (!on || e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return false;
+function opensLeader(e: KeyboardEvent, main: HTMLElement | null, on: boolean, leader: string): boolean {
+  if (!on || !pressed(e, leader) || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  if (leader === "Space" && e.shiftKey) return false;
   if (main && sheetOver(main)) return false;
   if (!(e.target instanceof Element)) return true;
   return (
@@ -26,9 +28,9 @@ const MODIFIERS = ["Shift", "Meta", "Control", "Alt"];
  * The key after Space as the panel's rows name it: a letter in lower case, as Caps Lock gives N for n. Undefined for
  * a modifier on its way to a key (Shift for ?), null for a held Space repeating, which is neither.
  */
-function nextKey(e: KeyboardEvent): string | null | undefined {
+function nextKey(e: KeyboardEvent, leader: string): string | null | undefined {
   if (MODIFIERS.includes(e.key)) return undefined;
-  if (e.repeat && e.key === " ") return null;
+  if (e.repeat && pressed(e, leader)) return null;
   return e.key.length === 1 ? e.key.toLowerCase() : e.key;
 }
 
@@ -40,7 +42,7 @@ type LeaderState = "closed" | "waiting" | "open";
  * and a key typed before then acts all the same. While the leader waits, the next key is its alone: it is taken ahead
  * of every other listener (the view's own single keys among them), acts, and closes the panel. Esc, another key, a
  * click outside or leaving the window only close it. `main` is the window's main region, to tell a sheet over it from
- * its own overlays. `on` is Settings › Vim's Vim keys: off, Space opens nothing. Returns whether the leader waits for
+ * its own overlays. `on` is Settings › Vim's Vim keys: off, Space opens nothing. `leader` is the key map's leader key. Returns whether the leader waits for
  * a key, whether its panel shows, and how to close it.
  */
 export function useLeader(
@@ -48,6 +50,7 @@ export function useLeader(
   act: (key: string) => void,
   on: boolean,
   pause: number,
+  leader: string,
 ): [boolean, boolean, () => void] {
   const [state, setState] = useState<LeaderState>("closed");
   const close = useCallback(() => setState("closed"), []);
@@ -63,7 +66,7 @@ export function useLeader(
     const active = state !== "closed";
     const start: LeaderState = pause > 0 ? "waiting" : "open";
     const onKey = (e: KeyboardEvent) => {
-      const key = active || opensLeader(e, main.current, on) ? nextKey(e) : undefined;
+      const key = active || opensLeader(e, main.current, on, leader) ? nextKey(e, leader) : undefined;
       if (key === undefined) return;
       e.preventDefault();
       e.stopPropagation();
@@ -84,17 +87,18 @@ export function useLeader(
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", close);
     };
-  }, [state, close, main, on, pause]);
+  }, [state, close, main, on, pause, leader]);
   return [state !== "closed", state === "open", close];
 }
 
 /** The which-key panel across the foot of the view, over its last rows. */
-export function LeaderPanel({ groups, onClose }: { groups: readonly LeaderGroup[]; onClose: () => void }) {
+export function LeaderPanel(props: { leader: string; groups: readonly LeaderGroup[]; onClose: () => void }) {
+  const { leader, groups, onClose } = props;
   return (
-    <div className="kd-leader" role="dialog" aria-label="Space: what comes next">
+    <div className="kd-leader" role="dialog" aria-label={`${keyLabel(leader)}: what comes next`}>
       <div className="kd-leader-head">
         <span className="kd-leader-space">
-          <Kbd keys="Space" />
+          <Kbd keys={keyLabel(leader)} />
         </span>
         <span aria-hidden="true">›</span>
         <span className="kd-leader-title">What next?</span>
