@@ -3,7 +3,7 @@
 // tree-to-tree diff, and untracked files count like any other ([decision 0009](../docs/decisions/0009-diff-snapshots.md)).
 
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -65,15 +65,25 @@ export async function snapshot(cwd: string): Promise<string> {
   try {
     const index = join(dir, "index");
     const real = (await git(cwd, ["rev-parse", "--git-path", "index"])).trim();
-    // A repository with nothing staged yet has no index file; git then starts from an empty one.
-    await copyFile(isAbsolute(real) ? real : join(cwd, real), index).catch((err: NodeJS.ErrnoException) => {
-      if (err.code !== "ENOENT") throw err;
-    });
+    await copyIndex(isAbsolute(real) ? real : join(cwd, real), index);
     const env = { GIT_INDEX_FILE: index };
     await git(cwd, ["add", "--all", "--", "."], env);
     return (await git(cwd, ["write-tree"], env)).trim();
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function copyIndex(from: string, to: string): Promise<void> {
+  try {
+    await copyFile(from, to);
+    // Git trusts an entry whose stat matches unless the file is as new as the index; a fresh mtime on the copy
+    // would hide a same-size edit made in the second the index was written.
+    const { atime, mtime } = await stat(from);
+    await utimes(to, atime, mtime);
+  } catch (err) {
+    // A repository with nothing staged yet has no index file; git then starts from an empty one.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
 }
 

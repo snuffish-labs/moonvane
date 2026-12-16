@@ -33,6 +33,25 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
   });
 
+  it("shows This turn from where the latest turn started", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "first-turn.txt"), "1\n");
+    await reviews.turnStarted("1");
+    writeFileSync(join(cwd, "second-turn.txt"), "2\n");
+    expect(paths(await reviews.diff("1", "turn"))).toEqual(["second-turn.txt"]);
+    expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
+  });
+
+  it("shows This turn from the session's start before its first turn", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "a.md"), "a\n");
+    expect(paths(await reviews.diff("1", "turn"))).toEqual(["a.md"]);
+  });
+
   it("shows Branch vs main from where the branch left main", async () => {
     const cwd = repo();
     git(cwd, "switch", "-q", "-c", "feature");

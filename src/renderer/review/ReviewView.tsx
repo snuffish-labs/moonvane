@@ -7,6 +7,7 @@ import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
 import { familyOf, tokenize } from "./syntax.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
+  { scope: "turn", label: "This turn" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
 ];

@@ -34,14 +34,16 @@ export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
 /**
  * What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change,
  * `ready` once it listens and takes the window's tabs (plan 0d5a), and the Claude Code session it runs once that has
- * an id, so main can resume it after the process dies (plan 7b).
+ * an id, so main can resume it after the process dies (plan 7b), and `turn` when Claude starts a turn, so main can
+ * keep the folder as it was for the Review tab's This turn (plan 6b4).
  */
 export type HostMsg =
   | { type: "cards"; cards: Card[] }
   | { type: "card"; card: Card }
   | { type: "card-closed"; id: string }
   | { type: "ready" }
-  | { type: "session"; id: string };
+  | { type: "session"; id: string }
+  | { type: "turn" };
 /**
  * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.
