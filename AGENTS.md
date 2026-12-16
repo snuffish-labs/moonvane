@@ -137,7 +137,8 @@ do the work. The planning session writes no code of its own.
    agent starts, so two lanes never race for one.
 7. **Brief each lane in full.** The agent knows only its brief: the issue numbers, the screenshot paths, the files
    the other lanes own, its branch names, and the steps from [*Pull requests*](#pull-requests) (draft PR,
-   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge).
+   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge). Turn auto-merge on while CI still runs:
+   once every check has passed, GitHub refuses it as "in clean status", and the PR then waits for Snuffish.
 8. **Watch, don't redo.** The planning session follows the PRs, gives Snuffish each link, and hands queued work on as
    lanes finish. A lane fixes its own CI; the planning session steps in only when a lane stops.
 
