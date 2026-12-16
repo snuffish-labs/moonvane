@@ -5,6 +5,7 @@
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { sessionShortcuts } from "visual-companion/session-view";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
@@ -18,10 +19,12 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { Home } from "./home/Home.js";
+import { shortcutGroups } from "./keys.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
+import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
@@ -124,6 +127,7 @@ function App({ views }: { views: SessionViews }) {
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
   const session = selected === NEEDS_YOU ? null : selected;
@@ -182,6 +186,7 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
+      onShortcuts={() => setShortcuts(true)}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
@@ -213,6 +218,10 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
+      {/* Read on each open, so a key rebound in the session view shows. */}
+      {shortcuts && (
+        <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={() => setShortcuts(false)} />
+      )}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>

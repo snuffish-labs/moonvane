@@ -1,0 +1,64 @@
+/* The ? sheet: the dialog (.kd-sheet in components.css) with a search and the keys in two columns of groups. */
+.kd-keys-find {
+  flex: none;
+  align-self: stretch;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-keys-find::placeholder {
+  color: var(--fg-3);
+}
+.kd-keys-find:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-keys {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  align-self: stretch;
+}
+.kd-keys-group {
+  min-width: 0;
+}
+.kd-keys-title {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 600;
+}
+.kd-keys-rows {
+  margin: 0;
+}
+.kd-keys-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: var(--rule) solid var(--line);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-keys-row dt {
+  flex: 1;
+  min-width: 0;
+}
+.kd-keys-row dd {
+  flex: none;
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-keys-note {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}

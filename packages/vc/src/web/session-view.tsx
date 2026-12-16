@@ -15,6 +15,9 @@ import "@fontsource/jetbrains-mono/600.css";
 import "../../../../src/ui/tokens.css";
 import "./styles/app.css";
 
+// Klådler's `?` sheet lists the session's keys beside its own (plan M2 S4).
+export { sessionShortcuts } from "./chrome/Hotkeys";
+
 /** A window's session: Klådler's renderer makes and opens it, and owns it for the window's life (plan 0d4c1). */
 export function createSession(id?: string): Session {
   return new Session(() => dialSession(id));

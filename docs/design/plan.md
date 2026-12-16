@@ -257,7 +257,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     with Remove. Project rules and the default effort (Claude Code keeps it per model) are left for later.
   - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
     folder's settings, and listed under Permissions › Trusted folders.
-  - **S4.** The `?` shortcuts sheet.
+  - ✓ **S4.** The `?` shortcuts sheet: the window's keys and the session view's (as the user bound them), by
+    where they work, with search. Rebinding stays in vc's own sheet (the session's ⌨) until Settings › Keyboard.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.

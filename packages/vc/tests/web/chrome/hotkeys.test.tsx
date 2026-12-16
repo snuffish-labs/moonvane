@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
-import { useKeyLabel } from "../../../src/web/chrome/Hotkeys";
+import { AppHotkeysRoot, ShortcutsDialog, sessionShortcuts, useKeyLabel } from "../../../src/web/chrome/Hotkeys";
 import "../setup-ui-sdk";
 import { stubSocket, testSession, testChat } from "../session";
 
@@ -17,6 +18,12 @@ const press = (key: string, code: string, init: KeyboardEventInit = {}) => {
 };
 const pressQuestion = () => press("?", "Slash", { shiftKey: true });
 
+/** The rebinding sheet, as the top bar's ⌨ and the ⋯ menu open it; Klådler's own sheet owns ?. */
+function Sheet() {
+  const [open, setOpen] = useState(true);
+  return <AppHotkeysRoot>{open && <ShortcutsDialog onClose={() => setOpen(false)} />}</AppHotkeysRoot>;
+}
+
 describe("keyboard shortcuts", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
@@ -24,9 +31,8 @@ describe("keyboard shortcuts", () => {
     vi.unstubAllGlobals();
   });
 
-  it("? opens the cheat sheet with every app shortcut, Escape closes it", () => {
-    render(<App session={testSession()} chat={testChat} />);
-    pressQuestion();
+  it("the cheat sheet lists every app shortcut, Escape closes it", () => {
+    render(<Sheet />);
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
     for (const name of ["Focus the message box", "Scroll the chat to the top", "Narrow the chat", "Back to CLI"]) {
       expect(dialog.textContent).toContain(name);
@@ -45,20 +51,21 @@ describe("keyboard shortcuts", () => {
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
   });
 
-  it("the Back to CLI dialog suspends the page's shortcuts while it is open", () => {
+  it("? opens nothing in the session view: it is Klådler's shortcuts sheet", () => {
     render(<App session={testSession()} chat={testChat} />);
-    press("E", "KeyE", { ...mod, shiftKey: true });
-    expect(screen.getByText("Stop here and continue in the terminal?")).toBeTruthy();
-
-    // Exclusive scope: the page's ? does nothing; the dialog's Escape stays.
     pressQuestion();
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
-    press("Escape", "Escape");
-    expect(screen.queryByText("Stop here and continue in the terminal?")).toBeNull();
+  });
 
-    // Back on the page, ? works again.
-    pressQuestion();
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+  it("lists the session's keys for Klådler's sheet, as the user bound them", () => {
+    localStorage.setItem("vc.hotkeys", JSON.stringify({ "app.back": "Mod+Shift+L", "chat.stop": null }));
+    const rows = sessionShortcuts();
+    const back = rows.find((r) => r.name === "Back to CLI");
+    expect(back).toEqual({ group: "App", name: "Back to CLI", keys: mac ? "⇧⌘L" : "Ctrl⇧L" });
+    expect(rows.find((r) => r.name === "Scroll the chat to the top")?.keys).toBe("G G");
+    // Unassigned keys are left out; the pane's fixed keys come last.
+    expect(rows.some((r) => r.name === "Stop Claude")).toBe(false);
+    expect(rows.at(-1)).toEqual({ group: "Pane", name: "Go to a screen by name or number", keys: "G S" });
   });
 
   it("F maximizes the screen by hiding the chat, F or Escape restores", async () => {
@@ -105,8 +112,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Escape while recording cancels the recording and the sheet stays open", () => {
-    render(<App session={testSession()} chat={testChat} />);
-    pressQuestion();
+    render(<Sheet />);
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
     fireEvent.click(change);
     expect(change.textContent).toBe("Press keys…");
@@ -119,8 +125,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("records a new binding, rejects one in use and saves the rebinding", () => {
-    render(<App session={testSession()} chat={testChat} />);
-    pressQuestion();
+    render(<Sheet />);
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
 
     // Mod+L belongs to "Focus the message box": rejected, still recording.

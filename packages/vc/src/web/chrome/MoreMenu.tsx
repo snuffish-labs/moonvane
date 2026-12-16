@@ -1,9 +1,7 @@
 import { useRef, useState } from "react";
-import { useAppHotkeys } from "@tanstack/react-hotkeys";
 import type { ClientMsg, SessionSettings } from "../../shared/protocol";
 import { useAlerts } from "../state/useAlerts";
 import { AppPopover } from "../ui/AppPopover";
-import { Kbd } from "./Hotkeys";
 import { SessionSettingsForm } from "./SessionMenu";
 
 /**
@@ -25,7 +23,6 @@ export function MoreMenu(props: {
 }) {
   const [open, setOpen] = useState(false);
   const alerts = useAlerts();
-  const hotkeys = useAppHotkeys();
   const anchor = useRef<HTMLSpanElement>(null);
   // The item's button goes away with the popover: focus the trigger first, so a dialog the item opens
   // (History, the shortcuts) returns focus there when it closes.
@@ -67,7 +64,6 @@ export function MoreMenu(props: {
       )}
       <button className="btn-ghost more-action" onClick={run(props.onShortcuts)}>
         Keyboard shortcuts
-        <Kbd hotkey={hotkeys["app.shortcuts"]} />
       </button>
     </AppPopover>
     </span>

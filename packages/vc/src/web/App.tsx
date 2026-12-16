@@ -537,7 +537,6 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
     { enabled: inApp && (maximized || (sheetOpen && screenView)), preventDefault: false },
   );
   useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: visible && !state.handover && !state.stopped });
-  useHotkey(hotkeys["app.shortcuts"], () => setShowShortcuts(true), { enabled: visible });
   useHotkey(
     hotkeys["field.leave"],
     () => {
@@ -560,7 +559,6 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
       [hotkeys["screen.forward"], () => stepScreen(1), state.screens.length > 0],
       [hotkeys["screen.back.arrow"], () => stepScreen(-1), state.screens.length > 0],
       [hotkeys["screen.forward.arrow"], () => stepScreen(1), state.screens.length > 0],
-      [hotkeys["app.shortcuts"], () => setShowShortcuts(true), true],
     ];
     // The pane's own keys: Live on and off, from the screen frame or the live frame alike; the inbox list.
     if (matchesKeyboardEvent(e, LIVE_KEY)) return setLiveOpen("toggle");

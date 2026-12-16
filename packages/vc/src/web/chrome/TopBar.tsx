@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useAppHotkeys } from "@tanstack/react-hotkeys";
 import { returnLabel, type AuthState, type ReturnTarget, type UsageInfo } from "../../shared/protocol";
-import { Kbd, useKeyLabel } from "./Hotkeys";
+import { Kbd } from "./Hotkeys";
 import { UsageMeter } from "./UsageMeter";
 
 export type BadgeInfo = { text: string; tone: "ok" | "off" | "bad" };
@@ -47,8 +47,6 @@ export function TopBar(props: {
   sessionMenu?: ReactNode;
 }) {
   const hotkeys = useAppHotkeys();
-  const format = useKeyLabel();
-  const shortcutsKey = hotkeys["app.shortcuts"].hotkey;
   // While Claude Code starts, the session's own controls are hidden, not dimmed; they come back when it is ready.
   const full = !props.handedOver && !props.starting;
   const badge = <Badge {...badgeOf(props.stopped, props.auth)} />;
@@ -87,10 +85,9 @@ export function TopBar(props: {
           className="btn-ghost btn-shortcuts"
           onClick={props.onShortcuts}
           aria-label="Keyboard shortcuts"
-          title={shortcutsKey ? `Keyboard shortcuts (${format(shortcutsKey)})` : "Keyboard shortcuts"}
+          title="Change the session's keys"
         >
-          {/* The key is the icon; with no key bound, the keyboard sign stands in. */}
-          {shortcutsKey ? <Kbd hotkey={shortcutsKey} /> : "⌨"}
+          ⌨
         </button>
       )}
       {!props.handedOver && (
