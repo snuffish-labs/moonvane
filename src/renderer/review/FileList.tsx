@@ -2,6 +2,7 @@ import { type RefObject, useState } from "react";
 import type { FileDiff } from "../../diff.js";
 import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { fuzzyMatches } from "../fuzzy.js";
 
 export const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
 
@@ -35,9 +36,7 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, filter }:
   const seen = files.filter(isViewed).length;
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
-  const shown = files.filter(
-    (f) => f.path.toLowerCase().includes(query.trim().toLowerCase()) && !(hideViewed && isViewed(f)),
-  );
+  const shown = files.filter((f) => fuzzyMatches(query, f.path) && !(hideViewed && isViewed(f)));
   const row = (f: FileDiff) => {
     const name = grouped ? f.path.slice(folderOf(f.path).length) : f.path;
     return (

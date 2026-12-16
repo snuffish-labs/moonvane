@@ -15,7 +15,7 @@
     },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"],
-      "entry": ["src/first-read-host.ts"]
+      "entry": ["src/first-read-host.ts", "src/handoff-host.ts"]
     },
     "packages/azure-devops": {
       "entry": ["src/sync.ts"],

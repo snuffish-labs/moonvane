@@ -1,7 +1,9 @@
 # Keyboard shortcuts
 
 Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
-`?` sheet shows. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J.
+`?` sheet shows. The sheet shows one group at a time, as a tab, and opens on the one for the view behind it; its
+search finds keys in every group. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J.
+`:` and `?` work however your layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
 The session view adds Visual Companion's own keys for the chat, the layout, screens and panes. They can be rebound,
 so the `?` sheet lists them as you bound them, and they aren't repeated here. Single letters never act while you
@@ -18,9 +20,10 @@ F, where keys act, puts a short label on everything you can click in the window,
 status bar says HINTS. Type a label to click it; Backspace takes a letter back, and Esc or any other key closes them.
 In the session view, Z maximizes the screen.
 
-: opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that start with
-what you type, each with its ⌘ key: `session` and part of a session's name goes to that session, and the rest are the
-palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
+: opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that match what
+you type, best first, each with its ⌘ key. It matches as the palette does ([decision 0018](../decisions/0018-fuzzy-search.md)),
+so `ny` finds `needs-you`. `session` and a session's name, or letters from it, goes to that session, and the rest are
+the palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
 and Esc closes; when nothing runs, the line says why.
 
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
@@ -67,6 +70,9 @@ and Esc closes; when nothing runs, the line says why.
 | ⇧⌘R | Show the Review tab, or the session |
 | ⌘R | Rename the session |
 | ⇧⌘A | Show the subagents |
+| ⇧⌘H | Hand off to a new session |
+| ⌘S | Save the handoff, in the handoff sheet |
+| ⌘↵ | Start the next session, in the handoff sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |

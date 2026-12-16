@@ -4,6 +4,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FileDiff } from "../../src/diff.js";
+import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
@@ -37,6 +38,24 @@ const past: PastSession[] = [
   lastModified: now - hours * HOUR,
   gitBranch: "main",
   screens: 0,
+  decisions: 0,
+}));
+
+/** The V-History board's past sessions, newest first: title, folder, minutes ago and screens shown. */
+const historyPast: PastSession[] = [
+  ["Docs screenshots", "/Users/me/Projects/visual-companion", 24, 4],
+  ["Catppuccin for tmux", "/Users/me/dotfiles", 70, 0],
+  ["Electron spike", "/Users/me/Projects/kladler", 26 * 60, 2],
+  ["Account header v1–v2", "/Users/me/work/shop-web", 28 * 60, 6],
+  ["Hotkey rebinding", "/Users/me/Projects/visual-companion", 4 * 24 * 60, 0],
+  ["CLI handoff", "/Users/me/Projects/kladler", 5 * 24 * 60, 1],
+].map(([title, cwd, minutes, screens], i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a4${i}`,
+  title: String(title),
+  cwd: String(cwd),
+  lastModified: now - Number(minutes) * 60_000,
+  gitBranch: null,
+  screens: Number(screens),
   decisions: 0,
 }));
 
@@ -99,6 +118,27 @@ const phaseHello = {
     lastTurnMs: null,
     rateLimits: [],
   },
+};
+
+/** The I-Handoff board's handoff, as main writes it from phase 2. */
+const handoff: WrittenHandoff = {
+  title: "Checkout rewrite",
+  from: 2,
+  to: 3,
+  outline: {
+    goal: "Rewrite checkout as three steps (cart, payment, receipt) behind a feature flag, with no change to the order API.",
+    done: "Payment service in src/payments/ with retries and idempotency keys. Stripe sits behind PaymentGateway. PR 48.",
+    decisions: [
+      "Idempotency key is made in the client, so a double click on Pay can't charge twice.",
+      "No webhook yet: phase 4 owns receipts and needs it first.",
+    ],
+    didntWork: ["Mocking Stripe in tests hid a currency bug. Tests now use stripe-mock on port 12111."],
+    next: ["Cart summary component", "Payment step on PaymentGateway.confirm()", "Error states from PaymentError.kind"],
+    readFirst: ["docs/plan.md", "src/payments/gateway.ts", "src/payments/errors.ts", "src/checkout/flags.ts"],
+    questions: ["Should Apple Pay be in phase 3 or wait for phase 5?"],
+  },
+  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
+  file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
 };
 
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
@@ -365,6 +405,29 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "V-History",
+    keys: ["Meta+y"],
+    open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),
+    data: {
+      past: historyPast,
+      sessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      preview: {
+        first: "Regenerate the docs **screenshots** for the new theme.",
+        recent: [{ role: "assistant", text: "Regenerated every image in `docs/images` with the Mocka theme." }],
+      },
+    },
+  },
+  {
+    board: "V-Keys",
+    // The board draws the sheet over the Account header session; Esc first leaves its message box.
+    keys: ["Meta+3", "Escape", "?"],
+    open: (p) => p.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor(),
+    data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
     board: "I-Phase",
     keys: ["Meta+1"],
     open: (p) => p.getByRole("meter", { name: "Context used" }).waitFor(),
@@ -375,6 +438,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+    },
+  },
+  {
+    board: "I-Handoff",
+    keys: ["Meta+1", "Meta+Shift+h"],
+    open: (p) => p.getByRole("textbox", { name: "Next steps" }).waitFor(),
+    data: {
+      past,
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [phaseHello] },
+      handoff,
     },
   },
   {

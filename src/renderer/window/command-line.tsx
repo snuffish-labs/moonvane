@@ -2,6 +2,7 @@
 // the status bar, with the palette's commands and the sessions as completions.
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ranked } from "../fuzzy.js";
 import { typing } from "../keys.js";
 
 /** A command the line runs: `name`, or `session <name>` for the one that takes a session. */
@@ -21,19 +22,20 @@ export interface Completion {
 }
 
 /**
- * The rows for what is typed: the commands that start with it, or, once `session ` is typed, the sessions whose name
- * holds the rest (any case).
+ * The rows for what is typed, matched fuzzily (decision 0018): the commands whose name it matches, or, once
+ * `session ` is typed, the sessions whose name the rest matches. Best first.
  */
 export function complete(commands: readonly LineCommand[], sessions: readonly string[], text: string): Completion[] {
   const [word = "", ...rest] = text.trimStart().split(" ");
   if (rest.length > 0) {
     if (word !== "session") return [];
-    const part = rest.join(" ").trim().toLowerCase();
-    return sessions.filter((s) => s.toLowerCase().includes(part)).map((s) => ({ fill: `session ${s}`, detail: "" }));
+    return ranked(sessions, rest.join(" "), (s) => s).map((s) => ({ fill: `session ${s}`, detail: "" }));
   }
-  return commands
-    .filter((c) => c.name.startsWith(word.toLowerCase()))
-    .map((c) => ({ fill: c.name, detail: c.detail, ...(c.keys ? { keys: c.keys } : {}) }));
+  return ranked(commands, word, (c) => c.name).map((c) => ({
+    fill: c.name,
+    detail: c.detail,
+    ...(c.keys ? { keys: c.keys } : {}),
+  }));
 }
 
 /** Runs the line: the command it names, else the picked row's. Returns why nothing ran, if nothing did. */
@@ -49,16 +51,21 @@ export function runLine(
   return command.run(rest.join(" ").trim());
 }
 
-/** : with no ⌘, Ctrl or Alt, outside a text field and a sheet. */
+/**
+ * : with no ⌘ or Ctrl, outside a text field and a sheet. Option may be down: some Mac layouts (Swerty) type : with
+ * it, and the key already says : (issue 311).
+ */
 const opensLine = (e: KeyboardEvent) =>
   e.key === ":" &&
-  !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) &&
+  !(e.metaKey || e.ctrlKey || e.repeat) &&
   !typing(e.target) &&
   !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
 
 /**
- * : opens the line. It listens as the key bubbles, so a : the Space leader or the hints took never gets here. Closing
- * puts focus back where it was. Returns whether the line is open, how to open it (Space :), and how to close it.
+ * : opens the line. It listens on the document as the key goes down, after the window's own capture listeners: a :
+ * the Space leader or the hints took never gets here, and no listener in the page that stops the key can keep it from
+ * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. Returns whether
+ * the line is open, how to open it (Space :), and how to close it.
  */
 export function useCommandLine(): [boolean, () => void, () => void] {
   const [open, setOpen] = useState(false);
@@ -77,8 +84,14 @@ export function useCommandLine(): [boolean, () => void, () => void] {
       e.preventDefault();
       show();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // vc hands a : from a screen frame to the window itself, where the document never sees it.
+    const onPassed = (e: KeyboardEvent) => !(e.target instanceof Node) && onKey(e);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onPassed);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onPassed);
+    };
   }, [show]);
   return [open, show, close];
 }

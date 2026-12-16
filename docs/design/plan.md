@@ -464,14 +464,15 @@ first.
 
 - ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish/kladler/issues/293)).
 - **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
-  - **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
+  - ✓ **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
     goes in `docs/handoffs/` ([#294](https://github.com/snuffish/kladler/issues/294)).
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish/kladler/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
-  - **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip: review, edit, Save only, Start ([#296](https://github.com/snuffish/kladler/issues/296)).
+  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
+    only ([#296](https://github.com/snuffish/kladler/issues/296)). Start and the next session's settings come with HO1d.
   - **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish/kladler/issues/297)).
 - **HO2 · Plans and phases.**
-  - **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
+  - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
   - **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
   - **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
 - **HO3 · The chain.**

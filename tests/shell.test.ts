@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   devOpsSyncPath,
   firstReadHost,
+  handoffHost,
   modelOf,
   modeOf,
   onWindowClose,
@@ -39,6 +40,7 @@ describe("shell.ts", () => {
   it("finds Claude's first read in the core package vc carries when packaged, else in this repository's build", () => {
     expect(firstReadHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/first-read-host.js");
     expect(firstReadHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/first-read-host.js");
+    expect(handoffHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/handoff-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {

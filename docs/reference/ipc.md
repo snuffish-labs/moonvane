@@ -60,6 +60,14 @@ sending to the page, which listens with `on`.
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:post` | ask | `pulls.post(pull, comments, vote)` | Posts your comments and vote. |
 
+## Handoffs
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
+| `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
+| `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
+
 ## History, usage and feedback
 
 | Channel | Kind | Bridge | Does |
@@ -84,7 +92,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one. |
+| `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Keyboard settings button sends "Keyboard"). |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. Settings window only. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |

@@ -1,0 +1,304 @@
+// The handoff sheet (plan M4 HO1c, board I · 2 Review the handoff): Claude writes the handoff from a fork of the
+// session (HO1a), you edit it, and Save only writes your edits over the file. Start (HO1d) saves them too, then starts
+// the next session from the handoff with the model and mode picked under Next session.
+
+import type { HandoffOutline } from "@kladler/core";
+import type { PermissionMode } from "@kladler/core/protocol";
+import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import type { WrittenHandoff } from "../../handoffs.js";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { modKey } from "../keys.js";
+import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The outline's sections, in the file's order and with its headings; lists are edited one item per line. */
+const SECTIONS: { key: keyof HandoffOutline; heading: string }[] = [
+  { key: "goal", heading: "Goal of the plan" },
+  { key: "done", heading: "Done in this phase" },
+  { key: "decisions", heading: "Decisions and why" },
+  { key: "didntWork", heading: "What didn't work" },
+  { key: "next", heading: "Next steps" },
+  { key: "readFirst", heading: "Read first" },
+  { key: "questions", heading: "Open questions" },
+];
+
+type Draft = Record<keyof HandoffOutline, string>;
+
+const draftOf = (o: HandoffOutline): Draft =>
+  Object.fromEntries(
+    SECTIONS.map(({ key }) => {
+      const v = o[key];
+      return [key, typeof v === "string" ? v : v.join("\n")];
+    }),
+  ) as Draft;
+
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** What the edited text saves as: one item per non-empty line in a list. */
+function outlineOfDraft(d: Draft): HandoffOutline {
+  return {
+    goal: d.goal.trim(),
+    done: d.done.trim(),
+    decisions: lines(d.decisions),
+    didntWork: lines(d.didntWork),
+    next: lines(d.next),
+    readFirst: lines(d.readFirst),
+    questions: lines(d.questions),
+  };
+}
+
+/** About how many tokens the handoff costs the session that reads it: some four characters a token. */
+function tokensAbout(d: Draft): string {
+  const n = Math.round(Object.values(d).join("\n").length / 4);
+  return n < 1000 ? `about ${n} tokens` : `about ${(n / 1000).toFixed(1)}k tokens`;
+}
+
+/** The file from the repository's root, as the board writes it: `docs/handoffs/checkout-rewrite/1-to-2.md`. */
+const inRepo = (file: string) => /docs[\\/]handoffs[\\/].*$/.exec(file)?.[0].replaceAll("\\", "/") ?? file;
+
+/** The next session's model and mode, as the New session sheet offers them; null keeps the user's own. */
+type Next = { model: string | null; mode: PermissionMode | null };
+
+/** Next session (board 2): the model and mode it starts with, in the folder this session ran in. */
+function NextSession(props: { next: Next; defaultModel: string | null; tokens: string; set: (next: Next) => void }) {
+  const { next, defaultModel, tokens, set } = props;
+  return (
+    <section className="kd-handoff-next" aria-labelledby="kd-handoff-next">
+      <h3 id="kd-handoff-next" className="kd-handoff-caps">
+        Next session
+      </h3>
+      <div className="kd-handoff-chips">
+        <span className="kd-select">
+          <select
+            className="kd-handoff-chip"
+            aria-label="Model"
+            value={next.model ?? ""}
+            onChange={(e) =>
+              set({ ...next, model: MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null })
+            }
+          >
+            {MODELS.map((m) => (
+              <option key={m.label} value={m.value ?? ""}>
+                {m.value === null ? (defaultModel ?? m.label) : m.label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="kd-select">
+          <select
+            className="kd-handoff-chip"
+            aria-label="Mode"
+            value={next.mode ?? ""}
+            onChange={(e) => set({ ...next, mode: MODES.find((m) => m.value === e.target.value)?.value ?? null })}
+          >
+            <option value="">Your mode</option>
+            {MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="kd-handoff-chip">Same folder</span>
+      </div>
+      <p className="kd-handoff-starts">Starts fresh with this handoff, {tokens}</p>
+    </section>
+  );
+}
+
+function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
+  const c = handoff.checks;
+  const rows: [string, string][] = [
+    ["Branch", c.branch ?? "none"],
+    ["Last commit", c.commit ?? "none"],
+    ["Uncommitted", c.uncommitted === 0 ? "none" : `${c.uncommitted} ${c.uncommitted === 1 ? "file" : "files"}`],
+    ["This session used", c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
+  ];
+  return (
+    <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
+      <h3 id="kd-handoff-checks" className="kd-handoff-caps">
+        Klådler checks and adds
+      </h3>
+      <dl className="kd-handoff-checks">
+        {rows.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="kd-sheet-note">
+        CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out.
+      </p>
+      {children}
+    </aside>
+  );
+}
+
+/**
+ * Mounted while open. `pending` is the handoff main is writing; `retry` asks for it again after a failure. Cancel (Esc)
+ * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
+ * the next session from the file and hands `onStarted` its id and first message, as the New session sheet does.
+ */
+export function HandoffSheet(props: {
+  mac: boolean;
+  pending: Promise<WrittenHandoff>;
+  retry: () => void;
+  save: (file: string, outline: HandoffOutline) => Promise<WrittenHandoff>;
+  /** Says where the edits went, once they are saved. */
+  onSaved: (text: string) => void;
+  /** The model a session starts on without a pick, in words; null while unknown. */
+  defaultModel: string | null;
+  start: (file: string, mode: PermissionMode | null, model: string | null) => Promise<{ id: string; message: string }>;
+  onStarted: (id: string, message: string) => void;
+  onClose: () => void;
+}) {
+  const { mac, pending, retry, save, onSaved, defaultModel, start, onStarted, onClose } = props;
+  const [handoff, setHandoff] = useState<WrittenHandoff | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [next, setNext] = useState<Next>({ model: null, mode: null });
+  // A second ⌘↵ while the first starts would start a second session.
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    setError(null);
+    pending.then(
+      (h) => {
+        if (gone) return;
+        setHandoff(h);
+        setDraft(draftOf(h.outline));
+      },
+      (err: unknown) => !gone && setError(`Claude couldn't write the handoff: ${errorText(err)}`),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [pending]);
+  const saveOnly = () => {
+    if (!handoff || !draft) return;
+    save(handoff.file, outlineOfDraft(draft)).then(
+      (saved) => {
+        onSaved(`Saved the handoff to ${inRepo(saved.file)}`);
+        onClose();
+      },
+      (err: unknown) => setError(`Couldn't save the handoff: ${errorText(err)}`),
+    );
+  };
+  const startNext = () => {
+    if (!handoff || !draft || starting) return;
+    setStarting(true);
+    save(handoff.file, outlineOfDraft(draft))
+      .then(() => start(handoff.file, next.mode, next.model))
+      .then(
+        ({ id, message }) => {
+          onStarted(id, message);
+          onClose();
+        },
+        (err: unknown) => {
+          setStarting(false);
+          setError(`Couldn't start the next session: ${errorText(err)}`);
+        },
+      );
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    if (!mod || e.shiftKey || e.altKey) return;
+    if (e.key.toLowerCase() === "s") saveOnly();
+    else if (e.key === "Enter") startNext();
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent
+        className="kd-sheet kd-handoff"
+        aria-label="Hand off"
+        // On the handoff, not Close: Tab goes on to its first section, and ↵ closes nothing by mistake.
+        initialFocus=".kd-handoff-main"
+        onKeyDown={onKeyDown}
+      >
+        <header className="kd-handoff-head">
+          <div className="kd-handoff-heading">
+            <h2 className="kd-handoff-title">Hand off to a new session</h2>
+            <p className="kd-sheet-note">
+              Claude wrote this from this session. Edit anything; the new session reads it as its first message.
+            </p>
+          </div>
+          <button type="button" className="kd-handoff-close" aria-label="Close" onClick={onClose}>
+            <Kbd keys="Esc" />
+          </button>
+        </header>
+        <div className="kd-handoff-body">
+          <div className="kd-handoff-main" tabIndex={-1}>
+            {handoff && draft ? (
+              <>
+                <p className="kd-handoff-file">
+                  <span>{inRepo(handoff.file)} · git-ignored</span>
+                  <span>{tokensAbout(draft)}</span>
+                </p>
+                <div className="kd-handoff-outline">
+                  {SECTIONS.map(({ key, heading }) => (
+                    <label key={key} className="kd-handoff-section">
+                      <span className="kd-handoff-caps">{heading}</span>
+                      <textarea
+                        className="kd-handoff-text"
+                        value={draft[key]}
+                        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </>
+            ) : (
+              !error && (
+                <p className="kd-sheet-note">
+                  Claude is writing the handoff from a copy of this session, which stays as it was. This takes a minute
+                  or two.
+                </p>
+              )
+            )}
+            {error && (
+              <p className="kd-sheet-note kd-sheet-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          {handoff && draft && (
+            <Checks handoff={handoff}>
+              <NextSession next={next} defaultModel={defaultModel} tokens={tokensAbout(draft)} set={setNext} />
+            </Checks>
+          )}
+        </div>
+        <footer className="kd-handoff-foot">
+          <p className="kd-sheet-note">This session stays open and in History.</p>
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          {error && !handoff ? (
+            <Button variant="secondary" onClick={retry}>
+              Try again
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!draft || starting} onClick={saveOnly}>
+                Save only
+              </Button>
+              <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!draft || starting} onClick={startNext}>
+                Start
+              </Button>
+            </>
+          )}
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}

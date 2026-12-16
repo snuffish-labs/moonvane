@@ -58,6 +58,7 @@ function win(
       onPalette={onPalette}
       onRename={onRename}
       onArchive={onArchive}
+      onHandOff={vi.fn()}
       selected="a"
       meters={null}
       setup={null}
@@ -250,6 +251,14 @@ describe("the window", () => {
     expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("opens the handoff sheet for the selected session with ⇧⌘H", () => {
+    const onHandOff = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onHandOff });
+    fireEvent.keyDown(window, { key: "H", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "h", metaKey: true });
+    expect(onHandOff).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the shortcuts sheet with ?, but not while typing or with ⌘", () => {
     const onShortcuts = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), onShortcuts);
@@ -259,6 +268,9 @@ describe("the window", () => {
     expect(onShortcuts).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
     expect(onShortcuts).toHaveBeenCalledOnce();
+    // Swerty on a Mac types ? with Option: the key says ?, so it opens the sheet too.
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true, altKey: true });
+    expect(onShortcuts).toHaveBeenCalledTimes(2);
     box.remove();
   });
 
@@ -309,6 +321,7 @@ describe("the window's normal mode", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected={selected}
         meters={null}
         setup={null}
@@ -490,6 +503,7 @@ describe("the Space leader", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -686,6 +700,7 @@ describe("hints", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -816,6 +831,7 @@ describe("the command line", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -876,6 +892,17 @@ describe("the command line", () => {
     expect(props.onSelect).toHaveBeenLastCalledWith("a");
   });
 
+  it("matches commands and sessions fuzzily, by runs and word starts, as the palette does", () => {
+    const props = lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("ny");
+    expect(document.querySelector(".kd-cmd-name")?.textContent).toBe(":needs-you");
+    typeLine("session ko");
+    expect(rows()).toEqual([":session kladler-old"]);
+    key("Enter");
+    expect(props.onSelect).toHaveBeenCalledWith("c");
+  });
+
   it("says why on ↵ when nothing runs, and Esc closes without running", () => {
     const props = lineWin();
     fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
@@ -887,6 +914,34 @@ describe("the command line", () => {
     expect(screen.getByRole("alert").textContent).toBe('No session named "nowhere"');
     key("Escape");
     expect([line(), props.onSelect.mock.calls]).toEqual([null, []]);
+  });
+
+  it("opens on : from a view that keeps its keys from bubbling, and on a : a screen passes up to the window", () => {
+    // Space : opened the line where a plain : didn't (issue 311): a listener on the way that stops the key must not
+    // keep it from the line, as it can't keep it from the leader.
+    lineWin(
+      // biome-ignore lint/a11y/noStaticElementInteractions: a stand-in for a view that handles its own keys.
+      <div onKeyDown={(e) => e.stopPropagation()}>
+        <button type="button">row</button>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "row" }), { key: ":", code: "Period", shiftKey: true });
+    expect(line()).not.toBeNull();
+    key("Escape");
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: ":", shiftKey: true }));
+    });
+    expect(line()).not.toBeNull();
+  });
+
+  it("opens on a : typed with Option, as Swerty on a Mac types it, but not with ⌘ or Ctrl", () => {
+    lineWin();
+    const from = screen.getByRole("button", { name: "elsewhere" });
+    fireEvent.keyDown(from, { key: ":", code: "Period", metaKey: true });
+    fireEvent.keyDown(from, { key: ":", code: "Period", ctrlKey: true });
+    expect(line()).toBeNull();
+    fireEvent.keyDown(from, { key: ":", code: "Period", shiftKey: true, altKey: true });
+    expect(line()).not.toBeNull();
   });
 
   it("leaves : to a text field, and Space : opens it", () => {

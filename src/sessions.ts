@@ -3,6 +3,7 @@
 
 import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
 import { hostMsgOf } from "./card-watcher.js";
+import type { HandoffLink } from "./handoffs.js";
 import type { OpenSession } from "./open-sessions.js";
 
 export type SessionInfo = {
@@ -20,6 +21,8 @@ export type SessionInfo = {
   exitCode?: number;
   /** Why it stopped, when it was not asked to: the end of its stderr. */
   error?: string;
+  /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
+  handoff?: HandoffLink;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -104,7 +107,8 @@ export class Sessions {
 
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
-   * session `resume` when given; resolves with its id once it is ready, rejects if its process ends first.
+   * session `resume` when given, and linked to the `handoff` it started from; resolves with its id once it is ready,
+   * rejects if its process ends first.
    */
   start(
     cwd: string,
@@ -112,8 +116,9 @@ export class Sessions {
     resume: string | null = null,
     title: string | null = null,
     model: string | null = null,
+    handoff: HandoffLink | null = null,
   ): Promise<string> {
-    return this.begin(cwd, { mode, model }, resume, null, title);
+    return this.begin(cwd, { mode, model }, resume, null, title, handoff);
   }
 
   /**
@@ -121,7 +126,7 @@ export class Sessions {
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
   continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin(cwd, { mode: null, model: null }, null, from, null);
+    return this.begin(cwd, { mode: null, model: null }, null, from, null, null);
   }
 
   private async begin(
@@ -130,10 +135,11 @@ export class Sessions {
     resume: string | null,
     from: string | null,
     title: string | null,
+    handoff: HandoffLink | null,
   ): Promise<string> {
     const id = String(this.nextId++);
     const entry: Entry = {
-      info: { id, cwd, state: "starting", startedAt: 0, ...titled(title) },
+      info: { id, cwd, state: "starting", startedAt: 0, ...titled(title), ...(handoff ? { handoff } : {}) },
       child: null,
       stopping: false,
       resume,
@@ -150,7 +156,19 @@ export class Sessions {
   open(): OpenSession[] {
     return [...this.entries.values()]
       .filter((e) => e.info.state !== "stopped")
-      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode, model: e.model, title: e.info.title ?? null }));
+      .map((e) => ({
+        cwd: e.info.cwd,
+        resume: e.resume,
+        mode: e.mode,
+        model: e.model,
+        title: e.info.title ?? null,
+        handoff: e.info.handoff ?? null,
+      }));
+  }
+
+  /** The Claude Code session a session goes on with; null until its first turn has made one. */
+  claudeSession(id: string): string | null {
+    return this.entry(id).resume;
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -232,7 +250,7 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd, title, task } = entry.info;
+    const { id, cwd, title, task, handoff } = entry.info;
     entry.stopping = false;
     entry.info = {
       id,
@@ -241,6 +259,7 @@ export class Sessions {
       startedAt: Date.now(),
       ...titled(title ?? null),
       ...(task === undefined ? {} : { task }),
+      ...(handoff === undefined ? {} : { handoff }),
     };
     let child: SessionProcess;
     try {

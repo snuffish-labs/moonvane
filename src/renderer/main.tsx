@@ -17,7 +17,9 @@ import "./review/review.css";
 import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
+import "./handoff/handoff.css";
 import type { SettingMsg } from "visual-companion/session-view";
+import type { WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
@@ -27,10 +29,11 @@ import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FeedbackView } from "./feedback/FeedbackView.js";
+import { HandoffSheet } from "./handoff/HandoffSheet.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
-import { modKey, shortcutGroups } from "./keys.js";
+import { modKey, type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -270,19 +273,37 @@ function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   return s ? nameOf(s.info) : `Session ${id}`;
 }
 
+/** The `?` sheet's scope for the view behind it: its keys first. */
+function scopeOf(selected: string | null, session: string | null, reviewing: boolean): ShortcutScope {
+  if (selected === NEEDS_YOU) return "Needs you";
+  if (session === null) return "Everywhere";
+  return reviewing ? "Screen and changes" : "Session";
+}
+
 /** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
 type Overlay = "shortcuts" | "palette" | null;
 
 function Overlays(props: {
   open: Overlay;
+  scope: ShortcutScope;
   onClose: () => void;
   palette: Omit<PaletteContext, "records">;
   onError: (message: string) => void;
 }) {
-  const { open, onClose, palette, onError } = props;
+  const { open, scope, onClose, palette, onError } = props;
   // Read on each open, so a key rebound in the session view shows.
   if (open === "shortcuts")
-    return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={onClose} />;
+    return (
+      <ShortcutsSheet
+        groups={shortcutGroups(mac, sessionShortcuts())}
+        scope={scope}
+        onKeyboardSettings={() => {
+          onClose();
+          palette.settings("Keyboard");
+        }}
+        onClose={onClose}
+      />
+    );
   if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
   return null;
 }
@@ -298,6 +319,59 @@ function PaletteOverlay(props: {
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** A handoff main is writing for the handoff sheet (HO1c): the session's id and main's answer to come. */
+type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
+
+/**
+ * The handoff sheet's state: Hand off (⇧⌘H) asks main for a handoff once, while no sheet is open, and Try again asks
+ * once more. Main is asked from the click, not from a render, so React's double renders never write two handoffs.
+ */
+function useHandOff() {
+  const [open, setOpen] = useState<HandingOff | null>(null);
+  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id) });
+  return {
+    open,
+    start: (id: string) => open === null && write(id),
+    retry: () => open && write(open.id),
+    close: () => setOpen(null),
+  };
+}
+
+/** The handoff sheet; nothing while no handoff is open. Saving says where the file went, at the status bar. */
+function HandOffSheet(props: {
+  handOff: ReturnType<typeof useHandOff>;
+  notice: (text: string) => void;
+  onStarted: (id: string, message: string) => void;
+}) {
+  const { open, retry, close } = props.handOff;
+  if (!open) return null;
+  return <OpenHandOff key={open.id} open={open} retry={retry} close={close} {...props} />;
+}
+
+/** The open sheet, with the default model read as it opens for Next session's model chip. */
+function OpenHandOff(props: {
+  open: HandingOff;
+  retry: () => void;
+  close: () => void;
+  notice: (text: string) => void;
+  onStarted: (id: string, message: string) => void;
+}) {
+  const defaultModel = useDefaultModel(props.notice);
+  return (
+    <HandoffSheet
+      mac={mac}
+      pending={props.open.pending}
+      retry={props.retry}
+      save={(file, outline) => bridge().handoff.save(file, outline)}
+      onSaved={props.notice}
+      defaultModel={defaultModel}
+      start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
+      onStarted={props.onStarted}
+      onClose={props.close}
+    />
+  );
+}
 
 /** The Rename sheet for the session being renamed; nothing while none is. */
 function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
@@ -464,6 +538,8 @@ function App({ views }: { views: SessionViews }) {
   // ⌘R and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => setRenaming(shown?.info ?? null);
   const onArchive = () => shown && archive(shown.info, setNotice);
+  const handOff = useHandOff();
+  const onHandOff = () => shown && handOff.start(shown.info.id);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -507,6 +583,7 @@ function App({ views }: { views: SessionViews }) {
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
       onArchive={onArchive}
+      onHandOff={onHandOff}
       notice={notice ?? connection(shown)}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       sessionMenu={
@@ -531,6 +608,7 @@ function App({ views }: { views: SessionViews }) {
             }}
             onRename={onRename}
             onArchive={onArchive}
+            onHandOff={onHandOff}
           />
         )
       }
@@ -604,9 +682,11 @@ function App({ views }: { views: SessionViews }) {
       )}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
       <Overlays
         open={overlay}
+        scope={scopeOf(selected, session, reviewing)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         palette={{
@@ -634,7 +714,7 @@ function App({ views }: { views: SessionViews }) {
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || reviewing}>
-        <PlanStrip context={shown?.usage.context} />
+        <PlanStrip mac={mac} context={shown?.usage.context} onHandOff={onHandOff} />
         <div ref={host} className="kd-window-stage" />
       </div>
     </Window>

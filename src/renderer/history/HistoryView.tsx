@@ -3,6 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
@@ -33,7 +34,7 @@ export function historyRows(
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
     const snippet = snippets.get(session.sessionId) ?? null;
-    const named = `${session.title} ${session.cwd}`.toLowerCase().includes(q);
+    const named = fuzzyMatches(q, `${session.title} ${session.cwd}`);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
   });
 }
@@ -95,6 +96,21 @@ function usePreview(history: HistoryBridge, id: string | null): Preview | null {
   return id === null ? null : (read.current.get(id) ?? null);
 }
 
+/**
+ * A stored message as the preview shows it: plain text, with the Markdown marks a reply is written in taken out
+ * (fences, headings, emphasis, inline code, link targets, quote marks), so `**bold**` reads as bold's words.
+ */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/^[ \t]*(```|~~~).*$\n?/gm, "")
+    .replace(/^[ \t]{0,3}(#{1,6}|>)[ \t]?/gm, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
+    .replace(/(^|[^\w*])[*_](?=\S)([^*_\n]*?\S)[*_](?![\w*])/g, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .trim();
+}
+
 /** A word for a POSIX shell: in single quotes, with any single quote closed, escaped and reopened. */
 const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
@@ -111,7 +127,7 @@ function BackToCli({ session }: { session: StoredSession }) {
       (err: unknown) => setSaid({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
     );
   return (
-    <div className="kd-history-cli">
+    <>
       <Button variant="quiet" onClick={() => void copy()}>
         Back to CLI
       </Button>
@@ -120,21 +136,51 @@ function BackToCli({ session }: { session: StoredSession }) {
           {said.text}
         </span>
       )}
-    </div>
+    </>
   );
 }
 
-/** The picked session's preview: how it started, where the search matched, and its last messages. */
-function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview | null; now: number }) {
+/** What the preview's buttons do to its session; `busy` while one is reopening or continuing. */
+interface PreviewActions {
+  mac: boolean;
+  busy: boolean;
+  archived: boolean;
+  open: (how: "reopen" | "continueFrom") => void;
+  archive: () => void;
+}
+
+/**
+ * The picked session's preview: its actions, how it started, where the search matched, and its last messages.
+ * The actions act on this session, so the list's rows stay one target each.
+ */
+function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: number; act: PreviewActions }) {
+  const { row, preview, now, act } = props;
   const { session, snippet } = row;
   return (
     <aside className="kd-history-preview" aria-label="Preview">
       <h2 className="kd-history-preview-title">{session.title}</h2>
-      <p className="kd-history-meta">
+      <p className="kd-history-preview-meta">
         {shortPath(session.cwd)}
         {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
       </p>
-      <BackToCli key={session.sessionId} session={session} />
+      <div className="kd-history-actions">
+        <Button variant="primary" kbd="↵" disabled={act.busy} onClick={() => act.open("reopen")}>
+          Reopen
+        </Button>
+        <Button
+          variant="secondary"
+          kbd={modKey(act.mac, "↵")}
+          disabled={act.busy}
+          onClick={() => act.open("continueFrom")}
+        >
+          Continue in a new session
+        </Button>
+        <BackToCli key={session.sessionId} session={session} />
+        <span className="kd-history-actions-gap" />
+        <Button variant="quiet" onClick={act.archive}>
+          {act.archived ? "Restore" : "Archive"}
+        </Button>
+      </div>
       {snippet && (
         <>
           <h3 className="kd-history-preview-head">Matches the search</h3>
@@ -152,7 +198,7 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
           {preview.preview.first && (
             <>
               <h3 className="kd-history-preview-head">Started with</h3>
-              <p className="kd-history-preview-text">{preview.preview.first}</p>
+              <p className="kd-history-preview-text">{plainText(preview.preview.first)}</p>
             </>
           )}
           {preview.preview.recent.length > 0 && <h3 className="kd-history-preview-head">Last messages</h3>}
@@ -161,7 +207,7 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
               // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id, and a past conversation never reorders
               <li key={i} className="kd-history-preview-line">
                 <span className="kd-history-preview-who">{line.role === "user" ? "You" : "Claude"}</span>
-                <p className="kd-history-preview-text">{line.text}</p>
+                <p className="kd-history-preview-text">{plainText(line.text)}</p>
               </li>
             ))}
           </ol>
@@ -263,7 +309,7 @@ export function screenRows(
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   return screens.flatMap((screen) => {
     const session = byId.get(screen.sessionId);
-    if (!session || (q && !`${screen.file} ${session.title}`.toLowerCase().includes(q))) return [];
+    if (!session || (q && !fuzzyMatches(q, `${screen.file} ${session.title}`))) return [];
     return [{ session, snippet: null, screen }];
   });
 }
@@ -281,7 +327,7 @@ export function decisionRows(
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   return decisions.flatMap((decision) => {
     const session = byId.get(decision.sessionId);
-    if (!session || (q && !`${decision.id} ${decision.topic} ${session.title}`.toLowerCase().includes(q))) return [];
+    if (!session || (q && !fuzzyMatches(q, `${decision.id} ${decision.topic} ${session.title}`))) return [];
     return [{ session, snippet: null, decision }];
   });
 }
@@ -411,12 +457,17 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
   }
   return (
     <>
-      <span className="kd-history-name">{session.title}</span>
-      <span className="kd-history-meta">
-        {folderName(session.cwd)}
-        {session.gitBranch && ` · ${session.gitBranch}`} · {age(session.lastModified)}
-        {countText(session.screens, "screen", "screens")}
-        {countText(session.decisions, "decision", "decisions")}
+      <span className="kd-history-line">
+        <span className="kd-history-name">{session.title}</span>
+        <span className="kd-history-meta">
+          {folderName(session.cwd)}
+          {session.gitBranch && ` · ${session.gitBranch}`}
+        </span>
+        <span className="kd-history-meta kd-history-when">
+          {age(session.lastModified)}
+          {countText(session.screens, "screen", "screens")}
+          {countText(session.decisions, "decision", "decisions")}
+        </span>
       </span>
       <span className="kd-history-path">{shortPath(session.cwd)}</span>
       {snippet && <span className="kd-history-snippet">{snippet}</span>}
@@ -458,7 +509,7 @@ export function HistoryView({
   const [chosen, setScope] = useState<Scope>("all");
   const { screens, decisions } = useRecords(history, setError);
   const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches, screens, decisions });
-  const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
+  const shown = rows.find((r) => rowKey(r) === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
@@ -504,6 +555,7 @@ export function HistoryView({
             <li
               key={rowKey(row)}
               className="kd-history-item"
+              data-picked={row === shown || undefined}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
                 e.preventDefault();
@@ -516,28 +568,30 @@ export function HistoryView({
                 data-view-focus={i === 0 || undefined}
                 disabled={reopening !== null}
                 onClick={() => void open(row.session.sessionId, "reopen")}
-                onFocus={() => setPicked(row.session.sessionId)}
-                onMouseEnter={() => setPicked(row.session.sessionId)}
+                onFocus={() => setPicked(rowKey(row))}
+                onMouseEnter={() => setPicked(rowKey(row))}
               >
                 <RowText row={row} now={now} />
                 {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}
               </button>
-              <Button
-                variant="quiet"
-                kbd={modKey(mac, "↵")}
-                disabled={reopening !== null}
-                onClick={() => void open(row.session.sessionId, "continueFrom")}
-              >
-                Continue in a new session
-              </Button>
-              <Button variant="quiet" onClick={() => archive(row.session.sessionId, scope !== "archived")}>
-                {scope === "archived" ? "Restore" : "Archive"}
-              </Button>
             </li>
           ))}
         </ul>
       </div>
-      {shown && <PreviewPane row={shown} preview={preview} now={now} />}
+      {shown && (
+        <PreviewPane
+          row={shown}
+          preview={preview}
+          now={now}
+          act={{
+            mac,
+            busy: reopening !== null,
+            archived: scope === "archived",
+            open: (how) => void open(shown.session.sessionId, how),
+            archive: () => archive(shown.session.sessionId, scope !== "archived"),
+          }}
+        />
+      )}
     </section>
   );
 }

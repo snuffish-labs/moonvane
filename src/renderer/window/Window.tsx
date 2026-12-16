@@ -4,6 +4,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
+import { ranked } from "../fuzzy.js";
 import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
@@ -63,6 +64,8 @@ interface WindowProps {
   onRename: () => void;
   /** ⌘⌫: archive the selected session. */
   onArchive: () => void;
+  /** ⇧⌘H: the handoff sheet for the selected session. */
+  onHandOff: () => void;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** The usage meters, at the sidebar's foot. */
@@ -83,16 +86,26 @@ const inDialog = (target: EventTarget | null) =>
 
 type KeyProps = Pick<
   WindowProps,
-  "sessions" | "onSelect" | "onNext" | "onNew" | "onPalette" | "review" | "onReview" | "onRename" | "onArchive"
+  | "sessions"
+  | "onSelect"
+  | "onNext"
+  | "onNew"
+  | "onPalette"
+  | "review"
+  | "onReview"
+  | "onRename"
+  | "onArchive"
+  | "onHandOff"
 >;
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive. */
+/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
   if (review === null) return undefined;
   if (key === "⇧r") return () => p.onReview(!review);
   if (key === "r") return p.onRename;
   if (key === "backspace") return p.onArchive;
+  if (key === "⇧h") return p.onHandOff;
   return undefined;
 }
 
@@ -139,12 +152,9 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
 function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
-    // The completion puts a whole name on the line, so a session of exactly that name wins over one that holds it.
-    const named = (exact: boolean) =>
-      p.sessions.find((s) =>
-        exact ? s.name.toLowerCase() === name.toLowerCase() : s.name.toLowerCase().includes(name.toLowerCase()),
-      );
-    const found = named(true) ?? named(false);
+    // The completion puts a whole name on the line, so a session of exactly that name wins over the best match.
+    const found =
+      p.sessions.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? ranked(p.sessions, name, (s) => s.name)[0];
     if (name && found) return void p.onSelect(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
@@ -304,6 +314,7 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
+    onHandOff,
     onTheme,
     onSettings,
     onFeedback,
@@ -327,6 +338,7 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
+    onHandOff,
     onTheme,
     onSettings,
     onFeedback,
@@ -357,6 +369,7 @@ export function Window(props: WindowProps) {
         onReview,
         onRename,
         onArchive,
+        onHandOff,
       });
       if (!act) return;
       e.preventDefault();
@@ -364,7 +377,20 @@ export function Window(props: WindowProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
+  }, [
+    mac,
+    sessions,
+    onSelect,
+    onNext,
+    onNew,
+    onShortcuts,
+    onPalette,
+    review,
+    onReview,
+    onRename,
+    onArchive,
+    onHandOff,
+  ]);
 
   const shown = sessions.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;

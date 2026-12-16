@@ -1,0 +1,218 @@
+// A handoff between phases (plan M4, HO1a; decision 0017): a read-only fork of the ending session fills a fixed
+// outline as data, Klådler adds what it checks itself, and the whole is kept as Markdown in the repository, where
+// the next session reads it.
+
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { assertSubscription } from "./env.js";
+import type { ReadQuery } from "./first-read.js";
+
+/** What Claude writes, to the outline on canvas page I, board 2. */
+export type HandoffOutline = {
+  goal: string;
+  done: string;
+  decisions: string[];
+  didntWork: string[];
+  next: string[];
+  readFirst: string[];
+  questions: string[];
+};
+
+/** What Klådler checks itself instead of taking Claude's word for it; null where git has none (no commit, detached). */
+export type HandoffChecks = {
+  branch: string | null;
+  commit: string | null;
+  /** Changed or untracked paths `git status` lists. */
+  uncommitted: number;
+  /** How full the ending session's context was; null when its transcript doesn't say. */
+  tokens: number | null;
+};
+
+/** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to`), the outline and the checks. */
+export type Handoff = { title: string; from: number; to: number; outline: HandoffOutline; checks: HandoffChecks };
+
+/** Main's message to the handoff's process: the Klådler session's Claude Code session, and its folder. */
+export type HandoffRequest = { cwd: string; sessionId: string };
+/** The process's one answer. */
+export type HandoffReply = { type: "written"; outline: HandoffOutline } | { type: "failed"; error: string };
+
+/** Only tools that read: the fork writes no file, so the ending session's folder stays as it was. */
+const READ_TOOLS = ["Read", "Grep", "Glob"];
+
+const list = (description: string) => ({ type: "array", description, items: { type: "string" } });
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    goal: { type: "string", description: "The goal of the whole plan, in one or two sentences." },
+    done: { type: "string", description: "What this session finished, naming files, functions and pull requests." },
+    decisions: list("Each decision this session took, with why, in one sentence each."),
+    didntWork: list("Each approach tried and dropped, and why, so the next session doesn't try it again."),
+    next: list("The next steps, in the order to do them."),
+    readFirst: list("Paths, relative to the folder, the next session should read before it starts."),
+    questions: list("Questions still open for the user or the next session."),
+  },
+  required: ["goal", "done", "decisions", "didntWork", "next", "readFirst", "questions"],
+};
+
+const PROMPT = [
+  "This session's phase of work ends here, and a fresh session will go on from a handoff you write now. It will not",
+  "see this conversation, only the handoff. Fill the outline from what happened in this session: the goal of the plan,",
+  "what was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
+  "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md, the user's",
+  "settings and plan.md. Change nothing; read a file only to check a detail.",
+].join("\n");
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+/** One line each: in the file a list item is one line, and a line can't start a section. */
+const line = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** The outline from the fork's structured result, checked where it leaves the SDK. */
+export function outlineOf(output: unknown): HandoffOutline {
+  const o = isObject(output) ? output : {};
+  const lists = ["decisions", "didntWork", "next", "readFirst", "questions"] as const;
+  if (typeof o.goal !== "string" || typeof o.done !== "string" || lists.some((k) => !Array.isArray(o[k])))
+    throw new Error("Claude's handoff came back without its outline");
+  const items = (k: (typeof lists)[number]) =>
+    (o[k] as unknown[])
+      .filter((s): s is string => typeof s === "string")
+      .map(line)
+      .filter(Boolean);
+  return {
+    goal: line(o.goal),
+    done: line(o.done),
+    decisions: items("decisions"),
+    didntWork: items("didntWork"),
+    next: items("next"),
+    readFirst: items("readFirst"),
+    questions: items("questions"),
+  };
+}
+
+/**
+ * Forks the Claude Code session `sessionId` in `cwd` and asks it for the outline; the session itself, its transcript
+ * included, stays as it was. Throws with why when the fork fails, isn't on the subscription or runs past `timeoutMs`.
+ */
+export async function writeHandoff(
+  { cwd, sessionId }: HandoffRequest,
+  cfg: { claudePath: string; env: Record<string, string | undefined>; query: ReadQuery; timeoutMs: number },
+): Promise<HandoffOutline> {
+  const abortController = new AbortController();
+  const timer = setTimeout(() => abortController.abort(), cfg.timeoutMs);
+  const options: Options = {
+    pathToClaudeCodeExecutable: cfg.claudePath,
+    env: cfg.env,
+    cwd,
+    resume: sessionId,
+    forkSession: true,
+    // The fork is not a session of its own: nothing in History, nothing to resume.
+    persistSession: false,
+    // No hook, MCP server or allow rule runs in the fork.
+    settingSources: [],
+    tools: READ_TOOLS,
+    allowedTools: READ_TOOLS,
+    // Anything not allowed above is refused, never asked: nobody is there to answer.
+    permissionMode: "dontAsk",
+    maxTurns: 20,
+    systemPrompt: { type: "preset", preset: "claude_code" },
+    outputFormat: { type: "json_schema", schema: SCHEMA },
+    abortController,
+  };
+  try {
+    for await (const msg of cfg.query({ prompt: PROMPT, options })) {
+      if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
+      if (msg.type === "result") {
+        if (msg.subtype !== "success") throw new Error(`Claude's handoff stopped: ${msg.subtype}`);
+        return outlineOf(msg.structured_output);
+      }
+    }
+  } catch (err) {
+    if (abortController.signal.aborted)
+      throw new Error(`Claude's handoff took longer than ${cfg.timeoutMs / 60_000} minutes and was stopped`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error("Claude's handoff ended without a result");
+}
+
+/** The outline's sections in the file, in order, with their headings. */
+const SECTIONS = [
+  ["goal", "Goal of the plan"],
+  ["done", "Done in this phase"],
+  ["decisions", "Decisions and why"],
+  ["didntWork", "What didn't work"],
+  ["next", "Next steps"],
+  ["readFirst", "Read first"],
+  ["questions", "Open questions"],
+] as const;
+const CHECKS = "Klådler's checks";
+const NONE = "None.";
+const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
+
+/** The handoff as Markdown, as `readHandoff` reads it back. */
+export function handoffMarkdown(h: Handoff): string {
+  const body = SECTIONS.map(([key, heading]) => {
+    const value = h.outline[key];
+    const text = typeof value === "string" ? value || NONE : value.map((s) => `- ${s}`).join("\n") || NONE;
+    return `## ${heading}\n\n${text}\n`;
+  });
+  const c = h.checks;
+  const files = c.uncommitted === 1 ? "1 file" : `${c.uncommitted} files`;
+  const checks = [
+    `- Branch: ${c.branch ?? "none"}`,
+    `- Last commit: ${c.commit ?? "none"}`,
+    `- Uncommitted: ${c.uncommitted ? files : "none"}`,
+    `- Tokens used: ${c.tokens ?? "unknown"}`,
+  ];
+  return [`# Handoff ${h.from} → ${h.to} · ${h.title}\n`, ...body, `## ${CHECKS}\n\n${checks.join("\n")}\n`].join("\n");
+}
+
+/** A handoff file read back; throws with what is missing when the file isn't one. */
+export function readHandoff(markdown: string): Handoff {
+  const [first = "", ...rest] = markdown.split("\n");
+  const title = TITLE.exec(first.trim());
+  if (!title) throw new Error("Not a handoff: the first line isn't its title");
+  const sections = new Map<string, string[]>();
+  let lines: string[] = [];
+  for (const l of rest) {
+    if (!l.startsWith("## ")) {
+      lines.push(l);
+      continue;
+    }
+    lines = [];
+    sections.set(l.slice(3).trim(), lines);
+  }
+  const section = (heading: string) => {
+    const got = sections.get(heading);
+    if (!got) throw new Error(`Not a handoff: it has no "${heading}" section`);
+    const text = got.join("\n").trim();
+    return text === NONE ? "" : text;
+  };
+  const items = (heading: string) =>
+    section(heading)
+      .split("\n")
+      .filter((l) => l.startsWith("- "))
+      .map((l) => l.slice(2).trim());
+  const outline = Object.fromEntries(
+    SECTIONS.map(([key, heading]) => [key, key === "goal" || key === "done" ? section(heading) : items(heading)]),
+  ) as HandoffOutline;
+  const check = (label: string) => {
+    const hit = items(CHECKS).find((l) => l.startsWith(`${label}: `));
+    if (hit === undefined) throw new Error(`Not a handoff: its checks don't say "${label}"`);
+    return hit.slice(label.length + 2);
+  };
+  const orNull = (v: string) => (v === "none" || v === "unknown" ? null : v);
+  const tokens = orNull(check("Tokens used"));
+  return {
+    title: (title[3] ?? "").trim(),
+    from: Number(title[1]),
+    to: Number(title[2]),
+    outline,
+    checks: {
+      branch: orNull(check("Branch")),
+      commit: orNull(check("Last commit")),
+      uncommitted: Number.parseInt(check("Uncommitted"), 10) || 0,
+      tokens: tokens === null ? null : Number(tokens),
+    },
+  };
+}

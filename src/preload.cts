@@ -157,6 +157,11 @@ const bridge: KladlerBridge = {
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
   },
+  handoff: {
+    write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),
+    save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
+    start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
+  },
   settings: {
     onChange(fn) {
       const listener = (_e: unknown, settings: Parameters<typeof fn>[0]) => fn(settings);
