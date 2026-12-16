@@ -2,7 +2,7 @@
 import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge, PastSession } from "../src/ipc.js";
+import type { HistoryBridge, PastScreen, PastSession } from "../src/ipc.js";
 import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -26,12 +26,17 @@ const sessions = [
 ];
 
 /** History's side of the preload bridge: main and Claude Code's files are across the process boundary. */
-function fakeHistory(matches: SessionMatch[] = [], listed = sessions): HistoryBridge & { searched: string[] } {
+function fakeHistory(
+  matches: SessionMatch[] = [],
+  listed = sessions,
+  screens: PastScreen[] = [],
+): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
   let archived: string[] = [];
   return {
     searched,
     list: vi.fn(async () => listed),
+    screens: vi.fn(async () => screens),
     search: vi.fn(async (query: string) => {
       searched.push(query);
       return matches;
@@ -167,15 +172,30 @@ describe("History", () => {
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
   });
 
-  it("counts each session's screens, and narrows to the sessions that showed some with Screens", async () => {
-    const withScreens = [stored(1, "Pick the onboarding layout", "/w/shop", 1, 3), ...sessions.slice(1)];
-    render(<HistoryView history={fakeHistory([], withScreens)} mac now={NOW} project={null} onReopened={vi.fn()} />);
+  it("counts each session's screens, and lists each screen under Screens to reopen its session", async () => {
+    const shop = stored(1, "Pick the onboarding layout", "/w/shop", 1, 2);
+    const shots = [
+      { sessionId: shop.sessionId, file: "checkout-v2.html", at: NOW - 3 * 3_600_000 },
+      { sessionId: shop.sessionId, file: "checkout-v1.html", at: NOW - 4 * 3_600_000 },
+      // A session Claude Code no longer lists can't be reopened, so its screen isn't shown.
+      { sessionId: "gone", file: "lost.html", at: NOW },
+    ];
+    const history = fakeHistory([], [shop, ...sessions.slice(1)], shots);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() => expect(names()).toHaveLength(2));
-    expect(screen.getByRole("button", { name: /Pick the onboarding layout/ }).textContent).toContain("1h · 3 screens");
+    expect(screen.getByRole("button", { name: /Pick the onboarding layout/ }).textContent).toContain("1h · 2 screens");
     expect(screen.getByRole("button", { name: /Tidy the dotfiles/ }).textContent).not.toContain("screen");
     fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
-    expect(names()).toEqual(["Pick the onboarding layout"]);
+    await waitFor(() => expect(names()).toEqual(["checkout-v2", "checkout-v1"]));
+    expect(screen.getByRole("button", { name: /checkout-v2/ }).textContent).toContain(
+      "Pick the onboarding layout · shop · 3h",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "V1" } });
+    expect(names()).toEqual(["checkout-v1"]);
+    fireEvent.click(screen.getByRole("button", { name: /checkout-v1/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(shop.sessionId));
     // Archived, its screens no longer count: the filter goes and History shows all.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[0] as HTMLElement);
     await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
     expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
@@ -189,8 +209,6 @@ describe("History", () => {
       "5h · 2 screens · 1 decision",
     );
     fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
-    expect(names()).toEqual(["Settle the checkout layout"]);
-    fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
     expect(names()).toEqual(["Settle the checkout layout"]);
   });
 
