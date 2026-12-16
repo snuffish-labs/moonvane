@@ -18,19 +18,16 @@ export interface HistoryRow {
 
 /**
  * The sessions History shows for `query`: all of them with no query, else those whose title or folder holds it, and
- * those whose transcript does (`matches`, from the transcript search); only `folder`'s with one. Newest first, as
- * Claude Code lists them.
+ * those whose transcript does (`matches`, from the transcript search). Newest first, as Claude Code lists them.
  */
 export function historyRows(
   sessions: readonly PastSession[],
   query: string,
   matches: readonly SessionMatch[],
-  folder: string | null,
 ): HistoryRow[] {
   const q = query.trim().toLowerCase();
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
-    if (folder !== null && session.cwd !== folder) return [];
     const snippet = snippets.get(session.sessionId) ?? null;
     const named = `${session.title} ${session.cwd}`.toLowerCase().includes(q);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
@@ -171,26 +168,29 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
 }
 
 /**
- * Which past sessions History lists: every one, those that showed screens, the last shown session's folder's, or the
- * archived ones.
+ * Which past sessions History lists: every one, those that showed screens or recorded decisions, the last shown
+ * session's folder's, or the archived ones.
  */
-type Scope = "all" | "screens" | "project" | "archived";
+type Scope = "all" | "screens" | "decisions" | "project" | "archived";
 
-/** All, and Screens, This project and Archived when there is something to show under them; nothing with All alone. */
+/** The filters History offers, in order; `title` explains one that isn't obvious. */
+const SCOPES: { value: Scope; label: string; title?: string }[] = [
+  { value: "all", label: "All" },
+  { value: "screens", label: "Screens", title: "Sessions that showed screens" },
+  { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
+  { value: "project", label: "This project" },
+  { value: "archived", label: "Archived" },
+];
+
+/** The filters with something to show under them, All always; nothing with All alone. */
 function ScopePicker(props: {
   scope: Scope;
+  offered: ReadonlySet<Scope>;
   project: string | null;
-  anyScreens: boolean;
-  anyArchived: boolean;
   onScope: (s: Scope) => void;
 }) {
-  const { scope, project, anyScreens, anyArchived, onScope } = props;
-  const options: { value: Scope; label: string; title?: string }[] = [
-    { value: "all", label: "All" },
-    ...(anyScreens ? [{ value: "screens" as const, label: "Screens", title: "Sessions that showed screens" }] : []),
-    ...(project === null ? [] : [{ value: "project" as const, label: "This project", title: shortPath(project) }]),
-    ...(anyArchived ? [{ value: "archived" as const, label: "Archived" }] : []),
-  ];
+  const { scope, offered, project, onScope } = props;
+  const options = SCOPES.filter((o) => offered.has(o.value));
   if (options.length === 1) return null;
   return (
     <RadioGroup
@@ -201,7 +201,11 @@ function ScopePicker(props: {
     >
       {options.map((o) => (
         // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-        <label key={o.value} className="kd-segment" title={o.title}>
+        <label
+          key={o.value}
+          className="kd-segment"
+          title={o.value === "project" && project !== null ? shortPath(project) : o.title}
+        >
           <Radio value={o.value} className="kd-sr-only" />
           {o.label}
         </label>
@@ -231,29 +235,38 @@ function useArchived(
   return [ids, change];
 }
 
-const showedScreens = (s: PastSession) => s.screens > 0;
+/** " · 3 screens", for a past session's line; nothing when there are none. */
+const countText = (n: number, one: string, many: string) => (n === 0 ? "" : ` · ${n} ${n === 1 ? one : many}`);
 
-/** "3 screens", for a past session's line; nothing when it showed none. */
-const screensText = (n: number) => (n === 0 ? "" : ` · ${n} ${n === 1 ? "screen" : "screens"}`);
+/** Whether a past session belongs under a filter that narrows the unarchived ones. */
+const IN_SCOPE: Partial<Record<Scope, (s: PastSession, project: string | null) => boolean>> = {
+  screens: (s) => s.screens > 0,
+  decisions: (s) => s.decisions > 0,
+  project: (s, project) => s.cwd === project,
+};
 
-/** The scope History shows, with nothing left under it showing all, and the rows it lists there. */
+/**
+ * The filters with something under them, the scope History shows (all when the chosen one has nothing left), and the
+ * rows it lists there.
+ */
 function listed(
   sessions: readonly PastSession[] | null,
   archived: ReadonlySet<string> | null,
   by: { chosen: Scope; project: string | null; query: string; matches: readonly SessionMatch[] },
-): { scope: Scope; rows: HistoryRow[] } {
+): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
   const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
-  const empty =
-    (by.chosen === "project" && by.project === null) ||
-    (by.chosen === "archived" && !archived?.size) ||
-    (by.chosen === "screens" && !live.some(showedScreens));
-  const scope = empty ? "all" : by.chosen;
-  if (!sessions) return { scope, rows: [] };
+  const offered = new Set<Scope>(["all"]);
+  for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
+    if (live.some((s) => keeps(s, by.project)) || (scope === "project" && by.project !== null)) offered.add(scope);
+  }
+  if (archived?.size) offered.add("archived");
+  const scope = offered.has(by.chosen) ? by.chosen : "all";
+  const keeps = IN_SCOPE[scope];
   const pool =
     scope === "archived"
-      ? sessions.filter((s) => archived?.has(s.sessionId))
-      : live.filter((s) => scope !== "screens" || showedScreens(s));
-  return { scope, rows: historyRows(pool, by.query, by.matches, scope === "project" ? by.project : null) };
+      ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
+      : live.filter((s) => keeps?.(s, by.project) ?? true);
+  return { offered, scope, rows: historyRows(pool, by.query, by.matches) };
 }
 
 /**
@@ -288,7 +301,7 @@ export function HistoryView({
   const matches = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState<Scope>("all");
-  const { scope, rows } = listed(sessions, archived, { chosen, project, query, matches });
+  const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches });
   const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -317,13 +330,7 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ScopePicker
-          scope={scope}
-          project={project}
-          anyScreens={sessions?.some((s) => showedScreens(s) && !archived?.has(s.sessionId)) ?? false}
-          anyArchived={(archived?.size ?? 0) > 0}
-          onScope={setScope}
-        />
+        <ScopePicker scope={scope} offered={offered} project={project} onScope={setScope} />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -357,7 +364,8 @@ export function HistoryView({
                 <span className="kd-history-meta">
                   {folderName(session.cwd)}
                   {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
-                  {screensText(session.screens)}
+                  {countText(session.screens, "screen", "screens")}
+                  {countText(session.decisions, "decision", "decisions")}
                   {reopening === session.sessionId && " · Opening…"}
                 </span>
                 <span className="kd-history-path">{shortPath(session.cwd)}</span>

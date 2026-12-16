@@ -56,8 +56,8 @@ export type ReviewBridge = {
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
 };
 
-/** A past session in History: Claude Code's record of it, and how many screens vc showed in it. */
-export type PastSession = StoredSession & { screens: number };
+/** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
+export type PastSession = StoredSession & { screens: number; decisions: number };
 
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
