@@ -19,7 +19,7 @@ import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings } from "./settings.js";
+import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -113,6 +113,7 @@ export type SettingKey =
   | "theme"
   | "textSize"
   | "dockIcon"
+  | "workingSpinner"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"
@@ -217,6 +218,8 @@ export type KladlerBridge = {
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
+  /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
+  onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
 };

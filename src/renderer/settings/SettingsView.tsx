@@ -137,6 +137,16 @@ export const SECTIONS: Section[] = [
               { value: "latte", label: "Latte" },
             ],
           },
+          {
+            key: "workingSpinner",
+            label: "Working spinner",
+            note: "Twinkle everywhere; Orbit below 16px.",
+            options: [
+              { value: "twinkle", label: "Twinkle" },
+              { value: "orbit", label: "Orbit" },
+              { value: "still", label: "Still" },
+            ],
+          },
         ],
       },
     ],
@@ -297,13 +307,13 @@ const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
+const PICKS = ["theme", "textSize", "dockIcon", "workingSpinner", "dockBounce", "openAt"] as const;
+const isPick = (key: SettingKey): key is (typeof PICKS)[number] => PICKS.some((p) => p === key);
+
 /** A row's value, or why it can't be shown. */
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
-  if (key === "theme") return { value: settings.theme };
-  if (key === "textSize") return { value: settings.textSize };
-  if (key === "dockIcon") return { value: settings.dockIcon };
-  if (key === "dockBounce") return { value: settings.dockBounce };
-  if (key === "openAt") return { value: settings.openAt };
+  // Klådler's own picks are kept as the strings the rows offer.
+  if (isPick(key)) return { value: settings[key] };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
@@ -556,53 +566,94 @@ function SettingRow({
           <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>
         )}
       </div>
-      {"value" in current && row.options === ON_OFF && (
-        <button
-          type="button"
-          role="switch"
-          className="kd-switch"
-          aria-labelledby={labelId}
-          aria-checked={value === "on"}
-          onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
-        />
-      )}
-      {"value" in current && row.key === "dockIcon" && (
-        <RadioGroup
-          className="kd-dock-tiles"
-          aria-labelledby={labelId}
-          value={value}
-          onValueChange={(v) => onPick(row.key, String(v))}
-        >
-          {row.options.map((o) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={o.value} className="kd-dock-tile">
-              <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
-              {/* Each tile draws the icon in its own theme; Auto's follows the one showing. */}
-              <span className="kd-dock-face" data-theme={o.value === "auto" ? undefined : (o.value ?? undefined)}>
-                <Spark size={34} />
-              </span>
-              {o.label}
-            </label>
-          ))}
-        </RadioGroup>
-      )}
-      {"value" in current && row.options !== ON_OFF && row.key !== "dockIcon" && (
-        <RadioGroup
-          className="kd-segmented"
-          aria-labelledby={labelId}
-          value={other ? null : (value ?? NOT_SET)}
-          onValueChange={(v) => onPick(row.key, String(v))}
-        >
-          {row.options.map((o) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={o.value ?? NOT_SET} className="kd-segment">
-              <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
-              {o.label}
-            </label>
-          ))}
-        </RadioGroup>
-      )}
+      {"value" in current && <RowControl row={row} value={value} other={other} labelId={labelId} onPick={onPick} />}
     </div>
+  );
+}
+
+/** A row's control: a switch for on or off, the board's tiles or menu where it draws one, else a segmented pick. */
+function RowControl({
+  row,
+  value,
+  other,
+  labelId,
+  onPick,
+}: {
+  row: Row;
+  value: string | null;
+  other: boolean;
+  labelId: string;
+  onPick: (key: SettingKey, value: string) => void;
+}) {
+  if (row.options === ON_OFF) {
+    return (
+      <button
+        type="button"
+        role="switch"
+        className="kd-switch"
+        aria-labelledby={labelId}
+        aria-checked={value === "on"}
+        onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
+      />
+    );
+  }
+  if (row.key === "dockIcon") {
+    return (
+      <RadioGroup
+        className="kd-dock-tiles"
+        aria-labelledby={labelId}
+        value={value}
+        onValueChange={(v) => onPick(row.key, String(v))}
+      >
+        {row.options.map((o) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={o.value} className="kd-dock-tile">
+            <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
+            {/* Each tile draws the icon in its own theme; Auto's follows the one showing. */}
+            <span className="kd-dock-face" data-theme={o.value === "auto" ? undefined : (o.value ?? undefined)}>
+              <Spark size={34} />
+            </span>
+            {o.label}
+          </label>
+        ))}
+      </RadioGroup>
+    );
+  }
+  if (row.key === "workingSpinner") {
+    return (
+      <span className="kd-settings-spinner">
+        {/* The pick, running beside its menu. */}
+        <Spark size={16} spinner={value === "orbit" ? "orbit" : value === "still" ? "none" : "twinkle"} />
+        <select
+          className="kd-settings-pick"
+          aria-labelledby={labelId}
+          value={value ?? ""}
+          onChange={(e) => onPick(row.key, e.target.value)}
+        >
+          {row.options.map((o) => (
+            <option key={o.value} value={o.value ?? ""}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    );
+  }
+  return (
+    <RadioGroup
+      className="kd-segmented"
+      aria-labelledby={labelId}
+      value={other ? null : (value ?? NOT_SET)}
+      onValueChange={(v) => onPick(row.key, String(v))}
+    >
+      {row.options.map((o) => (
+        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+        <label key={o.value ?? NOT_SET} className="kd-segment">
+          <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
+          {o.label}
+        </label>
+      ))}
+    </RadioGroup>
   );
 }
 

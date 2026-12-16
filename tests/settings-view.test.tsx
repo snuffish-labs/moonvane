@@ -112,6 +112,10 @@ describe("the Settings window", () => {
     expect(checked("Auto")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
+    const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
+    expect(spinner.value).toBe("twinkle");
+    fireEvent.change(spinner, { target: { value: "orbit" } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "orbit"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {

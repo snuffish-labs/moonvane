@@ -275,3 +275,31 @@ dl.kd-settings-rows {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* A row that picks from a list the board draws as a menu, with what it picks shown beside it. */
+.kd-settings-spinner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-settings-pick {
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-settings-pick:hover {
+  background: var(--surface-high);
+}
+.kd-settings-pick:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-settings-pick option {
+  background: var(--surface-raised);
+  color: var(--fg);
+}

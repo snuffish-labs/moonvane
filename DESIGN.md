@@ -171,7 +171,7 @@ The Spark (a soft four-point star with a small moon at its top right) is the app
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
 | Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |
 
-Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
+Settings › Appearance › Working spinner can swap Twinkle for Orbit everywhere, or for the still Spark. Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
 
 ## Base components
 

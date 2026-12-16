@@ -13,6 +13,10 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 export const DOCK_ICONS = ["auto", "mocha", "latte"] as const;
 export type DockIcon = (typeof DOCK_ICONS)[number];
 
+/** Settings › Appearance › Working spinner: Twinkle (Orbit below 16px, as DESIGN.md has it), Orbit or a still Spark. */
+export const WORKING_SPINNERS = ["twinkle", "orbit", "still"] as const;
+export type WorkingSpinner = (typeof WORKING_SPINNERS)[number];
+
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
 
@@ -30,6 +34,8 @@ export type Settings = {
   textSize: TextSize;
   /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
   dockIcon: DockIcon;
+  /** How a working session's Spark moves in the window. */
+  workingSpinner: WorkingSpinner;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -49,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
   dockIcon: "auto",
+  workingSpinner: "twinkle",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -76,6 +83,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
     dockIcon = DEFAULT_SETTINGS.dockIcon,
+    workingSpinner = DEFAULT_SETTINGS.workingSpinner,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     trustedFolders = {},
@@ -93,6 +101,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme: themeOf(theme),
     textSize: textSizeOf(textSize),
     dockIcon: dockIconOf(dockIcon),
+    workingSpinner: workingSpinnerOf(workingSpinner),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
@@ -144,6 +153,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "theme") return { theme: themeOf(value) };
   if (key === "textSize") return { textSize: textSizeOf(value) };
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
+  if (key === "workingSpinner") return { workingSpinner: workingSpinnerOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   return null;
@@ -194,6 +204,12 @@ function textSizeOf(value: unknown): TextSize {
 function dockIconOf(value: unknown): DockIcon {
   const known = DOCK_ICONS.find((i) => i === value);
   if (!known) throw new Error(`The Dock icon must be one of ${DOCK_ICONS.join(", ")}`);
+  return known;
+}
+
+function workingSpinnerOf(value: unknown): WorkingSpinner {
+  const known = WORKING_SPINNERS.find((w) => w === value);
+  if (!known) throw new Error(`The working spinner must be one of ${WORKING_SPINNERS.join(", ")}`);
   return known;
 }
 
