@@ -1,6 +1,6 @@
 // What a session changed in its folder, read from git for the review view (plan step 6a). A point in time is a
 // tree id from `snapshot`, so every review scope (this turn, since my review, the whole session) is one
-// tree-to-tree diff, and untracked files count like any other ([decision 0009](../../../docs/decisions/0009-diff-snapshots.md)).
+// tree-to-tree diff, and untracked files count like any other ([decision 0009](../docs/decisions/0009-diff-snapshots.md)).
 
 import { execFile } from "node:child_process";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
@@ -82,6 +82,28 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
   if (base.startsWith("-")) throw new Error(`Not a git revision: ${base}`);
   const now = await snapshot(cwd);
   return parseDiff(await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--find-renames", base, now, "--"]));
+}
+
+/**
+ * Where the current branch left the repository's main line: the merge base of `HEAD` with the branch `origin/HEAD`
+ * names, else a local `main` or `master`. For the Branch vs main scope.
+ */
+export async function branchBase(cwd: string): Promise<string> {
+  const mainLine = await firstRef(cwd, ["origin/HEAD", "main", "master"]);
+  if (!mainLine) throw new Error(`No main branch in ${cwd}: neither origin/HEAD, main nor master exists`);
+  return (await git(cwd, ["merge-base", "HEAD", mainLine])).trim();
+}
+
+async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {
+  for (const ref of refs) {
+    // rev-parse fails for a ref that isn't there, which is the answer here, not an error.
+    const found = await git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then(
+      () => true,
+      () => false,
+    );
+    if (found) return ref;
+  }
+  return undefined;
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
