@@ -312,12 +312,21 @@ const plans = new PlanRuns(
   (id, phase) =>
     void phasesDone
       .check(id, phase)
-      .then(
-        () =>
-          handoffs && afterPhase(id, settings.phaseEnd, handoffs, (next) => win?.webContents.send(PHASE_NEXT, next)),
-      )
-      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
+      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err))
+      // What comes next doesn't wait on the checks: they only fill the card.
+      .then(() => goOn(id, phase)),
 );
+/** The phases whose end already went on to what comes next (HO4b), as `session#phase`. */
+const phasesGoneOn = new Set<string>();
+/** After a phase's end, by Settings › Sessions' At the end of a phase; the plan's last phase keeps only its card. */
+function goOn(id: string, phase: number): Promise<void> {
+  if (!handoffs) return Promise.resolve();
+  const view = plans.view(id);
+  const last = !view?.phases.some((p) => !p.done && p.number !== phase);
+  return afterPhase({ from: id, phase, phaseEnd: settings.phaseEnd, last }, phasesGoneOn, handoffs, (step) =>
+    win?.webContents.send(PHASE_NEXT, step),
+  );
+}
 /** The last phase each session ended, with Klådler's checks, for its Phase done card. */
 const phasesDone = new PhasesDone({
   session(id) {

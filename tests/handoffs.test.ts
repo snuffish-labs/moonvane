@@ -241,20 +241,15 @@ describe("Handoffs", () => {
 
 describe("after a phase ends", () => {
   const written = { file: "/repo/docs/handoffs/checkout/2-to-3.md" };
+  const ended = (phaseEnd: "auto" | "ask" | "off", last = false) => ({ from: "2", phase: 2, phaseEnd, last });
   function fakes(fail: "write" | "start" | null = null) {
     const calls: string[] = [];
     const handoffs = {
       write: async (id: unknown) => {
         calls.push(`write ${String(id)}`);
         if (fail === "write") throw new Error("The fork stopped");
-        return {
-          ...written,
-          title: "Checkout",
-          from: 2,
-          to: 3,
-          outline,
-          checks: { branch: null, commit: null, uncommitted: 0, tests: null, pull: null, tokens: null },
-        };
+        const checks = { branch: null, commit: null, uncommitted: 0, tests: null, pull: null, tokens: null };
+        return { ...written, title: "Checkout", from: 2, to: 3, outline, checks };
       },
       start: async (file: unknown) => {
         calls.push(`start ${String(file)}`);
@@ -263,34 +258,43 @@ describe("after a phase ends", () => {
       },
     };
     const sent: unknown[] = [];
-    return { handoffs, calls, sent, send: (next: unknown) => sent.push(next) };
+    return { handoffs, calls, sent, send: (next: unknown) => sent.push(next), seen: new Set<string>() };
   }
 
-  it("on its own, writes phase N's handoff and then starts phase N+1 from it", async () => {
-    const { handoffs, calls, sent, send } = fakes();
-    await afterPhase("2", "auto", handoffs, send);
+  it("on its own, writes phase N's handoff and then starts phase N+1 from it, once per phase", async () => {
+    const { handoffs, calls, sent, send, seen } = fakes();
+    await afterPhase(ended("auto"), seen, handoffs, send);
+    // The plan file ticking the phase after Claude said it was done ends it a second time.
+    await afterPhase(ended("auto"), seen, handoffs, send);
     expect(calls).toEqual(["write 2", `start ${written.file}`]);
     expect(sent).toEqual([{ from: "2", step: "started", id: "9", message: "Go on from the handoff." }]);
   });
 
+  it("starts nothing after the plan's last phase, leaving the card", async () => {
+    const { handoffs, calls, sent, send, seen } = fakes();
+    await afterPhase(ended("auto", true), seen, handoffs, send);
+    expect(calls).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
   it("asks with the handoff sheet, writing nothing; off leaves only the card", async () => {
     const ask = fakes();
-    await afterPhase("2", "ask", ask.handoffs, ask.send);
+    await afterPhase(ended("ask"), ask.seen, ask.handoffs, ask.send);
     expect(ask.calls).toEqual([]);
     expect(ask.sent).toEqual([{ from: "2", step: "ask" }]);
     const off = fakes();
-    await afterPhase("2", "off", off.handoffs, off.send);
+    await afterPhase(ended("off"), off.seen, off.handoffs, off.send);
     expect(off.calls).toEqual([]);
     expect(off.sent).toEqual([]);
   });
 
-  it("says why when the handoff or the start fails, and starts nothing after a failed handoff", async () => {
+  it("says why the handoff or the start failed, with the handoff when it was written", async () => {
     const write = fakes("write");
-    await afterPhase("2", "auto", write.handoffs, write.send);
+    await afterPhase(ended("auto"), write.seen, write.handoffs, write.send);
     expect(write.calls).toEqual(["write 2"]);
-    expect(write.sent).toEqual([{ from: "2", step: "failed", error: "The fork stopped" }]);
+    expect(write.sent).toEqual([{ from: "2", step: "failed", error: "The fork stopped", file: null }]);
     const start = fakes("start");
-    await afterPhase("2", "auto", start.handoffs, start.send);
-    expect(start.sent).toEqual([{ from: "2", step: "failed", error: "No session could start" }]);
+    await afterPhase(ended("auto"), start.seen, start.handoffs, start.send);
+    expect(start.sent).toEqual([{ from: "2", step: "failed", error: "No session could start", file: written.file }]);
   });
 });

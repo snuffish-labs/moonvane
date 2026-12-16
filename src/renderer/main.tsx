@@ -514,12 +514,18 @@ function afterPhase(
     notice: (text: string) => void;
   },
 ): void {
-  if (next.step === "ask") to.handOff.start(next.from);
-  else if (next.step === "failed")
+  if (next.step === "ask") {
+    if (to.handOff.open)
+      to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
+    else to.handOff.start(next.from);
+  } else if (next.step === "failed") {
+    // A handoff already written opens to start from, rather than the card writing a second one.
+    const file = to.handOff.open ? null : next.file;
+    if (file) to.handOff.edit(file);
     to.notice(
-      `Couldn't start the next phase on its own: ${next.error}. The Phase done card can still write the handoff.`,
+      `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
     );
-  else {
+  } else {
     to.views.startedOnItsOwn(next.id);
     to.started(next.id, next.message);
   }
@@ -537,6 +543,11 @@ function stopOwn(
   notice: (text: string) => void,
 ): void {
   const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
+  // Edit opens the sheet after the session ends, so a sheet already open would leave neither.
+  if (edit && handOff.open) {
+    notice("Close the open handoff sheet first, then Edit.");
+    return;
+  }
   bridge()
     .archive(id)
     .then(

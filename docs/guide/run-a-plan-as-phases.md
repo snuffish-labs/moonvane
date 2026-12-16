@@ -62,7 +62,9 @@ What happens next is Settings › Sessions' **At the end of a phase**:
 - **Ask**: the handoff sheet opens, as Write the handoff does.
 - **Off**: only the card.
 
-If writing the handoff or starting the next phase fails, the status bar says why, and the card can still write it.
+The plan's last phase has nothing after it, so it keeps only the card. If writing the handoff fails, the status bar
+says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
+opens on it so you can start it from there.
 
 Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
 next phase by hand, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the

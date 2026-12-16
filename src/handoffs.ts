@@ -303,29 +303,36 @@ export class Handoffs {
 export type PhaseNext =
   | { from: string; step: "ask" }
   | { from: string; step: "started"; id: string; message: string }
-  | { from: string; step: "failed"; error: string };
+  | { from: string; step: "failed"; error: string; file: string | null };
 
 /**
- * After Klådler checked the phase window session `from` ended, as Settings' At the end of a phase says: nothing but the
- * card (off), the handoff sheet (ask), or the handoff written and the next phase started from it (auto). A handoff or
- * start that fails is sent to the page, which says so; the card stays for doing it by hand.
+ * After phase `phase` of window session `from` ended, as Settings' At the end of a phase says: nothing but the card
+ * (off), the handoff sheet (ask), or the handoff written and the next phase started from it (auto). Once per session
+ * and phase, kept in `seen`: a phase can end twice, when Claude says so and when the plan file ticks it. The plan's
+ * last phase has no next to start, so it keeps only the card. A failure is sent to the page with the handoff file when
+ * it was written, so the page can start from it rather than write another.
  */
 export async function afterPhase(
-  from: string,
-  phaseEnd: PhaseEnd,
+  ended: { from: string; phase: number; phaseEnd: PhaseEnd; last: boolean },
+  seen: Set<string>,
   handoffs: Pick<Handoffs, "write" | "start">,
   send: (next: PhaseNext) => void,
 ): Promise<void> {
-  if (phaseEnd === "off") return;
+  const { from, phase, phaseEnd, last } = ended;
+  const key = `${from}#${phase}`;
+  if (phaseEnd === "off" || seen.has(key)) return;
+  seen.add(key);
   if (phaseEnd === "ask") {
     send({ from, step: "ask" });
     return;
   }
+  if (last) return;
+  let file: string | null = null;
   try {
-    const written = await handoffs.write(from);
-    const started = await handoffs.start(written.file, null, null);
+    file = (await handoffs.write(from)).file;
+    const started = await handoffs.start(file, null, null);
     send({ from, step: "started", ...started });
   } catch (err) {
-    send({ from, step: "failed", error: err instanceof Error ? err.message : String(err) });
+    send({ from, step: "failed", error: err instanceof Error ? err.message : String(err), file });
   }
 }
