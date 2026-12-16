@@ -49,10 +49,13 @@ export function runLine(
   return command.run(rest.join(" ").trim());
 }
 
-/** : with no ⌘, Ctrl or Alt, outside a text field and a sheet. */
+/**
+ * : with no ⌘ or Ctrl, outside a text field and a sheet. Option may be down: some Mac layouts (Swerty) type : with
+ * it, and the key already says : (issue 311).
+ */
 const opensLine = (e: KeyboardEvent) =>
   e.key === ":" &&
-  !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) &&
+  !(e.metaKey || e.ctrlKey || e.repeat) &&
   !typing(e.target) &&
   !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
 

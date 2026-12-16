@@ -293,7 +293,17 @@ function Overlays(props: {
   const { open, scope, onClose, palette, onError } = props;
   // Read on each open, so a key rebound in the session view shows.
   if (open === "shortcuts")
-    return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} scope={scope} onClose={onClose} />;
+    return (
+      <ShortcutsSheet
+        groups={shortcutGroups(mac, sessionShortcuts())}
+        scope={scope}
+        onKeyboardSettings={() => {
+          onClose();
+          palette.settings("Keyboard");
+        }}
+        onClose={onClose}
+      />
+    );
   if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
   return null;
 }

@@ -15,8 +15,15 @@ const session = [
   { group: "Pane", name: "Show or hide the Live pane", keys: "L" },
 ];
 
-function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere") {
-  render(<ShortcutsSheet groups={shortcutGroups(mac, session)} scope={scope} onClose={onClose} />);
+function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onKeyboardSettings = vi.fn()) {
+  render(
+    <ShortcutsSheet
+      groups={shortcutGroups(mac, session)}
+      scope={scope}
+      onKeyboardSettings={onKeyboardSettings}
+      onClose={onClose}
+    />,
+  );
   return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 }
 
@@ -73,6 +80,8 @@ describe("the shortcuts sheet", () => {
     expect(screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
     fireEvent.change(find, { target: { value: "⇧⌘N" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home: what should Claude work on?"]);
+    fireEvent.change(find, { target: { value: "livepa" } });
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
     fireEvent.change(find, { target: { value: "zebra" } });
     expect(screen.queryAllByRole("term")).toEqual([]);
     expect(dialog.textContent).toContain("No shortcut matches “zebra”.");
@@ -84,6 +93,13 @@ describe("the shortcuts sheet", () => {
   it("opens with the search focused, so typing finds", async () => {
     const find = within(sheet()).getByRole("searchbox", { name: "Find a shortcut" });
     await waitFor(() => expect(document.activeElement).toBe(find));
+  });
+
+  it("opens Settings on its Keyboard section", () => {
+    const onKeyboardSettings = vi.fn();
+    sheet(true, vi.fn(), "Everywhere", onKeyboardSettings);
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard settings" }));
+    expect(onKeyboardSettings).toHaveBeenCalledOnce();
   });
 
   it("closes with Close", () => {

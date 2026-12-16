@@ -3,6 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
@@ -33,7 +34,7 @@ export function historyRows(
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
     const snippet = snippets.get(session.sessionId) ?? null;
-    const named = `${session.title} ${session.cwd}`.toLowerCase().includes(q);
+    const named = fuzzyMatches(q, `${session.title} ${session.cwd}`);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
   });
 }
@@ -263,7 +264,7 @@ export function screenRows(
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   return screens.flatMap((screen) => {
     const session = byId.get(screen.sessionId);
-    if (!session || (q && !`${screen.file} ${session.title}`.toLowerCase().includes(q))) return [];
+    if (!session || (q && !fuzzyMatches(q, `${screen.file} ${session.title}`))) return [];
     return [{ session, snippet: null, screen }];
   });
 }
@@ -281,7 +282,7 @@ export function decisionRows(
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   return decisions.flatMap((decision) => {
     const session = byId.get(decision.sessionId);
-    if (!session || (q && !`${decision.id} ${decision.topic} ${session.title}`.toLowerCase().includes(q))) return [];
+    if (!session || (q && !fuzzyMatches(q, `${decision.id} ${decision.topic} ${session.title}`))) return [];
     return [{ session, snippet: null, decision }];
   });
 }

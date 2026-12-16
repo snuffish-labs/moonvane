@@ -12,6 +12,7 @@ import {
   saveOptionsLayout,
   saveScreenTheme,
 } from "visual-companion/preferences";
+import { fuzzyMatches } from "../fuzzy.js";
 
 type VcRow = {
   id: string;
@@ -54,7 +55,7 @@ const ROWS: VcRow[] = [
 
 /** The rows whose label or note has `q`; all of them when `q` is empty. */
 export function vcRows(q: string): VcRow[] {
-  return ROWS.filter((r) => `${r.label} ${r.note}`.toLowerCase().includes(q));
+  return ROWS.filter((r) => fuzzyMatches(q, `${r.label} ${r.note}`));
 }
 
 export function VcPreferences({ rows }: { rows: VcRow[] }) {
