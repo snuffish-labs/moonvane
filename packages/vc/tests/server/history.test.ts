@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Contract } from "../../src/server/decisions/contract.js";
 import { buildRecord, writeRecordFiles } from "../../src/server/decisions/decision-record.js";
-import { decisionsBySession, pastScreens, screensBySession } from "../../src/server/history.js";
+import { decisionsBySession, pastDecisions, pastScreens, screensBySession } from "../../src/server/history.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "./helpers.js";
 
@@ -89,5 +89,10 @@ describe("History's decision counts", () => {
     mkdirSync(sub);
     expect(await decisionsBySession([shop, sub, blog, shop])).toEqual({ [X]: 2, [Y]: 1 });
     expect(await decisionsBySession([tempDir()])).toEqual({});
+    expect((await pastDecisions([shop, blog])).map((d) => [d.id, d.topic, d.session, d.status])).toEqual([
+      ["0002", "Cart", X, "active"],
+      ["0001", "Checkout", X, "active"],
+      ["0001", "Post", Y, "active"],
+    ]);
   });
 });

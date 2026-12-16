@@ -2,7 +2,7 @@
 import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge, PastScreen, PastSession } from "../src/ipc.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
 import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -30,6 +30,7 @@ function fakeHistory(
   matches: SessionMatch[] = [],
   listed = sessions,
   screens: PastScreen[] = [],
+  decisions: PastDecision[] = [],
 ): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
   let archived: string[] = [];
@@ -37,6 +38,7 @@ function fakeHistory(
     searched,
     list: vi.fn(async () => listed),
     screens: vi.fn(async () => screens),
+    decisions: vi.fn(async () => decisions),
     search: vi.fn(async (query: string) => {
       searched.push(query);
       return matches;
@@ -201,15 +203,28 @@ describe("History", () => {
     expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
   });
 
-  it("counts each session's decisions, and narrows to the sessions that recorded some with Decisions", async () => {
-    const recorded = [sessions[0] as PastSession, stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 1)];
-    render(<HistoryView history={fakeHistory([], recorded)} mac now={NOW} project={null} onReopened={vi.fn()} />);
+  it("counts each session's decisions, and lists each record under Decisions to reopen its session", async () => {
+    const shop = stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 2);
+    const records: PastDecision[] = [
+      { sessionId: shop.sessionId, id: "0007", topic: "Checkout", date: "2026-12-16", status: "active" },
+      { sessionId: shop.sessionId, id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" },
+    ];
+    const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(screen.getByRole("button", { name: /Settle the checkout layout/ }).textContent).toContain(
-      "5h · 2 screens · 1 decision",
+      "5h · 2 screens · 2 decisions",
     );
     fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
-    expect(names()).toEqual(["Settle the checkout layout"]);
+    await waitFor(() => expect(names()).toEqual(["0007 Checkout", "0004 Cart (superseded)"]));
+    expect(screen.getByRole("button", { name: /0007 Checkout/ }).textContent).toContain(
+      "Settle the checkout layout · shop · 2026-12-16",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
+    expect(screen.getByText("No decision matches “nothing”.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cart" } });
+    fireEvent.click(screen.getByRole("button", { name: /0004 Cart/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(shop.sessionId));
   });
 
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {

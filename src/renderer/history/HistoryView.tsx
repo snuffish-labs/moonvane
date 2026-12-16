@@ -1,7 +1,7 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
-import type { HistoryBridge, PastScreen, PastSession } from "../../ipc.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -16,6 +16,8 @@ export interface HistoryRow {
   snippet: string | null;
   /** Under Screens: the screen this row is, shown in `session`. */
   screen?: PastScreen;
+  /** Under Decisions: the decision record this row is, written in `session`. */
+  decision?: PastDecision;
 }
 
 /**
@@ -265,14 +267,52 @@ export function screenRows(
   });
 }
 
-/** The screens vc showed in past sessions, read once while History is open; none until they load. */
-function useScreens(history: HistoryBridge, onError: (message: string) => void): PastScreen[] {
+/**
+ * Decisions' rows: each decision record a past session in `sessions` wrote, newest first, those whose number, topic or
+ * session's title holds `query` when there is one.
+ */
+export function decisionRows(
+  sessions: readonly PastSession[],
+  decisions: readonly PastDecision[],
+  query: string,
+): HistoryRow[] {
+  const q = query.trim().toLowerCase();
+  const byId = new Map(sessions.map((s) => [s.sessionId, s]));
+  return decisions.flatMap((decision) => {
+    const session = byId.get(decision.sessionId);
+    if (!session || (q && !`${decision.id} ${decision.topic} ${session.title}`.toLowerCase().includes(q))) return [];
+    return [{ session, snippet: null, decision }];
+  });
+}
+
+/** The screens and decision records of past sessions, read once while History is open; none until they load. */
+function useRecords(
+  history: HistoryBridge,
+  onError: (message: string) => void,
+): { screens: PastScreen[]; decisions: PastDecision[] } {
   const [screens, setScreens] = useState<PastScreen[]>([]);
+  const [decisions, setDecisions] = useState<PastDecision[]>([]);
   useEffect(() => {
     history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`));
+    history
+      .decisions()
+      .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`));
   }, [history, onError]);
-  return screens;
+  return { screens, decisions };
 }
+
+/** What a scope's rows are, for "No … matches". */
+const NOUN: Record<Scope, string> = {
+  all: "session",
+  screens: "screen",
+  decisions: "decision",
+  project: "session",
+  archived: "session",
+};
+
+/** A row's key: its session, and the screen or decision record it is. */
+const rowKey = ({ session, screen, decision }: HistoryRow) =>
+  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""}`;
 
 /** A screen's name as History shows it: its file name without `.html`. */
 const screenName = (file: string) => file.replace(/\.html$/i, "");
@@ -290,6 +330,7 @@ function listed(
     query: string;
     matches: readonly SessionMatch[];
     screens: readonly PastScreen[];
+    decisions: readonly PastDecision[];
   },
 ): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
   const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
@@ -300,6 +341,7 @@ function listed(
   if (archived?.size) offered.add("archived");
   const scope = offered.has(by.chosen) ? by.chosen : "all";
   if (scope === "screens") return { offered, scope, rows: screenRows(live, by.screens, by.query) };
+  if (scope === "decisions") return { offered, scope, rows: decisionRows(live, by.decisions, by.query) };
   const keeps = IN_SCOPE[scope];
   const pool =
     scope === "archived"
@@ -308,18 +350,37 @@ function listed(
   return { offered, scope, rows: historyRows(pool, by.query, by.matches) };
 }
 
-/** A row's text: a past session's title and where and when it ran, or under Screens the screen and its session. */
+/** A record's own line: the screen's name, or the decision's number and topic (and why it no longer holds). */
+function RecordName({ row }: { row: HistoryRow }) {
+  const { screen, decision } = row;
+  if (screen) return <span className="kd-history-name">{screenName(screen.file)}</span>;
+  if (!decision) return null;
+  return (
+    <span className="kd-history-name">
+      {decision.id} {decision.topic}
+      {decision.status !== "active" && ` (${decision.status})`}
+    </span>
+  );
+}
+
+/**
+ * A row's text: a past session's title and where and when it ran, or under Screens and Decisions the record and the
+ * session it came from.
+ */
 function RowText({ row, now }: { row: HistoryRow; now: number }) {
-  const { session, snippet, screen } = row;
+  const { session, snippet, screen, decision } = row;
   const age = (at: number) => ageOf(Math.max(0, now - at));
-  return screen ? (
-    <>
-      <span className="kd-history-name">{screenName(screen.file)}</span>
-      <span className="kd-history-meta">
-        {session.title} · {folderName(session.cwd)} · {age(screen.at)}
-      </span>
-    </>
-  ) : (
+  if (screen || decision) {
+    return (
+      <>
+        <RecordName row={row} />
+        <span className="kd-history-meta">
+          {session.title} · {folderName(session.cwd)} · {screen ? age(screen.at) : decision?.date}
+        </span>
+      </>
+    );
+  }
+  return (
     <>
       <span className="kd-history-name">{session.title}</span>
       <span className="kd-history-meta">
@@ -366,8 +427,8 @@ export function HistoryView({
   const matches = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState<Scope>("all");
-  const screens = useScreens(history, setError);
-  const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches, screens });
+  const { screens, decisions } = useRecords(history, setError);
+  const { offered, scope, rows } = listed(sessions, archived, { chosen, project, query, matches, screens, decisions });
   const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -406,40 +467,40 @@ export function HistoryView({
         {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
         {sessions && sessions.length > 0 && rows.length === 0 && (
           <p className="kd-history-note">
-            No {scope === "screens" ? "screen" : "session"} matches “{query.trim()}”.
+            No {NOUN[scope]} matches “{query.trim()}”.
           </p>
         )}
         <ul className="kd-history-list">
-          {rows.map(({ session, snippet, screen }) => (
+          {rows.map((row) => (
             <li
-              key={screen ? `${session.sessionId} ${screen.file}` : session.sessionId}
+              key={rowKey(row)}
               className="kd-history-item"
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
                 e.preventDefault();
-                void open(session.sessionId, "continueFrom");
+                void open(row.session.sessionId, "continueFrom");
               }}
             >
               <button
                 type="button"
                 className="kd-history-row"
                 disabled={reopening !== null}
-                onClick={() => void open(session.sessionId, "reopen")}
-                onFocus={() => setPicked(session.sessionId)}
-                onMouseEnter={() => setPicked(session.sessionId)}
+                onClick={() => void open(row.session.sessionId, "reopen")}
+                onFocus={() => setPicked(row.session.sessionId)}
+                onMouseEnter={() => setPicked(row.session.sessionId)}
               >
-                <RowText row={{ session, snippet, ...(screen ? { screen } : {}) }} now={now} />
-                {reopening === session.sessionId && <span className="kd-history-meta">Opening…</span>}
+                <RowText row={row} now={now} />
+                {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}
               </button>
               <Button
                 variant="quiet"
                 kbd={modKey(mac, "↵")}
                 disabled={reopening !== null}
-                onClick={() => void open(session.sessionId, "continueFrom")}
+                onClick={() => void open(row.session.sessionId, "continueFrom")}
               >
                 Continue in a new session
               </Button>
-              <Button variant="quiet" onClick={() => archive(session.sessionId, scope !== "archived")}>
+              <Button variant="quiet" onClick={() => archive(row.session.sessionId, scope !== "archived")}>
                 {scope === "archived" ? "Restore" : "Archive"}
               </Button>
             </li>
