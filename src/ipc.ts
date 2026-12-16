@@ -6,6 +6,7 @@ import type { FileDiff } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
+import type { Settings } from "./settings.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -23,6 +24,14 @@ export type ReviewBridge = {
   diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
   /** The user sent a review: Since my review starts from the folder as it is now. */
   reviewed(sessionId: string): Promise<void>;
+};
+
+/** Klådler's own settings, for the Settings window (plan M2); main answers only that window. */
+export type SettingsBridge = {
+  /** Calls `fn` with the settings now, then after each change, until the returned function is called. */
+  onChange(fn: (settings: Settings) => void): () => void;
+  /** Saves one setting; rejects when main doesn't know the setting or its value. */
+  set<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void>;
 };
 
 export type KladlerBridge = {
@@ -43,4 +52,5 @@ export type KladlerBridge = {
   recentFolders(): Promise<RecentFolder[]>;
   needsYou: NeedsYouBridge;
   review: ReviewBridge;
+  settings: SettingsBridge;
 };

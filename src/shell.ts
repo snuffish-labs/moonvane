@@ -65,6 +65,9 @@ export function modeOf(mode: unknown): PermissionMode | null {
 /** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;
+const SETTINGS_PATH = "/settings.html";
+/** The Settings window's page (plan M2), a second entry of the same build. */
+export const SETTINGS_URL = `${PAGE_ORIGIN}${SETTINGS_PATH}`;
 
 /**
  * The page's policy, as vc's own server sends it, but its frames are any loopback port: vc's screens and the Live
@@ -95,7 +98,8 @@ export function pageFile(webDist: string, url: string): { path: string; type: st
   }
   if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
   const [, name] = /^\/assets\/(\w[\w.-]*)$/.exec(u.pathname) ?? [];
-  const path = u.pathname === "/" ? join(webDist, "index.html") : name ? join(webDist, "assets", name) : null;
+  const page = u.pathname === "/" ? "index.html" : u.pathname === SETTINGS_PATH ? "settings.html" : null;
+  const path = page ? join(webDist, page) : name ? join(webDist, "assets", name) : null;
   const type = path ? PAGE_TYPES[extname(path)] : undefined;
   return path && type ? { path, type } : null;
 }

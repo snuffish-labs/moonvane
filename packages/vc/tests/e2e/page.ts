@@ -70,7 +70,11 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     },
     // Main's one session, which is the Hub's; vc's tests start no others.
     sessions(fn) { fn([{ id: "1", cwd: ${JSON.stringify(hub.context.cwd)}, state: "running", startedAt: Date.now() }]); return () => {}; },
-    // The Review tab's diff from main; vc's tests don't open it.
+    // The New session sheet: its one recent folder is the Hub's, and "starting" it gives back the Hub's session.
+    recentFolders: async () => [{ path: ${JSON.stringify(hub.context.cwd)}, name: "project", lastUsed: Date.now() }],
+    pickFolder: async () => null,
+    start: async () => "1",
+    // The Review tab's diff from main and its review point.
     review: { diff: async () => [], reviewed: async () => undefined },
     // Main's Needs you queue across sessions; vc's tests answer cards in the session's own chat.
     needsYou: { onQueue(fn) { fn([]); return () => {}; }, answer: async () => false, next: async () => null },

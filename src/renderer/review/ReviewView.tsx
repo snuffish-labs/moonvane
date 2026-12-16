@@ -7,6 +7,7 @@ import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { familyOf, tokenize } from "./syntax.js";
 
@@ -96,13 +97,27 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
     );
   };
 
+  const files = loaded.state === "ready" ? loaded.files : [];
+
+  // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
+  const markWithKey = (target: Element) => {
+    const path = target.closest(".kd-review-file")?.getAttribute("aria-label");
+    const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
+    if (file) toggle(file);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
+    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    if (plain && e.key.toLowerCase() === "v" && !(e.target instanceof HTMLTextAreaElement)) {
+      e.preventDefault();
+      markWithKey(e.target as Element);
+      return;
+    }
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
     finish(e.shiftKey ? "changes" : "approve");
   };
 
-  const files = loaded.state === "ready" ? loaded.files : [];
   const seen = files.filter((f) => isViewed(viewed, f)).length;
   return (
     <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
@@ -123,7 +138,7 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
         </fieldset>
         {loaded.state === "ready" && files.length > 0 && (
           <span className="kd-review-count">
-            {seen} of {files.length} viewed
+            {seen} of {files.length} viewed <Kbd keys="V" />
           </span>
         )}
       </header>
