@@ -177,6 +177,9 @@ changed.
 ### 5. Starting a session
 
 - ⌘N sheet and the trust prompt for a folder with hooks.
+  ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
+  servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
+  settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
 
 ### 6. Reviewing Claude's changes
 

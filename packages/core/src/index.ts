@@ -29,6 +29,7 @@ export {
   STRIPPED_CREDENTIALS,
 } from "./env.js";
 export type { Feature } from "./feature.js";
+export { folderSettings } from "./folder-settings.js";
 export {
   findInTranscript,
   historyMessages,
@@ -51,6 +52,7 @@ export type {
   Card,
   CardAnswer,
   EffortLevel,
+  FolderSettings,
   HostMsg,
   ImageInput,
   MainMsg,

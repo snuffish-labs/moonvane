@@ -14,7 +14,16 @@ export type ApprovalCard = {
   rule: string | null;
 };
 export type QuestionCard = { id: string; kind: "question"; questions: Question[] };
-export type TrustCard = { id: string; kind: "trust"; cwd: string };
+/** What a folder's project settings would load (core's `folderSettings`), shown on the trust card. */
+export type FolderSettings = {
+  /** Project files present, relative to the folder: settings, `.mcp.json`, CLAUDE.md, skills, agents, commands. */
+  files: string[];
+  hooks: { event: string; matcher: string | null; command: string }[];
+  mcpServers: { name: string; run: string }[];
+  /** Settings files that are there but could not be read, with why. */
+  unreadable: string[];
+};
+export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
 export type Card = ApprovalCard | QuestionCard | TrustCard;
 
 export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
