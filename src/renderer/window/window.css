@@ -129,7 +129,8 @@ body,
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-window-stage {
+.kd-window-stage,
+.kd-window-review {
   height: 100%;
 }
 

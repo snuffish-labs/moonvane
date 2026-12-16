@@ -414,12 +414,12 @@ function setMenu(): void {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" },
       { role: "editMenu" },
-      // The View menu without Reset Zoom: its ⌘0 (Ctrl0) opens Needs you, and a menu's key wins over the page's.
+      // The View menu without Reset Zoom and Force Reload: their ⌘0 and ⇧⌘R (Ctrl elsewhere) open Needs you and the
+      // Review tab, and a menu's key wins over the page's.
       {
         label: "View",
         submenu: [
           { role: "reload" },
-          { role: "forceReload" },
           { role: "toggleDevTools" },
           { type: "separator" },
           { role: "zoomIn" },
