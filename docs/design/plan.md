@@ -276,6 +276,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       itself and the file that sets them, found by the search.
     - ✓ **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`; Not set leaves it
       to the project's shared settings, then your defaults.
+    - Visual Companion waits: none of its board's rows (docked or floating inspector, how many screens are kept, phone
+      preview, decisions on screens) has a vc option behind it yet, and the phone layout retires (page G). Each row
+      comes with the vc feature it sets. Projects' Accent, first message and Azure DevOps project wait the same way.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
