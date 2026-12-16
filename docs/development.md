@@ -16,7 +16,9 @@ the why and the order.
 6. **Check it.** `npm run check` locally. For anything visible: a side-by-side of the canvas board and the build in
    Mocha and Latte at 1440×900, filled with the board's own example data so the two can be compared line by line,
    and keyboard-only use of what you added. `npm run build && npm run compare` writes them to
-   `dist/screenshots/compare` for the views the main window shows; add your view's board there when it can. Every difference you see is either fixed or listed under *Follow-ups*.
+   `dist/screenshots/compare` for the views the main window shows (tests/visual/compare.visual.test.ts) and for the
+   session view (vc's e2e `compare-session`, on vc's real server; it needs `npm run vc:build` too); add your view's board
+   there when it can. Every difference you see is either fixed or listed under *Follow-ups*.
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` on the
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
