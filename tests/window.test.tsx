@@ -80,6 +80,39 @@ function win(
   return onSelect;
 }
 
+/** The window showing `selected`, with `view` as its main region's content and `vim` as Settings › Vim. */
+function shown(selected: string, view: ReactNode, vim = VIM) {
+  return (
+    <Window
+      mac={true}
+      sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+      waiting={0}
+      pulls={0}
+      review={null}
+      onReview={vi.fn()}
+      onNext={vi.fn()}
+      onNew={vi.fn()}
+      onShortcuts={vi.fn()}
+      onPalette={vi.fn()}
+      onRename={vi.fn()}
+      onArchive={vi.fn()}
+      selected={selected}
+      meters={null}
+      setup={null}
+      banner={null}
+      onSelect={vi.fn()}
+      onTheme={vi.fn()}
+      onSettings={vi.fn()}
+      onFeedback={vi.fn()}
+      onDropFolder={vi.fn()}
+      notice={null}
+      vim={vim}
+    >
+      {view}
+    </Window>
+  );
+}
+
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
@@ -297,38 +330,6 @@ describe("the window", () => {
 });
 
 describe("the window's normal mode", () => {
-  /** The window showing `selected`, with `view` as its main region's content. */
-  function shown(selected: string, view: ReactNode) {
-    return (
-      <Window
-        mac={true}
-        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
-        waiting={0}
-        pulls={0}
-        review={null}
-        onReview={vi.fn()}
-        onNext={vi.fn()}
-        onNew={vi.fn()}
-        onShortcuts={vi.fn()}
-        onPalette={vi.fn()}
-        onRename={vi.fn()}
-        onArchive={vi.fn()}
-        selected={selected}
-        meters={null}
-        setup={null}
-        banner={null}
-        onSelect={vi.fn()}
-        onTheme={vi.fn()}
-        onSettings={vi.fn()}
-        onFeedback={vi.fn()}
-        onDropFolder={vi.fn()}
-        notice={null}
-        vim={VIM}
-      >
-        {view}
-      </Window>
-    );
-  }
   const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
 
   it("puts focus in the view you pick: its target, else the view itself", () => {
@@ -986,6 +987,15 @@ describe("Settings › Vim in the window", () => {
     withVim({ hintLetters: "alphabet" });
     press("f", screen.getByRole("main"));
     expect(labels().slice(0, 4)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("keeps a Space typed while hints show from the leader after the hint letters change", () => {
+    const { rerender } = render(shown("a", null));
+    rerender(shown("a", null, { ...VIM, hintLetters: "alphabet" }));
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 2)).toEqual(["a", "b"]);
+    press(" ");
+    expect([labels(), screen.queryByRole("dialog", { name: "Space: what comes next" })]).toEqual([[], null]);
   });
 
   it("stops at a list's ends, or wraps past them with Wrap at the ends", () => {

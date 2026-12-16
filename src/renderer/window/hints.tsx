@@ -74,6 +74,9 @@ const opensHints = (e: KeyboardEvent) =>
 export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | null; typed: string } {
   const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });
   const now = useRef(state);
+  // Read through a ref, so the listeners stay added once, ahead of the leader's, when Settings › Vim changes.
+  const settings = useRef({ on, letters });
+  settings.current = { on, letters };
   useEffect(() => {
     const set = (next: { hints: Hint[] | null; typed: string }) => {
       now.current = next;
@@ -81,9 +84,9 @@ export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | n
     };
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
-      if (!on || now.current.hints || !opensHints(e)) return;
+      if (!settings.current.on || now.current.hints || !opensHints(e)) return;
       const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.closest("[hidden]") === null);
-      const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[letters]);
+      const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
       if (hints.length === 0) return;
       e.preventDefault();
       set({ hints, typed: "" });
@@ -114,7 +117,7 @@ export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | n
       window.removeEventListener("wheel", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [on, letters]);
+  }, []);
   return state;
 }
 
