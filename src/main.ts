@@ -1022,26 +1022,34 @@ app.on("before-quit", (e) => {
 app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => {
     w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-    // A load drops inserted styles, so each page takes the density again.
-    densityStyles.delete(w.webContents);
+    // A load drops inserted styles, so each page takes the density again once any earlier insert has settled.
+    const pending = densityStyles.get(w.webContents) ?? Promise.resolve(null);
+    densityStyles.set(
+      w.webContents,
+      pending.then(() => null),
+    );
     applyDensity(w.webContents);
   });
   reduceMotion(w.webContents);
 });
 
-/** The style each window got for Settings' Density, to take it out again when the density changes. */
-const densityStyles = new WeakMap<Electron.WebContents, string>();
+/** The style each window got for Settings' Density (its key once inserted), to take it out when the density changes. */
+const densityStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
 
+/** Chained per window, so a quick Compact then Comfortable never leaves the first insert behind. */
 function applyDensity(contents: Electron.WebContents): void {
-  const old = densityStyles.get(contents);
-  densityStyles.delete(contents);
-  if (old) contents.removeInsertedCSS(old).catch((err: unknown) => log.error("removing the density", err));
-  const css = densityCss(settings.density);
-  if (!css) return;
-  contents
-    .insertCSS(css)
-    .then((key) => densityStyles.set(contents, key))
-    .catch((err: unknown) => log.error("setting the density", err));
+  const before = densityStyles.get(contents) ?? Promise.resolve(null);
+  const next = before
+    .then(async (old) => {
+      if (old) await contents.removeInsertedCSS(old);
+      const css = densityCss(settings.density);
+      return css ? contents.insertCSS(css) : null;
+    })
+    .catch((err: unknown) => {
+      log.error("setting the density", err);
+      return null;
+    });
+  densityStyles.set(contents, next);
 }
 
 /**
