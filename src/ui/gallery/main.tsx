@@ -483,6 +483,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        setup={null}
         meters={
           <UsageMeters
             sessions={usageSample}

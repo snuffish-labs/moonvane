@@ -23,6 +23,7 @@ const bridge: KladlerBridge = {
   archive: (id) => ipcRenderer.invoke("session:archive", id),
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
+  setupChecks: () => ipcRenderer.invoke("setup:checks"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
   needsYou: {
     onQueue(fn) {
