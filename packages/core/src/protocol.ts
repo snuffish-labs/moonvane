@@ -45,7 +45,9 @@ export type HostMsg =
   | { type: "ready" }
   | { type: "session"; id: string }
   | { type: "turn" }
-  | { type: "trust"; cwd: string; fingerprint: string };
+  | { type: "trust"; cwd: string; fingerprint: string }
+  /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
+  | { type: "spent"; usd: number };
 /**
  * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.

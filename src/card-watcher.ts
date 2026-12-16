@@ -18,6 +18,11 @@ export type CardEvents = {
   count?(n: number): void;
 };
 
+/** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
+function spentOf(usd: unknown): HostMsg | null {
+  return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -28,6 +33,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (m.type === "ready") return { type: "ready" };
   if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
   if (m.type === "turn") return { type: "turn" };
+  if (m.type === "spent") return spentOf(m.usd);
   if (m.type === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
     return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
   }

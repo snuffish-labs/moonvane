@@ -78,10 +78,16 @@ export function connectTab(hub: Hub, port: TabPort): void {
  * hidden or closed. The card broker checks each answer, as it does a browser tab's.
  */
 export function connectHostPort(hub: Hub, port: HostPort): void {
+  // The session's cost so far, as last told to main. It only drops when a new agent starts from nothing.
+  let reported = 0;
   const client: Client = {
     send: (msg) => {
       const out = hostMsgOf(msg);
       if (out) port.postMessage(out);
+      if (msg.type !== "usage" || msg.usage.costUsd === reported) return;
+      const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
+      reported = msg.usage.costUsd;
+      if (usd > 0) port.postMessage({ type: "spent", usd });
     },
   };
   hub.connect(client);

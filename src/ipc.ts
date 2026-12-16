@@ -8,6 +8,7 @@ import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { Settings } from "./settings.js";
+import type { DaySpend } from "./spend.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -80,5 +81,7 @@ export type KladlerBridge = {
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;
+  /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
+  spendByDay(): Promise<DaySpend[]>;
   settings: SettingsBridge;
 };
