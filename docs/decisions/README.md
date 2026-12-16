@@ -1,0 +1,30 @@
+# Decisions
+
+One record per engineering choice someone could reasonably question, numbered in the order they were made. A record
+is never edited to say something else; a new one supersedes it and says so. Design choices for views are logged at
+the end of the [design base](../design/README.md#decisions-log) instead. How to write one is in the
+[style guide](../style.md#kinds-of-page).
+
+| Record | Status | Date |
+| --- | --- | --- |
+| [0001. The development foundation: rules, checks and the life cycle of a change](0001-development-foundation.md) | Approved | 2026-12-15 |
+| [0002. Klådler orchestrates every session; vc is a feature](0002-kladler-orchestrates.md) | Approved | 2026-12-15 |
+| [0003. The tech stack](0003-tech-stack.md) | Approved; its "no UI kit" part superseded by 0004 | 2026-12-15 |
+| [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
+| [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
+| [0006. Klådler's own profile folder on Linux](0006-linux-profile-folder.md) | Accepted | 2026-12-15 |
+| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted | 2026-12-15 |
+| [0008. Klådler serves vc's page, and how the Live pane trusts it](0008-page-from-kladler.md) | Accepted | 2026-12-15 |
+| [0009. The review diff compares git trees, snapshotted with a spare index](0009-diff-snapshots.md) | Accepted | 2026-12-16 |
+| [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Accepted | 2026-12-16 |
+| [0011. "Remember for this folder" holds to a fingerprint of what the folder can run](0011-remembered-trust.md) | Accepted | 2026-12-16 |
+| [0012. Claude's first read of a teammate's PR runs in Klådler's own clone](0012-pr-clones.md) | Accepted | 2026-12-16 |
+| [0013. The canvas wins on look; every UI PR shows mockup and build side by side](0013-build-what-the-board-shows.md) | Accepted | 2026-12-16 |
+| [0014. Feedback goes to a local folder and a GitHub issue](0014-feedback-goes-to-a-folder-and-an-issue.md) | Accepted | 2026-12-16 |
+| [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted | 2026-12-16 |
+
+## Adding a record
+
+Take the next number, copy the shape of the latest record (Status, Date, then Context, Decision and Consequences),
+add a row here, and link the record from the pages it changes. `npm run lint:docs` fails if a record is missing
+from this table.

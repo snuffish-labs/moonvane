@@ -10,7 +10,7 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 | Tutorial | "Show me how to start." | The [README](../README.md): run Klådler from source or install a build. |
 | How-to | "How do I do this?" | [Development](development.md): how a change gets from the plan to `main`. [Board renders](design/boards/README.md): render a board again. |
 | Reference | "What exactly is this?" | [Architecture › Pieces](architecture.md#pieces): each process, file, setting and IPC channel. [DESIGN.md](../DESIGN.md): tokens and components. [AGENTS.md](../AGENTS.md): the rules for a change. |
-| Explanation | "Why is it like this?" | [Architecture](architecture.md): the processes and why main holds a tab. [Decisions](decisions/): one record per choice someone could question. |
+| Explanation | "Why is it like this?" | [Architecture](architecture.md): the processes and why main holds a tab. [Decisions](decisions/README.md): one record per choice someone could question, with its status. |
 | Spec and plan | "What must it do, and in what order?" | [Design base](design/README.md): every view and what it must do. [Build plan](design/plan.md): the milestones and steps. |
 
 ## By reader

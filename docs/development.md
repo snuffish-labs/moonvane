@@ -47,7 +47,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `verbatimModuleSyntax` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`: [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) (`.markdownlint-cli2.jsonc`) and `scripts/check-docs.ts`, in its own job on every pull request, prose-only ones too | Markdown that breaks the [style](style.md) rules, a relative link or `#heading` that doesn't exist, an `npm run` script no `package.json` defines |
+| Docs | `npm run lint:docs`: [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) (`.markdownlint-cli2.jsonc`) and `scripts/check-docs.ts`, in its own job on every pull request, prose-only ones too | Markdown that breaks the [style](style.md) rules, a relative link or `#heading` that doesn't exist, an `npm run` script no `package.json` defines, a page under `docs/` its folder's `README.md` doesn't link |
 | Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
 | App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc | The window doesn't open on vc's loopback page, or the page can reach Node |

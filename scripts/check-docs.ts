@@ -1,9 +1,10 @@
 // Fails when the docs point at something that isn't there: a relative link to a missing file, a `#heading` no page
-// has, or an `npm run` script no package.json defines (decision 0015). Prints one line per problem.
+// has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
+// an index can't fall behind (decision 0015). Prints one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { basename, dirname, join, normalize } from "node:path";
 
 /** GitHub's id for a heading: its text lowercased, punctuation dropped, spaces as hyphens. */
 function slug(heading: string): string {
@@ -75,6 +76,20 @@ function scriptProblems(file: string, markdown: string, scripts: Set<string>): s
     .map((name) => `${file}: names \`npm run ${name}\`, which no package.json defines`);
 }
 
+/** Under `docs/`, a folder's README.md is its index, so it links every page beside it. */
+function indexProblems(root: string, files: readonly string[]): string[] {
+  const indexes = new Set(files.filter((file) => file.startsWith("docs/") && basename(file) === "README.md"));
+  return files
+    .filter((file) => basename(file) !== "README.md")
+    .flatMap((file) => {
+      const index = join(dirname(file), "README.md");
+      if (!indexes.has(index)) return [];
+      const page = basename(file);
+      const links = withoutCode(readFileSync(join(root, index), "utf8"));
+      return links.includes(`](${page})`) || links.includes(`](${page}#`) ? [] : [`${index}: doesn't link ${page}`];
+    });
+}
+
 /** Problems in `files` (Markdown, relative to `root`), checked against the scripts in `packageFiles`. */
 export function docProblems(root: string, files: readonly string[], packageFiles: readonly string[]): string[] {
   const scripts = scriptNames(root, packageFiles);
@@ -84,10 +99,11 @@ export function docProblems(root: string, files: readonly string[], packageFiles
     ids.set(file, found);
     return found;
   };
-  return files.flatMap((file) => {
+  const pageProblems = files.flatMap((file) => {
     const markdown = readFileSync(join(root, file), "utf8");
     return [...linkProblems(root, file, markdown, idsOf), ...scriptProblems(file, markdown, scripts)];
   });
+  return [...pageProblems, ...indexProblems(root, files)];
 }
 
 if (import.meta.main) {
