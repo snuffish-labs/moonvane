@@ -553,12 +553,24 @@ describe("the built app, launched again", () => {
     const file = join(home, ".config", "kladler", "settings.json");
     const picked = { openAt: "home", textSize: "large", reduceMotion: "on" };
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...picked }, null, 2));
+    const launched = performance.now();
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
     const page = await app.firstWindow();
+    const shown = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some((w) => w.webContents.getURL() === "app://kladler/" && w.isVisible()),
+      );
+    await expect.poll(shown, { timeout: 30_000, interval: 10 }).toBe(true);
+    const windowShown = performance.now() - launched;
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
     await expect
-      .poll(list, { timeout: 30_000 })
+      .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
+    const sessionsReady = performance.now() - launched;
+    // Straight to stdout: Vitest hides a passing test's console, and CI's log should show these.
+    process.stdout.write(
+      `Startup: window shown in ${Math.round(windowShown)} ms, resumed sessions ready in ${Math.round(sessionsReady)} ms\n`,
+    );
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
@@ -571,6 +583,9 @@ describe("the built app, launched again", () => {
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
+    // About 8 times what a launch takes here and 4 times CI's, so only a real slowdown fails it.
+    expect(windowShown).toBeLessThan(5_000);
+    expect(sessionsReady).toBeLessThan(8_000);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
