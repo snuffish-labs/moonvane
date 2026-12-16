@@ -276,7 +276,7 @@ describe("the built app", () => {
     // The file each section saves to, as the boards name it: the home folder shown as ~.
     await settings.getByText("Saved as you change · ~/.config/kladler/settings.json").waitFor();
     // Launch at login reads the system; a development build refuses to register the bare Electron binary.
-    await settings.getByText("On", { exact: true }).click();
+    await settings.getByRole("switch", { name: "Launch at login" }).click();
     await settings
       .getByRole("alert")
       .getByText(/only in the installed app/)
@@ -326,20 +326,22 @@ describe("the built app", () => {
     // Keyboard › off lets go of ⌥⌘J for other apps; on takes it back.
     const held = () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"));
     await settings.getByRole("button", { name: "Keyboard" }).click();
-    await settings.getByText("Off", { exact: true }).click();
+    const jump = settings.getByRole("switch", { name: "Next waiting card from any app" });
+    await jump.click();
     await expect.poll(held).toBe(false);
     expect(readFileSync(file, "utf8")).toContain('"systemJump": false');
-    await settings.getByText("On", { exact: true }).click();
+    await jump.click();
     await expect.poll(held).toBe(true);
     // Needs you & alerts: the trust card waits, so the badge counts it until the badge is turned off.
     await settings.getByRole("button", { name: "Needs you & alerts" }).click();
     const badge = () => app.evaluate(({ app }) => app.getBadgeCount());
     const before = await badge();
     expect(before).toBeGreaterThan(0);
-    await settings.getByText("Off", { exact: true }).nth(1).click();
+    const dockBadge = settings.getByRole("switch", { name: "Badge on the app icon" });
+    await dockBadge.click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBadge": false');
     await expect.poll(badge).toBe(0);
-    await settings.getByText("On", { exact: true }).nth(1).click();
+    await dockBadge.click();
     await expect.poll(badge).toBe(before);
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
     await expect(page.evaluate("kladler.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);

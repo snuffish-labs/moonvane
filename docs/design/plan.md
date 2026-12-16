@@ -169,7 +169,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
     Accent, Density and Code font (these three need DESIGN.md's tokens to grow first).
   - [ ] **MM6c. General:** Launch at login ✓, Open at launch; the `kladler` command, updates and language wait for
     their features.
-  - [ ] **MM6d. Needs you & alerts and Accounts** as their boards: the rows whose features exist (what counts, the
+  - [ ] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account).
   - Visual Companion's section waits for vc's options, as S5 says.
 - ✓ **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo (`docs/design/boards`), a

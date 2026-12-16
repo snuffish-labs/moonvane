@@ -45,6 +45,7 @@ function view(
   return onChange;
 }
 
+const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked") === "true";
 const checked = (name: string) =>
   screen.getAllByRole("radio", { name }).map((r) => r.getAttribute("aria-checked") === "true");
 
@@ -91,8 +92,8 @@ describe("the Settings window", () => {
   it("opens at General, where Launch at login shows what the system does", async () => {
     const onChange = view(undefined, { ...snapshot, launchAtLogin: true });
     expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeTruthy();
-    expect(checked("On")).toEqual([true]);
-    fireEvent.click(screen.getByText("Off"));
+    expect(on("Launch at login")).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Launch at login" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("launchAtLogin", "off"));
   });
 
@@ -114,8 +115,7 @@ describe("the Settings window", () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
     expect(checked("80%")).toEqual([true]);
-    // The Usage group's Off comes after the three switches' Offs.
-    fireEvent.click(screen.getAllByText("Off")[3] as HTMLElement);
+    fireEvent.click(screen.getByText("Off"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
     fireEvent.click(screen.getByText("90%"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
@@ -212,8 +212,8 @@ describe("the Settings window", () => {
       { ...snapshot, systemJump: false },
     );
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    expect(checked("Off")).toEqual([true]);
-    fireEvent.click(screen.getByText("On"));
+    expect(on("Next waiting card from any app")).toBe(false);
+    fireEvent.click(screen.getByRole("switch", { name: "Next waiting card from any app" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "on"));
     const everywhere = screen.getByLabelText("Everywhere");
     expect(everywhere.textContent).toContain("Show History");
@@ -226,10 +226,14 @@ describe("the Settings window", () => {
       { ...snapshot, dockBadge: false },
     );
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
-    expect(checked("On")).toEqual([true, false, true]);
-    fireEvent.click(screen.getAllByText("Off")[2] as HTMLElement);
+    expect(["Notifications", "Badge on the app icon", "Status ring in the menu bar"].map(on)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    fireEvent.click(screen.getByRole("switch", { name: "Status ring in the menu bar" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("statusRing", "off"));
-    fireEvent.click(screen.getAllByText("On")[1] as HTMLElement);
+    fireEvent.click(screen.getByRole("switch", { name: "Badge on the app icon" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBadge", "on"));
   });
 

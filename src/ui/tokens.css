@@ -136,6 +136,8 @@
   --composer-h: 160px; /* the message box before it scrolls */
   --menu-h: 260px; /* the slash command menu before it scrolls */
   --preview-h: 160px; /* a question option's preview frame */
+  --switch-w: 32px; /* an on/off switch */
+  --switch-h: 18px;
 
   /* Shape */
   --radius-0: 0;
