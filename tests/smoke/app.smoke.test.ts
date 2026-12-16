@@ -85,6 +85,24 @@ describe("the built app", () => {
     expect(sockets).toEqual([]);
   });
 
+  it("lists the sessions to the page, starts another one in its own process and stops it", async () => {
+    const page = await app.firstWindow();
+    const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
+    expect(await list()).toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
+    const other = join(home, "other");
+    mkdirSync(other);
+    expect(await page.evaluate(`kladler.start(${JSON.stringify(other)})`)).toBe("2");
+    const processes = () =>
+      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "vc session").length);
+    expect(await processes()).toBe(2);
+    await page.evaluate(`kladler.stop("2")`);
+    expect(await list()).toMatchObject([
+      { state: "running" },
+      { id: "2", state: "stopped", exitCode: expect.any(Number) },
+    ]);
+    await expect.poll(processes).toBe(1);
+  }, 60_000);
+
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
     const seen: Record<string, string | undefined> = {};
     const server = createServer((req, res) => {
@@ -121,7 +139,7 @@ describe("the built app", () => {
     expect(logs).toMatch(/\/\.config\/kladler\/logs$/);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
     expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(
-      " info Visual Companion: screens on http://127.0.0.1:",
+      " info session 1: Visual Companion: screens on http://127.0.0.1:",
     );
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()
