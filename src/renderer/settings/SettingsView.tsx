@@ -576,8 +576,10 @@ type ProjectKey = "model" | "defaultMode";
 const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
   const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
   if (!row) throw new Error(`Sessions has no ${key} row`);
+  // A project's rows save to its own .claude/settings.local.json, so they carry no ~/.claude chip.
+  const { claude: _, ...shared } = row;
   return {
-    ...row,
+    ...shared,
     key,
     note: key === "model" ? "Its sessions start with this model." : "Its sessions start in this mode.",
     options: row.options.map((o) => (o.value === null ? { value: null, label: "Not set" } : o)),

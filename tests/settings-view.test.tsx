@@ -552,6 +552,8 @@ describe("the Settings window", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
+    // A project's rows save to its own file, so they carry no ~/.claude chip.
+    expect(screen.queryByText("~/.claude")).toBeNull();
     // Only the local file's value is the project's pick here; the shared file's plan is shown, not picked.
     const model = screen.getByRole("radiogroup", { name: "Model" });
     const mode = screen.getByRole("radiogroup", { name: "Permission mode" });
