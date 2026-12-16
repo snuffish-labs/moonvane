@@ -671,11 +671,14 @@ function serveReview(appUrl: string): void {
 
 /** A session id the page sent, checked where it enters. */
 /** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
-/** History's list: Claude Code's past sessions, each with how many screens vc showed in it. */
+/** History's list: Claude Code's past sessions, each with how many screens vc showed and decisions it recorded. */
 async function pastSessions(): Promise<PastSession[]> {
   const vc: typeof import("visual-companion/history") = await import(pathToFileURL(vcHistory(vcFolder())).href);
   const screens = vc.screensBySession();
-  return (await listHistory()).map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0 }));
+  const past = await listHistory();
+  // Only folders that still exist: git can't find the repository of a deleted one.
+  const decisions = await vc.decisionsBySession(past.map((s) => s.cwd).filter((cwd) => existsSync(cwd)));
+  return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
 }
 
 async function pastSession(id: unknown): Promise<StoredSession> {

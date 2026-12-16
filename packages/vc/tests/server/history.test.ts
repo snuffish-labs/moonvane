@@ -1,7 +1,10 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { screensBySession } from "../../src/server/history.js";
+import type { Contract } from "../../src/server/decisions/contract.js";
+import { buildRecord, writeRecordFiles } from "../../src/server/decisions/decision-record.js";
+import { decisionsBySession, screensBySession } from "../../src/server/history.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "./helpers.js";
 
@@ -35,5 +38,41 @@ describe("History's screen counts", () => {
     showed(own, "run1", Y, 1);
     expect(screensBySession({ VC_ARTIFACT_DIR: own, AGENT_ARTIFACTS_DIR: tempDir() })).toEqual({ [Y]: 1 });
     expect(screensBySession({ AGENT_ARTIFACTS_DIR: join(tempDir(), "missing") })).toEqual({});
+  });
+});
+
+const contract = (screen: string): Contract => ({
+  screen,
+  version: 1,
+  state: "approved",
+  reminded: false,
+  file: `contract-${screen}`,
+  rows: [],
+  updatedAt: 1,
+  session: null,
+});
+
+/** A decision record in `repo` that Claude Code session `session` wrote. */
+function recorded(repo: string, screen: string, session: string | null) {
+  writeRecordFiles(repo, screen, (id) => ({
+    record: buildRecord({ id, contract: contract(screen), pick: null, approved: null, session, date: new Date(0), files: [], mockup: { screen, contractVersion: 1, path: null } }),
+  }));
+}
+
+describe("History's decision counts", () => {
+  it("counts each session's records once per repository, leaving out records with no session and old .md ones", async () => {
+    const shop = tempDir();
+    const blog = tempDir();
+    recorded(shop, "Checkout.html", X);
+    recorded(shop, "Cart.html", X);
+    recorded(shop, "Header.html", null);
+    recorded(blog, "Post.html", Y);
+    writeFileSync(join(shop, "docs", "decisions", "0009-legacy.md"), "# 0009. Legacy");
+    // Two folders of one repository count its records once.
+    execFileSync("git", ["init", "-q", shop]);
+    const sub = join(shop, "src");
+    mkdirSync(sub);
+    expect(await decisionsBySession([shop, sub, blog, shop])).toEqual({ [X]: 2, [Y]: 1 });
+    expect(await decisionsBySession([tempDir()])).toEqual({});
   });
 });

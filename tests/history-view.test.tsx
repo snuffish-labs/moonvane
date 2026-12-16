@@ -11,13 +11,14 @@ afterEach(() => {
 });
 
 const NOW = Date.UTC(2026, 11, 16, 12);
-const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens = 0): PastSession => ({
+const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens = 0, decisions = 0): PastSession => ({
   sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${n}`,
   title,
   cwd,
   lastModified: NOW - hoursAgo * 3_600_000,
   gitBranch: n === 1 ? "main" : null,
   screens,
+  decisions,
 });
 const sessions = [
   stored(1, "Fix the Safari export button", "/Users/snuffish/Projects/kladler", 2),
@@ -60,16 +61,12 @@ const names = () => [...document.querySelectorAll(".kd-history-name")].map((n) =
 describe("History", () => {
   it("keeps the sessions whose title, folder or transcript holds the query", () => {
     const match = { sessionId: sessions[1]?.sessionId ?? "", snippet: "…export the dotfiles…" };
-    expect(historyRows(sessions, "", [], null).map((r) => r.session.title)).toEqual([
+    expect(historyRows(sessions, "", []).map((r) => r.session.title)).toEqual([
       "Fix the Safari export button",
       "Tidy the dotfiles",
     ]);
-    expect(historyRows(sessions, "KLADLER", [], null).map((r) => r.session.title)).toEqual([
-      "Fix the Safari export button",
-    ]);
-    expect(historyRows(sessions, "zsh", [match], null)).toEqual([
-      { session: sessions[1], snippet: "…export the dotfiles…" },
-    ]);
+    expect(historyRows(sessions, "KLADLER", []).map((r) => r.session.title)).toEqual(["Fix the Safari export button"]);
+    expect(historyRows(sessions, "zsh", [match])).toEqual([{ session: sessions[1], snippet: "…export the dotfiles…" }]);
   });
 
   it("lists past sessions newest first with folder, branch and age, and reopens one", async () => {
@@ -182,6 +179,19 @@ describe("History", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[0] as HTMLElement);
     await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
     expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
+  });
+
+  it("counts each session's decisions, and narrows to the sessions that recorded some with Decisions", async () => {
+    const recorded = [sessions[0] as PastSession, stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 1)];
+    render(<HistoryView history={fakeHistory([], recorded)} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.getByRole("button", { name: /Settle the checkout layout/ }).textContent).toContain(
+      "5h · 2 screens · 1 decision",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    expect(names()).toEqual(["Settle the checkout layout"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
+    expect(names()).toEqual(["Settle the checkout layout"]);
   });
 
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
