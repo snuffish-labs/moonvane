@@ -11,3 +11,15 @@ export declare type ShownScreen = { session: string; file: string; path: string;
 
 /** Every screen vc showed under a Claude Code session, newest first, across every project's artifact folder. */
 export declare function pastScreens(env?: NodeJS.ProcessEnv): ShownScreen[];
+
+/** A decision record a Claude Code session wrote: its number, topic, date (YYYY-MM-DD) and status. */
+export declare type PastDecision = {
+  session: string;
+  id: string;
+  topic: string;
+  date: string;
+  status: "active" | "superseded" | "revoked";
+};
+
+/** Every decision record a Claude Code session wrote in the repositories of `folders`, newest first. */
+export declare function pastDecisions(folders: readonly string[]): Promise<PastDecision[]>;

@@ -49,6 +49,7 @@ import type {
   DevOpsSyncNote,
   Inbox,
   InboxPull,
+  PastDecision,
   PastScreen,
   PastSession,
   SettingsSnapshot,
@@ -143,6 +144,7 @@ const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SCREENS = "history:screens";
+const HISTORY_DECISIONS = "history:decisions";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
@@ -684,13 +686,16 @@ function serveReview(appUrl: string): void {
 const vcHistoryModule = (): Promise<typeof import("visual-companion/history")> =>
   import(pathToFileURL(vcHistory(vcFolder())).href);
 
+/** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
+const foldersOf = (past: readonly StoredSession[]) => past.map((s) => s.cwd).filter((cwd) => existsSync(cwd));
+const pastFolders = async () => foldersOf(await listHistory());
+
 /** History's list: Claude Code's past sessions, each with how many screens vc showed and decisions it recorded. */
 async function pastSessions(): Promise<PastSession[]> {
   const vc = await vcHistoryModule();
   const screens = vc.screensBySession();
   const past = await listHistory();
-  // Only folders that still exist: git can't find the repository of a deleted one.
-  const decisions = await vc.decisionsBySession(past.map((s) => s.cwd).filter((cwd) => existsSync(cwd)));
+  const decisions = await vc.decisionsBySession(foldersOf(past));
   return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
 }
 
@@ -811,6 +816,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
   handle(HISTORY_LIST, () => pastSessions());
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
+    const vc = await vcHistoryModule();
+    const records = await vc.pastDecisions(await pastFolders());
+    return records.map(({ session, ...d }) => ({ sessionId: session, ...d }));
+  });
   handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => {
     const vc = await vcHistoryModule();
     // The page gets no paths: a screen row only reopens its session.
