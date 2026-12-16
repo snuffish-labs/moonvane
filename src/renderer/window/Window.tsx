@@ -1,4 +1,5 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { VimKeys } from "../../key-map.js";
 import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -63,7 +64,7 @@ interface WindowProps {
   /** ⌘, and Space ,: Settings. */
   onSettings: () => void;
   /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
-  vim: VimSettings;
+  vim: VimKeys;
   /** Space f: Send feedback, as ⇧⌘F does. */
   onFeedback: () => void;
   /** ⌘R: rename the selected session. */
@@ -369,7 +370,7 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
-  const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys);
+  const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const acts: LeaderProps = {
     sessions,
@@ -391,12 +392,13 @@ export function Window(props: WindowProps) {
     onMessages: openMessages,
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
-  const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters);
+  const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, vim.keys.hints);
   const [leader, leaderPanel, closeLeader] = useLeader(
     main,
     (key) => leaderAction(key, acts, main.current)?.(),
     vim.vimKeys,
     vim.leaderPause,
+    vim.keys.leader,
   );
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
@@ -555,7 +557,9 @@ export function Window(props: WindowProps) {
         {children}
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
-      {leaderPanel && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
+      {leaderPanel && (
+        <LeaderPanel leader={vim.keys.leader} groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />
+      )}
       <footer className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
         {command ? (

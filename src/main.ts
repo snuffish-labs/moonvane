@@ -84,6 +84,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
+import { DEFAULT_KEY_MAP, type KeyMap, readKeyMap, type VimKeys, watchKeyMap } from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -913,7 +914,7 @@ function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
   handle(USAGE_WARNING, () => settings.usageWarning);
   handle(SPINNER, () => settings.workingSpinner);
-  handle(VIM, () => vimOf(settings));
+  handle(VIM, vimKeys);
   handle(USAGE_DAYS, () => spend.days(Date.now()));
 }
 
@@ -1426,6 +1427,44 @@ async function loadSettings(): Promise<void> {
   nativeTheme.themeSource = themeSource(settings.theme);
 }
 
+let keyMap: KeyMap = DEFAULT_KEY_MAP;
+const keysFile = () => join(app.getPath("userData"), "keys.json");
+
+/** Settings › Vim's settings and the key map, as the main window reads them. */
+const vimKeys = (): VimKeys => ({ ...vimOf(settings), keys: keyMap });
+
+/** Reads the key map; one that can't be read, or gives a key something else holds, is shown, and the last one holds. */
+async function loadKeyMap(): Promise<void> {
+  try {
+    keyMap = await readKeyMap(keysFile());
+  } catch (err) {
+    const id = log.error("reading the key map", err);
+    const keys = Object.values(keyMap).join(", ");
+    dialog.showErrorBox(
+      "Klådler could not use your key map",
+      withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  }
+}
+
+/** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
+async function followKeyMap(): Promise<void> {
+  await loadKeyMap();
+  try {
+    watchKeyMap(
+      keysFile(),
+      () => void loadKeyMap().then(() => win?.webContents.send(VIM_CHANGED, vimKeys())),
+      (err) => log.error("watching the key map", err),
+    );
+  } catch (err) {
+    const id = log.error("watching the key map", err);
+    dialog.showErrorBox(
+      "Klådler can't follow your key map",
+      withErrorId(`Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  }
+}
+
 /** A search the palette asked Settings to open at, until the Settings page takes it. */
 let pendingFind: string | null = null;
 const FIND_MAX = 200;
@@ -1508,7 +1547,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
-  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimKeys());
 }
 
 /**
@@ -1958,6 +1997,7 @@ app.whenReady().then(async () => {
     allowsPermission(permission, d.requestingUrl ?? ""),
   );
   await loadSettings();
+  await followKeyMap();
   serveSettings();
   serveDevOps();
   // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
