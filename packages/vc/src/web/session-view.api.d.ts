@@ -25,7 +25,8 @@ export declare interface Session {
   /** A new object on every change. */
   getSnapshot(): { state: SessionState };
 }
-export declare function createSession(): Session;
+/** Session `id`'s connection, as Klådler's main process numbers them; its first session without one. */
+export declare function createSession(id?: string): Session;
 
 /** A pasted image waiting to go with the next message. */
 export declare interface SlotAttachment {

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import type { ChatSlot } from "./chat-slot";
 import { Session } from "./state/session";
+import { dialSession } from "./state/socket";
 import { initPointer } from "./state/pointer";
 import "@ui-sdk/core/web.css";
 import "@fontsource/figtree/400.css";
@@ -15,8 +16,8 @@ import "../../../../src/ui/tokens.css";
 import "./styles/app.css";
 
 /** A window's session: Klådler's renderer makes and opens it, and owns it for the window's life (plan 0d4c1). */
-export function createSession(): Session {
-  return new Session();
+export function createSession(id?: string): Session {
+  return new Session(() => dialSession(id));
 }
 
 /**

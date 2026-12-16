@@ -1,11 +1,10 @@
-// Klådler's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, footer) and owns the
-// window's session (0d4c1), which it shows with vc's session view, with Klådler's own chat column in vc's chat slot
-// (0d4c2c2).
+// Klådler's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, footer), Needs you
+// (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
+// chat slot (0d4c2c2).
 
 import type { CardAnswer } from "@kladler/core/protocol";
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { createSession, mountSessionView, type Session, type SessionState } from "visual-companion/session-view";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
@@ -14,24 +13,16 @@ import "./chat/chat.css";
 import "./window/window.css";
 import "./needs-you/needs-you.css";
 import type { Waiting } from "../needs-you.js";
-import { needsYou } from "./bridge.js";
-import { ChatColumn } from "./chat/ChatColumn.js";
+import type { SessionInfo } from "../sessions.js";
+import { bridge } from "./bridge.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
-import { ageOf, folderName, shortPath, statusOf } from "./window/sessions.js";
+import { type SessionSnapshot, SessionViews } from "./session-views.js";
+import { ageOf, folderName, shortPath } from "./window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
-/** The one session until the session manager (step 2a) starts more: main calls the launch session "1". */
-const SESSION_ID = "1";
-/** Ages are in whole minutes, so the row redraws twice a minute. */
+/** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
 const mac = navigator.userAgent.includes("Macintosh");
-
-/** When the session's row last changed what it says, so the row can show for how long. */
-function useSince(key: string): number {
-  const [since, setSince] = useState({ key, at: Date.now() });
-  if (since.key !== key) setSince({ key, at: Date.now() });
-  return since.at;
-}
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -42,64 +33,62 @@ function useNow(): number {
   return now;
 }
 
-/** The footer's word for the app: the session's process may be gone, which the row's Stopped also says. */
-function footerState(state: SessionState): string {
-  if (state.connected) return "Ready";
-  return state.unreachable ? "Can't reach the session" : "Connecting…";
+/** The footer's word for the shown session: its process may be gone, which its row's Stopped also says. */
+function footerState(shown: SessionSnapshot | undefined): string {
+  if (!shown || shown.connected) return "Ready";
+  return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
 /** Every session's open cards, as main's Needs you queue has them. */
 function useQueue(): readonly Waiting[] {
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
-  useEffect(() => needsYou().onQueue(setQueue), []);
+  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
   return queue;
 }
 
-function App({ session, showStage }: { session: Session; showStage: (host: HTMLElement) => void }) {
-  const { state } = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const [selected, setSelected] = useState<string | null>(SESSION_ID);
+function App({ views }: { views: SessionViews }) {
+  const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
+  const [picked, setPicked] = useState<string | null>(null);
+  // The first session until the user picks; another session or Needs you once they do.
+  const selected = picked ?? sessions[0]?.info.id ?? null;
   const queue = useQueue();
   const [openCard, setOpenCard] = useState<string | null>(null);
-  // The card Needs you shows (its oldest when none was picked, or the picked one is gone); none outside it, so
-  // ⌘J from a session opens the oldest.
+  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
   const showing = selected === NEEDS_YOU ? shownCard(queue, openCard)?.card.id : undefined;
   const next = useCallback(() => {
-    void needsYou()
-      .next(showing)
+    void bridge()
+      .needsYou.next(showing)
       .then((to) => {
         if (!to) return;
         setOpenCard(to.cardId);
-        setSelected(NEEDS_YOU);
+        setPicked(NEEDS_YOU);
       });
   }, [showing]);
-  const { ring, status } = statusOf(state);
-  const since = useSince(status);
   const now = useNow();
-  const cwd = state.context?.cwd ?? "";
-  const name = cwd ? folderName(cwd) : "Starting…";
-  const sessions: SessionEntry[] = [
-    {
-      id: SESSION_ID,
-      name,
-      ring,
-      status,
-      age: ageOf(Math.max(0, now - since)),
-      path: shortPath(cwd),
-    },
-  ];
+  const nameOf = (info: SessionInfo) => folderName(info.cwd);
+  const entries: SessionEntry[] = sessions.map((s) => ({
+    id: s.info.id,
+    name: nameOf(s.info),
+    ring: s.ring,
+    status: s.status,
+    age: ageOf(Math.max(0, now - s.since)),
+    path: shortPath(s.info.cwd),
+  }));
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (host.current) showStage(host.current);
-  }, [showStage]);
+    if (host.current) views.attach(host.current);
+  }, [views]);
+  useEffect(() => views.show(selected === NEEDS_YOU ? null : selected), [views, selected]);
+  const shown = sessions.find((s) => s.info.id === selected);
   return (
     <Window
       mac={mac}
-      sessions={sessions}
+      sessions={entries}
       waiting={queue.length}
       selected={selected}
-      onSelect={setSelected}
+      onSelect={setPicked}
       onNext={next}
-      footer={[footerState(state), "1 session"]}
+      footer={[footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
@@ -107,12 +96,15 @@ function App({ session, showStage }: { session: Session; showStage: (host: HTMLE
           open={openCard}
           onOpen={setOpenCard}
           answer={(item, a: CardAnswer) =>
-            needsYou().answer(item.sessionId, { type: "answer", id: item.card.id, answer: a })
+            bridge().needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer: a })
           }
-          sessionName={(id) => (id === SESSION_ID ? name : `Session ${id}`)}
+          sessionName={(id) => {
+            const s = sessions.find((x) => x.info.id === id);
+            return s ? nameOf(s.info) : `Session ${id}`;
+          }}
         />
       )}
-      {/* The session's view stays mounted behind Needs you, so its chat and screens keep their state. */}
+      {/* Each session's view stays mounted here, hidden while another or Needs you shows. */}
       <div ref={host} className="kd-window-stage" hidden={selected === NEEDS_YOU} />
     </Window>
   );
@@ -120,21 +112,10 @@ function App({ session, showStage }: { session: Session; showStage: (host: HTMLE
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Klådler's page has no #root");
-const session = createSession();
-session.open();
-// vc's view is its own React root, made once: the window's root re-renders around it without remounting it. It
-// mounts once its element is in the page, because its divider measures the space it has when it starts.
-const stage = document.createElement("div");
-stage.className = "kd-window-stage";
-let mounted = false;
-function showStage(host: HTMLElement): void {
-  host.append(stage);
-  if (mounted) return;
-  mounted = true;
-  mountSessionView(stage, session, (props) => <ChatColumn {...props} />);
-}
+const views = new SessionViews();
+bridge().sessions((list) => views.sync(list));
 createRoot(root).render(
   <StrictMode>
-    <App session={session} showStage={showStage} />
+    <App views={views} />
   </StrictMode>,
 );

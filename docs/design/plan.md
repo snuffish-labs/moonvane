@@ -149,13 +149,16 @@ changed.
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
-- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Two PRs, the first
+- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
   - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
-  - **2b2. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
+  - **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
+    then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
+    while another shows, so switching keeps screens and chat as they were.
+  - **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.

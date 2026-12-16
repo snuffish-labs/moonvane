@@ -42,6 +42,14 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     c.close();
   });
 
+  it("asks main for the session it was dialled for", async () => {
+    const connect = vi.fn(() => dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: null }, source: window, origin: location.origin })));
+    vi.stubGlobal("kladler", { connect });
+    dialSession("2");
+    dialSession();
+    await vi.waitFor(() => expect(connect.mock.calls).toEqual([["2"], [undefined]]));
+  });
+
   it("counts a refusal from main as a failed connect, and asks again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const connect = vi.fn(() => dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: null }, source: window, origin: location.origin })));
