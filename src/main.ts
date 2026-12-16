@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { release } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
@@ -24,15 +24,17 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  nativeImage,
   nativeTheme,
   type OpenDialogOptions,
   protocol,
   session,
   shell,
+  Tray,
   utilityProcess,
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
-import { answerFor, noticeFor } from "./cards.js";
+import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
@@ -348,15 +350,63 @@ function showWindow(): void {
   win.focus();
 }
 
+/** Brings the window forward from another app on Needs you, open on `cardId` or where ⌥⌘J lands. */
+function jumpTo(cardId: string | null): void {
+  // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
+  if (process.platform === "darwin") app.focus({ steal: true });
+  showWindow();
+  win?.webContents.send(NEEDS_YOU_JUMP, cardId);
+}
+
+/** Answers a card with one of its notice's buttons, from a notification or the menu bar; else the window answers. */
+function answerFromOutside(sessionId: string, cardId: string, index: number): void {
+  const open = needsYou.card(sessionId, cardId);
+  const msg = open ? answerFor(open, index) : null;
+  if (!msg || !needsYou.answer(sessionId, msg)) jumpTo(cardId);
+}
+
+let tray: Tray | null = null;
+
+/**
+ * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
+ * its black glyph as it is, so it gets the app icon, which reads on both.
+ */
+function trayIcon(): Electron.NativeImage {
+  const icons = join(root, "assets", "icons");
+  if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
+  return nativeImage.createFromPath(join(icons, "icon.png")).resize({ height: 22 });
+}
+
+/** The menu-bar status ring: the Spark, the count of waiting cards, and a menu to answer them while minimised. */
+function showTray(waiting: readonly Waiting[]): void {
+  if (!tray) return;
+  const name = (id: string) => {
+    const cwd = sessions?.list().find((s) => s.id === id)?.cwd;
+    return cwd ? basename(cwd) : `Session ${id}`;
+  };
+  // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
+  tray.setTitle(waiting.length > 0 ? String(waiting.length) : "");
+  tray.setToolTip(waiting.length > 0 ? `Klådler · ${waiting.length} waiting` : "Klådler · nothing waits");
+  const cards = trayEntries(waiting, name).map((e) => ({
+    label: e.label,
+    submenu: [
+      ...e.answers.map((label, index) => ({ label, click: () => answerFromOutside(e.sessionId, e.cardId, index) })),
+      ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
+      { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
+    ],
+  }));
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      ...(cards.length > 0 ? cards : [{ label: "Nothing needs you", enabled: false }]),
+      { type: "separator" },
+      { label: "Open Klådler", click: () => showWindow() },
+    ]),
+  );
+}
+
 /** Registers ⌥⌘J for the whole system; another app may hold it already, and the log says so. */
 function registerJump(): void {
-  const jump = () => {
-    // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
-    if (process.platform === "darwin") app.focus({ steal: true });
-    showWindow();
-    win?.webContents.send(NEEDS_YOU_JUMP);
-  };
-  if (!globalShortcut.register(JUMP_KEY, jump))
+  if (!globalShortcut.register(JUMP_KEY, () => jumpTo(null)))
     log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
 }
 
@@ -381,11 +431,7 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   });
   n.on("failed", (_e, error) => log.error("notification failed", error));
   n.on("click", () => showWindow());
-  n.on("action", (_e, index) => {
-    const open = needsYou.card(sessionId, card.id);
-    const msg = open ? answerFor(open, index) : null;
-    if (!msg || !needsYou.answer(sessionId, msg)) showWindow();
-  });
+  n.on("action", (_e, index) => answerFromOutside(sessionId, card.id, index));
   notices.set(card.id, n);
   n.show();
 }
@@ -405,6 +451,7 @@ const needsYou = new NeedsYou(
         notices.delete(card.id);
       }
       win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      showTray(waiting);
     },
   },
   (sessionId, data) =>
@@ -811,6 +858,8 @@ app.whenReady().then(async () => {
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
     registerJump();
+    tray = new Tray(trayIcon());
+    showTray(needsYou.waiting);
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

@@ -182,9 +182,11 @@ function App({ views }: { views: SessionViews }) {
     setOpenCard(card.id);
   };
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
-  const next = (fromElsewhere = false) => {
+  // A card named from outside (the menu bar) opens itself while it waits.
+  const next = (fromElsewhere = false, cardId: string | null = null) => {
+    const named = queue.waiting.find((w) => w.card.id === cardId);
     const to = fromElsewhere
-      ? landingCard(queue.waiting, filter, openCard)
+      ? (named ?? landingCard(queue.waiting, filter, openCard))
       : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
     if (!to) return;
     reveal(to.card);
@@ -193,7 +195,7 @@ function App({ views }: { views: SessionViews }) {
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `next` without subscribing again.
   const jump = useRef(next);
   jump.current = next;
-  useEffect(() => bridge().needsYou.onJump(() => jump.current(true)), []);
+  useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
