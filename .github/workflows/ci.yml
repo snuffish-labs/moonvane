@@ -8,9 +8,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a PR replaces its run; every push to main gets its own group, so each merge is checked.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A pull request that only changes prose skips the builds and tests below; a push to main always runs them.

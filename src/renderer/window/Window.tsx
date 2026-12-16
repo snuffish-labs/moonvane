@@ -386,7 +386,12 @@ export function Window(props: WindowProps) {
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters);
-  const [leader, closeLeader] = useLeader(main, (key) => leaderAction(key, acts, main.current)?.(), vim.vimKeys);
+  const [leader, leaderPanel, closeLeader] = useLeader(
+    main,
+    (key) => leaderAction(key, acts, main.current)?.(),
+    vim.vimKeys,
+    vim.leaderPause,
+  );
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -542,7 +547,7 @@ export function Window(props: WindowProps) {
         {children}
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
-      {leader && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
+      {leaderPanel && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
       <footer className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
         {command ? (
