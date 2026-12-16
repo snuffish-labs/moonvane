@@ -16,7 +16,7 @@ import "./needs-you/needs-you.css";
 import type { Waiting } from "../needs-you.js";
 import { needsYou } from "./bridge.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
-import { NeedsYou } from "./needs-you/NeedsYou.js";
+import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
 import { ageOf, folderName, shortPath, statusOf } from "./window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
@@ -60,15 +60,18 @@ function App({ session, showStage }: { session: Session; showStage: (host: HTMLE
   const [selected, setSelected] = useState<string | null>(SESSION_ID);
   const queue = useQueue();
   const [openCard, setOpenCard] = useState<string | null>(null);
+  // The card Needs you shows (its oldest when none was picked, or the picked one is gone); none outside it, so
+  // ⌘J from a session opens the oldest.
+  const showing = selected === NEEDS_YOU ? shownCard(queue, openCard)?.card.id : undefined;
   const next = useCallback(() => {
     void needsYou()
-      .next(openCard ?? undefined)
+      .next(showing)
       .then((to) => {
         if (!to) return;
         setOpenCard(to.cardId);
         setSelected(NEEDS_YOU);
       });
-  }, [openCard]);
+  }, [showing]);
   const { ring, status } = statusOf(state);
   const since = useSince(status);
   const now = useNow();

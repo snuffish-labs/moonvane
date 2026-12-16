@@ -12,6 +12,11 @@ export function summaryOf(card: Card): string {
   return card.questions[0]?.question ?? "Question";
 }
 
+/** The card Needs you shows open: the picked one while it waits, else the oldest. */
+export function shownCard(queue: readonly Waiting[], open: string | null): Waiting | undefined {
+  return queue.find((w) => w.card.id === open) ?? queue[0];
+}
+
 interface NeedsYouProps {
   queue: readonly Waiting[];
   /** The open card's id; the oldest is open when it is null or gone. */
@@ -28,11 +33,15 @@ interface NeedsYouProps {
  */
 export function NeedsYou({ queue, open, onOpen, answer, sessionName }: NeedsYouProps) {
   const [said, setSaid] = useState("");
-  const current = queue.find((w) => w.card.id === open) ?? queue[0];
+  const current = shownCard(queue, open);
   const send = async (item: Waiting, a: CardAnswer) => {
     const where = sessionName(item.sessionId);
-    const ok = await answer(item, a);
-    setSaid(ok ? `Answered in ${where}.` : `Not sent: the card in ${where} was already answered or closed.`);
+    try {
+      const ok = await answer(item, a);
+      setSaid(ok ? `Answered in ${where}.` : `Not sent: the card in ${where} was already answered or closed.`);
+    } catch (err) {
+      setSaid(`Not sent: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
   const skip = (item: Waiting) => {
     const after = queue[(queue.indexOf(item) + 1) % queue.length];

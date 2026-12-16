@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
-import { NeedsYou, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
+import { NeedsYou, shownCard, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
 
 afterEach(cleanup);
 
@@ -22,9 +22,12 @@ const approval: Waiting = {
   card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
 };
 
-function view(queue: Waiting[], ok = true) {
+function view(queue: Waiting[], ok: boolean | Error = true) {
   const onOpen = vi.fn();
-  const answer = vi.fn(async () => ok);
+  const answer = vi.fn(async () => {
+    if (ok instanceof Error) throw ok;
+    return ok;
+  });
   render(<NeedsYou queue={queue} open={null} onOpen={onOpen} answer={answer} sessionName={(id) => `session ${id}`} />);
   return { onOpen, answer };
 }
@@ -53,10 +56,23 @@ describe("Needs you", () => {
     expect(await screen.findByText("Not sent: the card in session 1 was already answered or closed.")).toBeTruthy();
   });
 
+  it("says why when main could not send the answer", async () => {
+    view([trust], new Error("Klådler got an answer it can't read."));
+    fireEvent.click(screen.getByRole("button", { name: /Trust and load/ }));
+    expect(await screen.findByText("Not sent: Klådler got an answer it can't read.")).toBeTruthy();
+  });
+
   it("says when nothing waits", () => {
     view([]);
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+  });
+
+  it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
+    expect(shownCard([trust, approval], "a")).toBe(approval);
+    expect(shownCard([trust, approval], null)).toBe(trust);
+    expect(shownCard([trust, approval], "answered")).toBe(trust);
+    expect(shownCard([], null)).toBeUndefined();
   });
 
   it("folds a card to what it asks", () => {
