@@ -53,6 +53,13 @@ function footerState(shown: SessionSnapshot | undefined): string {
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
+/** The usage warning from Settings, which main pushes again whenever it changes. */
+function useUsageWarning(): number | null {
+  const [warnAt, setWarnAt] = useState<number | null>(null);
+  useEffect(() => bridge().onUsageWarning(setWarnAt), []);
+  return warnAt;
+}
+
 /** Every session's open cards, as main's Needs you queue has them. */
 function useQueue(): readonly Waiting[] {
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
@@ -125,6 +132,7 @@ function App({ views }: { views: SessionViews }) {
   const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
+  const warnAt = useUsageWarning();
   const [reviewing, setReviewing] = useState(false);
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
@@ -196,6 +204,7 @@ function App({ views }: { views: SessionViews }) {
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
           now={now}
           spendByDay={spendByDay}
+          warnAt={warnAt}
         />
       }
     >

@@ -96,6 +96,8 @@ const SESSION_RESTART = "session:restart";
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const USAGE_WARNING = "usage:warning";
+const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
@@ -396,6 +398,11 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 
 /** The usage popover's spend per day (plan M2 "Cost and usage"). */
 function serveUsage(appUrl: string): void {
+  // The one Klådler setting the window reads; the Settings window owns the rest.
+  ipcMain.handle(USAGE_WARNING, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${USAGE_WARNING} is only for Klådler's page`);
+    return settings.usageWarning;
+  });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
     return spend.days(Date.now());
@@ -614,6 +621,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   await writeSettings(settingsFile(), next);
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
+  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */

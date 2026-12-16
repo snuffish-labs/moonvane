@@ -11,6 +11,7 @@ const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["B
 const snapshot: SettingsSnapshot = {
   theme: "system",
   trustedFolders: {},
+  usageWarning: 80,
   claude: { model: null, defaultMode: "plan", rules },
 };
 
@@ -46,6 +47,16 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
   });
 
+  it("sets the usage warning under Needs you & alerts, Off included", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("80%")).toEqual([true]);
+    fireEvent.click(screen.getByText("Off"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
+    fireEvent.click(screen.getByText("90%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
+  });
+
   it("shows why a change was refused", async () => {
     view(vi.fn(async () => Promise.reject(new Error("disk full"))));
     fireEvent.click(screen.getByText("Mocha"));
@@ -77,15 +88,14 @@ describe("the Settings window", () => {
 
   it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
     view(vi.fn(), {
-      theme: "system",
-      trustedFolders: {},
+      ...snapshot,
       claude: { model: "claude-opus-5-5", defaultMode: null, rules },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
     expect(checked("Opus")).toEqual([false]);
     cleanup();
-    view(vi.fn(), { theme: "system", trustedFolders: {}, claude: { error: "Unexpected end of JSON input" } });
+    view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();

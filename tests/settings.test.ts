@@ -8,22 +8,26 @@ const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json
 
 describe("Klådler's settings", () => {
   it("are the defaults before anything is saved", async () => {
-    expect(await readSettings(file())).toEqual({ theme: "system", trustedFolders: {} });
+    expect(await readSettings(file())).toEqual({ theme: "system", trustedFolders: {}, usageWarning: 80 });
   });
 
   it("read back what was written, as JSON a person can read", async () => {
     const f = file();
-    await writeSettings(f, { theme: "latte", trustedFolders: { "/work/a": "ab12" } });
+    await writeSettings(f, { theme: "latte", trustedFolders: { "/work/a": "ab12" }, usageWarning: null });
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  }\n}\n',
+      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "usageWarning": null\n}\n',
     );
-    expect(await readSettings(f)).toEqual({ theme: "latte", trustedFolders: { "/work/a": "ab12" } });
+    expect(await readSettings(f)).toEqual({
+      theme: "latte",
+      trustedFolders: { "/work/a": "ab12" },
+      usageWarning: null,
+    });
   });
 
   it("fill in the default for a setting the file doesn't have", async () => {
     const f = file();
     writeFileSync(f, "{}");
-    expect(await readSettings(f)).toEqual({ theme: "system", trustedFolders: {} });
+    expect(await readSettings(f)).toEqual({ theme: "system", trustedFolders: {}, usageWarning: 80 });
   });
 
   it("refuse a file that isn't Klådler's settings", async () => {
@@ -33,6 +37,7 @@ describe("Klådler's settings", () => {
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
+      ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
     ] as const) {
       writeFileSync(f, content);
       await expect(readSettings(f)).rejects.toThrow(error);
@@ -40,9 +45,12 @@ describe("Klådler's settings", () => {
   });
 
   it("check a change from the Settings window", () => {
-    const now = { theme: "system" as const, trustedFolders: { "/work/a": "ab", "/work/b": "cd" } };
+    const now = { theme: "system" as const, trustedFolders: { "/work/a": "ab", "/work/b": "cd" }, usageWarning: 80 };
     expect(changeOf("theme", "mocha", now)).toEqual({ theme: "mocha" });
     expect(() => changeOf("theme", "dark", now)).toThrow(/must be one of/);
+    expect(changeOf("usageWarning", "90", now)).toEqual({ usageWarning: 90 });
+    expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
+    expect(() => changeOf("usageWarning", "75", now)).toThrow(/usage warning must be off or one of/);
     expect(() => changeOf("__proto__", "x", now)).toThrow('There is no setting "__proto__"');
     // Only a trust card adds a trusted folder; the window can only forget one.
     expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');

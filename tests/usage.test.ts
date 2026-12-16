@@ -1,6 +1,6 @@
 import { EMPTY_USAGE, type RateLimit, type UsageInfo } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { limitReached, planReading, resetsIn, tokenCount } from "../src/renderer/usage/usage.js";
+import { limitReached, meterStatus, planReading, resetsIn, tokenCount } from "../src/renderer/usage/usage.js";
 
 const NOW = 1_800_000_000_000;
 const at = (hours: number) => NOW / 1000 + hours * 3600;
@@ -63,5 +63,16 @@ describe("limitReached", () => {
     expect(limitReached([using(reading("five_hour", 99, at(1)))], NOW)).toBeNull();
     expect(limitReached([using(refused("five_hour", at(-0.1)))], NOW)).toBeNull();
     expect(limitReached([using(refused("overage", null))], NOW)).toEqual({ name: "usage limit", resetsAt: null });
+  });
+});
+
+describe("meterStatus", () => {
+  it("warns once use reaches the user's level, and otherwise reads as the plan says", () => {
+    expect(meterStatus(reading("five_hour", 80, at(1)), 80)).toBe("allowed_warning");
+    expect(meterStatus(reading("five_hour", 79, at(1)), 80)).toBe("allowed");
+    expect(meterStatus(reading("five_hour", 95, at(1)), null)).toBe("allowed");
+    expect(meterStatus({ ...reading("five_hour", 30, at(1)), status: "allowed_warning" }, 90)).toBe("allowed_warning");
+    expect(meterStatus({ ...reading("five_hour", 100, at(1)), status: "rejected" }, 50)).toBe("rejected");
+    expect(meterStatus(null, 50)).toBeUndefined();
   });
 });

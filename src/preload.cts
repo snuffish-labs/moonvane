@@ -32,6 +32,12 @@ const bridge: KladlerBridge = {
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
+  onUsageWarning(fn) {
+    const listener = (_e: unknown, percent: number | null) => fn(percent);
+    ipcRenderer.on("usage:warning-changed", listener);
+    void ipcRenderer.invoke("usage:warning").then(fn);
+    return () => ipcRenderer.off("usage:warning-changed", listener);
+  },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
