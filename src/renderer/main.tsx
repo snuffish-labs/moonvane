@@ -24,6 +24,7 @@ import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -52,7 +53,7 @@ import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { useStatusMessages } from "./window/messages.js";
-import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
+import { ageOf, folderName, nameOf, planRows, shortPath } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -121,6 +122,16 @@ function useWorkingSpinner(onError: (message: string) => void): void {
       ),
     [onError],
   );
+}
+
+/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+function useVimKeys(onError: (message: string) => void): VimSettings {
+  const [vim, setVim] = useState<VimSettings>(() => vimOf(DEFAULT_SETTINGS));
+  useEffect(
+    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    [onError],
+  );
+  return vim;
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
@@ -237,14 +248,15 @@ function NewSession(props: {
 /** Sidebar entries that show a view of the window's own instead of a session. */
 const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
 
-/** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
+/** What the sidebar shows as selected: what the user picked while it is there, else the first row's session. */
 function useSelected(
   sessions: readonly SessionSnapshot[],
+  rows: readonly SessionEntry[],
   onError: (message: string) => void,
 ): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
   const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
-  const selected = picked === HOME ? null : there ? picked : (sessions[0]?.info.id ?? null);
+  const selected = picked === HOME ? null : there ? picked : (rows[0]?.id ?? null);
   useLaunchView({
     sessions: sessions.map((s) => s.info),
     unpicked: picked === null,
@@ -272,6 +284,46 @@ function useVisited(selected: string | null): readonly string[] {
     if (selected !== null && !ownView(selected)) setVisited((v) => [selected, ...v.filter((id) => id !== selected)]);
   }, [selected]);
   return visited;
+}
+
+/** The plan each session runs a phase of, for the sidebar's one row per plan, kept up to date as plan files change. */
+function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
+  const [plans, setPlans] = useState<ReadonlyMap<string, PlanView>>(new Map());
+  // Sorted, so the sidebar reordering its rows doesn't ask main again.
+  const key = [...ids].sort().join(" ");
+  useEffect(() => {
+    const watched = key === "" ? [] : key.split(" ");
+    const stops = watched.map((id) =>
+      bridge().plan.watch(id, (view) =>
+        setPlans((now) => {
+          const next = new Map(now);
+          if (view) next.set(id, view);
+          else next.delete(id);
+          return next;
+        }),
+      ),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [key]);
+  return plans;
+}
+
+/** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
+function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntry[] {
+  const plans = usePlans(sessions.map((s) => s.info.id));
+  return planRows(
+    sessions.map((s) => ({
+      id: s.info.id,
+      name: nameOf(s.info),
+      ring: s.ring,
+      status: s.status,
+      age: ageOf(Math.max(0, now - s.since)),
+      path: shortPath(s.info.cwd),
+    })),
+    plans,
+  );
 }
 
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
@@ -488,7 +540,9 @@ function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice, messages] = useStatusMessages();
-  const [selected, setPicked] = useSelected(sessions, setNotice);
+  const now = useNow();
+  const entries = useRows(sessions, now);
+  const [selected, setPicked] = useSelected(sessions, entries, setNotice);
   const project = useLastFolder(selected, sessions);
   const visited = useVisited(selected);
   const queue = useQueue();
@@ -510,6 +564,7 @@ function App({ views }: { views: SessionViews }) {
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
+  const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const setup = useSetupChecks(selected === null, setNotice);
@@ -551,7 +606,6 @@ function App({ views }: { views: SessionViews }) {
   jump.current = next;
   useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.
   const started = (id: string, firstMessage: string) => {
@@ -563,14 +617,6 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
     }
   };
-  const entries: SessionEntry[] = sessions.map((s) => ({
-    id: s.info.id,
-    name: nameOf(s.info),
-    ring: s.ring,
-    status: s.status,
-    age: ageOf(Math.max(0, now - s.since)),
-    path: shortPath(s.info.cwd),
-  }));
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (host.current) views.attach(host.current);
@@ -591,6 +637,10 @@ function App({ views }: { views: SessionViews }) {
   const viewHandoff = useRef(handOff.view);
   viewHandoff.current = handOff.view;
   useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
+  // The Phase done card's Write the handoff opens the sheet as Hand off does, for the card's own session.
+  const startHandoff = useRef(handOff.start);
+  startHandoff.current = handOff.start;
+  useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
   const plan = usePlan(shown?.info.id);
   const [planPane, setPlanPane] = useState(true);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
@@ -633,6 +683,7 @@ function App({ views }: { views: SessionViews }) {
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
       onSettings={() => void openSettings()}
+      vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
       onArchive={onArchive}

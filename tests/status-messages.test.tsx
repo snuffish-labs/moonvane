@@ -10,6 +10,7 @@ import {
   useStatusMessages,
 } from "../src/renderer/window/messages.js";
 import { Window } from "../src/renderer/window/Window.js";
+import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 
 afterEach(cleanup);
 
@@ -46,6 +47,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
+      vim={vimOf(DEFAULT_SETTINGS)}
       messages={messages}
     >
       <p>stage</p>

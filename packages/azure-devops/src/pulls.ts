@@ -57,6 +57,23 @@ function reviewerOf(r: Json): Reviewer {
   };
 }
 
+/** Text that is safe as one folder name: the clones folder joins the organization and repository id into a path. */
+function segment(v: unknown, what: string): string {
+  const s = text(v, what);
+  if (!/^\w[\w.-]*$/.test(s))
+    throw new Error(`Azure DevOps sent ${what} that isn't a safe folder name: ${JSON.stringify(s)}`);
+  return s;
+}
+
+/** A commit id, or null when there is none yet; it goes to git as an argument, so nothing else may pass. */
+function commitOf(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || !/^[0-9a-f]{40,64}$/.test(v)) {
+    throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
+  }
+  return v;
+}
+
 const branch = (ref: unknown) => text(ref, "a branch").replace(/^refs\/heads\//, "");
 
 /** Azure DevOps' own id for the build policy type. */
@@ -120,6 +137,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
   const author = isObject(p.createdBy) ? p.createdBy : {};
   const head = isObject(p.lastMergeSourceCommit) ? p.lastMergeSourceCommit : {};
   if (typeof p.pullRequestId !== "number") throw new Error("Azure DevOps sent a pull request without an id");
+  segment(organization, "an organization");
   const projectName = text(project.name, "a project");
   const repoName = text(repo.name, "a repository");
   const at = (s: string) => encodeURIComponent(s);
@@ -128,7 +146,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     project: projectName,
     projectId: text(project.id, "a project"),
     repository: repoName,
-    repositoryId: text(repo.id, "a repository"),
+    repositoryId: segment(repo.id, "a repository id"),
     id: p.pullRequestId,
     title: text(p.title, "a title"),
     author: { id: text(author.id, "an author"), name: text(author.displayName, "an author") },
@@ -137,7 +155,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     source: branch(p.sourceRefName),
     target: branch(p.targetRefName),
     // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
-    head: typeof head.commitId === "string" ? head.commitId : null,
+    head: commitOf(head.commitId),
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map(reviewerOf) : [],
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };

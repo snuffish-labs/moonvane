@@ -7,6 +7,7 @@ import {
   type SessionViewHandle,
   type SettingMsg,
 } from "visual-companion/session-view";
+import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
@@ -84,6 +85,7 @@ export class SessionViews {
   private listeners = new Set<() => void>();
   private reviewers = new Set<(id: string) => void>();
   private handoffOpeners = new Set<(file: string) => void>();
+  private handoffWriters = new Set<(id: string) => void>();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -138,6 +140,12 @@ export class SessionViews {
     return () => this.handoffOpeners.delete(fn);
   }
 
+  /** Calls `fn` with a session's id when its Phase done card asks to write the handoff (HO2c). */
+  onWriteHandoff(fn: (id: string) => void): () => void {
+    this.handoffWriters.add(fn);
+    return () => this.handoffWriters.delete(fn);
+  }
+
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
   send(id: string, text: string): void {
     const view = this.views.get(id);
@@ -181,6 +189,8 @@ export class SessionViews {
       el.className = "kd-window-stage";
       host.append(el);
       const id = view.snap.info.id;
+      // One function for the view's life, so the card subscribes once, not on every render of the chat.
+      const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
       const review = () => {
         for (const fn of this.reviewers) fn(id);
       };
@@ -198,6 +208,10 @@ export class SessionViews {
               onOpenHandoff={() => {
                 const file = view.snap.info.handoff?.file;
                 if (file) for (const fn of this.handoffOpeners) fn(file);
+              }}
+              watchPhases={watchPhases}
+              onWriteHandoff={() => {
+                for (const fn of this.handoffWriters) fn(id);
               }}
               askPhase={(question) => {
                 const from = view.snap.info.handoff?.from;
