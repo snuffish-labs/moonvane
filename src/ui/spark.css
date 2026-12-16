@@ -6,6 +6,9 @@
  * Groups that move are drawn without a transform attribute and turn about the view box centre. The four
  * Twinkle petals carry a rotate() attribute, and a CSS transform-origin on such an element shifts it, so
  * they keep transform-origin 0 0 and only ever animate opacity.
+ *
+ * data-spinner="working" follows Settings › Working spinner, set as data-working-spinner on the root; with
+ * none set (a page that doesn't read the setting), it is Turn, the default.
  */
 
 .kd-spark {
@@ -21,66 +24,83 @@
 .kd-spark-moon {
   fill: var(--spark-moon);
 }
+.kd-spark-arc path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
 .kd-spark-ring {
   fill: none;
   stroke: var(--spark-moon);
-  stroke-width: 3;
   opacity: 0;
 }
 .kd-spark .kd-spark-move {
   transform-box: view-box;
-  transform-origin: 50px 50px;
+  transform-origin: center;
 }
 .kd-spark .kd-spark-petal {
   transform-origin: 0 0;
 }
-.kd-spark .kd-spark-petals {
+.kd-spark .kd-spark-petals,
+.kd-spark .kd-spark-arc {
   display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Twinkle: the petals stand in for the still star while it runs. */
-  .kd-spark[data-spinner="twinkle"] .kd-spark-still {
-    display: none;
-  }
-  .kd-spark[data-spinner="twinkle"] .kd-spark-petals {
-    display: inline;
-  }
-  .kd-spark[data-spinner="twinkle"] .kd-spark-petal {
-    animation: kd-twinkle var(--spin-twinkle) ease-in-out infinite;
-  }
-  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(2) {
-    animation-delay: calc(var(--spin-twinkle) * 0.25);
-  }
-  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(3) {
-    animation-delay: calc(var(--spin-twinkle) * 0.5);
-  }
-  .kd-spark[data-spinner="twinkle"] .kd-spark-petal:nth-child(4) {
-    animation-delay: calc(var(--spin-twinkle) * 0.75);
-  }
-  /* The moon circles once per two Twinkle cycles. */
-  .kd-spark[data-spinner="twinkle"] .kd-spark-orbit {
-    animation: kd-turn calc(var(--spin-twinkle) * 2) linear infinite;
+  /* Turn: the star turns, the moon holds. Four points, so the shape comes round every 1.2s. */
+  :is(
+      .kd-spark[data-spinner="turn"],
+      :root:not([data-working-spinner]) .kd-spark[data-spinner="working"],
+      :root[data-working-spinner="turn"] .kd-spark[data-spinner="working"]
+    )
+    .kd-spark-turn {
+    animation: kd-turn var(--spin-turn) linear infinite;
   }
 
-  .kd-spark[data-spinner="orbit"] .kd-spark-orbit {
+  /* Twinkle: a point at a time lights over the dimmed star; the moon circles once per two cycles. */
+  :is(.kd-spark[data-spinner="twinkle"], :root[data-working-spinner="twinkle"] .kd-spark[data-spinner="working"]) {
+    & .kd-spark-still {
+      opacity: 0.35;
+    }
+    & .kd-spark-petals {
+      display: inline;
+    }
+    & .kd-spark-petal {
+      opacity: 0;
+      animation: kd-twinkle var(--spin-twinkle) ease-in-out infinite;
+    }
+    & .kd-spark-petal:nth-child(2) {
+      animation-delay: calc(var(--spin-twinkle) * 0.25);
+    }
+    & .kd-spark-petal:nth-child(3) {
+      animation-delay: calc(var(--spin-twinkle) * 0.5);
+    }
+    & .kd-spark-petal:nth-child(4) {
+      animation-delay: calc(var(--spin-twinkle) * 0.75);
+    }
+    & .kd-spark-orbit {
+      animation: kd-turn calc(var(--spin-twinkle) * 2) linear infinite;
+    }
+  }
+
+  /* Arc: a smaller still star inside a quarter arc that turns; the arc stands in for the moon. */
+  :is(.kd-spark[data-spinner="arc"], :root[data-working-spinner="arc"] .kd-spark[data-spinner="working"]) {
+    & .kd-spark-turn {
+      transform: scale(0.55);
+    }
+    & .kd-spark-arc {
+      display: inline;
+      animation: kd-turn var(--spin-orbit) linear infinite;
+    }
+    & .kd-spark-orbit {
+      display: none;
+    }
+  }
+
+  /* Orbit: the star holds, the moon circles. */
+  :is(.kd-spark[data-spinner="orbit"], :root[data-working-spinner="orbit"] .kd-spark[data-spinner="working"])
+    .kd-spark-orbit {
     animation: kd-turn var(--spin-orbit) linear infinite;
-  }
-
-  /* Settings › Working spinner: Orbit everywhere, or a still Spark. Twinkle is the default above. */
-  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-still,
-  :root[data-working-spinner="still"] .kd-spark[data-spinner="twinkle"] .kd-spark-still {
-    display: inline;
-  }
-  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-petals,
-  :root[data-working-spinner="still"] .kd-spark[data-spinner="twinkle"] .kd-spark-petals {
-    display: none;
-  }
-  :root[data-working-spinner="orbit"] .kd-spark[data-spinner="twinkle"] .kd-spark-orbit {
-    animation-duration: var(--spin-orbit);
-  }
-  :root[data-working-spinner="still"] .kd-spark:is([data-spinner="twinkle"], [data-spinner="orbit"]) .kd-spark-orbit {
-    animation: none;
   }
 
   .kd-spark[data-spinner="breathe"] .kd-spark-body {
@@ -99,13 +119,13 @@
 @keyframes kd-twinkle {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0;
   }
   20% {
     opacity: 1;
   }
   45% {
-    opacity: 0.35;
+    opacity: 0;
   }
 }
 @keyframes kd-turn {

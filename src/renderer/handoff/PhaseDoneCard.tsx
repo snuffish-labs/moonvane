@@ -2,7 +2,7 @@
 // ticks, Klådler's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
 
 import { useEffect, useRef, useState } from "react";
-import type { PhaseDone, TestRun } from "../../phase-checks.js";
+import type { PhaseDone } from "../../phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../window/sessions.js";
@@ -13,7 +13,7 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 type Line = { ok: boolean; text: string };
 
 /** The last test run: passed or failed, how long ago, and how many passed if it said. */
-function testsLine(tests: TestRun | null, now: number): Line {
+function testsLine(tests: PhaseDone["tests"], now: number): Line {
   if (tests === null) return { ok: false, text: "No test run in this session" };
   const age = Number.isFinite(tests.at) ? ageOf(Math.max(0, now - tests.at)) : null;
   const when = age === null ? "" : age === "now" ? " just now" : ` ${age} ago`;

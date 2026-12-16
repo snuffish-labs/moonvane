@@ -2,7 +2,7 @@
 // session (HO1a), you edit it, and Save only writes your edits over the file. Start (HO1d) saves them too, then starts
 // the next session from the handoff with the model and mode picked under Next session.
 
-import type { HandoffOutline } from "@kladler/core";
+import type { HandoffChecks, HandoffOutline } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey } from "../keys.js";
 import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
+import { ageOf } from "../window/sessions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -113,13 +114,29 @@ function NextSession(props: { next: Next; defaultModel: string | null; tokens: s
   );
 }
 
+/** "212 passed · 1m": the last test run, how many passed if it said, and how long ago. */
+function testsText(tests: HandoffChecks["tests"]): string {
+  if (tests === null) return "none run";
+  const count = tests.count === null ? "" : `${tests.count} `;
+  const age = Number.isFinite(tests.at) ? ` · ${ageOf(Math.max(0, Date.now() - tests.at))}` : "";
+  return `${count}${tests.passed ? "passed" : "failed"}${age}`;
+}
+
+/** The pull request's row; none when nothing could tell, as with no Azure DevOps sign-in or `gh`. */
+function pullRow(pull: HandoffChecks["pull"]): [string, string][] {
+  if (pull === null) return [];
+  return [["Pull request", pull === "none" ? "none open" : `${pull.number} · open`]];
+}
+
 function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
   const c = handoff.checks;
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
     ["Last commit", c.commit ?? "none"],
     ["Uncommitted", c.uncommitted === 0 ? "none" : `${c.uncommitted} ${c.uncommitted === 1 ? "file" : "files"}`],
-    ["This session used", c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
+    ["Tests", testsText(c.tests)],
+    ...pullRow(c.pull),
+    [`Phase ${handoff.from} used`, c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
   ];
   return (
     <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
