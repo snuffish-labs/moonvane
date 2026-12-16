@@ -1,6 +1,6 @@
 // The types Klådler sees for `visual-companion/session-view`. Klådler's stricter tsconfig doesn't check vc's web
 // source, so these are its whole view of it; session-view.tsx and chat-slot.ts must keep matching it.
-import type { Card, CardAnswer } from "@kladler/core/protocol";
+import type { Card, CardAnswer, UsageInfo } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 
@@ -15,6 +15,8 @@ export declare interface SessionState {
   /** Screens waiting for the user. */
   inbox: readonly unknown[];
   context: { cwd: string } | null;
+  /** Tokens, estimated spend and the plan's rate-limit readings, from the session's `usage` messages. */
+  usage: UsageInfo;
 }
 
 /** A window's connection to its session and the state reduced from it. */
