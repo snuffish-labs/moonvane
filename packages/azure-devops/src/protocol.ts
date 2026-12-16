@@ -28,7 +28,9 @@ export type Checks =
 export type Pull = {
   organization: string;
   project: string;
+  projectId: string;
   repository: string;
+  repositoryId: string;
   id: number;
   title: string;
   author: { id: string; name: string };

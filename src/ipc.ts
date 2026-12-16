@@ -180,4 +180,8 @@ export type Inbox =
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
+  /** A pull request in the inbox as the review view's files, read from Azure DevOps (R4); rejects with why. */
+  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FileDiff[]>;
+  /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
+  lines(blob: string): Promise<string[]>;
 };

@@ -3,7 +3,8 @@
 // tree-to-tree diff, and untracked files count like any other ([decision 0009](../docs/decisions/0009-diff-snapshots.md)).
 
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -47,9 +48,9 @@ export type FileDiff = {
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       "git",
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
       { encoding: "utf8", maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
@@ -58,6 +59,7 @@ function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<stri
         else resolve(out);
       },
     );
+    if (input !== undefined) child.stdin?.end(input);
   });
 }
 
@@ -90,6 +92,49 @@ async function copyIndex(from: string, to: string): Promise<void> {
     // A repository with nothing staged yet has no index file; git then starts from an empty one.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
+}
+
+/**
+ * A tree of `files` (path to blob id, the blobs already in `repo`), built in a throwaway index: a teammate's pull
+ * request becomes two trees this way (plan M3, R4), and the same diff as a session's.
+ */
+export async function treeOf(repo: string, files: { path: string; blob: string }[]): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "kladler-tree-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, "index") };
+    const info = files.map((f) => `100644 ${f.blob}\t${f.path}`).join("\n");
+    if (info) await git(repo, ["update-index", "--add", "--index-info"], env, `${info}\n`);
+    return (await git(repo, ["write-tree"], env)).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** A git repository at `dir`, made if there is none yet: the cache teammates' pull requests' blobs go into. */
+export async function cacheRepo(dir: string): Promise<string> {
+  await mkdir(dir, { recursive: true });
+  if (!existsSync(join(dir, ".git"))) await git(dir, ["init", "--quiet"]);
+  return dir;
+}
+
+/** Stores `content` in `repo` as a blob and returns its id. */
+export async function storeBlob(repo: string, content: Buffer): Promise<string> {
+  return (await git(repo, ["hash-object", "-w", "--stdin"], undefined, content)).trim();
+}
+
+/** Whether `repo` holds the blob `id` already. */
+export function hasBlob(repo: string, id: string): Promise<boolean> {
+  return git(repo, ["cat-file", "-e", `${id}^{blob}`]).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** What changed from tree `a` to tree `b`. */
+export async function diffTrees(repo: string, a: string, b: string): Promise<FileDiff[]> {
+  return parseDiff(
+    await git(repo, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", a, b, "--"]),
+  );
 }
 
 /** What changed from `base` (a commit, or a tree from `snapshot`) to the folder as it is now. */

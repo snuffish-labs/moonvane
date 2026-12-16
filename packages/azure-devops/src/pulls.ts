@@ -91,7 +91,9 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks"> {
   return {
     organization,
     project: projectName,
+    projectId: text(project.id, "a project"),
     repository: repoName,
+    repositoryId: text(repo.id, "a repository"),
     id: p.pullRequestId,
     title: text(p.title, "a title"),
     author: { id: text(author.id, "an author"), name: text(author.displayName, "an author") },
