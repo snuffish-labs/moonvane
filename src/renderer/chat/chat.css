@@ -702,3 +702,43 @@
 .kd-msg-queued {
   color: var(--fg-2);
 }
+
+/* The plan strip over the session view (board I · 1 A phase ends): the context meter at its right end. */
+.kd-plan-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  height: var(--space-12);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-context {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-2);
+  width: var(--context-meter);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-context-name {
+  color: var(--fg-2);
+}
+.kd-context-figure {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-context-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: linear-gradient(to right, var(--accent) var(--used), var(--line) var(--used));
+}
+/* Where Claude Code compacts on its own. */
+.kd-context-tick {
+  position: absolute;
+  inset-block: 0;
+  width: var(--space-half);
+  background: var(--fg-3);
+}

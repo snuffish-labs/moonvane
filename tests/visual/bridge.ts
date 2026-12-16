@@ -13,6 +13,8 @@ export type BridgeData = {
   waiting: Waiting[];
   inbox: Inbox;
   diffs: FileDiff[];
+  /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
+  said?: Record<string, unknown[]>;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -23,9 +25,10 @@ export function installBridge(data: BridgeData): void {
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
   const bridge: KladlerBridge = {
-    connect: () => {
+    connect: (id) => {
       const { port1, port2 } = new MessageChannel();
       held.push(port1);
+      for (const msg of data.said?.[id ?? ""] ?? []) port1.postMessage(JSON.stringify(msg));
       window.postMessage({ type: "kladler:session-port", port: port2 }, location.origin, [port2]);
     },
     sessions: (fn) => {

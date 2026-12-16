@@ -139,7 +139,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview and History's preview 420px (`--pr-preview`), docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview and History's preview 420px (`--pr-preview`), docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -226,6 +226,16 @@ A card for an `AskUserQuestion` or an approval.
 - `--surface-raised`, `--radius-0`, framed by `--surface` around it. The stage inside keeps vc's 16px dot grid in `--line-frame`.
 - Toolbar row: `--bar-h`, inset `--space-3`, steps and topic count in mono, title `--text-md` weight 600, mode buttons quiet, contract chip at the right.
 - Popovers over the pane: `--surface-raised`, 1px `--line-pop`, `--radius-2`.
+
+### Plan strip
+
+- Over the session view, across the chat and the pane: `--space-12` tall, inline padding `--space-4`, gap
+  `--space-3`, a `--rule` `--line` hairline below. The context meter sits at its right end; without a plan it is
+  all the strip shows.
+- The meter is `--context-meter` wide, mono `--text-xs`: "Context" in `--fg-2`, the figure (`612k · 61%`, the percent
+  rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
+  with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
+  percent and where it compacts.
 
 ### Session row
 

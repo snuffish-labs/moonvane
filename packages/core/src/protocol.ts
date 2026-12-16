@@ -182,8 +182,11 @@ export type RateLimit = {
 /** Session usage for the top-bar meter. Costs are the SDK's API-price estimates, not a bill. */
 export type UsageInfo = {
   model: string | null;
-  /** How full the context window is, from getContextUsage. */
-  context: { tokens: number; max: number; percent: number } | null;
+  /**
+   * How full the context window is, from getContextUsage. `autoCompact`: the tokens at which Claude Code compacts on its
+   * own, or null when auto-compact is off or the CLI doesn't say.
+   */
+  context: { tokens: number; max: number; percent: number; autoCompact: number | null } | null;
   costUsd: number;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
   turns: number;

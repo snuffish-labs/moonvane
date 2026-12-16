@@ -173,6 +173,7 @@
   --switch-w: 32px; /* an on/off switch */
   --switch-h: 18px;
   --dock-tile: 48px; /* Settings' Dock icon picks */
+  --context-meter: 180px; /* the context meter over the session view */
 
   /* Shape */
   --radius-0: 0;

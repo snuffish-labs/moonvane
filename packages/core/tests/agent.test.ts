@@ -9,6 +9,7 @@ import {
   modelOptions,
   type QueryFn,
   settingSourcesFor,
+  type UsageUpdate,
 } from "../src/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../src/env.js";
 import type { Feature } from "../src/feature.js";
@@ -37,6 +38,7 @@ function fakeQuery(opts: {
   modeInEffect?: string;
   models?: unknown[];
   refuse?: boolean;
+  context?: Record<string, unknown>;
 }) {
   const calls: {
     options?: Options;
@@ -79,6 +81,7 @@ function fakeQuery(opts: {
         calls.control.push(["applyFlagSettings", settings]);
       },
       supportedModels: async () => opts.models ?? [],
+      getContextUsage: async () => opts.context,
     });
     return g;
   };
@@ -201,6 +204,27 @@ describe("agent.ts Agent billing guard", () => {
     expect(ev.log).toContain("session:new-session-id");
     expect(ev.log.slice(0, 2)).toEqual(["ready", "busy:true"]);
     expect(ev.log).toContain("busy:false");
+  });
+});
+
+describe("agent.ts context reading", () => {
+  const reading = { model: "claude-opus-5-5", totalTokens: 612_000, rawMaxTokens: 1_000_000, percentage: 61.2 };
+  async function contextAfterStart(context: Record<string, unknown>) {
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fakeQuery({ context }).fn);
+    await agent.start();
+    await vi.waitFor(() => expect(usage.some((u) => u.fields?.context)).toBe(true));
+    return usage.find((u) => u.fields?.context)?.fields?.context;
+  }
+
+  it("reports where Claude Code compacts on its own, for the meter's tick", async () => {
+    const context = await contextAfterStart({ ...reading, isAutoCompactEnabled: true, autoCompactThreshold: 800_000 });
+    expect(context).toEqual({ tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 });
+  });
+
+  it("has no tick when auto-compact is off", async () => {
+    const context = await contextAfterStart({ ...reading, isAutoCompactEnabled: false, autoCompactThreshold: 800_000 });
+    expect(context?.autoCompact).toBeNull();
   });
 });
 
