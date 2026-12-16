@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { contextLine, initialState, reduce } from "../../../src/web/state/state";
-import { stubSocket, testSession } from "../session";
+import { stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -43,7 +43,7 @@ const hello = (over: Record<string, unknown>) => ({
 describe("resume after Claude Code stopped", () => {
   it("the stopped pane offers Resume session and New session when the session is resumable", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await sock.push(hello({}));
     expect(screen.queryByRole("button", { name: "Resume session" })).toBeNull();
@@ -55,7 +55,7 @@ describe("resume after Claude Code stopped", () => {
 
   it("no Resume when vc itself stopped", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await sock.push(hello({ stopped: true, resumable: false }));
     expect(screen.getByText("This session has stopped.")).toBeTruthy();

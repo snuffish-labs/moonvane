@@ -6,7 +6,7 @@ import { App } from "../../../src/web/App";
 import { AlertsToggle } from "../../../src/web/chrome/AlertsToggle";
 import { ALERTS_KEY, titleWith, useAttention } from "../../../src/web/state/attention";
 import { initialState, reduce, type Action, type State } from "../../../src/web/state/state";
-import { stubSocket, testSession } from "../session";
+import { stubSocket, testSession, testChat } from "../session";
 
 const TITLE = "Visual Companion";
 let hidden = false;
@@ -309,7 +309,7 @@ describe("alerts in the app", () => {
 
   it("counts a card in the title of a hidden tab, not the hello's replay, and has the bell in the bar", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     hidden = true;
     await sock.push(hello({ cards: [approval("a1")] }));

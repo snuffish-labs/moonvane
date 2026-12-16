@@ -9,7 +9,7 @@ import { topicsOf } from "../../../src/web/state/screen-topics";
 import { PHONE_QUERY } from "../../../src/web/state/useMediaQuery";
 import { stubMatchMedia } from "../match-media";
 import "../setup-ui-sdk";
-import { stubSocket, testSession } from "../session";
+import { stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -46,7 +46,7 @@ const hello = (extra: Record<string, unknown> = {}) =>
 
 async function start() {
   const sock = fakeSocket();
-  const view = render(<App session={testSession()} />);
+  const view = render(<App session={testSession()} chat={testChat} />);
   await tick();
   await sock.push(hello());
   await tick();

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { screenDraftKey } from "../../../src/web/state/screen-draft";
-import { stubSocket, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -39,11 +39,10 @@ const hello = (threadId: string) => ({
   stopped: false,
 });
 
-const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
 
 async function mount(threadId: string) {
   const sock = fakeSocket();
-  render(<App session={testSession()} />);
+  render(<App session={testSession()} chat={testChat} />);
   await tick();
   await sock.push(hello(threadId));
   return sock;
@@ -52,19 +51,19 @@ async function mount(threadId: string) {
 describe("composer draft", () => {
   it("survives a reload of the same session", async () => {
     await mount("t1");
-    fireEvent.change(box(), { target: { value: "half a thought" } });
+    act(() => chatProps().setDraft("half a thought"));
     cleanup();
     await mount("t1");
-    expect(box().value).toBe("half a thought");
+    expect(chatProps().draft).toBe("half a thought");
   });
 
   it("is kept per session: switching shows the other session's draft", async () => {
     const sock = await mount("t1");
-    fireEvent.change(box(), { target: { value: "for t1" } });
+    act(() => chatProps().setDraft("for t1"));
     await sock.push(hello("t2"));
-    expect(box().value).toBe("");
+    expect(chatProps().draft).toBe("");
     await sock.push(hello("t1"));
-    expect(box().value).toBe("for t1");
+    expect(chatProps().draft).toBe("for t1");
   });
 });
 
@@ -73,7 +72,7 @@ describe("screen picks draft", () => {
     const screenCard = { id: "s1", file: "layout.html", index: 1, total: 1, url: "http://127.0.0.1:5001/cap/c/s1" };
     const key = screenDraftKey("t1", "layout.html");
     const sock = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await sock.push({ ...hello("t1"), openScreens: [screenCard], screens: [screenCard] });
     sessionStorage.setItem(key, JSON.stringify({ state: { choices: ["b"] }, note: "" }));

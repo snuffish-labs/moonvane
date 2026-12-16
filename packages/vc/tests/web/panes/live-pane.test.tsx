@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveCard, ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { appUrl } from "../../../src/web/panes/LivePane";
-import { stubSocket, testSession } from "../session";
+import { stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -32,7 +32,7 @@ const card: ScreenCard = { id: "s1", file: "layout.html", index: 1, total: 1, ur
 
 async function mount(opts: { live?: LiveCard | null; screen?: ScreenCard | null } = {}) {
   const sock = fakeSocket();
-  const view = render(<App session={testSession()} />);
+  const view = render(<App session={testSession()} chat={testChat} />);
   await tick();
   await sock.push({
     type: "hello",
