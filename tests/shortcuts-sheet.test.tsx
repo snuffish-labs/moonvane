@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP } from "../src/key-map.js";
 import { type ShortcutScope, shortcutGroups } from "../src/renderer/keys.js";
 import { ShortcutsSheet } from "../src/renderer/shortcuts/ShortcutsSheet.js";
 import "./setup-ui-sdk.js";
@@ -18,7 +19,7 @@ const session = [
 function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onKeyboardSettings = vi.fn()) {
   render(
     <ShortcutsSheet
-      groups={shortcutGroups(mac, session)}
+      groups={shortcutGroups(mac, session, DEFAULT_KEY_MAP)}
       scope={scope}
       onKeyboardSettings={onKeyboardSettings}
       onClose={onClose}

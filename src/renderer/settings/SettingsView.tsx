@@ -5,6 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
+import { DEFAULT_KEY_MAP } from "../../key-map.js";
 import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -655,7 +656,7 @@ export function SettingsView({
 
   const q = query.trim().toLowerCase();
   // Klådler's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
-  const keys = shortcutGroups(mac, []);
+  const keys = shortcutGroups(mac, [], DEFAULT_KEY_MAP);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
     ? SECTIONS.map((s) => ({
