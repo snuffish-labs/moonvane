@@ -92,3 +92,31 @@ export async function postReview(
     throw new PostError(`${why}: ${what}.`, posted, unsure);
   }
 }
+
+/** How a Post went, for the window: how many comments are in Azure DevOps, and why it stopped if it did. */
+export type PostOutcome = { posted: number; error: string | null; unsure: boolean };
+
+const isVote = (v: unknown): v is Vote => typeof v === "string" && Object.hasOwn(VOTES, v);
+
+/** The window's Post, checked where it enters main: the comments to post and the vote. Throws on anything else. */
+export function postOf(value: unknown): { comments: PostComment[]; vote: Vote } {
+  const { comments, vote } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (!isVote(vote)) throw new Error(`A vote is one of ${Object.keys(VOTES).join(", ")}`);
+  if (!Array.isArray(comments)) throw new Error("Post needs its comments as a list");
+  return {
+    vote,
+    comments: comments.map((c: unknown) => {
+      const { path, line, removed, text } = (typeof c === "object" && c !== null ? c : {}) as Record<string, unknown>;
+      const ok =
+        typeof path === "string" &&
+        path !== "" &&
+        Number.isInteger(line) &&
+        (line as number) > 0 &&
+        typeof removed === "boolean" &&
+        typeof text === "string" &&
+        text.trim() !== "";
+      if (!ok) throw new Error("A comment to post needs its file, line, side and text");
+      return { path, line: line as number, removed, text };
+    }),
+  };
+}
