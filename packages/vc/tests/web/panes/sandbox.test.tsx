@@ -121,13 +121,16 @@ describe("web sandbox", () => {
       key({ key: "Escape", code: "Escape" });
       expect(body.classList.contains("max")).toBe(false);
 
-      // ? goes on to the page's window, where Klådler's shortcuts sheet listens.
+      // ?, : and f go on to the page's window, where Klådler's shortcuts sheet, command line and hints listen.
       const page: string[] = [];
       const onPage = (e: KeyboardEvent) => page.push(e.key);
       window.addEventListener("keydown", onPage);
       key({ key: "?", code: "Slash", shift: true });
+      key({ key: ":", code: "Period", shift: true });
+      key({ key: "f", code: "KeyF" });
+      key({ key: "x", code: "KeyX" });
       window.removeEventListener("keydown", onPage);
-      expect(page).toEqual(["?"]);
+      expect(page).toEqual(["?", ":", "f"]);
 
       // Send is Mod+Shift+Enter; the frame cannot claim a modifier it has no field for.
       key({ key: "Enter", code: "Enter", shift: true, meta: true, ctrl: true });

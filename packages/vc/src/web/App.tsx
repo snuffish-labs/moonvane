@@ -189,6 +189,9 @@ function useStarting(start: "starting" | "failed" | null, connected: boolean, su
   return start ?? (holding ? "ready" : null);
 }
 
+/** Keys a screen passes up that belong to Klådler's window, not to the session view. */
+const WINDOW_KEYS = ["?", ":", "f"];
+
 /**
  * vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. Klådler keeps a
  * view per session in the page and shows one: a hidden view (`shown` false) takes no keys and raises no alerts.
@@ -579,8 +582,9 @@ function AppBody({
   const onFrameKey = (e: KeyboardEvent) => {
     if (!inApp || showShortcuts || confirming) return;
     if (e.key === "Escape") return void (maximized && setMaximized(false));
-    // ? is Klådler's shortcuts sheet, which listens on the page's window: hand it the key the frame passed up.
-    if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", shiftKey: e.shiftKey }));
+    // Klådler's own single keys listen on the page's window (? the shortcuts sheet, : the command line, f hints;
+    // decision 0016): hand them the key the frame passed up, so they work with focus in a screen too.
+    if (WINDOW_KEYS.includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, shiftKey: e.shiftKey }));
     const views: [AppHotkey, () => void, boolean][] = [
       [hotkeys["layout.maximize"], () => setMaximized((m) => !m), !phone],
       [hotkeys["screen.back"], () => stepScreen(-1), state.screens.length > 0],
