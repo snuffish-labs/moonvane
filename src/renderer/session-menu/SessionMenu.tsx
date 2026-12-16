@@ -5,8 +5,10 @@
 import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { useState } from "react";
 import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
+import { modKey } from "../keys.js";
 
 const MODE_NAMES: Record<string, string> = {
   default: "Ask",
@@ -107,6 +109,8 @@ function Choice(props: {
 }
 
 export function SessionMenu(props: {
+  /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
+  mac: boolean;
   settings: SessionSettings;
   /** The model the session runs, from its usage: what Default means. */
   current: string | null;
@@ -117,8 +121,18 @@ export function SessionMenu(props: {
   onReset: () => void;
   /** Sends /compact, which summarises the conversation so far to free context. */
   onCompact: () => void;
+  /** Opens the Rename sheet; the window's ⌘R does the same. */
+  onRename: () => void;
+  /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
+  onArchive: () => void;
 }) {
-  const { settings, current, live, change, onReset, onCompact } = props;
+  const { mac, settings, current, live, change, onReset, onCompact } = props;
+  const [open, setOpen] = useState(false);
+  // Rename and Archive take the session away from under the menu, so it closes first.
+  const closing = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
   const models = [
     { value: DEFAULT, label: "Default" },
     ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
@@ -129,7 +143,7 @@ export function SessionMenu(props: {
     efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
   const mode = settings.mode;
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
         <span className="kd-sr-only">Model, effort and mode:</span>
         {menuLabel(settings, current)}
@@ -170,6 +184,14 @@ export function SessionMenu(props: {
           </Button>
           <Button variant="secondary" disabled={!live} onClick={onCompact}>
             Compact context
+          </Button>
+        </div>
+        <div className="kd-session-menu-actions">
+          <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
+            Rename
+          </Button>
+          <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
+            Archive
           </Button>
         </div>
       </PopoverContent>

@@ -97,6 +97,8 @@ const SESSIONS_CHANGED = "sessions:changed";
 const SESSION_START = "session:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+const SESSION_RENAME = "session:rename";
+const SESSION_ARCHIVE = "session:archive";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
@@ -252,7 +254,7 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume)));
+  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title)));
   resumed.forEach((r, i) => {
     if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
   });
@@ -657,6 +659,16 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RENAME, (arg) => {
+    const { id, title } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof title !== "string") throw new Error("A session's name must be a string");
+    sessions.rename(idOf(id), title);
+  });
+  // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
+  handle(SESSION_ARCHIVE, async (id) => {
+    await needsYou.flush(QUIT_FLUSH_MS, idOf(id));
+    await sessions.archive(idOf(id));
+  });
   handle(FOLDERS_PICK, async () => {
     const options: OpenDialogOptions = {
       title: "Start a session in",
@@ -887,12 +899,11 @@ function setMenu(): void {
           ]
         : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
       { role: "editMenu" },
-      // The View menu without Reset Zoom and Force Reload: their ⌘0 and ⇧⌘R (Ctrl elsewhere) open Needs you and the
-      // Review tab, and a menu's key wins over the page's.
+      // The View menu without Reload, Reset Zoom and Force Reload: their ⌘R, ⌘0 and ⇧⌘R (Ctrl elsewhere) rename the
+      // session, open Needs you and the Review tab, and a menu's key wins over the page's.
       {
         label: "View",
         submenu: [
-          { role: "reload" },
           { role: "toggleDevTools" },
           { type: "separator" },
           { role: "zoomIn" },

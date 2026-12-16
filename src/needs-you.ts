@@ -101,11 +101,14 @@ export class NeedsYou {
   }
 
   /**
-   * Sends every held answer now, for quitting, and resolves once their cards have closed or `waitMs` has passed: a
-   * session stopped before it reads its answer would deny the card instead.
+   * Sends the held answers now, every session's for quitting or one session's (`sessionId`) for archiving it, and
+   * resolves once their cards have closed or `waitMs` has passed: a session stopped before it reads its answer would
+   * deny the card instead.
    */
-  flush(waitMs: number): Promise<void> {
-    const ids = [...this.held.keys()];
+  flush(waitMs: number, sessionId?: string): Promise<void> {
+    const ids = [...this.held]
+      .filter(([, h]) => sessionId === undefined || h.item.sessionId === sessionId)
+      .map(([id]) => id);
     for (const id of ids) this.send(id);
     const open = () => ids.some((id) => this.items.some((w) => w.card.id === id));
     if (!open()) return Promise.resolve();

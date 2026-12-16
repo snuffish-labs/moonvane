@@ -155,6 +155,10 @@ describe("the built app", () => {
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
     ]);
     await expect.poll(processes).toBe(1);
+    await page.evaluate(`kladler.archive("2")`);
+    await page.evaluate(`kladler.rename("1", "Fix the login")`);
+    expect(await list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
+    expect(await list()).toHaveLength(1);
   }, 60_000);
 
   it("gives the page the system's folder picker and the folders Claude Code worked in", async () => {
@@ -301,14 +305,16 @@ describe("the built app, launched again", () => {
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(home, ".config", "kladler", "open-sessions.json");
     await app.close();
-    // Quitting stops every session, but the list is the one from before: the session that was stopped by hand is out.
-    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([{ cwd: join(home, "project"), mode: null }]);
+    // Quitting stops every session, but the list is the one from before, with the name the session was given.
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([
+      { cwd: join(home, "project"), mode: null, title: "Fix the login" },
+    ]);
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
     const page = await app.firstWindow();
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
     await expect
       .poll(list, { timeout: 30_000 })
-      .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
+      .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",

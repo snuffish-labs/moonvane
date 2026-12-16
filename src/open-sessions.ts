@@ -11,6 +11,8 @@ export type OpenSession = {
   /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
   resume: string | null;
   mode: PermissionMode | null;
+  /** The name the user gave it; null names it after its folder. */
+  title: string | null;
 };
 
 /** The saved list; none when the file isn't there yet. Throws on a file that isn't a list of sessions. */
@@ -35,10 +37,17 @@ export async function writeOpenSessions(file: string, list: OpenSession[]): Prom
 }
 
 function openSessionOf(item: unknown, file: string): OpenSession {
-  const { cwd, resume, mode } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
+  const {
+    cwd,
+    resume,
+    mode,
+    title = null,
+  } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
     throw new Error(`${file}: "${String(resume)}" is not a session id`);
   }
-  return { cwd, resume, mode: modeOf(mode) };
+  // Files written before Rename have no title.
+  if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
+  return { cwd, resume, mode: modeOf(mode), title };
 }

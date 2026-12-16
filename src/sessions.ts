@@ -9,6 +9,8 @@ export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
   cwd: string;
+  /** The name the user gave it (Rename, ⌘R); absent, the window names it after its folder. */
+  title?: string;
   state: "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
@@ -50,6 +52,18 @@ type Entry = {
   mode: PermissionMode | null;
 };
 
+/** A session's `title` field: none for a blank name, which leaves the folder's. */
+function titled(title: string | null): { title?: string } {
+  const t = title?.trim();
+  return t ? { title: t } : {};
+}
+
+/** Why a session's start failed: it was stopped (archived) on purpose, or its process ended with `stderr`. */
+function notReady(id: string, stopped: boolean, stderr: string, code: number): Error {
+  if (stopped) return new Error(`Session ${id} was stopped before it was ready`);
+  return new Error(stderr.trim() || `vc exited (${code}) before it was ready`);
+}
+
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
 
@@ -77,10 +91,15 @@ export class Sessions {
    * Starts a session in `cwd`, in `mode` or the user's default (null), going on with the Claude Code session `resume`
    * when given; resolves with its id once it is ready, rejects if its process ends first.
    */
-  async start(cwd: string, mode: PermissionMode | null, resume: string | null = null): Promise<string> {
+  async start(
+    cwd: string,
+    mode: PermissionMode | null,
+    resume: string | null = null,
+    title: string | null = null,
+  ): Promise<string> {
     const id = String(this.nextId++);
     const entry: Entry = {
-      info: { id, cwd, state: "starting", startedAt: 0 },
+      info: { id, cwd, state: "starting", startedAt: 0, ...titled(title) },
       child: null,
       stopping: false,
       resume,
@@ -95,7 +114,29 @@ export class Sessions {
   open(): OpenSession[] {
     return [...this.entries.values()]
       .filter((e) => e.info.state !== "stopped")
-      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode }));
+      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode, title: e.info.title ?? null }));
+  }
+
+  /** Names a session; a blank name gives it back its folder's. */
+  rename(id: string, title: string): void {
+    const entry = this.entry(id);
+    const { title: _old, ...info } = entry.info;
+    entry.info = { ...info, ...titled(title) };
+    this.changed();
+  }
+
+  /**
+   * Archive (⌘⌫): ends a session's process and takes it out of the list. Its conversation stays in Claude Code's
+   * history, so History can reopen it. Resolves once it has left the list.
+   */
+  async archive(id: string): Promise<void> {
+    const entry = this.entry(id);
+    await this.stop(id);
+    this.entries.delete(id);
+    // A restart waiting on the same exit may have forked again first; that process goes too.
+    entry.stopping = true;
+    entry.child?.kill();
+    this.changed();
   }
 
   /**
@@ -128,6 +169,7 @@ export class Sessions {
   async restart(id: string): Promise<void> {
     const entry = this.entry(id);
     await this.stop(id);
+    if (this.entries.get(id) !== entry) throw new Error(`Session ${id} was archived`);
     await this.spawn(entry);
   }
 
@@ -146,9 +188,9 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd } = entry.info;
+    const { id, cwd, title } = entry.info;
     entry.stopping = false;
-    entry.info = { id, cwd, state: "starting", startedAt: Date.now() };
+    entry.info = { id, cwd, state: "starting", startedAt: Date.now(), ...titled(title ?? null) };
     let child: SessionProcess;
     try {
       child = this.fork(cwd, { resume: entry.resume, mode: entry.mode });
@@ -185,7 +227,7 @@ export class Sessions {
         entry.info = { ...entry.info, state: "stopped", exitCode: code };
         if (!entry.stopping) entry.info.error = err.trim() || `vc exited (${code})`;
         this.changed();
-        if (!wasReady) reject(new Error(err.trim() || `vc exited (${code}) before it was ready`));
+        if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
     });

@@ -84,6 +84,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
       title: "Session",
       rows: [
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
+        { keys: modKey(mac, "R"), name: "Rename the session" },
+        { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
         { keys: "↑ ↓", name: "Step through messages you sent" },
         ...of(SESSION_GROUPS),

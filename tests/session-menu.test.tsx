@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { SessionSettings } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import { RenameSheet } from "../src/renderer/session-menu/RenameSheet.js";
 import { menuLabel, resetTo, SessionMenu } from "../src/renderer/session-menu/SessionMenu.js";
+import { nameOf } from "../src/renderer/window/sessions.js";
 
 afterEach(cleanup);
 
@@ -21,12 +23,15 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
   const change = vi.fn();
   render(
     <SessionMenu
+      mac
       settings={{ ...settings, ...over }}
       current="claude-opus-5-5"
       live={live}
       change={change}
       onReset={vi.fn()}
       onCompact={vi.fn()}
+      onRename={vi.fn()}
+      onArchive={vi.fn()}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
@@ -90,7 +95,16 @@ describe("the session menu", () => {
   it("resets and compacts from its buttons, only while the session runs", () => {
     const onReset = vi.fn();
     const onCompact = vi.fn();
-    const props = { settings, current: null, change: vi.fn(), onReset, onCompact };
+    const props = {
+      mac: true,
+      settings,
+      current: null,
+      change: vi.fn(),
+      onReset,
+      onCompact,
+      onRename: vi.fn(),
+      onArchive: vi.fn(),
+    };
     const { rerender } = render(<SessionMenu {...props} live />);
     fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reset to my settings" }));
@@ -98,6 +112,32 @@ describe("the session menu", () => {
     rerender(<SessionMenu {...props} live={false} />);
     expect(screen.getByRole("button", { name: "Compact context" })).toHaveProperty("disabled", true);
     expect([onReset.mock.calls.length, onCompact.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("renames and archives from its buttons, with their keys, closing first, also while the session is stopped", () => {
+    const onRename = vi.fn();
+    const onArchive = vi.fn();
+    const props = {
+      settings,
+      current: null,
+      change: vi.fn(),
+      onReset: vi.fn(),
+      onCompact: vi.fn(),
+      onRename,
+      onArchive,
+    };
+    render(<SessionMenu {...props} mac={false} live={false} />);
+    const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
+    fireEvent.click(trigger);
+    const rename = screen.getByRole("button", { name: /^Rename/ });
+    expect(rename.textContent).toBe("RenameCtrlR");
+    fireEvent.click(rename);
+    expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+    fireEvent.click(trigger);
+    const archive = screen.getByRole("button", { name: /^Archive/ });
+    expect(archive.textContent).toBe("ArchiveCtrl⌫");
+    fireEvent.click(archive);
+    expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
   });
 
   it("can't change a session that isn't running, and says so", () => {
@@ -115,5 +155,35 @@ describe("the session menu", () => {
     expect(resetTo("plan")).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
     expect(resetTo(null)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
     expect(resetTo("bypassPermissions")).toEqual({ msgs: clear, kept: "bypassPermissions" });
+  });
+});
+
+describe("the Rename sheet", () => {
+  it("starts from the session's name and closes once main has the new one", async () => {
+    const rename = vi.fn(async () => undefined);
+    const onClose = vi.fn();
+    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    const box = screen.getByRole("textbox", { name: "Name" });
+    expect(box).toHaveProperty("value", "shop");
+    fireEvent.change(box, { target: { value: "Fix the login" } });
+    fireEvent.submit(box);
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(rename).toHaveBeenCalledWith("Fix the login");
+  });
+
+  it("stays open and says why when main can't rename it", async () => {
+    const onClose = vi.fn();
+    const rename = async () => {
+      throw new Error("No session 3");
+    };
+    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    fireEvent.submit(screen.getByRole("textbox", { name: "Name" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't rename the session: No session 3");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("names a session after its folder until it is renamed", () => {
+    expect(nameOf({ cwd: "/home/me/Projects/shop" })).toBe("shop");
+    expect(nameOf({ cwd: "/home/me/Projects/shop", title: "Fix the login" })).toBe("Fix the login");
   });
 });
