@@ -124,7 +124,9 @@ do the work. The planning session writes no code of its own.
    brief can say what is wrong.
 2. **Check the claims.** Skip an issue with `in progress` unless its claim is stale: an hour after the label went on,
    no open PR or pushed branch names the issue (its timeline shows both). Take a stale claim over and say so in a
-   comment on the issue.
+   comment on the issue. An issue without the label can still be taken: skip it when an open or merged PR or a pushed
+   branch already does its step (search the PRs for the step's name, such as K3, and list the branches with
+   `git ls-remote origin`).
 3. **Order by need.** A bug that stops a session from starting or sending goes first, then the next plan step, then
    the rest of the feedback.
 4. **Group into lanes by files.** A lane is one agent in its own git worktree under `.claude/worktrees/`, doing its
@@ -142,12 +144,13 @@ do the work. The planning session writes no code of its own.
 8. **Watch, don't redo.** The planning session follows the PRs, gives Snuffish each link, and hands queued work on as
    lanes finish. A lane fixes its own CI; the planning session steps in only when a lane stops.
 
-## Feedback issues
+## Claiming issues
 
-Send feedback files issues labelled `feedback`. Before you start on one, claim it: add the `in progress` label and
-assign it to Snuffish, so no other agent takes it. Skip any issue that already has `in progress`, unless its claim is stale (step 2 of
-[*Working through several issues*](#working-through-several-issues)). The fixing PR says
-`Fixes #N`, which closes the issue; if you drop the work instead, take the label off.
+Send feedback files issues labelled `feedback`; plan steps have issues too. Before you start on any issue, claim it: add
+the `in progress` label and assign it to Snuffish, so no other agent takes it. Two sessions built K3 at once on
+2026-12-16 because its issue carried no label. Skip any issue that already has `in progress`, unless its claim is stale
+(step 2 of [*Working through several issues*](#working-through-several-issues)). The PR that does the issue, feedback or
+plan step, says `Fixes #N`, which closes the issue; if you drop the work instead, take the label off.
 
 ## Pull requests
 
