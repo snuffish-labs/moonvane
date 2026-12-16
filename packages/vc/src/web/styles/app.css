@@ -788,12 +788,6 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .strip-btn .kbd { margin: 0; }
 .more-pop { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; }
 .more-action { justify-content: space-between; width: 100%; }
-.drawer-header { flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--surface); border-bottom: var(--rule) solid var(--line); }
-.drawer-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.drawer-cwd { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--text-sm); }
-.drawer-more { width: var(--control-md); justify-content: center; padding: 0; }
-.drawer-status { flex-wrap: wrap; color: var(--fg-3); font: var(--text-xs)/var(--leading-xs) var(--font-mono); }
-.drawer-status .badge { font-family: var(--font-ui); }
 .stage-banner { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: var(--warning-surface); color: var(--warning); font-size: var(--text-sm); }
 .latest-line { position: absolute; left: calc(44px + var(--space-4)); bottom: var(--space-4); z-index: 5; width: 340px; max-width: calc(100% - 44px - var(--space-8)); display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); }
 .latest-who { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--fg-3); font: var(--text-xs)/var(--leading-xs) var(--font-mono); }
@@ -803,7 +797,6 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .starter-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) 0; }
 .starter-chips .btn-ghost { border-radius: var(--radius-1); }
 .composer-hint { margin-top: var(--space-1); color: var(--fg-3); font-size: var(--text-xs); }
-.drawer-status > span + span::before { content: "· "; }
 .more-pop .more-action, .more-pop button.more-action:has(> .kbd) { justify-content: space-between; }
 
 /* App shell, pane: one toolbar, the always-open strip, a dotted stage with a floating view pill, and the docked inspector. */

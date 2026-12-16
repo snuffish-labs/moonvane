@@ -40,7 +40,6 @@ function column(props: Partial<ChatSlotProps> = {}) {
   };
   render(
     <ChatColumn
-      header={<header>~/project</header>}
       messages={[{ id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] }]}
       busy={false}
       working={false}
@@ -77,15 +76,9 @@ describe("ChatColumn", () => {
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the header, the conversation with its cards, the subagents and the draft, and sends it", () => {
+  it("shows the conversation with its cards, the subagents and the draft, and sends it", () => {
     const { send } = column();
-    for (const text of [
-      "~/project",
-      "Map this folder",
-      "Load this folder's settings?",
-      "Which page first?",
-      "1 agent running",
-    ]) {
+    for (const text of ["Map this folder", "Load this folder's settings?", "Which page first?", "1 agent running"]) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(box().value).toBe("next");

@@ -140,7 +140,7 @@ export async function sent(p: Promise<ScreenOutcome>) {
 /** Clicks the pane's Send to Claude. */
 export const send = (a: App) => a.page.getByRole("button", { name: "Send to Claude" }).click();
 
-/** The rail strip's ⋯ menu (the drawer header has a second one while the drawer is open). */
+/** The rail strip's ⋯ menu. */
 export const moreButton = (page: Page) => page.getByRole("button", { name: "More" }).first();
 
 /** Opens an item of the ⋯ menu, such as History or Export. */

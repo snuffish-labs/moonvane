@@ -15,7 +15,6 @@ import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
 import { badgeOf, TopBar } from "./chrome/TopBar";
 import { RailStrip } from "./chrome/RailStrip";
-import { DrawerHeader } from "./chrome/DrawerHeader";
 import { MoreMenu } from "./chrome/MoreMenu";
 import { PhoneBar, type PhoneTab } from "./chrome/PhoneBar";
 import { BodyLayout } from "./panes/BodyLayout";
@@ -69,8 +68,6 @@ function Rail(props: {
   sendScreen: () => Promise<void>;
   attachments: Attachments;
   focusSignal: number;
-  /** The drawer's top: folder, menu and status. */
-  header?: ReactNode;
   /** Reports the assistant replies so far and the last one, for the strip's unread count and the latest line. */
   onChatInfo?: (info: ChatInfo) => void;
   /** Klådler's chat column, which renders the conversation, the cards and the message box. */
@@ -132,7 +129,6 @@ function Rail(props: {
   return (
     <div className="rail">
       {props.chat({
-        header: props.header,
         messages,
         busy: state.busy,
         working,
@@ -585,19 +581,6 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
       onBack={() => setConfirming(true)}
     />
   );
-  const drawerHeader = phone ? undefined : (
-    <DrawerHeader
-      cwd={state.context?.cwd ?? ""}
-      badge={badge}
-      model={state.usage.model}
-      usage={state.threadId ? state.usage : undefined}
-      menu={moreMenu("btn-ghost drawer-more")}
-      backPressed={confirming}
-      backDisabled={state.stopped}
-      returnTo={state.context?.returnTo}
-      onBack={() => setConfirming(true)}
-    />
-  );
   const contractChip = state.contract ? <ContractChip contract={state.contract} onSave={(screen) => send({ type: "save-decision", screen })} /> : undefined;
   // Across the top of the stage: the connection lost, the session stopped, or not on a subscription.
   const bannerText = connecting
@@ -709,13 +692,11 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
                   sendScreen={sendScreen}
                   attachments={attachments}
                   focusSignal={focusSignal}
-                  header={drawerHeader}
                   onChatInfo={setChatInfo}
                   chat={chat}
                 />
               ) : (
                 <div className="rail">
-                  {drawerHeader}
                   <div className="chat" />
                 </div>
               )
