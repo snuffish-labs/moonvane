@@ -30,6 +30,8 @@ export interface SessionEntry {
   status: string;
   age: string;
   path: string;
+  /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
+  earlierPhases?: readonly SessionEntry[];
 }
 
 interface WindowProps {
@@ -430,7 +432,9 @@ export function Window(props: WindowProps) {
     vim,
   ]);
 
-  const shown = sessions.find((s) => s.id === selected);
+  // Every session in the window, with plans' earlier phases that have no row of their own.
+  const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
+  const shown = all.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div className="kd-window">
@@ -508,7 +512,9 @@ export function Window(props: WindowProps) {
               status={s.status}
               age={s.age}
               path={s.path}
-              selected={s.id === selected}
+              plan={s.earlierPhases !== undefined}
+              // An earlier phase opened from the Plan pane or History shows under its plan's row.
+              selected={s.id === selected || s.earlierPhases?.some((e) => e.id === selected) === true}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               onSelect={() => onSelect(s.id)}
             />
@@ -548,7 +554,7 @@ export function Window(props: WindowProps) {
         ) : (
           <StatusWords
             shown={shown}
-            count={sessions.length}
+            count={all.length}
             notice={notice}
             sessionMenu={props.sessionMenu}
             messages={props.messages}

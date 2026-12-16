@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 const plan: PlanView = {
   file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
   title: "Checkout rewrite",
   phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
     number: i + 1,
