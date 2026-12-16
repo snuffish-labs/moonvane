@@ -38,6 +38,19 @@ body,
 .kd-titlebar button {
   -webkit-app-region: no-drag;
 }
+.kd-titlebar-tabs {
+  display: flex;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  -webkit-app-region: no-drag;
+}
+.kd-titlebar-tabs [aria-pressed="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
 .kd-titlebar-name {
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }
@@ -116,7 +129,8 @@ body,
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-window-stage {
+.kd-window-stage,
+.kd-window-review {
   height: 100%;
 }
 

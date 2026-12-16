@@ -78,6 +78,15 @@ export class SessionViews {
     this.place();
   }
 
+  /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
+  send(id: string, text: string): void {
+    const view = this.views.get(id);
+    if (!view) throw new Error(`No session ${id}`);
+    // A stopped session has no connection to queue on, so the message would vanish.
+    if (view.snap.info.state !== "running") throw new Error("The session isn't running");
+    view.session.send({ type: "send", text });
+  }
+
   /** The view mounts once its stage is in the page, so its divider measures the space it has. */
   private place(): void {
     const stage = this.stage;
