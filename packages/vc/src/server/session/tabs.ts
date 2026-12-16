@@ -22,7 +22,9 @@ export class Tabs {
     for (const c of this.clients) {
       try {
         c.send(msg);
-      } catch {
+      } catch (e) {
+        // Klådler's main process is a tab too: losing it in silence takes the session out of Needs you (issue #249).
+        process.stderr.write(`vc: dropped a tab whose ${msg.type} message failed: ${(e as Error).message}\n`);
         this.clients.delete(c);
       }
     }
