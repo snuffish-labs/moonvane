@@ -69,7 +69,7 @@ describe("the palette", () => {
       ]),
     );
     expect(paletteItems(c).at(-1)?.group).toBe("Settings");
-    rows[2]?.run();
+    rows.find((i) => i.label === "Permission mode")?.run();
     expect(c.settings).toHaveBeenCalledWith("Permission mode");
     expect(findItems(paletteItems(c), "sessions permission").map((i) => i.label)).toEqual(["Permission mode"]);
   });
