@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../src/handoffs.js";
-import { type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
 
 /** A session's utilityProcess: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -296,6 +296,50 @@ describe("Sessions", () => {
     await expect(b).rejects.toThrow("Session 2 was stopped before it was ready");
     expect(last().killed).toBe(true);
     expect(sessions.list()).toEqual([]);
+  });
+
+  it("stops a session that doesn't say it is ready in time, and fails its start saying so", async () => {
+    vi.useFakeTimers();
+    try {
+      const { sessions, last, died } = setup();
+      const started = sessions.start("/work/a", null);
+      const failed = expect(started).rejects.toThrow("vc didn't say it was ready within 60 s");
+      await vi.advanceTimersByTimeAsync(READY_MS);
+      await failed;
+      expect(last().killed).toBe(true);
+      expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
+      expect(sessions.open()).toEqual([]);
+      expect(died).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("brings back the last launch's sessions without waiting for them, and reports each that fails", async () => {
+    const { sessions, forked } = setup();
+    const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: `claude-${cwd}`,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+    }));
+    const { ids, failures } = sessions.bringBack(saved);
+    // At once, while none is ready yet: the window shows them starting.
+    expect(ids).toEqual(["1", "2", "3"]);
+    expect(sessions.list().map((s) => s.state)).toEqual(["starting", "starting", "starting"]);
+    let settled = false;
+    void failures.then(() => {
+      settled = true;
+    });
+    forked[0]?.ready();
+    forked[2]?.exit(1);
+    await new Promise((r) => setImmediate(r));
+    expect(settled).toBe(false);
+    forked[1]?.ready();
+    expect(await failures).toEqual([{ cwd: "/work/c", error: expect.any(Error) }]);
+    expect(sessions.list().map((s) => s.state)).toEqual(["running", "running", "stopped"]);
   });
 
   it("errors on a session it doesn't know", async () => {

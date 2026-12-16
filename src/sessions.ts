@@ -85,6 +85,9 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
 
+/** How long a session's process has to say it is ready before it is stopped and its start fails. */
+export const READY_MS = 60_000;
+
 export class Sessions {
   private entries = new Map<string, Entry>();
   private nextId = 1;
@@ -108,7 +111,7 @@ export class Sessions {
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
    * session `resume` when given, and linked to the `handoff` it started from; resolves with its id once it is ready,
-   * rejects if its process ends first.
+   * rejects if its process ends first or isn't ready within `READY_MS`, which stops it.
    */
   start(
     cwd: string,
@@ -118,7 +121,25 @@ export class Sessions {
     model: string | null = null,
     handoff: HandoffLink | null = null,
   ): Promise<string> {
-    return this.begin(cwd, { mode, model }, resume, null, title, handoff);
+    return this.begin(cwd, { mode, model }, resume, null, title, handoff).ready;
+  }
+
+  /**
+   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: answers with their ids
+   * at once, so the window can show them as they start, and `failures`, which resolves once each one is ready or has
+   * failed, with the folder and error of each that failed.
+   */
+  bringBack(saved: OpenSession[]): { ids: string[]; failures: Promise<{ cwd: string; error: unknown }[]> } {
+    const starts = saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff) }));
+    const failures = Promise.all(
+      starts.map((s) =>
+        s.ready.then(
+          () => [],
+          (error: unknown) => [{ cwd: s.cwd, error }],
+        ),
+      ),
+    ).then((each) => each.flat());
+    return { ids: starts.map((s) => s.id), failures };
   }
 
   /**
@@ -126,17 +147,17 @@ export class Sessions {
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
   continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin(cwd, { mode: null, model: null }, null, from, null, null);
+    return this.begin(cwd, { mode: null, model: null }, null, from, null, null).ready;
   }
 
-  private async begin(
+  private begin(
     cwd: string,
     { mode, model }: Pick<SessionStart, "mode" | "model">,
     resume: string | null,
     from: string | null,
     title: string | null,
     handoff: HandoffLink | null,
-  ): Promise<string> {
+  ): { id: string; ready: Promise<string> } {
     const id = String(this.nextId++);
     const entry: Entry = {
       info: { id, cwd, state: "starting", startedAt: 0, ...titled(title), ...(handoff ? { handoff } : {}) },
@@ -148,8 +169,7 @@ export class Sessions {
       model,
     };
     this.entries.set(id, entry);
-    await this.spawn(entry);
-    return id;
+    return { id, ready: this.spawn(entry).then(() => id) };
   }
 
   /** The sessions still starting or running, as a launch would bring them back. */
@@ -283,6 +303,16 @@ export class Sessions {
       err = (err + d.toString()).slice(-ERROR_TAIL);
     });
     return new Promise((resolve, reject) => {
+      // A host that hangs without exiting would otherwise keep its start, and the launch waiting on it, forever.
+      const late = setTimeout(() => {
+        if (entry.child !== child) return;
+        const error = `vc didn't say it was ready within ${READY_MS / 1000} s, so Klådler stopped it`;
+        entry.child = null;
+        entry.info = { ...entry.info, state: "stopped", error };
+        child.kill();
+        this.changed();
+        reject(new Error(error));
+      }, READY_MS);
       child.on("message", (data) => {
         const msg = hostMsgOf(data);
         if (entry.child !== child) return;
@@ -294,12 +324,14 @@ export class Sessions {
           this.changed();
         }
         if (msg?.type !== "ready") return;
+        clearTimeout(late);
         entry.info = { ...entry.info, state: "running" };
         this.changed();
         resolve();
       });
       child.on("exit", (code) => {
         if (entry.child !== child) return;
+        clearTimeout(late);
         const wasReady = entry.info.state === "running";
         entry.child = null;
         entry.info = { ...entry.info, state: "stopped", exitCode: code };

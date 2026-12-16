@@ -382,11 +382,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
 }
 
 /**
- * Brings back the sessions open when Klådler last ran, and starts one in `--dir` unless one already works there; with
- * neither, asks for a folder. Resolves with the session the page shows first, or null when none started. A session
- * that doesn't come back is in `failures`, and the rest start anyway.
+ * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in `--dir`
+ * unless one of those works there; with neither, asks for a folder. Resolves with the session the page shows first,
+ * or null when there is none, and `failures`, which resolves once every session has started or failed, with why each
+ * one that didn't come back failed.
  */
-async function openSessions(sessions: Sessions, argv: string[], failures: string[]): Promise<string | null> {
+async function openSessions(
+  sessions: Sessions,
+  argv: string[],
+): Promise<{ first: string | null; failures: Promise<string[]> }> {
+  const failures: string[] = [];
   const fail = (what: string, err: unknown) => {
     const id = log.error(what, err);
     failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
@@ -395,23 +400,21 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(
-    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
-  );
-  resumed.forEach((r, i) => {
-    if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
+  const back = sessions.bringBack(saved);
+  const settled = back.failures.then((list) => {
+    for (const f of list) fail(`Resuming the session in ${f.cwd}`, f.error);
+    return failures;
   });
-  const ids = resumed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  const dir = projectDir(argv) ?? (ids.length > 0 ? null : await askProjectDir());
-  if (!dir) return ids[0] ?? null;
+  const dir = projectDir(argv) ?? (back.ids.length > 0 ? null : await askProjectDir());
+  if (!dir) return { first: back.ids[0] ?? null, failures: settled };
   const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = sessions.list().find((s) => s.cwd === cwd && ids.includes(s.id));
-  if (there) return there.id;
+  const there = sessions.list().find((s) => s.cwd === cwd && s.state !== "stopped" && back.ids.includes(s.id));
+  if (there) return { first: there.id, failures: settled };
   try {
-    return await sessions.start(cwd, null);
+    return { first: await sessions.start(cwd, null), failures: settled };
   } catch (err) {
     fail(`Starting a session in ${cwd}`, err);
-    return ids[0] ?? null;
+    return { first: back.ids[0] ?? null, failures: settled };
   }
 }
 
@@ -1952,16 +1955,23 @@ app.whenReady().then(async () => {
         withErrorId(err instanceof Error ? err.message : String(err), id),
       );
     });
-    sessions = sessionsFor(host, vcPassThrough(argv));
-    const failures: string[] = [];
-    const first = await openSessions(sessions, argv, failures);
-    if (failures.length > 0) {
+    const all = sessionsFor(host, vcPassThrough(argv));
+    sessions = all;
+    const { first, failures } = await openSessions(all, argv);
+    const showFailures = (list: string[]) => {
+      // Quitting stops the sessions still starting: that is no failure to show.
+      if (list.length === 0 || quitting) return;
       dialog.showErrorBox(
-        first ? "Some sessions didn't come back" : "Klådler could not start vc",
-        [...failures, "Klådler won't try these again on the next launch."].join("\n\n"),
+        all.list().some((s) => s.state !== "stopped") ? "Some sessions didn't come back" : "Klådler could not start vc",
+        [...list, "Klådler won't try these again on the next launch."].join("\n\n"),
       );
+    };
+    if (!first) {
+      showFailures(await failures);
+      return app.quit();
     }
-    if (!first) return app.quit();
+    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready.
+    void failures.then(showFailures);
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
