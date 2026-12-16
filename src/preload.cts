@@ -36,6 +36,11 @@ const bridge: KladlerBridge = {
     undo: (cardId) => ipcRenderer.invoke("needs-you:undo", cardId),
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
+  history: {
+    list: () => ipcRenderer.invoke("history:list"),
+    search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
+    reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
+  },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),

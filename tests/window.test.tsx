@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
-import { NEEDS_YOU, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -68,6 +68,7 @@ describe("the window", () => {
       "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
+      "History⌘Y",
     ]);
     expect(rows[2]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
@@ -101,6 +102,13 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens History with ⌘Y or its entry", () => {
+    const onSelect = win(true, [entry("a", "kladler")]);
+    fireEvent.keyDown(window, { key: "y", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    expect(onSelect.mock.calls).toEqual([[HISTORY], [HISTORY]]);
   });
 
   it("opens the New session sheet with ⌘N or its entry", () => {

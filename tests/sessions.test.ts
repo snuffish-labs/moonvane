@@ -163,6 +163,27 @@ describe("Sessions", () => {
     expect(starts).toEqual([{ resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null }]);
   });
 
+  it("reopens a Claude Code session in the session already going on with it, starting that again if it stopped", async () => {
+    const { sessions, forked, last, starts } = setup();
+    const claude = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const first = sessions.reopen("/work/a", claude);
+    last().ready();
+    expect(await first).toBe("1");
+    // Open already: the same session, no new process.
+    expect(await sessions.reopen("/work/a", claude)).toBe("1");
+    expect(forked).toHaveLength(1);
+    await sessions.stop("1");
+    const again = sessions.reopen("/work/a", claude);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    expect(await again).toBe("1");
+    expect(starts).toEqual([
+      { resume: claude, mode: null },
+      { resume: claude, mode: null },
+    ]);
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
+  });
+
   it("errors on a session it doesn't know", async () => {
     const { sessions } = setup();
     expect(() => sessions.stop("9")).toThrow("No session 9");

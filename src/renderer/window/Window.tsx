@@ -7,6 +7,8 @@ import { modKey, opensShortcuts, windowKey } from "../keys.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
+/** The sidebar entry below the sessions, selected like one. */
+export const HISTORY = "history";
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -24,7 +26,7 @@ interface WindowProps {
   sessions: readonly SessionEntry[];
   /** How many cards wait in Needs you. */
   waiting: number;
-  /** A session's id, or NEEDS_YOU. */
+  /** A session's id, NEEDS_YOU or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
@@ -46,12 +48,13 @@ interface WindowProps {
   children: ReactNode;
 }
 
-/** What a window key does: ⌘0 Needs you, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
+/** What a window key does: ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
 function keyAction(
   key: string,
   p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview">,
 ): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
+  if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
   const review = p.review;
@@ -150,6 +153,20 @@ export function Window(props: WindowProps) {
             />
           ))}
         </div>
+        <button
+          type="button"
+          className="kd-sidebar-entry kd-sidebar-history"
+          aria-current={selected === HISTORY || undefined}
+          onClick={() => onSelect(HISTORY)}
+        >
+          {/* A clock in the same 14px box as Needs you's ring. */}
+          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+            <circle cx="7" cy="7" r="5.5" fill="none" />
+            <path d="M7 4v3l2 1.5" fill="none" />
+          </svg>
+          <span className="kd-sidebar-entry-name">History</span>
+          <Kbd keys={modKey(mac, "Y")} />
+        </button>
       </nav>
       <main className="kd-window-main">{children}</main>
       <footer className="kd-window-footer">

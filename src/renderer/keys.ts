@@ -51,6 +51,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
+        { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },

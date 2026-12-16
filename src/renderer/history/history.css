@@ -1,0 +1,96 @@
+/* History (docs/design/README.md, "History"): a centred column like Needs you, a search and one row per session. */
+.kd-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--composer);
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+.kd-history-title {
+  margin: 0;
+  font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+}
+.kd-history-find {
+  flex: none;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-history-find::placeholder {
+  color: var(--fg-3);
+}
+.kd-history-find:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-history-note {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-history-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+.kd-history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-history-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-bottom: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-history-row:hover {
+  background: var(--surface-high);
+}
+.kd-history-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-history-row:disabled {
+  cursor: default;
+}
+.kd-history-name {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-history-meta {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-history-path,
+.kd-history-snippet {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-history-snippet {
+  color: var(--fg-2);
+}

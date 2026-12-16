@@ -19,6 +19,7 @@ import "./usage/usage.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { shortcutGroups } from "./keys.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
@@ -30,7 +31,7 @@ import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
-import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
+import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
@@ -124,14 +125,21 @@ function NewSession(props: {
 
 const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 
+/** Sidebar entries that show a view of the window's own instead of a session. */
+const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY;
+
+/** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
+function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id: string) => void] {
+  const [picked, setPicked] = useState<string | null>(null);
+  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
+  return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
+}
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
-  const [picked, setPicked] = useState<string | null>(null);
-  // What the user picked while it is there; else the first session.
-  const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
-  const selected = there ? picked : (sessions[0]?.info.id ?? null);
+  const [selected, setPicked] = useSelected(sessions);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
   // The session whose chat asked for its Review tab on This turn, until that view has switched.
@@ -144,7 +152,7 @@ function App({ views }: { views: SessionViews }) {
         setReviewing(true);
         setAskTurn(id);
       }),
-    [views],
+    [views, setPicked],
   );
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
@@ -152,7 +160,7 @@ function App({ views }: { views: SessionViews }) {
   const [shortcuts, setShortcuts] = useState(false);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
-  const session = selected === NEEDS_YOU ? null : selected;
+  const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => {
     const s = sessions.find((x) => x.info.id === id);
@@ -233,6 +241,7 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
+      {selected === HISTORY && <HistoryView history={bridge().history} now={now} onReopened={setPicked} />}
       {selected === NEEDS_YOU && (
         <NeedsYou
           queue={queue.waiting}

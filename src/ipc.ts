@@ -1,7 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import type { AnswerMsg, PermissionMode, RecentFolder, SessionMatch, StoredSession } from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
@@ -37,6 +37,17 @@ export type ReviewBridge = {
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+};
+
+/** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
+export type HistoryBridge = {
+  /** Every project's sessions, newest first. */
+  list(): Promise<StoredSession[]>;
+  /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
+  search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
+   * with that session's id once it runs. */
+  reopen(sessionId: string): Promise<string>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
@@ -75,6 +86,7 @@ export type KladlerBridge = {
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
   needsYou: NeedsYouBridge;
+  history: HistoryBridge;
   review: ReviewBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
