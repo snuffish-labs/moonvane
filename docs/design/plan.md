@@ -247,9 +247,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     it in its folder).
   - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
     word, ↑ ↓ ↵.
-  - **P2.** Every Settings row in the palette, opening Settings at that row.
-  - **H2.** History, the rest: preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
-    This project), ✓ Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
+  - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
+  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
+    This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
@@ -327,11 +327,13 @@ Post.
    for the inbox ([decision 0007](../decisions/0007-features-are-packages.md)). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
    PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
    in the same review view as step 6.
-   - **R1.** Settings › Accounts signs in to Azure DevOps with a personal access token (kept by main, encrypted
+   - ✓ **R1.** Settings › Accounts signs in to Azure DevOps with a personal access token (kept by main, encrypted
      with `safeStorage`, never sent to a page) or the Azure CLI's own sign-in, and shows who you are, the
      organizations you can reach, and Sign out.
-   - **R2.** `packages/azure-devops` and its sync process: main forks it with the sign-in and restarts it if it dies;
-     it lists the open PRs where you review or are the author in the organizations and repos picked in Accounts.
+   - ✓ **R2.** `packages/azure-devops` and its sync process: main forks it with the sign-in and restarts it if it dies;
+     it lists the open PRs where you review or are the author in every organization the sign-in reaches, every 5
+     minutes, and Accounts says how the last sync went. Picking organizations and repos waits until the inbox shows
+     them.
    - **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
      review, yours, with build and policy status; the app-area contract is written here, for it.
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.

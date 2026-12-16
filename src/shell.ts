@@ -18,6 +18,14 @@ export function vcHost(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedReso
   return join(home, "dist", "server", "cli", "host.js");
 }
 
+/** The Azure DevOps sync process (plan M3, R2): in a packaged app, in its resources; else this repository's build. */
+export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | null): string {
+  const home = packagedResources
+    ? join(packagedResources, "azure-devops")
+    : resolve(kladlerRoot, "packages", "azure-devops");
+  return join(home, "dist", "sync.js");
+}
+
 /**
  * The folder a session runs in, as an absolute path. A relative `--dir` is taken from where the user ran `npm start`
  * (`INIT_CWD`), not this repository. A folder that is not there fails here: a utilityProcess given a missing `cwd`

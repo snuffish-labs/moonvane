@@ -45,10 +45,11 @@ const bridge: KladlerBridge = {
     },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
-  openSettings: () => ipcRenderer.invoke("settings:open"),
+  openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
+    preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },
@@ -83,11 +84,26 @@ const bridge: KladlerBridge = {
       void ipcRenderer.invoke("settings:get").then(fn);
       return () => ipcRenderer.off("settings:changed", listener);
     },
+    onFind(fn) {
+      // Main only nudges; the page takes the find itself, so one asked before the page listens isn't lost.
+      const take = () =>
+        void ipcRenderer.invoke("settings:take-find").then((text: string | null) => {
+          if (text !== null) fn(text);
+        });
+      ipcRenderer.on("settings:find", take);
+      take();
+      return () => ipcRenderer.off("settings:find", take);
+    },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
+    devOps: {
+      account: () => ipcRenderer.invoke("devops:account"),
+      signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
+      signOut: () => ipcRenderer.invoke("devops:sign-out"),
+    },
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);

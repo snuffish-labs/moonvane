@@ -8,21 +8,28 @@ import "../../ui/components.css";
 import "./settings.css";
 import type { SettingsSnapshot } from "../../ipc.js";
 import { bridge } from "../bridge.js";
+import { Accounts } from "./Accounts.js";
 import { SettingsView } from "./SettingsView.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
 function App() {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
+  // Each find from the palette starts the view afresh on its search.
+  const [find, setFind] = useState({ text: "", n: 0 });
   useEffect(() => bridge().settings.onChange(setSettings), []);
+  useEffect(() => bridge().settings.onFind((text) => setFind((f) => ({ text, n: f.n + 1 }))), []);
   if (!settings) return null;
   return (
     <SettingsView
+      key={find.n}
+      find={find.text}
       settings={settings}
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       onAction={(action) => bridge().settings[action]()}
+      accounts={<Accounts devOps={bridge().settings.devOps} />}
       mac={mac}
     />
   );

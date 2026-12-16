@@ -175,6 +175,12 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
   });
 
+  it("previews only a past session's id, refusing a path", async () => {
+    const page = await app.firstWindow();
+    await expect(page.evaluate(`kladler.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);
+    await expect(page.evaluate("kladler.history.preview(42)")).rejects.toThrow(/must be a string/);
+  });
+
   it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
     const page = await app.firstWindow();
     await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
@@ -268,6 +274,19 @@ describe("the built app", () => {
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("Klådler");
     await settings.close();
   }, 30_000);
+
+  it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
+    const page = await app.firstWindow();
+    const opened = app.waitForEvent("window");
+    await page.evaluate(`kladler.openSettings("Permission mode")`);
+    const settings = await opened;
+    const search = settings.getByRole("searchbox", { name: "Search settings" });
+    await expect.poll(() => search.inputValue()).toBe("Permission mode");
+    await page.evaluate(`kladler.openSettings("Theme")`);
+    await expect.poll(() => search.inputValue()).toBe("Theme");
+    await expect(page.evaluate(`kladler.openSettings(42)`)).rejects.toThrow(/short string/);
+    await settings.close();
+  });
 
   it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));

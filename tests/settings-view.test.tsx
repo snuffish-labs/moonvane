@@ -20,6 +20,7 @@ function view(
   onRemoveRule = vi.fn(async () => undefined),
   onForgetFolder = vi.fn(async () => undefined),
   onAction = vi.fn(async (_action: string) => undefined),
+  find = "",
 ) {
   render(
     <SettingsView
@@ -28,7 +29,9 @@ function view(
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
       onAction={onAction}
+      accounts={<p>The Azure DevOps sign-in</p>}
       mac
+      find={find}
     />,
   );
   return onChange;
@@ -73,6 +76,15 @@ describe("the Settings window", () => {
     fireEvent.change(search, { target: { value: "telemetry" } });
     expect(screen.getByText("No setting matches “telemetry”.")).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("opens searching for the row the palette asked for, in whichever section it is", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
+    const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+    expect(search.value).toBe("Permission mode");
+    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.textContent)).toEqual([
+      "Permission mode",
+    ]);
   });
 
   it("shows Claude Code's defaults under Sessions, saved to Claude Code's own file", async () => {
@@ -205,5 +217,12 @@ describe("the Settings window", () => {
     fireEvent.keyDown(window, { key: "f", metaKey: true });
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
     expect(screen.getByText("⌘F")).toBeTruthy();
+  });
+
+  it("finds Accounts by what it signs in to, and shows the sign-in there", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
+    expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
+    expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
   });
 });

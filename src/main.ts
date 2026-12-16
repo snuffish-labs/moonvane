@@ -10,7 +10,7 @@ import { release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -28,6 +28,7 @@ import {
   nativeTheme,
   type OpenDialogOptions,
   protocol,
+  safeStorage,
   screen,
   session,
   shell,
@@ -37,9 +38,11 @@ import {
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
+import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
+import { DevOpsSync } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
-import type { SettingsSnapshot } from "./ipc.js";
+import type { DevOpsState, DevOpsSyncNote, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -47,6 +50,7 @@ import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import { changeOf, DEFAULT_SETTINGS, readSettings, type Settings, themeSource, writeSettings } from "./settings.js";
 import {
+  devOpsSyncPath,
   modeOf,
   onWindowClose,
   opensExternally,
@@ -116,6 +120,7 @@ const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
+const HISTORY_PREVIEW = "history:preview";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
@@ -715,7 +720,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
-  handle(SETTINGS_OPEN, () => openSettings());
+  handle(SETTINGS_OPEN, (find) => {
+    if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
+      throw new Error("A settings search must be a short string");
+    }
+    openSettings(find);
+  });
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
@@ -728,6 +738,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
       throw new Error("A history search is a query and the session ids to look in");
     }
     return searchHistory(query, ids);
+  });
+  // Core checks it is a session id before reading anything.
+  handle(HISTORY_PREVIEW, (id) => {
+    if (typeof id !== "string") throw new Error("A past session's id must be a string");
+    return historyPreview(id);
   });
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);
@@ -755,6 +770,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   clearNotices();
   sessions?.stopAll();
+  devOpsSync.stop();
 });
 
 app.on("activate", () => showWindow());
@@ -808,9 +824,15 @@ async function loadSettings(): Promise<void> {
   nativeTheme.themeSource = themeSource(settings.theme);
 }
 
-/** The Settings window (⌘,), one at a time: asking again brings it to the front. */
-function openSettings(): void {
+/** A search the palette asked Settings to open at, until the Settings page takes it. */
+let pendingFind: string | null = null;
+const FIND_MAX = 200;
+
+/** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
+function openSettings(find?: string): void {
+  if (find !== undefined) pendingFind = find;
   if (settingsWin) {
+    if (find !== undefined) settingsWin.webContents.send("settings:find");
     settingsWin.focus();
     return;
   }
@@ -838,7 +860,10 @@ function openSettings(): void {
   });
   // Claude Code's file may have changed in the CLI meanwhile.
   w.on("focus", () => void pushSettings());
-  w.on("closed", () => (settingsWin = null));
+  w.on("closed", () => {
+    settingsWin = null;
+    pendingFind = null;
+  });
   void w.loadURL(SETTINGS_URL);
   settingsWin = w;
 }
@@ -924,6 +949,12 @@ function serveSettings(): void {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
     return settingsSnapshot();
   });
+  ipcMain.handle("settings:take-find", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:take-find is only for the Settings window");
+    const find = pendingFind;
+    pendingFind = null;
+    return find;
+  });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
@@ -936,8 +967,93 @@ function serveSettings(): void {
   });
 }
 
+/** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
+const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json"), safeStorage);
+
+/** Who the kept sign-in is, asked of Azure DevOps each time, since a token can be revoked or run out meanwhile. */
+async function devOpsState(): Promise<DevOpsState> {
+  let via: "token" | "cli" | null = null;
+  try {
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) return { state: "signed-out" };
+    via = signIn.kind;
+    return { state: "signed-in", via, account: await whoAmI(await authHeader(signIn)), sync: lastSync };
+  } catch (err) {
+    log.error("reading the Azure DevOps sign-in", err);
+    return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** How the last sync went, for Settings › Accounts; null until the first one ends. */
+let lastSync: DevOpsSyncNote | null = null;
+
+const devOpsSync = new DevOpsSync(
+  () => {
+    const path = devOpsSyncPath(root, app.isPackaged ? process.resourcesPath : null);
+    if (!existsSync(path))
+      throw new Error(`The Azure DevOps sync is not built: ${path} is missing. Run npm run build.`);
+    const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Azure DevOps sync" });
+    log.info(`Azure DevOps sync started (pid ${child.pid})`);
+    if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`azure devops: ${l}`));
+    if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
+    return child;
+  },
+  async () => {
+    // Asked afresh each time: a CLI token lasts about an hour, and organizations come and go.
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const auth = await authHeader(signIn);
+    const { id, organizations } = await whoAmI(auth);
+    return { type: "sync", auth, me: id, organizations };
+  },
+  {
+    synced(result) {
+      lastSync = { at: result.at.toISOString(), pulls: result.pulls.length, failures: result.failures };
+      log.info(`azure devops: ${result.pulls.length} open pull requests`);
+      for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
+    },
+    failed(error) {
+      lastSync = { error };
+      log.warn(`azure devops: ${error}`);
+    },
+  },
+);
+
+/** Starts the sync when a sign-in is kept; one that can't be read is shown in Settings › Accounts instead. */
+async function startDevOpsSync(): Promise<void> {
+  const signIn = await devOpsSignIn()
+    .read()
+    .catch(() => null);
+  if (signIn) devOpsSync.start();
+}
+
+/** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
+function serveDevOps(): void {
+  ipcMain.handle("devops:account", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:account is only for the Settings window");
+    return devOpsState();
+  });
+  ipcMain.handle("devops:sign-in", async (e, value: unknown): Promise<DevOpsState> => {
+    if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
+    const signIn = signInOf(value);
+    // Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in.
+    const account = await whoAmI(await authHeader(signIn));
+    await devOpsSignIn().write(signIn);
+    devOpsSync.start();
+    lastSync = null;
+    void devOpsSync.sync();
+    return { state: "signed-in", via: signIn.kind, account, sync: null };
+  });
+  ipcMain.handle("devops:sign-out", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
+    devOpsSync.stop();
+    lastSync = null;
+    return devOpsSignIn().clear();
+  });
+}
+
 function setMenu(): void {
-  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: openSettings };
+  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       // The app menu as Electron builds it, with Settings… where macOS puts it.
@@ -991,6 +1107,8 @@ function setMenu(): void {
 app.whenReady().then(async () => {
   await loadSettings();
   serveSettings();
+  serveDevOps();
+  void startDevOpsSync();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {

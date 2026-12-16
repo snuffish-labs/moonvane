@@ -1,8 +1,16 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg, PermissionMode, RecentFolder, SessionMatch, StoredSession } from "@kladler/core/protocol";
+import type {
+  AnswerMsg,
+  PermissionMode,
+  RecentFolder,
+  SessionMatch,
+  SessionPreview,
+  StoredSession,
+} from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
+import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -53,6 +61,8 @@ export type HistoryBridge = {
   list(): Promise<StoredSession[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** A past session's preview: the message it started with and its last few, as plain text. */
+  preview(sessionId: string): Promise<SessionPreview>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;
@@ -69,6 +79,8 @@ export type SettingKey = "theme" | Switch | "model" | "defaultMode" | "usageWarn
 export type SettingsBridge = {
   /** Calls `fn` with the settings now, then after each change, until the returned function is called. */
   onChange(fn: (settings: SettingsSnapshot) => void): () => void;
+  /** Calls `fn` with each search the palette opens Settings at, until the returned function is called. */
+  onFind(fn: (text: string) => void): () => void;
   /**
    * Saves one setting where it lives (Klådler's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
@@ -82,6 +94,28 @@ export type SettingsBridge = {
   revealLogs(): Promise<void>;
   /** Puts the versions, the sessions and the end of main's log on the clipboard; rejects when the log can't be read. */
   copyDiagnostics(): Promise<void>;
+  devOps: DevOpsBridge;
+};
+
+/** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
+export type DevOpsState =
+  | { state: "signed-out" }
+  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount; sync: DevOpsSyncNote | null }
+  /** `via` is null when the kept sign-in itself can't be read. */
+  | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
+
+/** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
+ * couldn't run at all. */
+export type DevOpsSyncNote =
+  { at: string; pulls: number; failures: { organization: string; error: string }[] } | { error: string };
+
+/** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
+export type DevOpsBridge = {
+  /** Who the kept sign-in is now, asked of Azure DevOps. */
+  account(): Promise<DevOpsState>;
+  /** Checks the sign-in with Azure DevOps, then keeps it in place of any other; rejects, keeping nothing, if refused. */
+  signIn(signIn: DevOpsSignIn): Promise<DevOpsState>;
+  signOut(): Promise<void>;
 };
 
 export type KladlerBridge = {
@@ -104,8 +138,11 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
-  /** Opens the Settings window, or brings it forward (the palette's Open Settings). */
-  openSettings(): Promise<void>;
+  /**
+   * Opens the Settings window, or brings it forward (the palette's Open Settings); with `find`, searching for it (a
+   * row's label, plan M2 P2).
+   */
+  openSettings(find?: string): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one: what the session menu's Reset goes back to.

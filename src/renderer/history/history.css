@@ -1,11 +1,18 @@
-/* History (docs/design/README.md, "History"): a centred column like Needs you, a search and one row per session. */
+/* History (docs/design/README.md, "History"): the search and one row per session in a centred column, and the
+   picked session's preview beside it at the preview width the PR inbox uses. */
 .kd-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--pr-preview);
+  /* One row no taller than the stage, so the list and the preview each scroll inside it. */
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+.kd-history-main {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   width: var(--composer);
   max-width: 100%;
-  max-height: 100%;
   margin: 0 auto;
   padding: var(--space-6) var(--space-4);
   box-sizing: border-box;
@@ -113,4 +120,53 @@
 }
 .kd-history-snippet {
   color: var(--fg-2);
+}
+.kd-history-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-6) var(--space-4);
+  box-sizing: border-box;
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  overflow-y: auto;
+}
+.kd-history-preview p {
+  margin: 0;
+}
+.kd-history-preview-title {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-history-preview-head {
+  margin: var(--space-2) 0 0;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 600;
+}
+.kd-history-preview-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-history-preview-who {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-history-preview-text {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-history-cli {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }

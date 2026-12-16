@@ -1,0 +1,18 @@
+{
+  "name": "@kladler/azure-devops",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Klådler's Azure DevOps feature: teammates' pull requests, read by a sync process main runs.",
+  "exports": {
+    "./protocol": {
+      "@kladler/source": "./src/protocol.ts",
+      "default": "./dist/protocol.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

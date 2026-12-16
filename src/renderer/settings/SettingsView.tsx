@@ -2,7 +2,7 @@
 // the right. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { USAGE_WARNINGS } from "../../settings.js";
@@ -17,6 +17,7 @@ type Row = { key: SettingKey; label: string; note: string; options: { value: str
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
  * `advanced`: the section shows the troubleshooting actions.
+ * `accounts`: the section is the Azure DevOps sign-in.
  */
 type Section = {
   id: string;
@@ -25,6 +26,7 @@ type Section = {
   rules?: boolean;
   keys?: boolean;
   advanced?: boolean;
+  accounts?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -61,7 +63,8 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
 const actionsFor = (query: string) =>
   ACTIONS.filter((a) => `${a.label} ${a.note} ${a.button}`.toLowerCase().includes(query));
 
-const SECTIONS: Section[] = [
+/** Every section and row, in order; the palette lists the rows too (plan M2 P2). */
+export const SECTIONS: Section[] = [
   {
     id: "appearance",
     title: "Appearance",
@@ -180,6 +183,7 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "accounts", title: "Accounts", accounts: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
 
@@ -197,6 +201,9 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
   return { value: settings.claude[key] };
 }
 
+/** What a search finds Accounts by, since its rows aren't Settings rows. */
+const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations";
+
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
 
@@ -206,7 +213,11 @@ type Props = {
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
   onAction: (action: Action) => Promise<void>;
+  /** Settings › Accounts, which asks main itself. */
+  accounts: ReactNode;
   mac: boolean;
+  /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
+  find: string;
 };
 
 /** The rules shown for a search: all of them without one. */
@@ -226,9 +237,18 @@ const foldersFor = (settings: SettingsSnapshot, query: string) =>
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
-export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, onAction, mac }: Props) {
+export function SettingsView({
+  settings,
+  onChange,
+  onRemoveRule,
+  onForgetFolder,
+  onAction,
+  accounts,
+  mac,
+  find,
+}: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(find);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -258,7 +278,8 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
             s.groups.length > 0 ||
             (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
             (s.keys && findShortcuts(keys, q).length > 0) ||
-            (s.advanced && actionsFor(q).length > 0),
+            (s.advanced && actionsFor(q).length > 0) ||
+            (s.accounts && ACCOUNT_WORDS.includes(q)),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -343,6 +364,7 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
             )}
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
+            {s.accounts && accounts}
           </section>
         ))}
       </main>
