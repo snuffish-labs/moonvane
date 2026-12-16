@@ -1,21 +1,17 @@
 import { useChat } from "@tanstack/ai-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
-import type { Card, ClientMsg } from "../shared/protocol";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { ClientMsg } from "../shared/protocol";
 import type { CardAnswer } from "@kladler/core/protocol";
 import type { LiveAnnotation, ScreenState } from "../shared/frame-protocol";
 import { createToaster, Toast, ToastAction, ToastClose, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { useRailSplit } from "./panes/Splitter";
 import { HotkeysProvider, matchesKeyboardEvent, useAppHotkeys, useHotkey, type AppHotkey } from "@tanstack/react-hotkeys";
 import { AppHotkeysRoot, Kbd, ShortcutsDialog } from "./chrome/Hotkeys";
-import { toolResults, Working } from "./chat/Progress";
 import { useAttachments, type Attachments } from "./chat/attachments";
 import { appendQuote, QuoteButton, quoteBlock, useChatSelection, type QuoteSelection } from "./chat/Quote";
 import type { ContentPart } from "@tanstack/ai";
-import { ApprovalCardView } from "./chat/ApprovalCard";
-import { ChatItem, finalReplies, partText } from "./chat/ChatItem";
-import { Composer } from "./chat/Composer";
+import { partText } from "./chat/ChatItem";
 import { SubagentBar, SubagentPanel } from "./chat/Subagents";
-import { TrustCardView } from "./chat/TrustCard";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
 import { badgeOf, TopBar } from "./chrome/TopBar";
@@ -32,7 +28,6 @@ import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
 import type { Session } from "./state/session";
 import type { ChatSlot } from "./chat-slot";
-import { QuestionPrompt } from "./panes/QuestionPane";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
 import type { ScreenBrowse } from "./panes/ContactStrip";
 import { FINDER_KEY, FINDER_TIMEOUT, SHEET_KEY } from "./chrome/pane-keys";
@@ -61,7 +56,7 @@ const STARTERS: [string, string][] = [
 ];
 
 /**
- * The chat column: useChat over the app's WebSocket, the cards and the composer.
+ * The chat rail: useChat over the session, handed to Klådler's chat column with the draft, images and subagents.
  * Mounted once the first hello gave the thread id (useChat needs it at start).
  */
 function Rail(props: {
@@ -79,47 +74,21 @@ function Rail(props: {
   header?: ReactNode;
   /** Reports the assistant replies so far and the last one, for the strip's unread count and the latest line. */
   onChatInfo?: (info: ChatInfo) => void;
-  /** Klådler's chat column, which renders the conversation and the message box in place of vc's. */
-  chat?: ChatSlot;
+  /** Klådler's chat column, which renders the conversation, the cards and the message box. */
+  chat: ChatSlot;
 }) {
   const { state, send, onChatInfo } = props;
   const { attachments } = props.attachments;
   const { messages, sendMessage } = useChat({ connection: props.chatConn, threadId: props.threadId, live: true });
-  const chatEnd = useRef<HTMLDivElement>(null);
-  const results = useMemo(() => toolResults(messages), [messages]);
   useEffect(() => {
     const replies = messages.filter((m) => m.role === "assistant");
     const last = replies[replies.length - 1];
     onChatInfo?.({ replies: replies.length, latest: last ? partText(last).trim() : "" });
   }, [messages, onChatInfo]);
-  const replies = useMemo(() => finalReplies(messages, state.busy), [messages, state.busy]);
-  const [since, setSince] = useState(() => Date.now());
-  useEffect(() => {
-    if (state.busy) setSince(Date.now());
-  }, [state.busy]);
   const working = state.busy && !state.cards.length && !state.screen;
   const stop = () => send({ type: "interrupt" });
   /** The subagent viewer: closed, or open on a task id (null picks the newest). */
   const [agentView, setAgentView] = useState<{ id: string | null } | null>(null);
-  const agentByCall = useMemo(() => new Map(state.subagents.flatMap((s) => (s.toolUseId ? [[s.toolUseId, s.id] as const] : []))), [state.subagents]);
-  const openAgent = useCallback(
-    (toolCallId: string) => {
-      const id = agentByCall.get(toolCallId);
-      return id ? () => setAgentView({ id }) : undefined;
-    },
-    [agentByCall],
-  );
-
-  // Follow new output only while the reader is at the bottom; scrolling up to read history unpins it.
-  const pinned = useRef(true);
-  const onChatScroll = (e: UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-  };
-  // Braces matter: Chromium's scrollIntoView returns a Promise, and an effect's return value is its cleanup.
-  useEffect(() => {
-    if (pinned.current) chatEnd.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, state.cards.length, working]);
 
   /** The user's sent messages, oldest first, for Arrow Up in the composer. */
   const sent = useMemo(() => {
@@ -133,13 +102,8 @@ function Rail(props: {
   }, [messages]);
 
   const canRewind = props.live && !state.busy;
-  const rewind = (m: (typeof messages)[number]) => {
-    send({ type: "rewind", messageId: m.id });
-    props.setDraft(partText(m));
-  };
 
   const onComposerSend = (text: string) => {
-    pinned.current = true;
     if (state.screen) return void props.sendScreen();
     const bash = /^\s*!([\s\S]*)$/.exec(text);
     if (bash && !attachments.length) {
@@ -160,15 +124,6 @@ function Rail(props: {
   };
 
   const answer = (id: string, answer: CardAnswer) => send({ type: "answer", id, answer });
-  const cards = state.cards.map((card: Card) =>
-    card.kind === "approval" ? (
-      <ApprovalCardView key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />
-    ) : card.kind === "trust" ? (
-      <TrustCardView key={card.id} card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />
-    ) : (
-      <QuestionPrompt key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />
-    ),
-  );
   const subagents = (
     <>
       <SubagentBar subagents={state.subagents} onOpen={(id) => setAgentView({ id })} onStop={props.live ? (id) => send({ type: "stop-subagent", id }) : undefined} />
@@ -187,88 +142,42 @@ function Rail(props: {
     </>
   );
 
-  if (props.chat) {
-    return (
-      <div className="rail">
-        {props.chat({
-          header: props.header,
-          messages,
-          busy: state.busy,
-          working,
-          live: props.live,
-          draft: props.draft,
-          setDraft: props.setDraft,
-          send: onComposerSend,
-          stop,
-          rewind: canRewind
-            ? (m) => {
-                send({ type: "rewind", messageId: m.id });
-                props.setDraft(partText(m));
-              }
-            : undefined,
-          commands: state.commands,
-          history: sent,
-          attachments,
-          attach: (files) => void props.attachments.attach(files),
-          removeAttachment: props.attachments.remove,
-          focusSignal: props.focusSignal,
-          starters: STARTERS,
-          cards: state.cards,
-          answer,
-          subagents,
-        })}
-      </div>
-    );
-  }
-
   return (
     <div className="rail">
-      {props.header}
-      <div className="chat" aria-live="polite" onScroll={onChatScroll}>
-        {messages.length === 0 && !working && (
-          <div className="starter-chips">
-            {STARTERS.map(([label, command]) => (
-              <button key={command} className="btn-ghost" onClick={() => props.setDraft(command)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {messages.map((m, i) => (
-          <ChatItem
-            key={m.id}
-            message={m}
-            results={results}
-            live={state.busy && i === messages.length - 1}
-            onRewind={canRewind && m.role === "user" ? () => rewind(m) : undefined}
-            onOpenAgent={openAgent}
-            replies={replies}
-          />
-        ))}
-        {cards}
-        {working && <Working messages={messages} results={results} since={since} onStop={stop} />}
-        <div ref={chatEnd} />
-      </div>
-      {subagents}
-      <Composer
-        disabled={!props.live}
-        value={props.draft}
-        onChange={props.setDraft}
-        onSend={onComposerSend}
-        onEscape={state.busy ? stop : undefined}
-        attachments={attachments}
-        onAttach={(files) => void props.attachments.attach(files)}
-        onRemoveAttachment={props.attachments.remove}
-        focusSignal={props.focusSignal}
-        commands={state.commands}
-        history={sent}
-      />
+      {props.chat({
+        header: props.header,
+        messages,
+        busy: state.busy,
+        working,
+        live: props.live,
+        draft: props.draft,
+        setDraft: props.setDraft,
+        send: onComposerSend,
+        stop,
+        rewind: canRewind
+          ? (m) => {
+              send({ type: "rewind", messageId: m.id });
+              props.setDraft(partText(m));
+            }
+          : undefined,
+        commands: state.commands,
+        history: sent,
+        attachments,
+        attach: (files) => void props.attachments.attach(files),
+        removeAttachment: props.attachments.remove,
+        focusSignal: props.focusSignal,
+        starters: STARTERS,
+        cards: state.cards,
+        answer,
+        subagents,
+      })}
     </div>
   );
 }
 
+
 /** vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. */
-export function App({ session, chat }: { session: Session; chat?: ChatSlot }) {
+export function App({ session, chat }: { session: Session; chat: ChatSlot }) {
   return (
     <AppHotkeysRoot>
       <AppBody session={session} chat={chat} />
@@ -299,7 +208,7 @@ function saveDraft(threadId: string, text: string): void {
   }
 }
 
-function AppBody({ session, chat }: { session: Session; chat: ChatSlot | undefined }) {
+function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
   const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
   const [draft, setDraft] = useState("");
@@ -818,7 +727,6 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot | undefin
                 <div className="rail">
                   {drawerHeader}
                   <div className="chat" />
-                  <Composer disabled value="" onChange={() => {}} onSend={() => {}} />
                 </div>
               )
             }

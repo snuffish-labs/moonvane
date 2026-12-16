@@ -1,19 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { QuestionCard, ScreenCard } from "../../../src/shared/protocol";
+import type { ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
-import { ApprovalCardView } from "../../../src/web/chat/ApprovalCard";
 import { BackToCliDialog } from "../../../src/web/chrome/BackToCliDialog";
 import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { HandoverPage } from "../../../src/web/chrome/HandoverPage";
-import { liveMessage, previewDoc, screenMessage, screenOrigin } from "../../../src/shared/frame-protocol";
-import { QuestionPane, QuestionPrompt } from "../../../src/web/panes/QuestionPane";
+import { liveMessage, screenMessage, screenOrigin } from "../../../src/shared/frame-protocol";
 import { ScreenPane } from "../../../src/web/panes/ScreenPane";
-import { stubSocket, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession } from "../session";
 
 afterEach(cleanup);
 
@@ -37,19 +33,6 @@ describe("web sandbox", () => {
     const spy = vi.spyOn(win, "postMessage").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("button", { name: "✎ Comment" }));
     expect(spy).toHaveBeenCalledWith({ vc: "parent", type: "comment-mode", on: true }, "http://127.0.0.1:5001");
-  });
-
-  it("question previews: sandbox with no permissions and a no-network CSP", () => {
-    const q: QuestionCard = {
-      id: "q1",
-      kind: "question",
-      questions: [{ question: "Which?", header: "Empty state", multiSelect: false, options: [{ label: "Checklist", description: "3 steps", preview: "<b>hi</b>" }] }],
-    };
-    const { container } = render(<QuestionPane card={q} onAnswer={() => {}} />);
-    const frame = container.querySelector("iframe")!;
-    expect(frame.getAttribute("sandbox")).toBe("");
-    expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
-    expect(previewDoc("<script>x</script>")).toContain("default-src 'none'");
   });
 
   it("screenMessage: only the screen frame's window at the screen origin, only screen types", () => {
@@ -93,7 +76,7 @@ describe("web sandbox", () => {
       });
     });
     stubSocket(ws);
-    const { container } = render(<App session={testSession()} />);
+    const { container } = render(<App session={testSession()} chat={testChat} />);
     await act(() => new Promise((r) => setTimeout(r, 10)));
     const frame = container.querySelector("iframe")!;
     act(() => {
@@ -101,7 +84,7 @@ describe("web sandbox", () => {
       window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: location.origin, data: { vc: "screen", type: "answer", id: "a1" } }));
     });
     expect(sent).toEqual([]);
-    expect(screen.getByText("APPROVE BASH?", { exact: false })).toBeTruthy();
+    expect(chatProps().cards.map((c) => c.id)).toEqual(["a1"]);
     vi.unstubAllGlobals();
   });
 
@@ -120,7 +103,7 @@ describe("web sandbox", () => {
     });
     stubSocket(ws);
     try {
-      const { container } = render(<App session={testSession()} />);
+      const { container } = render(<App session={testSession()} chat={testChat} />);
       await act(() => new Promise((r) => setTimeout(r, 10)));
       const frame = container.querySelector("iframe")!;
       const body = container.querySelector(".body")!;
@@ -145,191 +128,9 @@ describe("web sandbox", () => {
     }
   });
 
-  it("new chat entries don't crash when scrollIntoView returns a Promise (Chromium)", async () => {
-    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
-    const original = proto.scrollIntoView;
-    proto.scrollIntoView = () => Promise.resolve();
-    let push: (m: unknown) => void = () => {};
-    const ws = vi.fn(function (this: Record<string, unknown>) {
-      this.readyState = 1;
-      this.send = () => {};
-      this.close = () => {};
-      push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
-      setTimeout(() => {
-        (this.onopen as () => void)?.();
-        push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false });
-      });
-    });
-    stubSocket(ws);
-    const errors: unknown[] = [];
-    const onError = (e: ErrorEvent) => errors.push(e.error);
-    window.addEventListener("error", onError);
-    try {
-      render(<App session={testSession()} />);
-      await act(() => new Promise((r) => setTimeout(r, 10)));
-      const snapshot = (...texts: string[]) => ({
-        type: "agui",
-        chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages: texts.map((t, i) => ({ id: `a${i}`, role: "assistant", parts: [{ type: "text", content: t }] })) },
-      });
-      act(() => push(snapshot("one")));
-      await act(() => new Promise((r) => setTimeout(r, 10)));
-      act(() => push(snapshot("one", "two")));
-      await act(() => new Promise((r) => setTimeout(r, 10)));
-      expect(screen.getByText("two")).toBeTruthy();
-      expect(errors).toEqual([]);
-    } finally {
-      window.removeEventListener("error", onError);
-      proto.scrollIntoView = original;
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("streamed output doesn't pull the chat to the bottom while the reader is scrolled up", async () => {
-    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
-    const original = proto.scrollIntoView;
-    const scrolls = vi.fn();
-    proto.scrollIntoView = scrolls;
-    let push: (m: unknown) => void = () => {};
-    const ws = vi.fn(function (this: Record<string, unknown>) {
-      this.readyState = 1;
-      this.send = () => {};
-      this.close = () => {};
-      push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
-      setTimeout(() => {
-        (this.onopen as () => void)?.();
-        push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false });
-      });
-    });
-    stubSocket(ws);
-    const snapshot = (...texts: string[]) => ({
-      type: "agui",
-      chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages: texts.map((t, i) => ({ id: `a${i}`, role: "assistant", parts: [{ type: "text", content: t }] })) },
-    });
-    const flush = () => act(() => new Promise((r) => setTimeout(r, 10)));
-    try {
-      const { container } = render(<App session={testSession()} />);
-      await flush();
-      const chat = container.querySelector(".chat") as HTMLDivElement;
-      const at = (scrollTop: number) => {
-        Object.defineProperties(chat, {
-          scrollHeight: { configurable: true, value: 2000 },
-          clientHeight: { configurable: true, value: 500 },
-          scrollTop: { configurable: true, writable: true, value: scrollTop },
-        });
-        fireEvent.scroll(chat);
-      };
-
-      at(200);
-      scrolls.mockClear();
-      act(() => push(snapshot("one")));
-      await flush();
-      expect(scrolls).not.toHaveBeenCalled();
-
-      at(1500);
-      act(() => push(snapshot("one", "two")));
-      await flush();
-      expect(scrolls).toHaveBeenCalled();
-    } finally {
-      proto.scrollIntoView = original;
-      vi.unstubAllGlobals();
-    }
-  });
 });
 
 describe("web components per Build contract", () => {
-  it("approval card: header, command, session-only rule line, three buttons; deny sends the note", () => {
-    const onAnswer = vi.fn();
-    render(<ApprovalCardView card={{ id: "a", kind: "approval", tool: "Bash", detail: "npx playwright screenshot", rule: "Bash(npx playwright screenshot:*)" }} onAnswer={onAnswer} />);
-    expect(screen.getByText("Approve Bash?")).toBeTruthy();
-    expect(screen.getByText("Bash(npx playwright screenshot:*)").parentElement!.textContent).toBe("Always saves Bash(npx playwright screenshot:*) · this session only");
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow", "Always", "Deny…"]);
-    fireEvent.click(screen.getByText("Deny…"));
-    fireEvent.change(screen.getByPlaceholderText(/Tell Claude why/), { target: { value: "use a temp dir" } });
-    fireEvent.click(screen.getByText("Deny"));
-    expect(onAnswer).toHaveBeenCalledWith({ decision: "deny", note: "use a temp dir" });
-  });
-
-  it("question pane: header, Other row and Answer send answers keyed by question", () => {
-    const onAnswer = vi.fn();
-    const q: QuestionCard = {
-      id: "q",
-      kind: "question",
-      questions: [{ question: "Which empty state?", header: "Empty state", multiSelect: false, options: [{ label: "Illustration", description: "" }, { label: "Checklist", description: "" }] }],
-    };
-    render(<QuestionPane card={q} onAnswer={onAnswer} />);
-    expect(screen.getByText("Question · Empty state")).toBeTruthy();
-    expect(screen.getByText("1 of 1")).toBeTruthy();
-    fireEvent.click(screen.getByText("Checklist"));
-    fireEvent.click(screen.getByText("Answer"));
-    expect(onAnswer).toHaveBeenCalledWith({ answers: { "Which empty state?": "Checklist" } });
-  });
-
-  const TWO: QuestionCard = {
-    id: "q",
-    kind: "question",
-    questions: [
-      { question: "First?", header: "One", multiSelect: false, options: [{ label: "A", description: "" }, { label: "A2", description: "" }] },
-      { question: "Second?", header: "Two", multiSelect: false, options: [{ label: "B", description: "" }] },
-    ],
-  };
-
-  it("question prompt: opens beside its stub, Esc folds it into the stub, the stub opens it again", async () => {
-    const user = userEvent.setup();
-    const onAnswer = vi.fn();
-    render(<QuestionPrompt card={TWO} onAnswer={onAnswer} />);
-    expect(screen.getByRole("dialog", { name: "Question" })).toBeTruthy();
-    // The stub shows the question and `open ›`; its place in the card is in the name and the tooltip.
-    const stub = () => screen.getByRole("button", { expanded: true });
-    expect(stub().textContent).toBe("First?open ›");
-    expect(stub().getAttribute("aria-label")).toBe("Question 1 of 2: First?");
-    expect(stub().title).toBe("Question 1 of 2, open beside the chat");
-    fireEvent.click(screen.getByText("A"));
-    fireEvent.click(screen.getByText("Answer"));
-    expect(stub().getAttribute("aria-label")).toBe("Question 2 of 2: Second?");
-    await user.click(screen.getByText("B"));
-    await user.keyboard("{Escape}");
-    await act(settle);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // Folded, not unmounted: the pick on question 2 and the answer to question 1 are still there.
-    await user.click(screen.getByRole("button", { expanded: false }));
-    await act(settle);
-    expect((screen.getByRole("button", { name: "Answer" }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByText("Answer"));
-    expect(onAnswer).toHaveBeenCalledWith({ answers: { "First?": "A", "Second?": "B" } });
-  });
-
-  it("question prompt: a click or focus outside does not fold it (sticky); × does", async () => {
-    const user = userEvent.setup();
-    render(
-      <>
-        <button>elsewhere</button>
-        <QuestionPrompt card={TWO} onAnswer={() => {}} />
-      </>,
-    );
-    await user.click(screen.getByText("A"));
-    await user.click(screen.getByRole("button", { name: "elsewhere" }));
-    await act(settle);
-    expect(screen.getByRole("dialog", { name: "Question" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Hide the question" }));
-    await act(settle);
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("question options are one radio group: the arrow keys move between them and pick", async () => {
-    const user = userEvent.setup();
-    const onAnswer = vi.fn();
-    render(<QuestionPane card={{ ...TWO, questions: [TWO.questions[0]!] }} onAnswer={onAnswer} />);
-    const group = screen.getByRole("radiogroup", { name: "One" });
-    const radios = Array.from(group.querySelectorAll<HTMLElement>("[role=radio]"));
-    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false"]);
-    radios[0]!.focus();
-    await user.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(radios[1]);
-    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-    fireEvent.click(screen.getByText("Answer"));
-    expect(onAnswer).toHaveBeenCalledWith({ answers: { "First?": "A2" } });
-  });
-
   it("Back to CLI confirm lists what gets denied and cancelled", () => {
     render(<BackToCliDialog cards={[{ id: "a", kind: "approval", tool: "Bash", detail: "x", rule: null }]} screenFile="header-styles.html" onStay={() => {}} onGo={() => {}} />);
     expect(screen.getByText("Stop here and continue in the terminal?")).toBeTruthy();

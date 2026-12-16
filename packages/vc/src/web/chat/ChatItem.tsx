@@ -1,10 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { BASH_FLAG, NOTICE_FLAG, type BashResult } from "../../shared/protocol";
-import { OverlayScope } from "../chrome/Hotkeys";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { CodeBlock, CodePreview } from "./CodeBlock";
+import { CodeBlock } from "./CodeBlock";
 import { splitFences } from "./fences";
 import { ImageView } from "./ImageView";
 import { dataUrl } from "./images";
@@ -40,48 +38,6 @@ export function toolLine(part: Extract<MessagePart, { type: "tool-call" }>): str
   return `▸ ${part.name} · ${detail.length > 120 ? detail.slice(0, 120) + "…" : detail}`;
 }
 
-/**
- * `<message id>:<part index>` of each turn's final reply: the last non-empty assistant text before
- * the next user message. A turn still running (`busy`, the last one) has none yet.
- */
-export function finalReplies(messages: readonly UIMessage[], busy = false): Set<string> {
-  const out = new Set<string>();
-  let last: string | null = null;
-  for (const m of messages) {
-    if (m.role === "user") {
-      if (last) out.add(last);
-      last = null;
-    }
-    if (m.role !== "assistant") continue;
-    m.parts.forEach((p, i) => {
-      if (p.type === "text" && p.content.trim()) last = `${m.id}:${i}`;
-    });
-  }
-  if (last && !busy) out.add(last);
-  return out;
-}
-
-/** A reply bubble with Preview under it, right-aligned: the reply's Markdown, large in the preview modal. */
-function ReplyWithPreview({ markdown, children }: { markdown: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="msg-ai-wrap">
-      {children}
-      <div className="msg-ai-actions">
-        <button type="button" className="msg-ai-preview" title="Open this reply large, rendered or as its Markdown source" onClick={() => setOpen(true)}>
-          Preview
-        </button>
-      </div>
-      {open &&
-        createPortal(
-          <OverlayScope scope="code-preview">
-            <CodePreview text={markdown} lang="md" onClose={() => setOpen(false)} />
-          </OverlayScope>,
-          document.body,
-        )}
-    </div>
-  );
-}
 export const partText = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
 /** A `! <cmd>` result; empty output says so, a failure shows its exit code. */
@@ -122,19 +78,10 @@ export function ChatItem({
   message,
   results = new Map(),
   live = false,
-  onRewind,
-  onOpenAgent,
-  replies,
 }: {
   message: UIMessage;
-  /** The turns' final replies (finalReplies): each gets Preview under its bubble. */
-  replies?: Set<string>;
   results?: Map<string, "done" | "error">;
   live?: boolean;
-  /** The viewer opener for the subagent an Agent tool call started; undefined when it has none. */
-  onOpenAgent?: (toolCallId: string) => (() => void) | undefined;
-  /** Set on the user's messages when the chat can be rewound to just before them. */
-  onRewind?: () => void;
 }) {
   if (message.role === "system") {
     const bash = message.metadata?.[BASH_FLAG] as BashResult | undefined;
@@ -144,11 +91,6 @@ export function ChatItem({
   if (message.role === "user") {
     const images = message.parts.flatMap((p) => (p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : []));
     const text = partText(message);
-    const rewind = onRewind && (
-      <button className="rewind" title="Rewind the conversation to before this message and edit it" aria-label="Rewind to here" onClick={onRewind}>
-        ↺ Rewind
-      </button>
-    );
     return (
       // data-who: the turn's who line, drawn by CSS (::before), so the text stays the message's own.
       <div className={/^! /.test(text) ? "msg-user bash" : "msg-user"} data-who="You">
@@ -160,7 +102,6 @@ export function ChatItem({
           </div>
         )}
         <UserText text={text} />
-        {rewind}
       </div>
     );
   }
@@ -194,22 +135,13 @@ export function ChatItem({
     if (part.type === "text") {
       const first = !who;
       who = true;
-      const bubble = (
+      out.push(
         <div key={i} className="msg-ai md" data-who={first ? "Claude" : undefined}>
           <ChatMarkdown source={part.content} />
-        </div>
-      );
-      out.push(
-        replies?.has(`${message.id}:${i}`) ? (
-          <ReplyWithPreview key={i} markdown={part.content}>
-            {bubble}
-          </ReplyWithPreview>
-        ) : (
-          bubble
-        ),
+        </div>,
       );
     } else if (part.type === "thinking") out.push(<Thinking key={i} text={part.content} live={isLive} />);
-    else out.push(<ToolLine key={i} part={part} results={results} live={live} onOpen={onOpenAgent?.(part.id)} />);
+    else out.push(<ToolLine key={i} part={part} results={results} live={live} />);
   });
   flush();
   return <>{out}</>;
@@ -220,15 +152,7 @@ type ToolCallPart = Extract<MessagePart, { type: "tool-call" }>;
 /** Runs of this many tool calls or more fold into one collapsible group. */
 const GROUP_MIN = 3;
 
-function ToolLine({ part, results, live, onOpen }: { part: ToolCallPart; results: Map<string, "done" | "error">; live: boolean; onOpen?: () => void }) {
-  if (onOpen) {
-    return (
-      <button className="msg-tool msg-agent" data-status={toolStatus(part, results, live)} onClick={onOpen} title="Show what this subagent did">
-        <span>{toolLine(part)}</span>
-        <span className="msg-agent-view">View ›</span>
-      </button>
-    );
-  }
+function ToolLine({ part, results, live }: { part: ToolCallPart; results: Map<string, "done" | "error">; live: boolean }) {
   return (
     <div className="msg-tool" data-status={toolStatus(part, results, live)}>
       {toolLine(part)}

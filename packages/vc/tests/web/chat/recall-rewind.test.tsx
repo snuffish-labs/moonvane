@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
-import { Composer } from "../../../src/web/chat/Composer";
 import { initialState, reduce } from "../../../src/web/state/state";
 import { BASH_FLAG, type ScreenCard } from "../../../src/shared/protocol";
-import { stubSocket, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -50,81 +48,40 @@ const hello = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function Harness({ history, initial = "" }: { history: string[]; initial?: string }) {
-  const [value, setValue] = useState(initial);
-  return <Composer disabled={false} value={value} onChange={setValue} onSend={() => setValue("")} history={history} />;
-}
-
-const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
-const key = (k: string) => fireEvent.keyDown(box(), { key: k });
-
-describe("Arrow Up recall", () => {
-  it("steps back and forward through sent messages and returns to the draft", () => {
-    render(<Harness history={["one", "two"]} initial="draft" />);
-    key("ArrowUp");
-    expect(box().value).toBe("two");
-    key("ArrowUp");
-    expect(box().value).toBe("one");
-    key("ArrowUp");
-    expect(box().value).toBe("one");
-    key("ArrowDown");
-    expect(box().value).toBe("two");
-    key("ArrowDown");
-    expect(box().value).toBe("draft");
-  });
-
-  it("moves the caret normally below the first line", () => {
-    render(<Harness history={["one"]} initial={"a\nb"} />);
-    box().setSelectionRange(3, 3);
-    key("ArrowUp");
-    expect(box().value).toBe("a\nb");
-  });
-
-  it("typing after a recall keeps the edited text as the draft", () => {
-    render(<Harness history={["one", "two"]} />);
-    key("ArrowUp");
-    fireEvent.change(box(), { target: { value: "two!" } });
-    key("ArrowDown");
-    expect(box().value).toBe("two!");
-  });
-});
-
 describe("rewind and ! in the app", () => {
-  it("Rewind sends the message id and puts its text back in the box", async () => {
+  it("Rewind sends the message id and puts its text back in the draft", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello());
     await tick();
-    const buttons = screen.getAllByRole("button", { name: "Rewind to here" });
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[0]!);
+    const rewind = chatProps().rewind;
+    if (!rewind) throw new Error("no rewind");
+    act(() => rewind(chatProps().messages[0] as never));
     expect(s.sent.at(-1)).toEqual({ type: "rewind", messageId: "u1" });
-    expect(box().value).toBe("first idea");
+    expect(chatProps().draft).toBe("first idea");
   });
 
-  it("no Rewind while Claude works; Arrow Up recalls the chat's messages", async () => {
+  it("no Rewind while Claude works; the chat's messages are the history for Arrow Up", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ busy: true }));
     await tick();
-    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
-    key("ArrowUp");
-    expect(box().value).toBe("second idea");
+    expect(chatProps().rewind).toBeUndefined();
+    expect(chatProps().history).toEqual(["first idea", "second idea"]);
   });
 
   it("! runs a shell command instead of messaging Claude", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello());
     await tick();
-    fireEvent.change(box(), { target: { value: "! git status" } });
-    expect(document.querySelector(".compose.bash")).not.toBeNull();
-    key("Enter");
+    act(() => chatProps().setDraft("! git status"));
+    act(() => chatProps().send("! git status"));
     expect(s.sent.at(-1)).toEqual({ type: "bash", command: "git status" });
-    expect(box().value).toBe("");
+    expect(chatProps().draft).toBe("");
   });
 
   it("renders a shell result with its failure", () => {
@@ -148,7 +105,7 @@ describe("stepping back through screens", () => {
 
   it("previews earlier screens read-only and keeps the current one mounted", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2), card(3)], openScreens: [card(3)], busy: true }));
     await tick();
@@ -168,7 +125,7 @@ describe("stepping back through screens", () => {
 
   it("Alt+Left and Alt+Right step through the screens, like Alt+[ and Alt+]", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2), card(3)], openScreens: [card(3)], busy: true }));
     await tick();
@@ -183,7 +140,7 @@ describe("stepping back through screens", () => {
 
   it("with no screen open, steps back to the last one and closes again", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2)] }));
     await tick();
