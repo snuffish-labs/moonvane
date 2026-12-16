@@ -20,8 +20,14 @@ export function installBridge(data: BridgeData): void {
   const { past, sessions, waiting, inbox, diffs } = data;
   const off = () => () => {};
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
+  // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
+  const held: MessagePort[] = [];
   const bridge: KladlerBridge = {
-    connect: () => {},
+    connect: () => {
+      const { port1, port2 } = new MessageChannel();
+      held.push(port1);
+      window.postMessage({ type: "kladler:session-port", port: port2 }, location.origin, [port2]);
+    },
     sessions: (fn) => {
       fn(sessions);
       return () => {};
