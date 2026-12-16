@@ -16,7 +16,7 @@ npm start -- --dir ~/Projects/shop -- --continue                       # resume 
 npm start -- --dir ~/Projects/shop -- --permission-mode acceptEdits    # default | acceptEdits | plan | auto
 ```
 
-A new session first asks whether to load the folder's project settings and hooks (**Trust**), or to run with your user settings only.
+A new session in a folder with project settings first asks whether to load them (**Trust and load**, ⌘↵), or to run with your user settings only. The card lists what would load: each hook's event and command, the MCP servers and the project files (`.claude/settings.json`, `.mcp.json`, `CLAUDE.md`, skills and the rest). A folder with none of them starts on your user settings without asking.
 
 ## Screens
 
