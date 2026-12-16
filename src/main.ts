@@ -1030,7 +1030,13 @@ app.on("browser-window-created", (_, w) => {
 function reduceMotion(contents: Electron.WebContents): void {
   const on = settings.reduceMotion === "on";
   if (!on && !contents.debugger.isAttached()) return;
-  if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
+  try {
+    if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
+  } catch (err) {
+    // Another DevTools client can hold the window; motion then follows the system there.
+    log.error("attaching for reduced motion", err);
+    return;
+  }
   contents.debugger
     .sendCommand("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
