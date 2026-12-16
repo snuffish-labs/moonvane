@@ -12,8 +12,8 @@ const approval = (id: string): Waiting => ({
   card: { id, kind: "approval", tool: "Bash", detail: "npm test", rule: null },
 });
 
-function panel(waiting: Waiting[], problem = "") {
-  const props = { answer: vi.fn(), onOpen: vi.fn() };
+function panel(waiting: Waiting[], problem = "", took = true) {
+  const props = { answer: vi.fn(async () => took), onOpen: vi.fn() };
   render(<Panel waiting={waiting} problem={problem} {...props} />);
   return props;
 }
@@ -27,6 +27,15 @@ describe("the menu-bar answer panel", () => {
     // A double click sends one answer: the second would come back refused and read as a failure.
     fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
     expect(answer.mock.calls).toEqual([[approval("a"), { decision: "allow" }]]);
+  });
+
+  it("lets a card be answered again when its answer didn't land", async () => {
+    const { answer } = panel([approval("a")], "", false);
+    fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
+    await Promise.resolve();
+    await Promise.resolve();
+    fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
+    expect(answer).toHaveBeenCalledTimes(2);
   });
 
   it("opens the window on the card it shows, or on Needs you when nothing waits", () => {

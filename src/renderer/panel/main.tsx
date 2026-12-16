@@ -25,8 +25,14 @@ function App() {
         bridge()
           .needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer })
           .then(
-            (sent) => setProblem(sent ? "" : "That card was already answered or closed."),
-            (err: unknown) => setProblem(`Not sent: ${err instanceof Error ? err.message : String(err)}`),
+            (sent) => {
+              setProblem(sent ? "" : "That card was already answered or closed.");
+              return sent;
+            },
+            (err: unknown) => {
+              setProblem(`Not sent: ${err instanceof Error ? err.message : String(err)}`);
+              return false;
+            },
           )
       }
       onOpen={(cardId) => void bridge().needsYou.open(cardId)}

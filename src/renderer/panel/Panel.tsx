@@ -10,7 +10,8 @@ import { CardView } from "../chat/Cards.js";
  */
 export function Panel(props: {
   waiting: readonly Waiting[];
-  answer: (item: Waiting, answer: CardAnswer) => void;
+  /** Sends the answer; resolves false when it didn't land, so the card can be answered again. */
+  answer: (item: Waiting, answer: CardAnswer) => Promise<boolean>;
   /** Brings the window forward, on this card when one is given. */
   onOpen: (cardId: string | null) => void;
   /** Why the last answer didn't land, if it didn't. */
@@ -22,7 +23,9 @@ export function Panel(props: {
   const once = (item: Waiting, a: CardAnswer) => {
     if (sent.current.has(item.card.id)) return;
     sent.current.add(item.card.id);
-    answer(item, a);
+    void answer(item, a).then((took) => {
+      if (!took) sent.current.delete(item.card.id);
+    });
   };
   const [first] = waiting;
   const more = waiting.length - 1;

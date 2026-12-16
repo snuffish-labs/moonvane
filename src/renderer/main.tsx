@@ -250,6 +250,7 @@ function App({ views }: { views: SessionViews }) {
         shown?.settings && (
           <SessionMenu
             settings={shown.settings}
+            current={shown.usage.model}
             live={shown.info.state === "running" && shown.connected}
             change={(msg) => {
               try {

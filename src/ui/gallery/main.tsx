@@ -430,6 +430,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
             ],
           }}
+          current="claude-opus-5-5"
           live
           change={() => undefined}
         />
@@ -447,7 +448,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               card: { id: "pb", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
             },
           ]}
-          answer={() => undefined}
+          answer={async () => true}
           onOpen={() => undefined}
           problem=""
         />

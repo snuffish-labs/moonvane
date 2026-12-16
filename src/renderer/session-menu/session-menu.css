@@ -56,3 +56,14 @@
   margin: 0;
   color: var(--fg-2);
 }
+/* A column of choices, divided by a rule above each one, as the row divides them by one to the left. */
+.kd-session-menu-choices[data-column] {
+  flex-direction: column;
+}
+.kd-session-menu-choices[data-column] > .kd-segment {
+  text-align: left;
+}
+.kd-session-menu-choices[data-column] > .kd-segment + .kd-segment {
+  border-left: 0;
+  border-top: var(--rule) solid var(--line-control);
+}

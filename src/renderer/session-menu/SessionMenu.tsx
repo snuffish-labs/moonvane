@@ -2,7 +2,7 @@
 // the title bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
-import { EFFORT_LEVELS, PERMISSION_MODES } from "@kladler/core/protocol";
+import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
@@ -13,6 +13,9 @@ const MODE_NAMES: Record<string, string> = {
   plan: "Plan",
   auto: "Auto",
 };
+
+/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
+const OWN_MODE = "Your default mode";
 
 /** What a mode changes about the approvals the user sees. */
 const MODE_NOTES: Record<string, string> = {
@@ -25,27 +28,43 @@ const MODE_NOTES: Record<string, string> = {
 /** RadioGroup values are strings, so "the session's default" is the empty string there. */
 const DEFAULT = "";
 
-/** The model's row in the session's list: the one picked, else the list's Default. */
-function modelRow(s: SessionSettings) {
-  return s.models.find((m) => m.value === (s.model ?? "default"));
+/**
+ * The model's row in the session's list: the one picked; under Default, the list's Default row or the model running
+ * (`current`). As vc's SettingsController finds it, so the menu offers what the session takes.
+ */
+function modelRow(s: SessionSettings, current: string | null) {
+  if (s.model !== null) return s.models.find((m) => m.value === s.model);
+  return (
+    s.models.find((m) => m.value === "default") ??
+    s.models.find((m) => current !== null && (m.value === current || m.resolvedModel === current))
+  );
+}
+
+/** The efforts the session takes now: its model's, else any model's. */
+function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
+  const row = modelRow(s, current);
+  if (row) return row.efforts;
+  return EFFORT_LEVELS.filter((e) => s.models.some((m) => m.efforts.includes(e)));
 }
 
 /** The trigger's words: `Opus 5.5 · high · Ask`. */
-export function menuLabel(s: SessionSettings): string {
-  const model = modelRow(s)?.displayName ?? s.model ?? "Default model";
-  const mode = MODE_NAMES[s.mode ?? "default"] ?? s.mode;
+export function menuLabel(s: SessionSettings, current: string | null): string {
+  const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
+  const mode = s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
   return [model, s.effort, mode].filter(Boolean).join(" · ");
 }
 
 /** One row of choices, segmented. */
 function Choice(props: {
   name: string;
+  /** A column for a list whose names can be long, such as the models. */
+  column?: boolean;
   value: string;
   options: { value: string; label: string }[];
   disabled: boolean;
   onPick: (value: string) => void;
 }) {
-  const { name, value, options, disabled, onPick } = props;
+  const { name, value, options, disabled, onPick, column = false } = props;
   const id = `kd-session-menu-${name.toLowerCase()}`;
   return (
     <div className="kd-session-menu-row">
@@ -54,6 +73,7 @@ function Choice(props: {
       </span>
       <RadioGroup
         className="kd-segmented kd-session-menu-choices"
+        data-column={column || undefined}
         aria-labelledby={id}
         value={value}
         disabled={disabled}
@@ -73,27 +93,33 @@ function Choice(props: {
 
 export function SessionMenu(props: {
   settings: SessionSettings;
+  /** The model the session runs, from its usage: what Default means. */
+  current: string | null;
   /** Off while the session isn't running: it can't take a change. */
   live: boolean;
   change: (msg: SettingMsg) => void;
 }) {
-  const { settings, live, change } = props;
+  const { settings, current, live, change } = props;
   const models = [
     { value: DEFAULT, label: "Default" },
     ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
   ];
-  const efforts = modelRow(settings)?.efforts ?? [...EFFORT_LEVELS];
-  const mode = settings.mode ?? "default";
+  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
+  // A model switch keeps the effort; one the new model doesn't take still shows, so the row says what is set.
+  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
+    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
+  const mode = settings.mode;
   return (
     <Popover>
       <PopoverTrigger className="kd-session-menu-trigger">
         <span className="kd-sr-only">Model, effort and mode:</span>
-        {menuLabel(settings)}
+        {menuLabel(settings, current)}
       </PopoverTrigger>
       <PopoverContent className="kd-session-menu" side="bottom" align="end" sideOffset={4}>
         <PopoverTitle className="kd-session-menu-title">This session</PopoverTitle>
         <Choice
           name="Model"
+          column
           value={settings.model ?? DEFAULT}
           options={models}
           disabled={!live}
@@ -102,18 +128,20 @@ export function SessionMenu(props: {
         <Choice
           name="Effort"
           value={settings.effort ?? DEFAULT}
-          options={[{ value: DEFAULT, label: "Default" }, ...efforts.map((e) => ({ value: e, label: e }))]}
+          options={[{ value: DEFAULT, label: "Default" }, ...efforts]}
           disabled={!live}
           onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
         />
         <Choice
           name="Mode"
-          value={mode}
+          value={mode ?? DEFAULT}
           options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
           disabled={!live}
           onPick={(v) => change({ type: "set-mode", mode: v })}
         />
-        <p className="kd-session-menu-note">{MODE_NOTES[mode]}</p>
+        <p className="kd-session-menu-note">
+          {mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : MODE_NOTES[mode]}
+        </p>
         <p className="kd-session-menu-note">
           {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
         </p>

@@ -118,4 +118,11 @@ describe("cards.ts trayEntries", () => {
       { sessionId: "1", cardId: "t1", label: "kladler: Trust this folder?", answers: [] },
     ]);
   });
+
+  it("shows a multi-line command on one line", () => {
+    const multi: Card = { ...approval, detail: "npm test\n  && rm -rf build" };
+    expect(trayEntries([{ sessionId: "1", card: multi }], () => "kladler")[0]?.label).toBe(
+      "kladler: Bash: npm test && rm -rf build",
+    );
+  });
 });
