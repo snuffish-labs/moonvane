@@ -461,14 +461,21 @@ describe("the built app", () => {
 
   it("freezes the window for Help › Send feedback and saves a pinned note as a folder, home as ~", async () => {
     const page = await app.firstWindow();
-    await app.evaluate(({ Menu }) => {
-      Menu.getApplicationMenu()
-        ?.items.find((item) => item.role === "help")
-        ?.submenu?.items.find((item) => item.label === "Send feedback…")
-        ?.click();
-    });
+    const sendFeedback = () =>
+      app.evaluate(({ Menu }) => {
+        Menu.getApplicationMenu()
+          ?.items.find((item) => item.role === "help")
+          ?.submenu?.items.find((item) => item.label === "Send feedback…")
+          ?.click();
+      });
     const view = page.getByRole("dialog", { name: "Send feedback" });
     const shot = view.getByRole("img", { name: /the window/i });
+    // ⇧⌘F toggles: the second press closes the view instead of stacking another on it.
+    await sendFeedback();
+    await shot.waitFor();
+    await sendFeedback();
+    await view.waitFor({ state: "detached" });
+    await sendFeedback();
     await shot.waitFor();
     await shot.click({ position: { x: 40, y: 40 } });
     await view.getByRole("textbox", { name: "Note for Pin 1" }).fill("This row");

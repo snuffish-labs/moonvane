@@ -43,6 +43,15 @@ const summary = () => screen.getByRole("textbox", { name: "What happened?" });
 const sendButton = () => screen.getByRole("button", { name: /Send feedback/ });
 
 describe("the feedback view", () => {
+  it("stays open on Escape, so a stray press keeps the marks; Cancel closes it", () => {
+    const { onClose } = open();
+    fireEvent.keyDown(summary(), { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("sends only once it says what happened, with the view, the marked screenshot and what to add", async () => {
     const { send, onSent } = open();
     expect(sendButton()).toHaveProperty("disabled", true);

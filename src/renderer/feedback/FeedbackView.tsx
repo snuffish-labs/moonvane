@@ -198,8 +198,9 @@ export function FeedbackView(props: FeedbackViewProps) {
     };
   };
 
+  // Not dismissible: Escape belongs to the marks' notes, and a stray press would lose the marks. ⇧⌘F or Cancel closes.
   return (
-    <Dialog open onOpenChange={(next) => !next && props.onClose()}>
+    <Dialog open dismissible={false} onOpenChange={(next) => !next && props.onClose()}>
       <DialogBackdrop className="kd-scrim" />
       <DialogContent className="kd-feedback" aria-label="Send feedback" initialFocus=".kd-feedback-summary">
         <header className="kd-feedback-bar">
@@ -223,7 +224,7 @@ export function FeedbackView(props: FeedbackViewProps) {
           <Button variant="quiet" kbd={modKey(mac, "Z")} disabled={marks.length === 0} onClick={undo}>
             Undo
           </Button>
-          <Button variant="secondary" kbd="Esc" onClick={props.onClose}>
+          <Button variant="secondary" kbd={modKey(mac, "F", true)} onClick={props.onClose}>
             Cancel
           </Button>
         </header>

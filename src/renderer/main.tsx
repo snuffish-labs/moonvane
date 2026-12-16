@@ -311,7 +311,11 @@ function viewName(selected: string | null, shown: SessionInfo | undefined, revie
 /** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */
 function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => void }) {
   const [open, setOpen] = useState<{ shot: string; folder: string; repo: string } | null>(null);
-  useEffect(() => bridge().feedback.onOpen((shot, folder, repo) => setOpen({ shot, folder, repo })), []);
+  // ⇧⌘F toggles: pressed again while the view is open, it closes it rather than stacking a screenshot of itself.
+  useEffect(
+    () => bridge().feedback.onOpen((shot, folder, repo) => setOpen((now) => (now ? null : { shot, folder, repo }))),
+    [],
+  );
   if (!open) return null;
   return (
     <FeedbackView
