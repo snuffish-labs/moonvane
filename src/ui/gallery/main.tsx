@@ -503,6 +503,7 @@ function WindowSample() {
 
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
   const [needsFilter, setNeedsFilter] = useState<Filter>("all");
+  const [needsOpen, setNeedsOpen] = useState<string | null>(null);
   return (
     <section className="gallery-theme" data-theme={mode}>
       <h2 className="gallery-caps">{mode.toUpperCase()} · THE SPARK</h2>
@@ -682,8 +683,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           },
         ]}
         said="Your answer goes to kladler in 8 seconds. U undoes it."
-        open={null}
-        onOpen={() => undefined}
+        open={needsOpen}
+        onOpen={setNeedsOpen}
         answer={() => undefined}
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}

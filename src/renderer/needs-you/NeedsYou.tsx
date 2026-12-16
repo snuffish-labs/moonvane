@@ -3,6 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import { typing } from "../keys.js";
@@ -13,6 +14,19 @@ export function summaryOf(card: Card): string {
   if (card.kind === "trust") return "Load this folder's settings?";
   return card.questions[0]?.question ?? "Question";
 }
+
+/** What a card asks for, as its row and the open card's head name it (board C-queue). */
+const KIND: Record<Card["kind"], string> = { question: "Question", approval: "Approve", trust: "Trust" };
+
+/** Needs you's keys, as the row under the cards lists them. */
+const LEGEND: [string[], string][] = [
+  [["J", "K"], "move"],
+  [["1–9"], "pick"],
+  [["⌘↵"], "answer"],
+  [["S"], "skip"],
+  [["U"], "undo"],
+  [["⇧R"], "accept recommended"],
+];
 
 /** Needs you's filter chips. Trust prompts count as approvals: both ask leave to go on. */
 const FILTERS = [
@@ -133,21 +147,24 @@ export function NeedsYou(props: NeedsYouProps) {
   }, [shown, current, after, newest, onOpen, undo, covered]);
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
-      <h1 id="kd-needs-title" className="kd-needs-title">
-        Needs you
-      </h1>
+      <header className="kd-needs-head">
+        <h1 id="kd-needs-title" className="kd-needs-title">
+          Needs you
+        </h1>
+        <span className="kd-needs-order">oldest first</span>
+      </header>
       <p className="kd-needs-said" aria-live="polite">
         {said}
       </p>
       <RadioGroup
-        className="kd-segmented"
+        className="kd-needs-chips"
         aria-label="Show"
         value={filter}
         onValueChange={(v) => onFilter(FILTERS.find((f) => f.value === v)?.value ?? "all")}
       >
         {FILTERS.map((f) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-          <label key={f.value} className="kd-segment">
+          <label key={f.value} className="kd-needs-chip">
             <Radio value={f.value} className="kd-sr-only" />
             {f.label} <span className="kd-needs-count">{filtered(queue, f.value).length}</span>
           </label>
@@ -172,7 +189,12 @@ export function NeedsYou(props: NeedsYouProps) {
       {shown.map((item) =>
         item === current ? (
           <div key={item.card.id} className="kd-needs-open">
-            <span className="kd-needs-session">{sessionName(item.sessionId)}</span>
+            <p className="kd-needs-card-head">
+              <StatusRing state="waiting" size={12} />
+              <span className="kd-needs-kind">
+                {KIND[item.card.kind]} · {sessionName(item.sessionId)}
+              </span>
+            </p>
             <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
             {shown.length > 1 && (
               <div className="kd-needs-actions">
@@ -184,11 +206,24 @@ export function NeedsYou(props: NeedsYouProps) {
           </div>
         ) : (
           <button key={item.card.id} type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
-            <StatusRing state="waiting" size={14} />
+            <StatusRing state="waiting" size={12} />
+            <span className="kd-needs-kind">{KIND[item.card.kind]}</span>
             <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
             <span className="kd-needs-row-session">{sessionName(item.sessionId)}</span>
           </button>
         ),
+      )}
+      {shown.length > 0 && (
+        <p className="kd-needs-legend">
+          {LEGEND.map(([keys, what]) => (
+            <span key={what}>
+              {keys.map((k) => (
+                <Kbd key={k} keys={k} />
+              ))}{" "}
+              {what}
+            </span>
+          ))}
+        </p>
       )}
     </section>
   );

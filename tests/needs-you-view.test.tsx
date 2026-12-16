@@ -127,10 +127,20 @@ describe("Needs you", () => {
     expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 
+  it("names what each card asks for and lists the keys under the cards", () => {
+    view([trust, question]);
+    expect(screen.getByText("Trust · session 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3$/ })).toBeTruthy();
+    expect(document.querySelector(".kd-needs-legend")?.textContent).toBe(
+      "JK move1–9 pick⌘↵ answerS skipU undo⇧R accept recommended",
+    );
+  });
+
   it("says when nothing waits", () => {
     view([]);
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    expect(document.querySelector(".kd-needs-legend")).toBeNull();
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
