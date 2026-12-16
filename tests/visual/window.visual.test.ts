@@ -59,6 +59,12 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     open: (p) => p.getByRole("dialog", { name: "Space: what comes next" }).waitFor(),
   },
   { name: "hints", keys: ["Escape", "f"], open: (p) => p.locator(".kd-hint").first().waitFor() },
+  // The stub refuses light or dark, so Space t twice leaves two messages for Space e to list.
+  {
+    name: "messages",
+    keys: ["Escape", " ", "t", " ", "t", " ", "e"],
+    open: (p) => p.getByRole("dialog", { name: "Earlier messages" }).waitFor(),
+  },
   {
     name: "command",
     keys: ["Escape", ":", "s", "e"],

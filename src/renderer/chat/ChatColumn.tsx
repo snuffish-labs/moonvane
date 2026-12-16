@@ -1,5 +1,7 @@
+import { useState } from "react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import type { HandoffLink } from "../../handoffs.js";
+import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
@@ -11,12 +13,27 @@ import { Subagents } from "./Subagents.js";
  * cards, the subagents and the message box. vc still owns the session's state and hands it in.
  */
 export function ChatColumn(
-  props: ChatSlotProps & { onReview: () => void; handoff: HandoffLink | undefined; onOpenHandoff: () => void },
+  props: ChatSlotProps & {
+    onReview: () => void;
+    handoff: HandoffLink | undefined;
+    onOpenHandoff: () => void;
+    /** Asks a fork of the session that wrote the handoff one question (HO3c). */
+    askPhase: (question: string) => Promise<string>;
+  },
 ) {
-  const { busy, stop } = props;
+  const { busy, stop, handoff } = props;
+  // Remounting the block for each Ask phase N starts it on an empty question.
+  const [asking, setAsking] = useState<number | null>(null);
   return (
     <div className="kd-column">
-      {props.handoff && <HandoffBanner link={props.handoff} now={Date.now()} onOpen={props.onOpenHandoff} />}
+      {handoff && (
+        <HandoffBanner
+          link={handoff}
+          now={Date.now()}
+          onOpen={props.onOpenHandoff}
+          onAsk={() => setAsking((n) => (n ?? 0) + 1)}
+        />
+      )}
       <ChatLog
         messages={props.messages}
         busy={busy}
@@ -30,6 +47,15 @@ export function ChatColumn(
           <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
         ))}
       />
+      {handoff && asking !== null && (
+        <AskPhase
+          key={asking}
+          phase={handoff.phase}
+          ask={props.askPhase}
+          add={props.send}
+          onClose={() => setAsking(null)}
+        />
+      )}
       <Subagents slot={props.subagents} cards={props.cards} />
       <Composer
         value={props.draft}

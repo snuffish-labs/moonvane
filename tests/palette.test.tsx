@@ -132,6 +132,7 @@ describe("the palette", () => {
       ["Commands", "Go to the next card that waits", "", "⌘J"],
       ["Commands", "Show History", "", "⌘Y"],
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
+      ["Commands", "Show earlier messages", "", "Space E"],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
     ]);
@@ -246,7 +247,13 @@ describe("the palette", () => {
     render(<Palette items={paletteItems(c)} onClose={onClose} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
-    expect(options()).toEqual(["Show Needs you", "Show History", "Show the Review tab", "Show keyboard shortcuts"]);
+    expect(options()).toEqual([
+      "Show Needs you",
+      "Show History",
+      "Show the Review tab",
+      "Show earlier messages",
+      "Show keyboard shortcuts",
+    ]);
     const selected = () => screen.getByRole("option", { selected: true }).textContent;
     expect(selected()).toContain("Show Needs you");
     fireEvent.keyDown(find(), { key: "ArrowDown" });

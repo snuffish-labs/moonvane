@@ -3,8 +3,8 @@ import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
+import type { PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
-import { DEFAULT_SETTINGS, vimOf } from "../../src/settings.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -22,6 +22,10 @@ export type BridgeData = {
   said?: Record<string, unknown[]>;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
+  /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
+  answer?: string;
+  /** The plan each session runs a phase of, by session id. */
+  plans?: Record<string, PlanView>;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -87,8 +91,20 @@ export function installBridge(data: BridgeData): void {
       continueFrom: refused,
     },
     review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
-    handoff: { write: async () => data.handoff ?? refused(), save: refused, start: refused, read: refused },
-    plan: { run: refused, watch: () => () => {} },
+    handoff: {
+      write: async () => data.handoff ?? refused(),
+      save: refused,
+      start: refused,
+      read: refused,
+      ask: async () => data.answer ?? refused(),
+    },
+    plan: {
+      run: refused,
+      watch: (id, fn) => {
+        fn(data.plans?.[id] ?? null);
+        return () => {};
+      },
+    },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);
@@ -99,7 +115,8 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     onVimKeys: (fn) => {
-      fn(vimOf(DEFAULT_SETTINGS));
+      // Written out: the page gets this function as source, without the imports of this file.
+      fn({ vimKeys: true, modeChip: true, hintLetters: "home-row", listWrap: false });
       return () => {};
     },
     settings: {
