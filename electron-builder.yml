@@ -7,6 +7,8 @@ directories:
 files:
   - dist/**
   - package.json
+  # The menu-bar Spark, which main loads at run time.
+  - assets/icons/trayTemplate*.png
 asar: true
 # vc runs from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:

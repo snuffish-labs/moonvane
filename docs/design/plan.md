@@ -287,8 +287,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - **N3. From anywhere.**
     - ✓ **N3a.** ⌥⌘J (Ctrl+Alt+J elsewhere), held system-wide, brings the window forward on the next waiting card;
       the `?` sheet lists it and Needs you's single keys.
-    - **N3b.** The menu-bar status ring (its state and count) with a panel to answer the oldest card while
-      minimised.
+    - **N3b.** The menu-bar status ring with a panel to answer while minimised.
+      - ✓ **N3b1.** The menu-bar Spark with the count of waiting cards (beside it on macOS, in the tooltip
+        elsewhere) and a menu: each card under its session with the answers one click gives (as its notification
+        has), and Open in Needs you.
+      - **N3b2.** The answer panel: the oldest card itself, answered in a small window under the Spark.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).
