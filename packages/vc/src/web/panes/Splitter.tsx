@@ -78,6 +78,30 @@ export function RailSplit({
   const panel = useRef<HTMLDivElement>(null);
   // Read once: the saved width is the starting size, after that the group owns it.
   const [initial] = useState(() => clampRail(savedRailWidth(), window.innerWidth));
+  // ui-sdk keeps the split in percent, so a narrower window would shrink the chat with it. Hold the chat at the
+  // width the user chose instead, clamped to what the window has room for.
+  const chosen = useRef(initial);
+  const fitting = useRef(false);
+  useEffect(() => {
+    const group = split.group.current;
+    if (!group) return;
+    let frame = 0;
+    // After ui-sdk has measured the new size, or it turns the px into percent of the old one.
+    const keep = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!group.clientWidth) return;
+        fitting.current = true;
+        split.controller.resize(RAIL_ID, `${clampRail(chosen.current, group.clientWidth)}px`);
+        fitting.current = false;
+      });
+    });
+    keep.observe(group);
+    return () => {
+      keep.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [split]);
   return (
     <Resizable
       ref={split.group}
@@ -86,7 +110,9 @@ export function RailSplit({
       step={1}
       largeStep={5}
       onLayoutCommit={() => {
-        if (panel.current?.offsetWidth) saveRailWidth(panel.current.offsetWidth);
+        if (fitting.current || !panel.current?.offsetWidth) return;
+        chosen.current = panel.current.offsetWidth;
+        saveRailWidth(chosen.current);
       }}
     >
       <ResizablePanel ref={panel} id={RAIL_ID} className="rail-panel" hidden={railHidden} defaultSize={`${initial}px`} minSize={`${RAIL_MIN}px`}>
@@ -99,6 +125,7 @@ export function RailSplit({
         onDoubleClick={(event) => {
           // ui-sdk's own double-click puts the divider back where the page loaded it; ours resets to the default.
           event.preventDefault();
+          chosen.current = RAIL_DEFAULT;
           split.controller.resize(RAIL_ID, `${RAIL_DEFAULT}px`);
           saveRailWidth(RAIL_DEFAULT);
         }}
