@@ -17,6 +17,19 @@ const TOOLS: readonly { tool: Tool; label: string; key: string }[] = [
 ];
 const NAMES = { pin: "Pin", box: "Box", pen: "Pen", arrow: "Arrow" } as const;
 
+/** A pasted or picked file as a PNG data URL; anything but a PNG is refused with why. */
+function readPng(file: File): Promise<string> {
+  if (file.type !== "image/png") {
+    return Promise.reject(new Error(`${file.name || "That"} isn't a PNG. Only PNG screenshots can be added.`));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error(`Couldn't read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
 /**
  * What a key does here: ⌘↵ sends, even from a text field; ⌘Z undoes the last mark and a tool's letter picks it, but
  * not while typing, where they are the field's own.
@@ -57,13 +70,18 @@ export function FeedbackView(props: FeedbackViewProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [summary, setSummary] = useState("");
   const [add, setAdd] = useState({ view: true, version: true, logs: true, original: false });
+  // More screenshots, for what one picture of the window can't show (feedback 312).
+  const [more, setMore] = useState<string[]>([]);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const image = useRef<HTMLImageElement>(null);
   // The screenshot's own size, once it has loaded: marks are kept in its pixels and drawn in percent of it.
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
-  const canSend = summary.trim() !== "" && !sending;
+  // Screenshots still being read: Send waits for them, so none is left out.
+  const [reading, setReading] = useState(0);
+  const canSend = summary.trim() !== "" && !sending && reading === 0;
   const doSend = async () => {
     const img = image.current;
     if (!canSend || !img) return;
@@ -76,6 +94,7 @@ export function FeedbackView(props: FeedbackViewProps) {
         marks,
         marked: props.draw(img, marks),
         original: add.original ? shot : null,
+        more,
         version: add.version,
         logs: add.logs,
       });
@@ -106,6 +125,33 @@ export function FeedbackView(props: FeedbackViewProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mac]);
+
+  /** Adds every file that is a PNG, and says why for each one that isn't. */
+  const addFiles = async (files: File[]) => {
+    setMoreError(null);
+    setReading((n) => n + 1);
+    const read = await Promise.allSettled(files.map(readPng));
+    setReading((n) => n - 1);
+    setMore((m) => [...m, ...read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))]);
+    const why = read.flatMap((r) =>
+      r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : [],
+    );
+    if (why.length > 0) setMoreError(why.join(" "));
+  };
+  const addNow = useRef(addFiles);
+  addNow.current = addFiles;
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // A PNG on the clipboard is added wherever ⌘V is pressed; anything else pastes into the field as usual.
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type === "image/png");
+      if (files.length === 0) return;
+      e.preventDefault();
+      void addNow.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
 
   const put = (mark: Mark) => {
     setMarks((m) => [...m, mark]);
@@ -233,6 +279,45 @@ export function FeedbackView(props: FeedbackViewProps) {
                     </li>
                   ))}
                 </ol>
+              </section>
+              <section aria-label="More screenshots">
+                <h3 className="kd-feedback-cap">More screenshots · {more.length}</h3>
+                <p className="kd-sheet-note">
+                  Paste one with {modKey(mac, "V")}, or add PNG files. They go as they are, without marks.
+                </p>
+                <ol className="kd-feedback-marks">
+                  {more.map((png, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a screenshot's name is its place in the list.
+                    <li key={i} className="kd-feedback-more">
+                      <img src={png} alt={`Screenshot ${i + 2}`} />
+                      {/* As main names the file (`moreName`): the marked window is screenshot.png. */}
+                      <span className="kd-feedback-value">{`screenshot-${i + 2}.png`}</span>
+                      <Button variant="quiet" onClick={() => setMore((m) => m.filter((_, j) => j !== i))}>
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ol>
+                {moreError && (
+                  <p className="kd-sheet-note kd-sheet-error" role="alert">
+                    {moreError}
+                  </p>
+                )}
+                <input
+                  ref={picker}
+                  type="file"
+                  accept="image/png"
+                  multiple
+                  hidden
+                  aria-label="Screenshots to add"
+                  onChange={(e) => {
+                    void addFiles([...(e.target.files ?? [])]);
+                    e.target.value = "";
+                  }}
+                />
+                <Button variant="secondary" onClick={() => picker.current?.click()}>
+                  Add screenshots…
+                </Button>
               </section>
               <section aria-label="Added for Claude">
                 <h3 className="kd-feedback-cap">Added for Claude</h3>

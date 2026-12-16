@@ -29,6 +29,8 @@ export type FeedbackReport = {
   marked: string;
   /** The screenshot as it was, when the user chose to add it. */
   original: string | null;
+  /** More screenshots the user pasted or picked, as PNG data URLs, sent as they are (`screenshot-2.png` on). */
+  more: string[];
   /** Whether to add the version and commit, and the sessions with the end of main's log. */
   version: boolean;
   logs: boolean;
@@ -59,12 +61,18 @@ export function parseReport(value: unknown): FeedbackReport {
   const original = r.original === null ? null : text("original");
   if (original !== null && !original.startsWith(PNG)) throw new Error("The screenshot is not a PNG");
   if (!Array.isArray(r.marks)) throw new Error("The feedback's marks are not a list");
+  if (!Array.isArray(r.more)) throw new Error("The feedback's other screenshots are not a list");
+  const more = r.more.map((m) => {
+    if (typeof m !== "string" || !m.startsWith(PNG)) throw new Error("One of the other screenshots is not a PNG");
+    return m;
+  });
   return {
     summary,
     view: r.view === null ? null : text("view"),
     marks: r.marks.map(parseMark),
     marked,
     original,
+    more,
     version: r.version === true,
     logs: r.logs === true,
   };
@@ -137,12 +145,25 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
       "",
       ...(marks.length > 0 ? marks : ["No marks."]),
       "",
+      ...(report.more.length > 0
+        ? [
+            "## More screenshots",
+            "",
+            "As they were added, without marks:",
+            "",
+            ...report.more.map((_, i) => `- \`${moreName(i)}\``),
+            "",
+          ]
+        : []),
       ...(report.logs ? ["Sessions and the end of main.log are in `context.txt`.", ""] : []),
       ...(report.original === null ? [] : ["`original.png` is the screenshot without marks.", ""]),
     ].join("\n"),
     ctx.home,
   );
 }
+
+/** The file the `i`th other screenshot is saved as, after the marked one: `screenshot-2.png`, `screenshot-3.png`, … */
+export const moreName = (i: number) => `screenshot-${i + 2}.png`;
 
 /** The folder's name: the time it was sent, sortable, safe on every file system. */
 export function folderName(at: Date): string {
@@ -169,6 +190,7 @@ export async function saveFeedback(dir: string, report: FeedbackReport, ctx: Fee
   await writeFile(join(folder, "feedback.md"), markdown);
   await writeFile(join(folder, "screenshot.png"), pngOf(report.marked));
   if (report.original !== null) await writeFile(join(folder, "original.png"), pngOf(report.original));
+  for (const [i, png] of report.more.entries()) await writeFile(join(folder, moreName(i)), pngOf(png));
   if (report.logs) await writeFile(join(folder, "context.txt"), context);
   return { folder, markdown, context };
 }
