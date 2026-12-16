@@ -473,9 +473,14 @@ function fromPanel(e: IpcMainInvokeEvent): boolean {
   );
 }
 
-/** Registers ⌥⌘J for the whole system; another app may hold it already, and the log says so. */
-function registerJump(): void {
-  if (!globalShortcut.register(JUMP_KEY, () => jumpTo(null)))
+/** Holds ⌥⌘J for the whole system; false when another app holds it already. */
+function holdJump(): boolean {
+  return globalShortcut.isRegistered(JUMP_KEY) || globalShortcut.register(JUMP_KEY, () => jumpTo(null));
+}
+
+/** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
+function applyJump(): void {
+  if (settings.systemJump && !holdJump())
     log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
 }
 
@@ -814,12 +819,17 @@ function inTurn(work: () => Promise<void>): Promise<void> {
   return done;
 }
 
-/** Writes Klådler's settings with `change`, and applies the theme. Call it in `inTurn`. */
+/** Writes Klådler's settings with `change`, and applies the theme and ⌥⌘J. Call it in `inTurn`. */
 async function saveSettings(change: Partial<Settings>): Promise<void> {
   const next = { ...settings, ...change };
+  // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
+  if (change.systemJump === true && !holdJump()) {
+    throw new Error("Another app holds this key, so Klådler can't take it. Free it there, then turn this on again.");
+  }
   await writeSettings(settingsFile(), next);
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
+  if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
@@ -948,7 +958,7 @@ app.whenReady().then(async () => {
     serveReview(PAGE_URL);
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
-    registerJump();
+    applyJump();
     tray = new Tray(trayIcon());
     tray.on("click", () => showPanel());
     if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));

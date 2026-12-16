@@ -7,18 +7,20 @@ import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 
 /** `null` is "not set": Claude Code's own default. */
 type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
- * Claude Code's permission rules after its rows.
+ * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
  */
 type Section = {
   id: string;
   title: string;
   claude?: boolean;
   rules?: boolean;
+  keys?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -88,6 +90,27 @@ const SECTIONS: Section[] = [
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
+  {
+    id: "keyboard",
+    title: "Keyboard",
+    keys: true,
+    groups: [
+      {
+        title: "System-wide",
+        rows: [
+          {
+            key: "systemJump",
+            label: "Next waiting card from any app",
+            note: "Brings Klådler forward on the next card that waits, even from another app. Off leaves the key to other apps.",
+            options: [
+              { value: "on", label: "On" },
+              { value: "off", label: "Off" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
@@ -96,6 +119,7 @@ const NOT_SET = "";
 /** A row's value, or why it can't be shown. */
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
+  if (key === "systemJump") return { value: settings.systemJump ? "on" : "off" };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }
@@ -146,6 +170,8 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
   }, [mac]);
 
   const q = query.trim().toLowerCase();
+  // Klådler's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
+  const keys = shortcutGroups(mac, []);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
     ? SECTIONS.map((s) => ({
@@ -155,7 +181,9 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
         .filter(
           (s) =>
-            s.groups.length > 0 || (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)),
+            s.groups.length > 0 ||
+            (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
+            (s.keys && findShortcuts(keys, q).length > 0),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -229,6 +257,7 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
             {s.rules && (!q || foldersFor(settings, q).length > 0) && (
               <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
             )}
+            {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
           </section>
         ))}
       </main>
@@ -339,5 +368,33 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
         ))}
       </div>
     </div>
+  );
+}
+
+function Shortcuts({ groups }: { groups: ShortcutGroup[] }) {
+  return (
+    <>
+      {groups.map((g) => (
+        <div key={g.title} className="kd-settings-group">
+          <h2 className="kd-settings-caps">{g.title}</h2>
+          <dl className="kd-settings-rows" aria-label={g.title}>
+            {g.rows.map((r) => (
+              <div key={`${r.keys} ${r.name}`} className="kd-settings-row">
+                <dt className="kd-settings-keyname">{r.name}</dt>
+                <dd className="kd-settings-key">
+                  <Kbd keys={r.keys} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+      {groups.length > 0 && (
+        <p className="kd-settings-note">
+          These are Klådler's own keys. A session's chat, layout and screen keys are listed with ? in the window, and
+          rebound from the session's own shortcuts sheet.
+        </p>
+      )}
+    </>
   );
 }

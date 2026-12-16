@@ -241,6 +241,14 @@ describe("the built app", () => {
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
+    // Keyboard › off lets go of ⌥⌘J for other apps; on takes it back.
+    const held = () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"));
+    await settings.getByRole("button", { name: "Keyboard" }).click();
+    await settings.getByText("Off", { exact: true }).click();
+    await expect.poll(held).toBe(false);
+    expect(readFileSync(file, "utf8")).toContain('"systemJump": false');
+    await settings.getByText("On", { exact: true }).click();
+    await expect.poll(held).toBe(true);
     await settings.close();
   }, 30_000);
 

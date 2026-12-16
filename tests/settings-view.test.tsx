@@ -11,6 +11,7 @@ const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["B
 const snapshot: SettingsSnapshot = {
   theme: "system",
   trustedFolders: {},
+  systemJump: true,
   claude: { model: null, defaultMode: "plan", rules },
 };
 
@@ -79,13 +80,14 @@ describe("the Settings window", () => {
     view(vi.fn(), {
       theme: "system",
       trustedFolders: {},
+      systemJump: true,
       claude: { model: "claude-opus-5-5", defaultMode: null, rules },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
     expect(checked("Opus")).toEqual([false]);
     cleanup();
-    view(vi.fn(), { theme: "system", trustedFolders: {}, claude: { error: "Unexpected end of JSON input" } });
+    view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();
@@ -120,6 +122,29 @@ describe("the Settings window", () => {
     expect(screen.getByText("Read(./docs/**)")).toBeTruthy();
     expect(screen.queryByText("Bash(npm test)")).toBeNull();
     expect(screen.queryByText("Never allowed")).toBeNull();
+  });
+
+  it("turns ⌥⌘J from any app off and on under Keyboard, and lists the window's keys", async () => {
+    const onChange = view(
+      vi.fn(async () => undefined),
+      { ...snapshot, systemJump: false },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+    expect(checked("Off")).toEqual([true]);
+    fireEvent.click(screen.getByText("On"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "on"));
+    const everywhere = screen.getByLabelText("Everywhere");
+    expect(everywhere.textContent).toContain("Show History");
+    expect(everywhere.textContent).toContain("⌘Y");
+  });
+
+  it("finds a shortcut by its name in the search", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "archive" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Keyboard" })).toBeTruthy();
+    expect(screen.getByText("Archive the session")).toBeTruthy();
+    expect(screen.queryByText("Show History")).toBeNull();
+    expect(screen.queryByText("Next waiting card from any app")).toBeNull();
   });
 
   it("focuses the search on ⌘F, as its key chip says", () => {
