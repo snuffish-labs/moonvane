@@ -14,7 +14,7 @@ needs its own ignore rules), or a diff library over files we read ourselves (a d
 
 ## Decision
 
-- `snapshot(cwd)` in `@kladler/core` stores the folder as a git tree: it copies the index to a temporary file,
+- `snapshot(cwd)` in `src/diff.ts`, run by the main process, stores the folder as a git tree: it copies the index to a temporary file,
   runs `git add --all` with `GIT_INDEX_FILE` pointing at the copy, then `git write-tree`. The user's own index, and
   so what they have staged, is never touched. `.gitignore` decides what counts, the same as for `git status`.
 - `diffSince(cwd, base)` snapshots the folder now and runs `git diff` from `base` (a commit or an earlier snapshot)
@@ -28,4 +28,5 @@ needs its own ignore rules), or a diff library over files we read ourselves (a d
   so `git gc` prunes them after two weeks; a session that keeps editing large files grows `.git` until then.
 - A large untracked folder that is not ignored is hashed on every snapshot. If that is slow in practice, the review
   view can show it as one folder entry instead.
+- It lives in Klådler's main, not `packages/core`: the packaged main is only `dist`, with no `node_modules`, so it can't import the core at run time.
 - Klådler needs `git` on the user's `PATH`, which Claude Code already does.
