@@ -1,12 +1,12 @@
-// What the footer's usage meters and their popover show (plan M2 "Cost and usage"): the account's plan windows, read
+// What the sidebar foot's usage meters and their popover show (plan M2 "Cost and usage"): the account's plan windows, read
 // from every session's latest rate-limit reports, and what each session has spent.
 
 import type { RateLimit, UsageInfo } from "@kladler/core/protocol";
 
-/** The plan windows the footer shows, by the SDK's rateLimitType names. */
+/** The plan windows the sidebar foot shows, by the SDK's rateLimitType names. */
 export const PLAN_WINDOWS = [
-  { window: "five_hour", label: "5-hour", short: "5h" },
-  { window: "seven_day", label: "Weekly", short: "wk" },
+  { window: "five_hour", label: "5-hour", short: "5h limit" },
+  { window: "seven_day", label: "Weekly", short: "week" },
 ] as const;
 
 /**

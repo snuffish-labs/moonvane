@@ -458,6 +458,7 @@ function WindowSample() {
         pulls={pullsCount(inboxSample)}
         review={false}
         onReview={() => undefined}
+        onTheme={() => undefined}
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
@@ -466,7 +467,7 @@ function WindowSample() {
         onArchive={() => undefined}
         selected={selected}
         onSelect={setSelected}
-        footer={["Ready", "3 sessions"]}
+        notice={null}
         meters={
           <UsageMeters
             sessions={usageSample}
@@ -614,6 +615,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             ],
           }}
           current="claude-opus-5-5"
+          context={{ percent: 41 }}
           live
           change={() => undefined}
           onReset={() => undefined}

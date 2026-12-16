@@ -46,6 +46,7 @@ const bridge: KladlerBridge = {
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
+  toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     screens: () => ipcRenderer.invoke("history:screens"),
