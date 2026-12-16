@@ -292,6 +292,7 @@ function WindowSample() {
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
+        onPalette={() => undefined}
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}

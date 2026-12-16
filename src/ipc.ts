@@ -77,6 +77,8 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
+  /** Opens the Settings window, or brings it forward (the palette's Open Settings). */
+  openSettings(): Promise<void>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

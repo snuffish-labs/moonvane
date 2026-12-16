@@ -35,6 +35,7 @@ function win(
   onReview = vi.fn(),
   onNew = vi.fn(),
   onShortcuts = vi.fn(),
+  onPalette = vi.fn(),
 ) {
   const onSelect = vi.fn();
   render(
@@ -47,6 +48,7 @@ function win(
       onNext={onNext}
       onNew={onNew}
       onShortcuts={onShortcuts}
+      onPalette={onPalette}
       selected="a"
       meters={null}
       banner={null}
@@ -102,6 +104,15 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the palette with ⌘K, or Ctrl+K off a Mac", () => {
+    const onPalette = vi.fn();
+    win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), onPalette);
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(onPalette).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(onPalette).toHaveBeenCalledOnce();
   });
 
   it("opens History with ⌘Y or its entry", () => {

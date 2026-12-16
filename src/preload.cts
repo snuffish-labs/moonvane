@@ -31,6 +31,7 @@ const bridge: KladlerBridge = {
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
+  openSettings: () => ipcRenderer.invoke("settings:open"),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),

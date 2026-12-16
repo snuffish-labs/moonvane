@@ -35,6 +35,8 @@ interface WindowProps {
   onNew: () => void;
   /** `?`: the shortcuts sheet. */
   onShortcuts: () => void;
+  /** ⌘K: the palette. */
+  onPalette: () => void;
   /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
@@ -48,15 +50,16 @@ interface WindowProps {
   children: ReactNode;
 }
 
-/** What a window key does: ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
+/** What a window key does: ⌘K the palette, ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
 function keyAction(
   key: string,
-  p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview">,
+  p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "onPalette" | "review" | "onReview">,
 ): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
+  if (key === "k") return p.onPalette;
   const review = p.review;
   if (key === "⇧r" && review !== null) return () => p.onReview(!review);
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
@@ -77,6 +80,7 @@ export function Window(props: WindowProps) {
     onNext,
     onNew,
     onShortcuts,
+    onPalette,
     review,
     onReview,
     footer,
@@ -91,14 +95,15 @@ export function Window(props: WindowProps) {
         return onShortcuts();
       }
       const key = windowKey(e, mac);
-      const act = key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, onNew, review, onReview });
+      const act =
+        key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, onNew, onPalette, review, onReview });
       if (!act) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, review, onReview]);
+  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview]);
 
   return (
     <div className="kd-window">
