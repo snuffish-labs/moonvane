@@ -4,7 +4,7 @@ import { SESSION_ID } from "@kladler/core";
 import { shellQuote } from "../util/shell-quote.js";
 import { VC_DIR } from "./session-store.js";
 
-/** The last Claude Code session vc ran in a repo, for `vc --continue` and the resume line. */
+/** The last Claude Code session vc ran in a repo, for `--continue` and the resume line. */
 export type LastSession = {
   sessionId: string;
   cwd: string;
@@ -51,12 +51,12 @@ export function markHandedOver(artifactRoot: string, sessionId: string): void {
 export type ContinueTarget = { sessionId: string; cwd: string; trusted: boolean | null; fork: boolean; note: string | null };
 
 /**
- * What `vc --continue` resumes. Sessions are kept per folder, so another folder is refused.
+ * What `--continue` resumes. Sessions are kept per folder, so another folder is refused.
  * After Back to CLI the terminal may be writing to that session too, so it forks unless `--force`.
  */
 export function continueTarget(last: LastSession | null, cwd: string, force: boolean): ContinueTarget {
-  if (!last) throw new Error("There is no earlier vc session for this repository. Run vc to start one.");
-  if (last.cwd !== cwd) throw new Error(`The last vc session ran in ${last.cwd}, not here. Run vc --continue from that folder.`);
+  if (!last) throw new Error("There is no earlier vc session for this repository. Start one in Klådler without --continue.");
+  if (last.cwd !== cwd) throw new Error(`The last vc session ran in ${last.cwd}, not here. Open that folder in Klådler with --continue.`);
   if (last.handedOver && !force) {
     return {
       sessionId: last.sessionId,
@@ -81,5 +81,5 @@ export function resumeTarget(sessionId: string, last: LastSession | null, cwd: s
 
 /** The line vc prints when it stops, so the session can be picked up again. */
 export function resumeLine(sessionId: string, cwd: string): string {
-  return `\nTo continue this session: cd ${shellQuote(cwd)} && vc --continue\n  (or in a terminal: claude --resume ${sessionId})\n`;
+  return `\nTo continue this session, at Klådler's repository root: npm start -- --dir ${shellQuote(cwd)} -- --continue\n  (or in a terminal: claude --resume ${sessionId})\n`;
 }

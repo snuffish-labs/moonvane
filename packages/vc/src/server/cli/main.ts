@@ -358,7 +358,7 @@ async function main(): Promise<number> {
           try {
             writeLastSession(artifactRoot(target.cwd), { sessionId, cwd: target.cwd, trusted: effectiveTrust, handedOver: false, at: Date.now() });
           } catch (e) {
-            process.stderr.write(`vc: could not save the session for vc --continue: ${(e as Error).message}\n`);
+            process.stderr.write(`vc: could not save the session for --continue: ${(e as Error).message}\n`);
           }
         },
         onAuthFailed: (e) => {
