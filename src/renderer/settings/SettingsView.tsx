@@ -20,7 +20,14 @@ import { TextSizeControl } from "./TextSizeControl.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
-type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
+/** `claude`: the row lives in Claude Code's own settings file, not Klådler's, and says so beside its label. */
+type Row = {
+  key: SettingKey;
+  label: string;
+  note: string;
+  options: { value: string | null; label: string }[];
+  claude?: true;
+};
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
@@ -198,7 +205,6 @@ export const SECTIONS: Section[] = [
   {
     id: "sessions",
     title: "Sessions",
-    claude: true,
     groups: [
       {
         title: "Defaults for new sessions",
@@ -207,6 +213,7 @@ export const SECTIONS: Section[] = [
             key: "model",
             label: "Model",
             note: "The model a session starts with. Claude Code and the CLI share it.",
+            claude: true,
             options: [
               { value: null, label: "Claude Code's default" },
               { value: "opus", label: "Opus" },
@@ -218,12 +225,38 @@ export const SECTIONS: Section[] = [
             key: "defaultMode",
             label: "Permission mode",
             note: "What a session may do without an approval card, unless you pick another mode when you start it.",
+            claude: true,
             options: [
               { value: null, label: "Claude Code's default" },
               { value: "default", label: "Ask first" },
               { value: "acceptEdits", label: "Accept edits" },
               { value: "plan", label: "Plan only" },
               { value: "auto", label: "Auto" },
+            ],
+          },
+        ],
+      },
+      {
+        title: "Handoffs between phases",
+        rows: [
+          {
+            key: "phaseEnd",
+            label: "At the end of a phase",
+            note: "What happens when a plan's phase is done. Handoffs are saved in the repository's docs/handoffs/, which git ignores.",
+            options: [
+              { value: "auto", label: "Start the next on its own" },
+              { value: "ask", label: "Ask" },
+              { value: "off", label: "Off" },
+            ],
+          },
+          {
+            key: "handoffAt",
+            label: "Suggest a handoff at",
+            note: "How full a plan session's context gets before the meter turns peach and Klådler suggests handing off.",
+            options: [
+              { value: "50", label: "50%" },
+              { value: "60", label: "60%" },
+              { value: "70", label: "70%" },
             ],
           },
         ],
@@ -555,6 +588,7 @@ const AS_IS = [
   "dockBounce",
   "openAt",
   "queueOrder",
+  "phaseEnd",
   "sound",
   "quietHours",
   "hintLetters",
@@ -562,13 +596,16 @@ const AS_IS = [
   "hlPanes",
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
+/** Settings the rows pick as text but the file keeps as numbers. */
+const AS_TEXT = ["textSize", "handoffAt"] as const;
+const isAsText = (key: SettingKey): key is (typeof AS_TEXT)[number] => AS_TEXT.some((k) => k === key);
 
 /** A number a row offers Off for: 0 is Off. */
 const offAtZero = (n: number) => (n === 0 ? "off" : String(n));
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (isAsIs(key)) return { value: settings[key] };
-  if (key === "textSize") return { value: String(settings.textSize) };
+  if (isAsText(key)) return { value: String(settings[key]) };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
@@ -594,8 +631,10 @@ type ProjectKey = "model" | "defaultMode";
 const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
   const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
   if (!row) throw new Error(`Sessions has no ${key} row`);
+  // A project's rows save to its own .claude/settings.local.json, so they carry no ~/.claude chip.
+  const { claude: _, ...shared } = row;
   return {
-    ...row,
+    ...shared,
     key,
     note: key === "model" ? "Its sessions start with this model." : "Its sessions start in this mode.",
     options: row.options.map((o) => (o.value === null ? { value: null, label: "Not set" } : o)),
@@ -832,6 +871,11 @@ function SettingRow({
       <div className="kd-settings-text">
         <span className="kd-settings-label" id={labelId}>
           {row.label}
+          {row.claude && (
+            <span className="kd-settings-feature" aria-hidden="true">
+              ~/.claude
+            </span>
+          )}
         </span>
         <span className="kd-settings-note">{row.note}</span>
         {other && <span className="kd-settings-note">Set to “{value}” outside Klådler. A pick here replaces it.</span>}
