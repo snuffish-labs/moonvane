@@ -463,6 +463,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           diff={() => Promise.resolve(changes)}
           reviewed={() => Promise.resolve()}
           send={() => undefined}
+          lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
         />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>

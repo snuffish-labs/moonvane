@@ -102,6 +102,19 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
 }
 
 /**
+ * A file's lines as git holds them, by the blob id a diff gave (`FileDiff.blob`): the Review tab's "show more lines"
+ * reads the unchanged lines between hunks from it. A blob id is all hex, so nothing the page sends reaches git as
+ * a path or an option.
+ */
+export async function blobLines(cwd: string, blob: string): Promise<string[]> {
+  if (!/^[0-9a-f]{40,64}$/.test(blob)) throw new Error(`Not a git blob id: ${blob}`);
+  const text = await git(cwd, ["cat-file", "blob", blob]);
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+/**
  * Where the current branch left the repository's main line: the merge base of `HEAD` with the branch `origin/HEAD`
  * names, else a local `main` or `master`. For the Branch vs main scope.
  */

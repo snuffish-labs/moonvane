@@ -23,6 +23,8 @@ export type ReviewBridge = {
   diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
   /** The user sent a review: Since my review starts from the folder as it is now. */
   reviewed(sessionId: string): Promise<void>;
+  /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
+  lines(sessionId: string, blob: string): Promise<string[]>;
 };
 
 export type KladlerBridge = {

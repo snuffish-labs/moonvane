@@ -84,6 +84,7 @@ const SESSION_RESTART = "session:restart";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
+const REVIEW_LINES = "review:lines";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -327,6 +328,12 @@ function serveReview(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DONE} is only for Klådler's page`);
     if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
     return reviews.reviewed(sessionId);
+  });
+  ipcMain.handle(REVIEW_LINES, (e, sessionId: unknown, blob: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_LINES} is only for Klådler's page`);
+    if (typeof sessionId !== "string" || typeof blob !== "string")
+      throw new Error("Klådler got a lines request it can't read.");
+    return reviews.lines(sessionId, blob);
   });
 }
 
