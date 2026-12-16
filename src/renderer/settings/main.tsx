@@ -6,14 +6,14 @@ import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
 import "./settings.css";
-import type { Settings } from "../../settings.js";
+import type { SettingsSnapshot } from "../../ipc.js";
 import { bridge } from "../bridge.js";
 import { SettingsView } from "./SettingsView.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
 function App() {
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   useEffect(() => bridge().settings.onChange(setSettings), []);
   if (!settings) return null;
   return <SettingsView settings={settings} onChange={(key, value) => bridge().settings.set(key, value)} mac={mac} />;

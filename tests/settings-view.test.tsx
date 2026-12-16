@@ -2,14 +2,20 @@
 import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SettingsSnapshot } from "../src/ipc.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 
 afterEach(cleanup);
 
-function view(onChange = vi.fn(async () => undefined)) {
-  render(<SettingsView settings={{ theme: "system" }} onChange={onChange} mac />);
+const snapshot: SettingsSnapshot = { theme: "system", claude: { model: null, defaultMode: "plan" } };
+
+function view(onChange = vi.fn(async () => undefined), settings = snapshot) {
+  render(<SettingsView settings={settings} onChange={onChange} mac />);
   return onChange;
 }
+
+const checked = (name: string) =>
+  screen.getAllByRole("radio", { name }).map((r) => r.getAttribute("aria-checked") === "true");
 
 describe("the Settings window", () => {
   it("shows the theme in Appearance and saves a pick as it is made", async () => {
@@ -35,6 +41,31 @@ describe("the Settings window", () => {
     expect(screen.getByText("Theme", { selector: ".kd-settings-label" })).toBeTruthy();
     fireEvent.change(search, { target: { value: "telemetry" } });
     expect(screen.getByText("No setting matches “telemetry”.")).toBeTruthy();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("shows Claude Code's defaults under Sessions, saved to Claude Code's own file", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getByText("Saved to Claude Code's ~/.claude/settings.json")).toBeTruthy();
+    expect(checked("Plan only")).toEqual([true]);
+    // The model is unset: Claude Code's own default is the pick.
+    expect(checked("Claude Code's default")).toEqual([true, false]);
+    fireEvent.click(screen.getByText("Sonnet"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("model", "sonnet"));
+    fireEvent.click(screen.getAllByText("Claude Code's default")[1] as HTMLElement);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("defaultMode", null));
+  });
+
+  it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
+    view(vi.fn(), { theme: "system", claude: { model: "claude-opus-5-5", defaultMode: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
+    expect(checked("Opus")).toEqual([false]);
+    cleanup();
+    view(vi.fn(), { theme: "system", claude: { error: "Unexpected end of JSON input" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 

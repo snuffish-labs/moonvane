@@ -2,6 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import type { ClaudeDefaults } from "./claude-settings.js";
 import type { FileDiff } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -26,12 +27,19 @@ export type ReviewBridge = {
   reviewed(sessionId: string): Promise<void>;
 };
 
-/** Klådler's own settings, for the Settings window (plan M2); main answers only that window. */
+/** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
+export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
+export type SettingKey = keyof Settings | keyof ClaudeDefaults;
+
+/** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
   /** Calls `fn` with the settings now, then after each change, until the returned function is called. */
-  onChange(fn: (settings: Settings) => void): () => void;
-  /** Saves one setting; rejects when main doesn't know the setting or its value. */
-  set<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void>;
+  onChange(fn: (settings: SettingsSnapshot) => void): () => void;
+  /**
+   * Saves one setting where it lives (Klådler's settings.json or Claude Code's); null removes a Claude Code default.
+   * Rejects when main doesn't know the setting or its value.
+   */
+  set(key: SettingKey, value: string | null): Promise<void>;
 };
 
 export type KladlerBridge = {

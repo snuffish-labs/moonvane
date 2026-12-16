@@ -30,6 +30,8 @@ import {
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
+import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import type { SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -519,6 +521,8 @@ function openSettings(): void {
     e.preventDefault();
     if (opensExternally(target)) void shell.openExternal(target);
   });
+  // Claude Code's file may have changed in the CLI meanwhile.
+  w.on("focus", () => void pushSettings());
   w.on("closed", () => (settingsWin = null));
   void w.loadURL(SETTINGS_URL);
   settingsWin = w;
@@ -534,22 +538,42 @@ function fromSettings(e: IpcMainInvokeEvent): boolean {
   );
 }
 
+/** Claude Code's user settings, which its Sessions and Permissions rows read and write (plan M2, S2). */
+const claudeSettingsFile = () => join(app.getPath("home"), ".claude", "settings.json");
+
+/** What the Settings window shows; Claude Code's file is read each time, since the CLI may have changed it. */
+async function settingsSnapshot(): Promise<SettingsSnapshot> {
+  const claude = await readClaudeDefaults(claudeSettingsFile()).catch((err: unknown) => {
+    log.error("reading Claude Code's settings", err);
+    return { error: err instanceof Error ? err.message : String(err) };
+  });
+  return { ...settings, claude };
+}
+
+async function pushSettings(): Promise<void> {
+  settingsWin?.webContents.send("settings:changed", await settingsSnapshot());
+}
+
 function serveSettings(): void {
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
-    return settings;
+    return settingsSnapshot();
   });
   // One change at a time: two quick picks would otherwise write the same temporary file at once.
   let queue = Promise.resolve();
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
-    const change = changeOf(key, value);
+    const claude = claudeChangeOf(key, value);
+    const change = claude ? null : changeOf(key, value);
     const done = queue.then(async () => {
-      const next = { ...settings, ...change };
-      await writeSettings(settingsFile(), next);
-      settings = next;
-      nativeTheme.themeSource = themeSource(settings.theme);
-      settingsWin?.webContents.send("settings:changed", settings);
+      if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
+      else {
+        const next = { ...settings, ...change };
+        await writeSettings(settingsFile(), next);
+        settings = next;
+        nativeTheme.themeSource = themeSource(settings.theme);
+      }
+      await pushSettings();
     });
     // The window gets the failure through `done`; the queue only needs to go on.
     queue = done.catch(() => undefined);
