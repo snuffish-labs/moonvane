@@ -343,6 +343,9 @@ describe("the built app", () => {
     await expect.poll(badge).toBe(0);
     await dockBadge.click();
     await expect.poll(badge).toBe(before);
+    // The bounce is its own pick now, kept apart from the badge.
+    await settings.getByText("Until seen", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
     await expect(page.evaluate("kladler.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
     await expect(page.evaluate("kladler.settings.about()")).rejects.toThrow(/only for the Settings window/);

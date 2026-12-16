@@ -571,7 +571,10 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
     return;
   // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
   // (UNErrorDomain error 1), so the bounce is what reaches the user there.
-  if (first && settings.dockBadge) app.dock?.bounce("informational");
+  // A critical bounce goes on until the app is activated, which is what Until seen means.
+  if (first && settings.dockBounce !== "never") {
+    app.dock?.bounce(settings.dockBounce === "until-seen" ? "critical" : "informational");
+  }
   if (!settings.notifications || !Notification.isSupported()) return;
   const notice = noticeFor(card);
   const n = new Notification({

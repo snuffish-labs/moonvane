@@ -220,7 +220,7 @@ describe("the Settings window", () => {
     expect(everywhere.textContent).toContain("⌘Y");
   });
 
-  it("turns notifications, the icon's badge and the status ring off and on under Needs you & alerts", async () => {
+  it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
     const onChange = view(
       vi.fn(async () => undefined),
       { ...snapshot, dockBadge: false },
@@ -235,6 +235,9 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("statusRing", "off"));
     fireEvent.click(screen.getByRole("switch", { name: "Badge on the app icon" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBadge", "on"));
+    expect(checked("Once")).toEqual([true]);
+    fireEvent.click(screen.getByText("Until seen"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBounce", "until-seen"));
   });
 
   it("reveals the logs and copies diagnostics from Advanced, saying when the copy worked or why it failed", async () => {
