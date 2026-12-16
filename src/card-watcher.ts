@@ -30,6 +30,17 @@ export function hostMsgOf(data: unknown): HostMsg | null {
 }
 
 /**
+ * An answer from the window, checked where it enters main: its shape only. The session checks the answer against its
+ * card, as it does for any tab's.
+ */
+export function answerMsgOf(data: unknown): AnswerMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type !== "answer" || typeof m.id !== "string" || typeof m.answer !== "object" || m.answer === null) return null;
+  return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
+}
+
+/**
  * Follows the open cards of one session (plan 0d2). The session counts main as a tab, so a hidden or closed window
  * does not end its cards; when the process exits, every card closes.
  */

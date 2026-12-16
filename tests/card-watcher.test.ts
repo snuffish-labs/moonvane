@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { type CardPort, CardWatcher } from "../src/card-watcher.js";
+import { answerMsgOf, type CardPort, CardWatcher } from "../src/card-watcher.js";
 import { answerFor } from "../src/cards.js";
 
 /** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
@@ -43,6 +43,16 @@ function watch(port: CardPort) {
   );
   return { w, log, bad };
 }
+
+describe("answerMsgOf: an answer from the window, checked where it enters main", () => {
+  it("takes an answer's shape and drops anything else", () => {
+    const answer = { type: "answer", id: "a", answer: { decision: "allow" } };
+    expect(answerMsgOf({ ...answer, extra: 1 })).toEqual(answer);
+    for (const bad of [null, "x", { ...answer, type: "send" }, { ...answer, id: 1 }, { ...answer, answer: null }]) {
+      expect(answerMsgOf(bad)).toBeNull();
+    }
+  });
+});
 
 describe("card-watcher.ts with a fake port", () => {
   it("follows the card list, card and card-closed, drops cards a later list lacks, and reports bad messages", () => {
