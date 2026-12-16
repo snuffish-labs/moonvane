@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -179,14 +180,16 @@ export function PullsView({
   onSignIn,
   diff,
   lines,
+  threads,
 }: {
   inbox: Inbox;
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `kladler.pulls.diff` and `lines`, for Review changes. */
+  /** The bridge's `kladler.pulls.diff`, `lines` and `threads`, for Review changes. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<FileDiff[]>;
   lines: (blob: string) => Promise<string[]>;
+  threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
 }) {
   // The row the preview shows: the one last picked, else the first.
   const [picked, setPicked] = useState<string | null>(null);
@@ -200,7 +203,18 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
-  if (reviewed) return <PullReview pull={reviewed} diff={diff} lines={lines} onBack={() => setReviewing(null)} />;
+  if (reviewed)
+    return (
+      <PullReview
+        pull={reviewed}
+        now={now}
+        syncedAt={inbox.state === "synced" ? inbox.at : ""}
+        diff={diff}
+        lines={lines}
+        threads={threads}
+        onBack={() => setReviewing(null)}
+      />
+    );
   return (
     <section className="kd-pulls" aria-label="Pull requests">
       <div className="kd-pulls-main">

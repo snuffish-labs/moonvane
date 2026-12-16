@@ -205,3 +205,9 @@
 .kd-pulls-actions > a {
   text-decoration: none;
 }
+/* A thread still open stands out; a resolved one stays quiet. */
+.kd-pulls-tag[data-status="active"],
+.kd-pulls-tag[data-status="pending"] {
+  background: var(--info-surface);
+  color: var(--info);
+}

@@ -267,3 +267,29 @@
 .kd-review-bar > a {
   text-decoration: none;
 }
+
+/* Teammates' threads on a pull request (plan M3 T1): under their line, or above the files when the diff doesn't show
+   where they are. */
+.kd-review-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.kd-review-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0;
+}
+.kd-review-thread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.kd-review-thread-where {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}

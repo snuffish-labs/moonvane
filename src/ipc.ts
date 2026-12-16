@@ -13,6 +13,7 @@ import type {
 } from "@kladler/core/protocol";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
+import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -230,4 +231,6 @@ export type PullsBridge = {
   diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
+  /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
+  threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
 };
