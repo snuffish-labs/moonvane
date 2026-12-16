@@ -138,9 +138,9 @@ describe("SessionRunner", () => {
     expect(errors()).toEqual(["Answer the card about this folder's settings first."]);
     hub.cards.answer(hub.cards.cards()[0]!.id, { trusted: true });
     await run;
-    // Answered, and Claude Code is still starting: no card to point at.
+    // Answered, and Claude Code has not started yet (or failed to): no card to point at.
     hub.handle(tab, { type: "bash", command: "ls" });
-    expect(errors().at(-1)).toBe("Claude Code is still starting. Run the command once it is ready.");
+    expect(errors().at(-1)).toBe("Claude Code has not started, so the command cannot run yet.");
   });
 
   it("a fork stops the old agent, makes its events stale, takes the lock and starts the copy", async () => {
