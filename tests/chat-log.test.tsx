@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "./setup-ui-sdk.js";
+import { ChatLog, elapsed, phaseOf } from "../src/renderer/chat/ChatLog.js";
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const said = (content: string): MessagePart => ({ type: "text", content });
+const claude = (id: string, parts: MessagePart[]): UIMessage => ({ id, role: "assistant", parts });
+const you = (id: string, content: string): UIMessage => ({ id, role: "user", parts: [said(content)] });
+const bash: MessagePart = { type: "tool-call", id: "b", name: "Bash", arguments: "{}", state: "input-complete" };
+
+function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
+  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn() };
+  const view = render(
+    <ChatLog
+      messages={[]}
+      busy={false}
+      working={false}
+      starters={[["Map this folder", "/vc:explain "]]}
+      cards={null}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return { ...view, ...handlers };
+}
+
+describe("phaseOf", () => {
+  it("says what Claude is doing from the newest part", () => {
+    expect(phaseOf([you("u", "Go")], new Map(), 0)).toBe("Starting");
+    expect(phaseOf([claude("a", [bash])], new Map(), 0)).toBe("Running Bash");
+    expect(phaseOf([claude("a", [bash])], new Map([["b", "done"]]), 0)).toBe("Thinking");
+    expect(phaseOf([claude("a", [said("Hi")])], new Map(), 0)).toBe("Writing");
+    expect(phaseOf([claude("a", [said("Hi")])], new Map(), 3000)).toBe("Finishing up");
+  });
+
+  it("writes elapsed time as seconds, then minutes and seconds", () => {
+    expect(elapsed(42)).toBe("42s");
+    expect(elapsed(187)).toBe("3m 07s");
+  });
+});
+
+describe("ChatLog", () => {
+  it("offers starters in an empty chat, and drops them once the chat has messages", () => {
+    const { onStarter, rerender } = log();
+    fireEvent.click(screen.getByRole("button", { name: "Map this folder" }));
+    expect(onStarter).toHaveBeenCalledWith("/vc:explain ");
+    rerender(
+      <ChatLog
+        messages={[you("u", "Hi")]}
+        busy={false}
+        working={false}
+        starters={[["Map this folder", "/vc:explain "]]}
+        cards={null}
+        onStop={vi.fn()}
+        onStarter={vi.fn()}
+        onRewind={undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Map this folder" })).toBeNull();
+  });
+
+  it("shows each message by who sent it, then the cards", () => {
+    const notice: UIMessage = { id: "n", role: "system", parts: [said("Stopped.")], metadata: { vcNotice: true } };
+    const { container } = log({
+      messages: [you("u", "Go"), claude("a", [said("Done")]), notice],
+      cards: <div className="card">A question</div>,
+      onRewind: undefined,
+    });
+    expect(container.textContent).toBe("GoDonePreviewStopped.A question");
+  });
+
+  it("rewinds to a user message, and offers no Rewind when it can't", () => {
+    const first = you("u", "Go");
+    const { onRewind, unmount } = log({ messages: [first] });
+    fireEvent.click(screen.getByRole("button", { name: "Rewind to here" }));
+    expect(onRewind).toHaveBeenCalledWith(first);
+    unmount();
+    log({ messages: [first], onRewind: undefined });
+    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
+  });
+
+  it("shows what Claude is doing and for how long while working, with Stop", () => {
+    const { onStop } = log({ messages: [you("u", "Go"), claude("a", [bash])], busy: true, working: true });
+    expect(screen.getByRole("status").textContent).toBe("Running Bash…");
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("3s")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("hides the Working line while a card waits on the user", () => {
+    log({ messages: [you("u", "Go")], busy: true, working: false });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

@@ -1,5 +1,6 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { Button } from "../../ui/components/Button.js";
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
@@ -24,8 +25,11 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-/** The user's message: their pasted images, then their text. A `! <cmd>` message reads as a command. */
-export function UserMessage({ message }: { message: UIMessage }) {
+/**
+ * The user's message: their pasted images, then their text. A `! <cmd>` message reads as a command. With
+ * `onRewind`, a Rewind button shows on hover or focus.
+ */
+export function UserMessage({ message, onRewind }: { message: UIMessage; onRewind?: (() => void) | undefined }) {
   const images = message.parts.flatMap((p) =>
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
   );
@@ -41,6 +45,13 @@ export function UserMessage({ message }: { message: UIMessage }) {
         </div>
       )}
       <UserText text={text} />
+      {onRewind && (
+        <span className="kd-rewind">
+          <Button variant="secondary" onClick={onRewind}>
+            Rewind to here
+          </Button>
+        </span>
+      )}
     </div>
   );
 }

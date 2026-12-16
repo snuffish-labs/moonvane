@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
 import { useAttachments } from "../../renderer/chat/images.js";
@@ -328,6 +329,32 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <UserMessage message={command} />
         <SessionNote message={output} />
         <SessionNote message={stopped} />
+      </div>
+      <h2 className="gallery-caps">CHAT LOG</h2>
+      <div className="gallery-chat">
+        <ChatLog
+          messages={[]}
+          busy={false}
+          working={false}
+          onStop={() => undefined}
+          onRewind={undefined}
+          starters={[
+            ["Redesign a page", "/vc:redesign "],
+            ["Map this folder", "/vc:explain "],
+          ]}
+          onStarter={() => undefined}
+          cards={null}
+        />
+        <ChatLog
+          messages={[command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
+          busy
+          working
+          onStop={() => undefined}
+          onRewind={() => undefined}
+          starters={[]}
+          onStarter={() => undefined}
+          cards={null}
+        />
       </div>
       <h2 className="gallery-caps">MESSAGE BOX</h2>
       <div className="gallery-composers">
