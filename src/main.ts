@@ -71,7 +71,7 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { contextTokens, Handoffs } from "./handoffs.js";
+import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
   DevOpsState,
@@ -214,6 +214,7 @@ const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_GET = "phase:get";
 const PHASE_DONE = "phase:done";
+const PHASE_NEXT = "phase:next";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -311,6 +312,10 @@ const plans = new PlanRuns(
   (id, phase) =>
     void phasesDone
       .check(id, phase)
+      .then(
+        () =>
+          handoffs && afterPhase(id, settings.phaseEnd, handoffs, (next) => win?.webContents.send(PHASE_NEXT, next)),
+      )
       .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
 );
 /** The last phase each session ended, with Klådler's checks, for its Phase done card. */
@@ -1267,6 +1272,8 @@ async function phaseTokens(sessionId: string): Promise<number | null> {
 }
 
 let sessions: Sessions | null = null;
+/** The page's handoff channels, made with the sessions; a phase's end writes and starts from handoffs through them. */
+let handoffs: Handoffs | null = null;
 
 app.on("before-quit", (e) => {
   // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
@@ -1989,15 +1996,14 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview();
-    serveHandoffs(
-      new Handoffs({
-        sessions,
-        plans,
-        ask: (request, parse) => askHost(handoffHostOf(), request, parse),
-        yourPulls,
-        log,
-      }),
-    );
+    handoffs = new Handoffs({
+      sessions,
+      plans,
+      ask: (request, parse) => askHost(handoffHostOf(), request, parse),
+      yourPulls,
+      log,
+    });
+    serveHandoffs(handoffs);
     servePlans(sessions);
     serveUsage();
     serveFeedback(PAGE_URL);

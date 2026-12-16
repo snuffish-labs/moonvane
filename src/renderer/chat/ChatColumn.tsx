@@ -25,6 +25,10 @@ export function ChatColumn(
     watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
+    /** Started on its own at a phase's end (HO4b): the banner offers Stop and Edit. */
+    onItsOwn: boolean;
+    /** Stop, or with `edit` Edit, on that banner. */
+    onStop: (edit: boolean) => void;
   },
 ) {
   const { busy, stop, handoff } = props;
@@ -38,6 +42,7 @@ export function ChatColumn(
           now={Date.now()}
           onOpen={props.onOpenHandoff}
           onAsk={() => setAsking((n) => (n ?? 0) + 1)}
+          {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
       <ChatLog

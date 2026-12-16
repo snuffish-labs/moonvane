@@ -24,6 +24,7 @@ import type { Log } from "./log.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
 import type { PlanRuns } from "./plans.js";
 import type { Sessions } from "./sessions.js";
+import type { PhaseEnd } from "./settings.js";
 import { modelOf, modeOf } from "./shell.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
@@ -295,5 +296,36 @@ export class Handoffs {
       this.deps.log.error(`asking session ${from}`, err);
       throw err;
     }
+  }
+}
+
+/** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
+export type PhaseNext =
+  | { from: string; step: "ask" }
+  | { from: string; step: "started"; id: string; message: string }
+  | { from: string; step: "failed"; error: string };
+
+/**
+ * After Klådler checked the phase window session `from` ended, as Settings' At the end of a phase says: nothing but the
+ * card (off), the handoff sheet (ask), or the handoff written and the next phase started from it (auto). A handoff or
+ * start that fails is sent to the page, which says so; the card stays for doing it by hand.
+ */
+export async function afterPhase(
+  from: string,
+  phaseEnd: PhaseEnd,
+  handoffs: Pick<Handoffs, "write" | "start">,
+  send: (next: PhaseNext) => void,
+): Promise<void> {
+  if (phaseEnd === "off") return;
+  if (phaseEnd === "ask") {
+    send({ from, step: "ask" });
+    return;
+  }
+  try {
+    const written = await handoffs.write(from);
+    const started = await handoffs.start(written.file, null, null);
+    send({ from, step: "started", ...started });
+  } catch (err) {
+    send({ from, step: "failed", error: err instanceof Error ? err.message : String(err) });
   }
 }

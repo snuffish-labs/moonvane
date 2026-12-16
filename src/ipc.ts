@@ -17,7 +17,7 @@ import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
-import type { WrittenHandoff } from "./handoffs.js";
+import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
@@ -256,6 +256,11 @@ export type PlanBridge = {
    * another ends (HO2c: the plan file ticks the session's phase).
    */
   onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
+  /**
+   * Calls `fn` each time what follows a phase's end is decided (HO4b, Settings' At the end of a phase): open the
+   * handoff sheet, the next phase started on its own, or why that failed; until the returned function is called.
+   */
+  onPhaseNext(fn: (next: PhaseNext) => void): () => void;
 };
 
 export type KladlerBridge = {

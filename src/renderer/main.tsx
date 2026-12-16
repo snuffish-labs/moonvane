@@ -19,7 +19,7 @@ import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
 import type { SettingMsg } from "visual-companion/session-view";
-import type { WrittenHandoff } from "../handoffs.js";
+import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { PlanView } from "../plans.js";
@@ -383,7 +383,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
  * started from, opened from its banner to read (HO1d), with the file as its id.
  */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean };
+type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean; again: () => void };
 
 /** The Session menu's Run as phases: a new session in `cwd` on its plan's next phase; a failure goes to the status bar. */
 function runPlan(cwd: string, started: (id: string, message: string) => void, notice: (text: string) => void): void {
@@ -426,13 +426,17 @@ function usePlan(id: string | undefined): PlanView | null {
  */
 function useHandOff() {
   const [open, setOpen] = useState<HandingOff | null>(null);
-  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id), readOnly: false });
-  const read = (file: string) => setOpen({ id: file, pending: bridge().handoff.read(file), readOnly: true });
+  const write = (id: string) =>
+    setOpen({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
+  const read = (file: string, readOnly: boolean) =>
+    setOpen({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
   return {
     open,
     start: (id: string) => open === null && write(id),
-    view: (file: string) => open === null && read(file),
-    retry: () => open && (open.readOnly ? read(open.id) : write(open.id)),
+    view: (file: string) => open === null && read(file, true),
+    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, to change and start again. */
+    edit: (file: string) => open === null && read(file, false),
+    retry: () => open?.again(),
     close: () => setOpen(null),
   };
 }
@@ -494,6 +498,53 @@ function archive(session: SessionInfo, notice: (text: string) => void): void {
     .then(
       () => notice(`Archived ${nameOf(session)}. History (${modKey(mac, "Y")}) can reopen it.`),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+    );
+}
+
+/**
+ * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it; on its own, the next
+ * phase's session shows with its first message sent and Stop and Edit on its banner; a failure goes to the status bar.
+ */
+function afterPhase(
+  next: PhaseNext,
+  to: {
+    views: SessionViews;
+    handOff: ReturnType<typeof useHandOff>;
+    started: (id: string, message: string) => void;
+    notice: (text: string) => void;
+  },
+): void {
+  if (next.step === "ask") to.handOff.start(next.from);
+  else if (next.step === "failed")
+    to.notice(
+      `Couldn't start the next phase on its own: ${next.error}. The Phase done card can still write the handoff.`,
+    );
+  else {
+    to.views.startedOnItsOwn(next.id);
+    to.started(next.id, next.message);
+  }
+}
+
+/**
+ * Stop and Edit on the banner of a phase started on its own: Stop ends that session and keeps its handoff; Edit ends
+ * it too and opens the handoff in the sheet, to change it and start again.
+ */
+function stopOwn(
+  id: string,
+  edit: boolean,
+  sessions: readonly SessionSnapshot[],
+  handOff: ReturnType<typeof useHandOff>,
+  notice: (text: string) => void,
+): void {
+  const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
+  bridge()
+    .archive(id)
+    .then(
+      () => {
+        if (edit && file) handOff.edit(file);
+        else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
+      },
+      (err: unknown) => notice(`Couldn't stop the session: ${errorText(err)}`),
     );
 }
 
@@ -642,6 +693,13 @@ function App({ views }: { views: SessionViews }) {
   const startHandoff = useRef(handOff.start);
   startHandoff.current = handOff.start;
   useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
+  // What follows a phase's end (HO4b), with the window as it is when main decides it.
+  const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
+  phaseNext.current = (next) => afterPhase(next, { views, handOff, started, notice: setNotice });
+  useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
+  const ownStop = useRef<(id: string, edit: boolean) => void>(() => undefined);
+  ownStop.current = (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice);
+  useEffect(() => views.onStopOwn((id, edit) => ownStop.current(id, edit)), [views]);
   const plan = usePlan(shown?.info.id);
   const [planPane, setPlanPane] = useState(true);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
