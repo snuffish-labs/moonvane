@@ -18,6 +18,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import type { SettingMsg } from "visual-companion/session-view";
+import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
@@ -30,6 +31,7 @@ import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { Palette } from "./palette/Palette.js";
 import { usePastRecords } from "./palette/records.js";
+import { PullsView, pullsCount } from "./pulls/PullsView.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { RenameSheet } from "./session-menu/RenameSheet.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
@@ -38,7 +40,7 @@ import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
-import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
+import { HISTORY, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
@@ -73,6 +75,16 @@ function useUsageWarning(onError: (message: string) => void): number | null {
     [onError],
   );
   return warnAt;
+}
+
+/** The Azure DevOps pull request inbox, which main pushes again after each sync. */
+function useInbox(onError: (message: string) => void): Inbox {
+  const [inbox, setInbox] = useState<Inbox>({ state: "syncing" });
+  useEffect(
+    () => bridge().pulls.onChange(setInbox, (err) => onError(`Couldn't read the pull requests: ${err.message}`)),
+    [onError],
+  );
+  return inbox;
 }
 
 type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
@@ -143,7 +155,7 @@ function NewSession(props: {
 const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 
 /** Sidebar entries that show a view of the window's own instead of a session. */
-const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY;
+const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
 
 /** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
 function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id: string) => void] {
@@ -245,6 +257,11 @@ function App({ views }: { views: SessionViews }) {
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
   const warnAt = useUsageWarning(setNotice);
+  const inbox = useInbox(setNotice);
+  const openSettings = (find?: string) =>
+    bridge()
+      .openSettings(find)
+      .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`));
   const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => nameIn(sessions, id);
@@ -337,6 +354,7 @@ function App({ views }: { views: SessionViews }) {
       mac={mac}
       sessions={entries}
       waiting={queue.waiting.length}
+      pulls={pullsCount(inbox)}
       selected={selected}
       onSelect={setPicked}
       onNext={() => next()}
@@ -385,6 +403,7 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
+      {selected === PULLS && <PullsView inbox={inbox} now={now} onSignIn={openSettings} />}
       {selected === HISTORY && (
         <HistoryView history={bridge().history} mac={mac} now={now} project={project} onReopened={setPicked} />
       )}
@@ -447,10 +466,7 @@ function App({ views }: { views: SessionViews }) {
           next,
           review: () => setReviewing(true),
           shortcuts: () => setOverlay("shortcuts"),
-          settings: (find) =>
-            bridge()
-              .openSettings(find)
-              .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`)),
+          settings: openSettings,
         }}
       />
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}

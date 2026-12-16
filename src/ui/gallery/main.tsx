@@ -17,6 +17,7 @@ import "./gallery.css";
 import { EMPTY_USAGE, type SubagentInfo } from "@kladler/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { FileDiff } from "../../diff.js";
+import type { Inbox, InboxPull } from "../../ipc.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
@@ -30,12 +31,13 @@ import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
+import { PullsView, pullsCount } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
-import { type SessionEntry, Window } from "../../renderer/window/Window.js";
+import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -346,6 +348,48 @@ const usageSample: SessionUsage[] = [
   { id: "b", name: "visual-companion", usage: { ...EMPTY_USAGE, costUsd: 0.87, turns: 3, tokens: tokens(9000) } },
 ];
 
+const pullSample = (
+  id: number,
+  group: InboxPull["group"],
+  title: string,
+  author: string,
+  vote: InboxPull["reviewers"][number]["vote"],
+): InboxPull => ({
+  organization: "contoso",
+  project: "Shop",
+  repository: "web-shop",
+  projectId: "p-shop",
+  repositoryId: "r-web-shop",
+  id,
+  title,
+  author: { id: author, name: author },
+  created: new Date(HOME_NOW - (id % 30) * 3_600_000).toISOString(),
+  draft: id === 1475,
+  source: `feature/${id}`,
+  target: "main",
+  head: "abc123",
+  reviewers: [
+    { id: "me", name: "Sam K", vote, required: true },
+    { id: "jonas", name: "Jonas B", vote: 5, required: false },
+  ],
+  checks: { build: "passed", policies: { passed: 1, required: 2 } },
+  url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
+  group,
+});
+
+const inboxSample: Inbox = {
+  state: "synced",
+  at: new Date(HOME_NOW - 60_000).toISOString(),
+  pulls: [
+    pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
+    pullSample(1475, "waiting", "Upgrade Node to 22 in pipelines", "Sara K", 0),
+    pullSample(1466, "updated", "Order history: infinite scroll", "Mikael R", -5),
+    pullSample(1484, "yours", "Account header: split layout", "Sam K", 0),
+  ],
+  failures: [],
+  error: null,
+};
+
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   return (
@@ -354,6 +398,7 @@ function WindowSample() {
         mac
         sessions={windowSessions}
         waiting={2}
+        pulls={pullsCount(inboxSample)}
         review={false}
         onReview={() => undefined}
         onNext={() => undefined}
@@ -381,7 +426,11 @@ function WindowSample() {
         }
         banner={null}
       >
-        <p className="gallery-window-stage">The selected session's view</p>
+        {selected === PULLS ? (
+          <PullsView inbox={inboxSample} now={HOME_NOW} onSignIn={() => undefined} />
+        ) : (
+          <p className="gallery-window-stage">The selected session's view</p>
+        )}
       </Window>
     </div>
   );
