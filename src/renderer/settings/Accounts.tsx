@@ -2,7 +2,7 @@
 // never the token once it is sent.
 
 import { useCallback, useEffect, useState } from "react";
-import type { DevOpsBridge, DevOpsState } from "../../ipc.js";
+import type { DevOpsBridge, DevOpsState, DevOpsSyncNote } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
@@ -65,6 +65,7 @@ export function Accounts({ devOps }: { devOps: DevOpsBridge }) {
               </Button>
             </div>
           )}
+          {state?.state === "signed-in" && <SyncRow sync={state.sync} />}
           {state?.state === "error" && (
             <div className="kd-settings-row">
               <div className="kd-settings-text">
@@ -151,5 +152,32 @@ export function Accounts({ devOps }: { devOps: DevOpsBridge }) {
         </div>
       )}
     </>
+  );
+}
+
+/** How the last sync of pull requests went. */
+function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
+  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="kd-settings-row">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label">Pull requests</span>
+        {sync === null && <span className="kd-settings-note">Not synced yet. Klådler syncs every 5 minutes.</span>}
+        {sync && "error" in sync && <span className="kd-settings-note kd-settings-error">{sync.error}</span>}
+        {sync && "at" in sync && (
+          <span className="kd-settings-note">
+            {sync.pulls === 1 ? "1 open pull request" : `${sync.pulls} open pull requests`} where you review or are the
+            author. Synced at {time(sync.at)}.
+          </span>
+        )}
+        {sync &&
+          "at" in sync &&
+          sync.failures.map((f) => (
+            <span key={f.organization} className="kd-settings-note kd-settings-error">
+              {f.organization}: {f.error}
+            </span>
+          ))}
+      </div>
+    </div>
   );
 }

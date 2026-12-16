@@ -20,6 +20,12 @@ extraResources:
       # vc reads its prompt and bundled plugin from src/ at run time.
       - src/**
       - package.json
+  # The Azure DevOps sync, another utilityProcess (plan M3, R2); it has no dependencies.
+  - from: packages/azure-devops
+    to: azure-devops
+    filter:
+      - dist/**
+      - package.json
   # vc's production dependencies, staged from the workspace lockfile by `npm run vc:deps`.
   - from: vc-deps/node_modules
     to: vc/node_modules

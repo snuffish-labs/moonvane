@@ -39,9 +39,10 @@ import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
+import { DevOpsSync } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
-import type { DevOpsState, SettingsSnapshot } from "./ipc.js";
+import type { DevOpsState, DevOpsSyncNote, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -49,6 +50,7 @@ import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import { changeOf, DEFAULT_SETTINGS, readSettings, type Settings, themeSource, writeSettings } from "./settings.js";
 import {
+  devOpsSyncPath,
   modeOf,
   onWindowClose,
   opensExternally,
@@ -757,6 +759,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   clearNotices();
   sessions?.stopAll();
+  devOpsSync.stop();
 });
 
 app.on("activate", () => showWindow());
@@ -935,11 +938,54 @@ async function devOpsState(): Promise<DevOpsState> {
     const signIn = await devOpsSignIn().read();
     if (!signIn) return { state: "signed-out" };
     via = signIn.kind;
-    return { state: "signed-in", via, account: await whoAmI(await authHeader(signIn)) };
+    return { state: "signed-in", via, account: await whoAmI(await authHeader(signIn)), sync: lastSync };
   } catch (err) {
     log.error("reading the Azure DevOps sign-in", err);
     return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** How the last sync went, for Settings › Accounts; null until the first one ends. */
+let lastSync: DevOpsSyncNote | null = null;
+
+const devOpsSync = new DevOpsSync(
+  () => {
+    const path = devOpsSyncPath(root, app.isPackaged ? process.resourcesPath : null);
+    if (!existsSync(path))
+      throw new Error(`The Azure DevOps sync is not built: ${path} is missing. Run npm run build.`);
+    const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Azure DevOps sync" });
+    log.info(`Azure DevOps sync started (pid ${child.pid})`);
+    if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`azure devops: ${l}`));
+    if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
+    return child;
+  },
+  async () => {
+    // Asked afresh each time: a CLI token lasts about an hour, and organizations come and go.
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const auth = await authHeader(signIn);
+    const { id, organizations } = await whoAmI(auth);
+    return { type: "sync", auth, me: id, organizations };
+  },
+  {
+    synced(result) {
+      lastSync = { at: result.at.toISOString(), pulls: result.pulls.length, failures: result.failures };
+      log.info(`azure devops: ${result.pulls.length} open pull requests`);
+      for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
+    },
+    failed(error) {
+      lastSync = { error };
+      log.warn(`azure devops: ${error}`);
+    },
+  },
+);
+
+/** Starts the sync when a sign-in is kept; one that can't be read is shown in Settings › Accounts instead. */
+async function startDevOpsSync(): Promise<void> {
+  const signIn = await devOpsSignIn()
+    .read()
+    .catch(() => null);
+  if (signIn) devOpsSync.start();
 }
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
@@ -954,10 +1000,15 @@ function serveDevOps(): void {
     // Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in.
     const account = await whoAmI(await authHeader(signIn));
     await devOpsSignIn().write(signIn);
-    return { state: "signed-in", via: signIn.kind, account };
+    devOpsSync.start();
+    lastSync = null;
+    void devOpsSync.sync();
+    return { state: "signed-in", via: signIn.kind, account, sync: null };
   });
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
+    devOpsSync.stop();
+    lastSync = null;
     return devOpsSignIn().clear();
   });
 }
@@ -1018,6 +1069,7 @@ app.whenReady().then(async () => {
   await loadSettings();
   serveSettings();
   serveDevOps();
+  void startDevOpsSync();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
