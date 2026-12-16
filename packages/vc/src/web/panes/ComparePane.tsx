@@ -177,11 +177,11 @@ export function ComparePane({ screens, before, after, onChange, onExit, exitLabe
         {onSend && mode !== "diff" && (
           <span className="row compare-notes" style={{ alignItems: "center", gap: 4 }}>
             <button className={commentMode ? "mode-on" : "mode-off"} title={`Click any element of ${after.file} and say what to change`} onClick={toggleComments}>
-              {commentMode ? "✎ Comment mode on" : "✎ Comment"}
+              {commentMode ? "Comment mode on" : "Comment"}
               <Kbd hotkey="C" />
             </button>
             <button className={drawMode ? "mode-on" : "mode-off"} title={`Drag a box over an area of ${after.file}; Claude gets the note and a cropped image`} onClick={toggleDraw}>
-              {drawMode ? "▭ Drawing" : "▭ Draw"}
+              {drawMode ? "Drawing" : "Draw"}
               <Kbd hotkey={drawMode ? "Escape" : "D"} />
             </button>
             {drawMode && <DrawTools tools={TOOLS} value={tool} onPick={pickTool} />}

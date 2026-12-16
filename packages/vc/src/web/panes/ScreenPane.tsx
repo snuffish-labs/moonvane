@@ -47,7 +47,7 @@ import { ACCEPT_KEY } from "../chrome/pane-keys";
 export { ACCEPT_KEY };
 
 const NOTE_PLACEHOLDERS: Record<Verdict, string> = {
-  decide: "Optional message about the whole screen…",
+  decide: "Note for Claude",
   defer: "Why wait, and until when…",
   delegate: "Who should decide, and what they need to know…",
 };
@@ -236,7 +236,9 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
       }
     },
   });
-  const { summary, commentMode, drawMode, editMode, drawTool, tokens, editable, acceptable, carriedFrom, note, title } = snap;
+  const { summary: frameSummary, commentMode, drawMode, editMode, drawTool, tokens, editable, acceptable, carriedFrom, note, title } = snap;
+  // "dark" is news only when the user pressed ☾ Dark; following the app's own theme isn't something they picked.
+  const summary = darkPick === null ? frameSummary.split(" · ").filter((p) => p !== "dark").join(" · ") || "Nothing picked yet" : frameSummary;
 
   useEffect(() => {
     session.reset();
@@ -342,7 +344,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               <span className="row pane-actions tools">
                 {!sent && !preview && (
                   <button className={commentMode ? "mode-on" : "mode-off"} onClick={toggleComments}>
-                    {`✎ ${commentMode ? "Comment mode on" : "Comment"}`}
+                    {commentMode ? "Comment mode on" : "Comment"}
                     <Kbd hotkey="C" />
                   </button>
                 )}
@@ -352,13 +354,13 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                     title="Drag a box over any area and say what is wrong with it; Claude gets the note and a cropped image of the area"
                     onClick={toggleDraw}
                   >
-                    {`▭ ${drawMode ? "Drawing" : "Draw"}`}
+                    {drawMode ? "Drawing" : "Draw"}
                     <Kbd hotkey={drawMode ? "Escape" : "D"} />
                   </button>
                 )}
                 {!sent && !preview && editable && (
                   <button className={editMode ? "mode-on" : "mode-off"} title="Change the text Claude marked editable, in place; Claude gets the exact words" onClick={toggleEdit}>
-                    {`✏ ${editMode ? "Editing" : "Edit"}`}
+                    {editMode ? "Editing" : "Edit"}
                     <Kbd hotkey={editMode ? "Escape" : "E"} />
                   </button>
                 )}
@@ -467,16 +469,18 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               ) : (
                 <div className="send-area">
                   {offline && <div className="insp-row">Send waits for the connection; your picks are kept.</div>}
-                  <input
+                  <textarea
                     className="screen-note"
                     aria-label="Message for the whole screen"
                     placeholder={NOTE_PLACEHOLDERS[verdict]}
+                    rows={3}
                     value={note}
                     maxLength={CAPS.message}
                     disabled={disabled}
                     onChange={(e) => session.setNote(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing && !disabled && !offline) {
+                      // Enter sends, as the one-line note did; Shift+Enter starts a new line.
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !disabled && !offline) {
                         e.preventDefault();
                         onSend();
                       }
@@ -536,7 +540,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
         <span className="row pane-actions">
           {!sent && !preview && (
             <button className={commentMode ? "mode-on" : "mode-off"} onClick={toggleComments}>
-              {commentMode ? "✎ Comment mode on" : "✎ Comment"}
+              {commentMode ? "Comment mode on" : "Comment"}
               <Kbd hotkey="C" />
             </button>
           )}
@@ -546,7 +550,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               title="Drag a box over any area and say what is wrong with it; Claude gets the note and a cropped image of the area"
               onClick={toggleDraw}
             >
-              {drawMode ? "▭ Drawing" : "▭ Draw"}
+              {drawMode ? "Drawing" : "Draw"}
               <Kbd hotkey={drawMode ? "Escape" : "D"} />
             </button>
           )}
@@ -556,7 +560,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               title="Change the text Claude marked editable, in place; Claude gets the exact words"
               onClick={toggleEdit}
             >
-              {editMode ? "✏ Editing" : "✏ Edit"}
+              {editMode ? "Editing" : "Edit"}
               <Kbd hotkey={editMode ? "Escape" : "E"} />
             </button>
           )}

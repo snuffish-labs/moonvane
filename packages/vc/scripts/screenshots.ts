@@ -649,7 +649,7 @@ const STAGES: Stage[] = [
     after: async (page) => {
       const frame = page.frameLocator("iframe").first();
       await frame.locator('[data-choice="b"] h3').click();
-      await page.getByRole("button", { name: "✏ Edit", exact: true }).click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
       await frame.locator("#b-save").click();
       await page.keyboard.press("End");
       await page.keyboard.type(" changes");
@@ -679,7 +679,7 @@ const STAGES: Stage[] = [
       void hub.screens.show("headers.html", HEADERS);
     },
     after: async (page) => {
-      await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
       const frame = page.frameLocator("iframe").first();
       const tabs = (await frame.locator('[data-choice="c"] .wf-head').boundingBox())!;
       await page.mouse.move(tabs.x - 8, tabs.y - 8);
@@ -771,7 +771,7 @@ const STAGES: Stage[] = [
       void hub.screens.show("explain-server-map.html", EXPLAIN_MAP);
     },
     after: async (page) => {
-      await page.getByRole("button", { name: /^▭ Draw/ }).click();
+      await page.getByRole("button", { name: /^Draw/ }).click();
       await page.getByRole("radio", { name: /^↗ Arrow/ }).click();
       const frame = page.frameLocator("iframe").first();
       const from = (await frame.locator("#n-price").boundingBox())!;
@@ -930,7 +930,7 @@ const STAGES: Stage[] = [
     },
     after: async (page) => {
       const frame = page.frameLocator("iframe").first();
-      await page.getByRole("button", { name: "✏ Edit", exact: true }).click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
       await frame.locator("#t4-time").click();
       await page.keyboard.press("End");
       await page.keyboard.press("Backspace");
@@ -954,7 +954,7 @@ const STAGES: Stage[] = [
       const frame = page.frameLocator("iframe").first();
       await frame.locator('[data-choice="f1-root"]').click();
       await frame.locator("#l-events").scrollIntoViewIfNeeded();
-      await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
       await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
       const from = (await frame.locator("#t1").boundingBox())!;
       const to = (await frame.locator("#f1 > h3.wf-title").boundingBox())!;
@@ -1005,7 +1005,7 @@ const STAGES: Stage[] = [
       await frame.locator("#n-daily-sales--revenue-cents").click();
       await frame.locator(".vc-comment textarea").fill("Can this overflow?");
       await page.getByRole("button", { name: /Comment/ }).click();
-      await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
       await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
       const from = (await frame.locator("#n-order--shipping-street").boundingBox())!;
       const session = (await frame.locator("#n-session").boundingBox())!;
@@ -1056,7 +1056,7 @@ const STAGES: Stage[] = [
     },
     after: async (page) => {
       const frame = page.frameLocator("iframe").first();
-      await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
       await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
       const from = (await frame.locator("#b-sensor").boundingBox())!;
       const to = (await frame.locator("#b-power").boundingBox())!;

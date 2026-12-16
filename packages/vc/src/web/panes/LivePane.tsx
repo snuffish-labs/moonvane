@@ -116,9 +116,9 @@ export function setLoad(q: Queue, load: string, items: LiveAnnotation[]): Queue 
 }
 
 const MODES: { mode: LiveMode; label: string; on: string; key: Hotkey; title: string }[] = [
-  { mode: "comment", label: "✎ Comment", on: "✎ Commenting", key: "C", title: "Click any element of your app and say what to change" },
-  { mode: "draw", label: "▭ Draw", on: "▭ Drawing", key: "D", title: "Drag a box over an area, or draw with the pen and arrows; Claude gets a cropped image" },
-  { mode: "pick", label: "⌖ Pick", on: "⌖ Picking", key: "P", title: "Click elements to point Claude at them; Shift-click adds more" },
+  { mode: "comment", label: "Comment", on: "Commenting", key: "C", title: "Click any element of your app and say what to change" },
+  { mode: "draw", label: "Draw", on: "Drawing", key: "D", title: "Drag a box over an area, or draw with the pen and arrows; Claude gets a cropped image" },
+  { mode: "pick", label: "Pick", on: "Picking", key: "P", title: "Click elements to point Claude at them; Shift-click adds more" },
 ];
 // The frame handles these keys itself (src/runtime/live.ts), so they are labels here, not app hotkeys.
 const TOOLS: DrawToolSpec[] = [
