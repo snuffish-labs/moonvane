@@ -90,6 +90,35 @@ function usePreview(history: HistoryBridge, id: string | null): Preview | null {
   return id === null ? null : (read.current.get(id) ?? null);
 }
 
+/** A word for a POSIX shell: in single quotes, with any single quote closed, escaped and reopened. */
+const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
+/** The terminal command that goes on with a past session in Claude Code's CLI, in its own folder. */
+export const cliCommand = (session: StoredSession) =>
+  `cd ${shellWord(session.cwd)} && claude --resume ${session.sessionId}`;
+
+/** Back to CLI: copies the command that resumes the session in a terminal, and says whether it worked. */
+function BackToCli({ session }: { session: StoredSession }) {
+  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+  const copy = () =>
+    navigator.clipboard.writeText(cliCommand(session)).then(
+      () => setSaid({ text: "Copied. Paste it in a terminal to go on there.", failed: false }),
+      (err: unknown) => setSaid({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
+    );
+  return (
+    <div className="kd-history-cli">
+      <Button variant="quiet" onClick={() => void copy()}>
+        Back to CLI
+      </Button>
+      {said && (
+        <span className={said.failed ? "kd-history-error" : "kd-history-note"} role={said.failed ? "alert" : "status"}>
+          {said.text}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** The picked session's preview: how it started, where the search matched, and its last messages. */
 function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview | null; now: number }) {
   const { session, snippet } = row;
@@ -100,6 +129,7 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
         {shortPath(session.cwd)}
         {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
       </p>
+      <BackToCli key={session.sessionId} session={session} />
       {snippet && (
         <>
           <h3 className="kd-history-preview-head">Matches the search</h3>
