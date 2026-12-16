@@ -171,11 +171,8 @@ changed.
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
 - **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
-  Klådler. Four PRs:
+  Klådler. Two PRs; the contract and Klådler's own layout moved to the Ideas list (Snuffish, 2026-12-16):
   - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
-  - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
-    compare, Live, surfaces, decisions and the rest.
-  - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
   - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
@@ -248,7 +245,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
     word, ↑ ↓ ↵.
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
-  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, ✓ Screens with each session's count, ✓ Decisions with each session's records,
+  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, ✓ Screens with each session's count and a row per screen that reopens its session, ✓ Decisions with each session's count and a row per record that reopens its session,
     ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
@@ -356,6 +353,10 @@ Post.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Klådler lays out vc's panes** (was M1 3b2 and 3b3): vc's session view tells Klådler its panes (id, title, key:
+  screens, compare, Live, surfaces, decisions), and Klådler lays them out beside the chat in place of vc's own top bar
+  and body layout. vc keeps its shell layout (rail, drawer, stage) until then.
 
 - **Visual PR review**, drawn on page *D · Review a teammate's PR* of the [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC):
   - 1–4: the journey in depth (first read, walking a file with Ask Claude, posting, after the author pushes).
