@@ -24,6 +24,7 @@ const report: FeedbackReport = {
   ],
   marked: PNG,
   original: null,
+  more: [],
   version: true,
   logs: true,
 };
@@ -88,6 +89,10 @@ describe("parseReport", () => {
   it("refuses a report that says nothing, a screenshot that isn't a PNG, or a mark it doesn't know", () => {
     expect(() => parseReport({ ...report, summary: " " })).toThrow("says nothing");
     expect(() => parseReport({ ...report, marked: "data:text/html,<b>" })).toThrow("not a PNG");
+    expect(() => parseReport({ ...report, more: [PNG, "data:image/jpeg;base64,AA=="] })).toThrow(
+      "One of the other screenshots is not a PNG",
+    );
+    expect(() => parseReport({ ...report, more: undefined })).toThrow("other screenshots are not a list");
     expect(() => parseReport({ ...report, marks: [{ kind: "circle", x: 1, y: 1, w: 1, h: 1, note: "" }] })).toThrow(
       "not a pin, box, pen stroke or arrow",
     );
@@ -130,6 +135,23 @@ describe("saveFeedback", () => {
     expect(md).not.toContain("View:");
     expect(md).not.toContain("Version:");
     expect(md).not.toContain("context.txt");
+  });
+
+  it("saves the other screenshots after the marked one, and lists them in feedback.md", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "feedback-"));
+    const two = `data:image/png;base64,${Buffer.from("second").toString("base64")}`;
+    const three = `data:image/png;base64,${Buffer.from("third").toString("base64")}`;
+    const { folder, markdown } = await saveFeedback(dir, { ...report, logs: false, more: [two, three] }, ctx, at);
+    expect((await readdir(folder)).sort()).toEqual([
+      "feedback.md",
+      "screenshot-2.png",
+      "screenshot-3.png",
+      "screenshot.png",
+    ]);
+    expect(await readFile(join(folder, "screenshot-3.png"), "utf8")).toBe("third");
+    expect(markdown).toContain(
+      "## More screenshots\n\nAs they were added, without marks:\n\n- `screenshot-2.png`\n- `screenshot-3.png`\n",
+    );
   });
 
   it("names the folder by the time it was sent", () => {

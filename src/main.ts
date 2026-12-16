@@ -829,7 +829,13 @@ function serveFeedback(appUrl: string): void {
     const folder = redact(saved.folder, homedir());
     try {
       const summary = redact(report.summary, homedir());
-      const parts = { ...saved, folder: basename(saved.folder), summary, png: pngOf(report.marked) };
+      const parts = {
+        ...saved,
+        folder: basename(saved.folder),
+        summary,
+        png: pngOf(report.marked),
+        more: report.more.map(pngOf),
+      };
       const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
       log.info(`feedback filed as ${issue.url}`);
       return { folder, issue };
