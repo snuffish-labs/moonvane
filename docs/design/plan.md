@@ -471,7 +471,7 @@ first.
   - **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip: review, edit, Save only, Start ([#296](https://github.com/snuffish/kladler/issues/296)).
   - **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish/kladler/issues/297)).
 - **HO2 · Plans and phases.**
-  - **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
+  - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
   - **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
   - **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
 - **HO3 · The chain.**
