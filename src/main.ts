@@ -489,7 +489,9 @@ function servePage(webDist: string): void {
  */
 function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean): void {
   const presses = userPresses();
-  w.webContents.on("input-event", (_e, input) => presses.input(input.type));
+  // Not `input-event`: that misses presses inside screens, which are frames of their own process.
+  w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
+  w.webContents.on("before-input-event", (_e, key) => presses.input(key));
   const open = (target: string) => {
     if (!opensExternally(target)) return;
     if (presses.take()) void shell.openExternal(target);

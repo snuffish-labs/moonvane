@@ -18,12 +18,14 @@ tabs with no click.
   a permission. Everything else, and every loopback frame, gets nothing, including the clipboard. `allowsPermission`
   in `src/shell.ts` decides by the requesting frame's URL, not by the window.
 - **Links open only right after a press.** Electron doesn't say which frame called `window.open` or whether a click
-  started it, so main follows each window's clicks, taps and key presses (`input-event`). A link opens in the browser
-  only within 5 s of one, which is as long as Chromium's own user activation lasts. Each press opens one link at
-  most. A link refused this way is logged.
+  started it, so main follows each window's presses: a mouse button going down, or Enter or Space, which follow a
+  focused link. It reads them from `before-mouse-event` and `before-input-event`, which also see input inside screens.
+  `input-event` doesn't, because screens are frames in a process of their own. A link opens in the browser only
+  within 5 s of a press, which is as long as Chromium's own user activation lasts. Each press opens one link at most.
+  Other keys don't count, so typing doesn't let a screen open tabs. A link refused this way is logged.
 
 ## Consequences
 
 - A screen's Copy button doesn't work. Copying from the chat and the app's own views still works.
-- A screen can still open one link within 5 s of the user pressing something anywhere in the window. It can't open
+- A screen can still open one link within 5 s of a click, Enter or Space anywhere in the window. It can't open
   more than one per press, and it can't open any on its own.

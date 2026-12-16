@@ -185,18 +185,21 @@ export function allowsPermission(permission: string, requestingUrl: string): boo
 
 /** How long a press lets a link open: as long as Chromium's own user activation lasts. */
 const PRESS_MS = 5000;
-/** Electron's input events that are the user asking for something: a click, a tap or a key, not a move or a scroll. */
-const PRESSES = new Set(["mouseDown", "mouseUp", "rawKeyDown", "keyDown", "char", "gestureTap", "touchEnd"]);
+
+/** The part of Electron's mouse and keyboard input events a press is told by. */
+type Input = { type: string; key?: string; isAutoRepeat?: boolean };
 
 /**
- * A window's clicks and key presses (Electron's `input-event` types), for opening links: `take` says whether one came
- * in the last few seconds and uses it up, so a press opens one link at most.
+ * A window's presses, for opening links: a mouse button going down, or Enter or Space (which follow a focused link),
+ * in the page or in any of its frames. `take` says whether one came in the last few seconds and uses it up, so a
+ * press opens one link at most, and typing other keys opens none.
  */
-export function userPresses(): { input(type: string): void; take(): boolean } {
+export function userPresses(): { input(e: Input): void; take(): boolean } {
   let at = Number.NEGATIVE_INFINITY;
   return {
-    input(type) {
-      if (PRESSES.has(type)) at = Date.now();
+    input(e) {
+      const key = e.type === "keyDown" && !e.isAutoRepeat && (e.key === "Enter" || e.key === " ");
+      if (e.type === "mouseDown" || key) at = Date.now();
     },
     take() {
       const pressed = Date.now() - at < PRESS_MS;

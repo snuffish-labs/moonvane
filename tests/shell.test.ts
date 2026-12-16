@@ -120,19 +120,24 @@ describe("shell.ts", () => {
     expect(allowsPermission("clipboard-sanitized-write", "")).toBe(false);
   });
 
-  it("opens a link only right after a click or key press, and one link per press", () => {
+  it("opens a link only right after a click, Enter or Space, and one link per press", () => {
     vi.useFakeTimers();
     try {
       const presses = userPresses();
       // A screen's window.open with no press first opens nothing.
       expect(presses.take()).toBe(false);
-      presses.input("mouseMove");
+      presses.input({ type: "mouseMove" });
+      presses.input({ type: "keyDown", key: "a" });
       expect(presses.take()).toBe(false);
-      presses.input("mouseDown");
-      presses.input("mouseUp");
+      presses.input({ type: "mouseDown" });
+      presses.input({ type: "mouseUp" });
       expect(presses.take()).toBe(true);
       expect(presses.take()).toBe(false);
-      presses.input("rawKeyDown");
+      presses.input({ type: "keyDown", key: "Enter", isAutoRepeat: true });
+      expect(presses.take()).toBe(false);
+      presses.input({ type: "keyDown", key: "Enter" });
+      expect(presses.take()).toBe(true);
+      presses.input({ type: "keyDown", key: " " });
       vi.advanceTimersByTime(5000);
       expect(presses.take()).toBe(false);
     } finally {
