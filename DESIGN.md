@@ -295,6 +295,7 @@ A card for an `AskUserQuestion` or an approval.
   `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
   mark's note is a popover `--inspector` wide.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
+- A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
 
 ## App icon and Dock
 

@@ -6,11 +6,14 @@ export interface Shortcut {
   name: string;
 }
 
-/** A column of the shortcuts sheet: where its keys work. */
+/** A tab of the shortcuts sheet: where its keys work. */
 export interface ShortcutGroup {
-  title: string;
+  title: ShortcutScope | "After Space";
   rows: Shortcut[];
 }
+
+/** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
+export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen and changes";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {

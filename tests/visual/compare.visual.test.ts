@@ -365,6 +365,13 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "V-Keys",
+    // The board draws the sheet over the Account header session; Esc first leaves its message box.
+    keys: ["Meta+3", "Escape", "?"],
+    open: (p) => p.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor(),
+    data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
     board: "I-Phase",
     keys: ["Meta+1"],
     open: (p) => p.getByRole("meter", { name: "Context used" }).waitFor(),
