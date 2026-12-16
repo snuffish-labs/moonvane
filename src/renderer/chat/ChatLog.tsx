@@ -74,10 +74,12 @@ interface ChatLogProps {
   onStarter: (text: string) => void;
   /** The session's cards waiting for an answer, after the newest message. */
   cards: ReactNode;
+  /** Messages sent while Claude works, waiting for the turn to end; they show after the Working line. */
+  queued: readonly { id: string; text: string }[];
 }
 
 /**
- * The conversation, oldest first, then the cards and the Working line. It follows new output only while the reader
+ * The conversation, oldest first, then the cards, the Working line and the messages queued behind it. It follows new output only while the reader
  * is at the bottom; scrolling up to read unpins it.
  */
 export function ChatLog(props: ChatLogProps) {
@@ -97,7 +99,7 @@ export function ChatLog(props: ChatLogProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output, cards or the Working line move the bottom.
   useEffect(() => {
     if (pinned.current) end.current?.scrollIntoView({ block: "end" });
-  }, [messages, props.cards, working]);
+  }, [messages, props.cards, working, props.queued]);
 
   return (
     <div className="kd-chat" aria-live="polite" onScroll={onScroll}>
@@ -123,6 +125,11 @@ export function ChatLog(props: ChatLogProps) {
       })}
       {props.cards}
       {working && <Working messages={messages} results={results} since={since} onStop={props.onStop} />}
+      {props.queued.map((q) => (
+        <div key={q.id} className="kd-msg kd-msg-user kd-msg-queued" data-who="You · queued">
+          {q.text}
+        </div>
+      ))}
       <div ref={end} />
     </div>
   );

@@ -27,6 +27,8 @@ export interface ChatSlotProps {
   commands: { name: string; description: string; argumentHint: string }[];
   /** The user's sent messages, oldest first, for Arrow Up. */
   history: string[];
+  /** Messages sent while Claude works, oldest first: they go once the turn ends, and show until then. */
+  queued: readonly { id: string; text: string }[];
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;

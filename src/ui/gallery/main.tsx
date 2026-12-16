@@ -906,8 +906,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           onStarter={() => undefined}
           cards={null}
+          queued={[]}
         />
         <ChatLog
+          queued={[{ id: "q1", text: "Also keep the old route working" }]}
           messages={[command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working

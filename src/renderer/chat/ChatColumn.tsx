@@ -16,6 +16,7 @@ export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
         messages={props.messages}
         busy={busy}
         working={props.working}
+        queued={props.queued}
         onStop={stop}
         onRewind={props.rewind}
         starters={props.starters}

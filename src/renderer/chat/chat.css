@@ -683,3 +683,7 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* A message sent while Claude works waits behind the turn; dimmed until it goes. */
+.kd-msg-queued {
+  color: var(--fg-2);
+}

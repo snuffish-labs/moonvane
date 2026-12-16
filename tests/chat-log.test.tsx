@@ -25,6 +25,7 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
       working={false}
       starters={[["Map this folder", "/vc:explain "]]}
       cards={null}
+      queued={[]}
       {...handlers}
       {...props}
     />,
@@ -48,6 +49,34 @@ describe("phaseOf", () => {
 });
 
 describe("ChatLog", () => {
+  it("shows messages sent while Claude works after the Working line, until they go", () => {
+    const { rerender, container } = log({
+      messages: [you("u", "Go"), claude("a", [said("On it")])],
+      busy: true,
+      working: true,
+      queued: [{ id: "q1", text: "Also fix the tests" }],
+    });
+    const queued = screen.getByText("Also fix the tests");
+    expect(queued.getAttribute("data-who")).toBe("You · queued");
+    expect(container.querySelector(".kd-working")?.compareDocumentPosition(queued)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    rerender(
+      <ChatLog
+        messages={[you("u", "Go"), claude("a", [said("On it")]), you("q1", "Also fix the tests")]}
+        busy
+        working
+        starters={[]}
+        cards={null}
+        queued={[]}
+        onStop={vi.fn()}
+        onStarter={vi.fn()}
+        onRewind={undefined}
+      />,
+    );
+    expect(screen.getAllByText("Also fix the tests")).toHaveLength(1);
+  });
+
   it("offers starters in an empty chat, and drops them once the chat has messages", () => {
     const { onStarter, rerender } = log();
     fireEvent.click(screen.getByRole("button", { name: "Map this folder" }));
@@ -59,6 +88,7 @@ describe("ChatLog", () => {
         working={false}
         starters={[["Map this folder", "/vc:explain "]]}
         cards={null}
+        queued={[]}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}
