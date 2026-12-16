@@ -161,6 +161,8 @@ export type SettingKey =
   | "defaultMode"
   | "usageWarning"
   | "undoWindow"
+  | "phaseEnd"
+  | "handoffAt"
   | "queueOrder"
   | "sound"
   | "quietHours"

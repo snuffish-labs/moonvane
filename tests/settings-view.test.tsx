@@ -222,19 +222,42 @@ describe("the Settings window", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
+  it("picks what happens at a phase's end and when to suggest a handoff, saved in Klådler's own file", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
+    expect(checked("Start the next on its own")).toEqual([true]);
+    expect(checked("60%")).toEqual([true]);
+    fireEvent.click(screen.getByText("Ask"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("phaseEnd", "ask"));
+    fireEvent.click(screen.getByText("70%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("handoffAt", "70"));
+  });
+
+  it("finds the handoff rows by search", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "handoffs saved" } });
+    expect(screen.getByText("At the end of a phase")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggest a handoff" } });
+    expect(screen.getByText("Suggest a handoff at")).toBeTruthy();
+  });
+
   it("opens searching for the row the palette asked for, in whichever section it is", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
     const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
     expect(search.value).toBe("Permission mode");
-    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.textContent)).toEqual([
+    // The label's own words, not the ~/.claude chip beside them.
+    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.firstChild?.textContent)).toEqual([
       "Permission mode",
     ]);
   });
 
-  it("shows Claude Code's defaults under Sessions, saved to Claude Code's own file", async () => {
+  it("shows Claude Code's defaults under Sessions, each marked as kept in its own file", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getByText("Saved to Claude Code's ~/.claude/settings.json")).toBeTruthy();
+    expect(
+      screen.getAllByText("~/.claude").map((c) => c.closest(".kd-settings-row")?.textContent?.split("~")[0]),
+    ).toEqual(["Model", "Permission mode"]);
     expect(checked("Plan only")).toEqual([true]);
     // The model is unset: Claude Code's own default is the pick.
     expect(checked("Claude Code's default")).toEqual([true, false]);
@@ -256,7 +279,8 @@ describe("the Settings window", () => {
     view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Permission mode" })).toBeNull();
   });
 
   it("lists Claude Code's permission rules by list, and removes one", async () => {

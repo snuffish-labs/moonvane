@@ -47,6 +47,12 @@ export const SOUNDS = ["off", "chime"] as const;
 export type Sound = (typeof SOUNDS)[number];
 
 /** How long an answer waits before it leaves, in seconds, so Undo can take it back; 0 sends at once. */
+/** Settings › Sessions' At the end of a phase (HO4a): start the next on its own, ask each time, or nothing. */
+export const PHASE_ENDS = ["auto", "ask", "off"] as const;
+export type PhaseEnd = (typeof PHASE_ENDS)[number];
+/** Settings › Sessions' Suggest a handoff at: how full a plan session's context is, in percent. */
+export const HANDOFF_ATS = [50, 60, 70] as const;
+export type HandoffAt = (typeof HANDOFF_ATS)[number];
 export const UNDO_WINDOWS = [0, 5, 8, 15] as const;
 export type UndoWindow = (typeof UNDO_WINDOWS)[number];
 
@@ -93,6 +99,10 @@ export type Settings = {
   queueOrder: QueueOrder;
   /** Settings › Needs you & alerts' Undo window: seconds an answer from the window waits in main's outbox. */
   undoWindow: UndoWindow;
+  /** Settings › Sessions' At the end of a phase (plan HO4a). */
+  phaseEnd: PhaseEnd;
+  /** Settings › Sessions' Suggest a handoff at, in percent of the context (plan HO4a). */
+  handoffAt: HandoffAt;
   /**
    * Settings › Accounts' Per-repo opt out: Azure DevOps repositories Claude never reads, by "organization/repository
    * id", each with its name as the inbox showed it when added.
@@ -144,6 +154,8 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: "off",
   usageWarning: 80,
   undoWindow: 8,
+  phaseEnd: "auto",
+  handoffAt: 60,
   archivedSessions: [],
   hintLetters: "home-row",
   leaveField: "esc",
@@ -173,6 +185,8 @@ export async function readSettings(file: string): Promise<Settings> {
     neverRead = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
+    phaseEnd = DEFAULT_SETTINGS.phaseEnd,
+    handoffAt = DEFAULT_SETTINGS.handoffAt,
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
@@ -202,6 +216,8 @@ export async function readSettings(file: string): Promise<Settings> {
     neverRead: neverReadOf(neverRead, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
+    phaseEnd: phaseEndOf(phaseEnd),
+    handoffAt: handoffAtOf(handoffAt),
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
@@ -235,6 +251,8 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
+  if (key === "handoffAt") return { handoffAt: handoffAtOf(Number(value)) };
+  if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
   const removed = removalOf(key, value, now);
   if (removed) return removed;
   throw new Error(`There is no setting "${String(key)}"`);
@@ -364,6 +382,18 @@ function quietHoursOf(value: unknown): QuietHours {
 function queueOrderOf(value: unknown): QueueOrder {
   const known = QUEUE_ORDERS.find((o) => o === value);
   if (!known) throw new Error(`The order must be one of ${QUEUE_ORDERS.join(", ")}`);
+  return known;
+}
+
+function phaseEndOf(value: unknown): PhaseEnd {
+  const known = PHASE_ENDS.find((p) => p === value);
+  if (!known) throw new Error(`At the end of a phase must be one of ${PHASE_ENDS.join(", ")}`);
+  return known;
+}
+
+function handoffAtOf(value: unknown): HandoffAt {
+  const known = HANDOFF_ATS.find((n) => n === value);
+  if (known === undefined) throw new Error(`Suggest a handoff at must be one of ${HANDOFF_ATS.join(", ")}%`);
   return known;
 }
 

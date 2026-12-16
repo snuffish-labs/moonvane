@@ -211,7 +211,8 @@ body {
 .kd-settings-label {
   font-weight: 600;
 }
-/* Marks a row that sets a feature package's own option (Visual Companion's "vc"), as the boards draw it. */
+/* Marks a row kept elsewhere: a feature package's own option (Visual Companion's "vc"), or Claude Code's file
+   ("~/.claude"), as the boards draw it. */
 .kd-settings-feature {
   margin-left: var(--space-2);
   padding: 0 var(--space-1);
