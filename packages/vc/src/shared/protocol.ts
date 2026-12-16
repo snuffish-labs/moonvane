@@ -424,7 +424,8 @@ export const CAPS = {
   label: MAX_LABEL,
   value: MAX_VALUE,
   message: 20_000,
-  wsPayload: 10 * 1024 * 1024,
+  /** Characters of one message from the window over the session's port; a larger one is refused unread. */
+  tabMessage: 10 * 1024 * 1024,
   ...IMAGE_CAPS,
   /** Characters of the combined markup a screen-submit may carry (a screen's HTML with parts swapped). */
   combinedHtml: 2_000_000,

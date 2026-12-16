@@ -100,6 +100,5 @@ The desktop has no full-width bar. Agreed in Visual Companion as `redesign-app-s
 
 ## Checking a change
 
-- **Screenshot every visible change.** Shoot the affected part headless against `dist/web` (as `CLAUDE.md` says) at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.
-- **Compare against the mockup when one exists.** `scripts/chrome-fixture.ts` serves the build with demo data on its own ports, for a vc compare (vc refuses to compare its own app). The agreed mockups for this design are `chrome-desktop-v2.html` and `chrome-phone.html` under `~/.cache/agent-artifacts/visual-companion/.visual-companion/8d0ff607-9553-4239-882f-58b2c57d9cd6/content/`.
+- **Screenshot every visible change.** Shoot the affected part headless in Klådler's page, `dist/renderer` with a session bridged in (as `scripts/screenshots.ts` does) at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.
 - **Regenerate the docs images** with `npm run docs:screenshots` after a chrome change.

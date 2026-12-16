@@ -1,14 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
-import { WebSocketServer, type WebSocket } from "ws";
-import { appHeaders, isAllowedHost, isAllowedOrigin, pathnameOf, plainHeaders, safeEqual, screenHeaders } from "./auth.js";
-import { FILE_CSP, IMAGE_TYPES, MIME_TYPES, safeFile } from "./files.js";
-import type { Client, Hub } from "../session/hub.js";
+import { pathnameOf, plainHeaders, safeEqual, screenHeaders } from "./auth.js";
+import { FILE_CSP, IMAGE_TYPES, safeFile } from "./files.js";
+import type { Hub } from "../session/hub.js";
 import { LiveProxy } from "../live/live-proxy.js";
-import { CAPS } from "../../shared/protocol.js";
 import { RECORD_SCREEN } from "../session/records-view.js";
 import { escapeHtml } from "../util/escape-html.js";
 
@@ -18,10 +16,11 @@ export type AppServerOptions = {
   hub: Hub;
   /** Separate secret for the screen frames: it reads screens and files, nothing else. */
   screenCap: string;
-  webDist: string;
   runtimeDist: string;
-  /** Run by Klådler (plan 0d4a): its window's page origin may frame screens and Live, and Live lets in `liveKey`. */
-  kladler?: { pageOrigin: string; liveKey: string };
+  /** The origin of the page that shows the session (Klådler's window, plan 0d4a): the only one that may frame screens and Live. */
+  pageOrigin: string;
+  /** Klådler's key for Live: its window's frame loads carry it, since its page is cross-site to the live port. */
+  liveKey?: string;
 };
 
 function nonce(): string {
@@ -42,16 +41,13 @@ export function screenDocument(fragment: string, css: string, runtimeJs: string,
 }
 
 /**
- * Two loopback listeners. `http` serves the app and its WebSocket with no key: Host must name
- * this loopback port, and Origin guards the socket. `screens` serves only
- * the screen frames and their files, behind the screen cap: its own port makes every screen
- * cross-origin to the app, so the frame needs no `sandbox` attribute to stay isolated.
+ * vc's loopback listeners for the frames of Klådler's page. `screens` serves only the screen frames and their files,
+ * behind the screen cap: its own port makes every screen cross-origin to the page, so the frame needs no `sandbox`
+ * attribute to stay isolated. `live` proxies the app open in the Live pane. The page reaches the session over its
+ * port (plan 0d3), not over HTTP.
  */
 export class AppServer {
-  readonly http: Server;
   readonly screens: Server;
-  private wss: WebSocketServer;
-  private port = 0;
   private screenPort = 0;
   private runtime: { css: string; js: string } | null = null;
   private liveJs: string | null = null;
@@ -65,47 +61,29 @@ export class AppServer {
         return this.liveJs;
       },
       appOrigins: () => this.appOrigins,
-      reservedPorts: () => [this.port, this.screenPort],
-      ...(this.opts.kladler ? { kladlerKey: this.opts.kladler.liveKey } : {}),
+      reservedPorts: () => [this.screenPort],
+      ...(this.opts.liveKey ? { kladlerKey: this.opts.liveKey } : {}),
     });
-    this.http = createServer((req, res) => this.route(req, res));
     this.screens = createServer((req, res) => this.screenRoute(req, res));
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: CAPS.wsPayload });
-    this.http.on("upgrade", (req, socket, head) => {
-      if (pathnameOf(req.url ?? "") !== "/ws" || !isAllowedOrigin(req.headers, this.port)) {
-        socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-        socket.destroy();
-        return;
-      }
-      this.wss.handleUpgrade(req, socket, head, (ws) => this.onSocket(ws));
+  }
+
+  /** Starts the screen listener and the live port, each on a free loopback port. */
+  async listen(): Promise<void> {
+    this.screenPort = await new Promise<number>((resolve, reject) => {
+      this.screens.once("error", reject);
+      this.screens.listen(0, HOST, () => resolve((this.screens.address() as AddressInfo).port));
     });
-  }
-
-  /** Starts the app on `port` (0: any free port) and the screen listener on a free port. */
-  async listen(port = 0): Promise<number> {
-    const start = (server: Server, p: number) =>
-      new Promise<number>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(p, HOST, () => resolve((server.address() as AddressInfo).port));
-      });
-    this.port = await start(this.http, port);
-    this.screenPort = await start(this.screens, 0);
     await this.live.listen();
-    return this.port;
   }
 
-  get url(): string {
-    return `http://${HOST}:${this.port}/`;
-  }
-
-  /** Where screen frames load from: a different port, so a different origin from the app. */
+  /** Where screen frames load from: a port of its own, so a different origin from the page. */
   get screenOrigin(): string {
     return `http://${HOST}:${this.screenPort}`;
   }
 
-  /** vc's own ports on loopback: the app, the screen listener and the live port. Never compared or proxied to. */
+  /** vc's own ports on loopback: the screen listener and the live port. Never compared or proxied to. */
   get ports(): number[] {
-    return [this.port, this.screenPort, this.live.livePort];
+    return [this.screenPort, this.live.livePort];
   }
 
   /** Prefix of every screen and screen file URL; only the compare browser's mockup pages may load it. */
@@ -113,10 +91,9 @@ export class AppServer {
     return `${this.screenOrigin}/cap/${this.opts.screenCap}/`;
   }
 
-  /** Origins the app can be opened at; the only ones allowed to frame a screen or the live port. */
+  /** The page's origin, as a list for CSP: the only one allowed to frame a screen or the live port. */
   get appOrigins(): string[] {
-    const own = [`http://${HOST}:${this.port}`, `http://localhost:${this.port}`];
-    return this.opts.kladler ? [...own, this.opts.kladler.pageOrigin] : own;
+    return [this.opts.pageOrigin];
   }
 
   /**
@@ -128,12 +105,8 @@ export class AppServer {
   }
 
   async close(): Promise<void> {
-    for (const ws of this.wss.clients) ws.terminate();
-    await new Promise<void>((resolve) => this.wss.close(() => resolve()));
-    for (const server of [this.http, this.screens]) {
-      server.closeAllConnections?.();
-      if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    this.screens.closeAllConnections?.();
+    if (this.screens.listening) await new Promise<void>((resolve) => this.screens.close(() => resolve()));
     await this.live.close();
   }
 
@@ -150,38 +123,9 @@ export class AppServer {
     return this.runtime;
   }
 
-  private onSocket(ws: WebSocket): void {
-    const client: Client = { send: (msg) => ws.send(JSON.stringify(msg)) };
-    this.opts.hub.connect(client);
-    ws.on("message", (data, isBinary) => {
-      if (isBinary) return;
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(data.toString());
-      } catch {
-        return;
-      }
-      try {
-        this.opts.hub.handle(client, parsed);
-      } catch (e) {
-        client.send({ type: "error", message: (e as Error).message });
-      }
-    });
-    // Without a listener the error would crash the server. ws already closes the socket itself
-    // (e.g. a 1009 close frame over maxPayload, with a timer that destroys it if the peer never
-    // answers); terminate() here would destroy it before that frame is written, and the client
-    // would see 1006 instead of the reason.
-    ws.on("error", () => {});
-    ws.on("close", () => this.opts.hub.disconnect(client));
-  }
-
   private send(res: ServerResponse, status: number, headers: Record<string, string>, body: string | Buffer): void {
     res.writeHead(status, headers);
     res.end(body);
-  }
-
-  private appHeaders(contentType: string, extra: Record<string, string> = {}): Record<string, string> {
-    return appHeaders(contentType, [this.screenOrigin, this.live.origin], extra);
   }
 
   /** The screen listener: `/cap/<cap>/<id>/` and `/cap/<cap>/<id>/files/<name>`, nothing else. */
@@ -196,31 +140,6 @@ export class AppServer {
       if (!res.headersSent) this.send(res, 500, plainHeaders(), "The screen could not be read");
       else res.destroy();
     }
-  }
-
-  private route(req: IncomingMessage, res: ServerResponse): void {
-    const url = req.url ?? "/";
-    const path = pathnameOf(url);
-    if (req.method !== "GET" && req.method !== "HEAD") return this.send(res, 405, plainHeaders(), "Method not allowed");
-
-    // A foreign Host is a DNS-rebinding page; only 127.0.0.1 and localhost on this port get the app.
-    if (!isAllowedHost(req.headers, this.port)) return this.send(res, 403, plainHeaders(), "Forbidden");
-
-    if (path === "/") {
-      // Screen frames and the live port load from 127.0.0.1. Under a page on localhost the browser marks those
-      // loads cross-site and the live port refuses them (liveRequestAllowed), so the app moves to 127.0.0.1 too.
-      if (req.headers.host === `localhost:${this.port}`) return this.send(res, 308, { ...plainHeaders(), Location: `http://${HOST}:${this.port}${url}` }, "");
-      const index = join(this.opts.webDist, "index.html");
-      if (!existsSync(index)) return this.send(res, 500, plainHeaders(), "dist/web is missing: run `npm run build` in the visual-companion project.");
-      return this.send(res, 200, this.appHeaders("text/html; charset=utf-8"), readFileSync(index));
-    }
-    const asset = /^\/assets\/([^/]+)$/.exec(path);
-    if (asset) {
-      const file = safeFile(join(this.opts.webDist, "assets"), asset[1]!);
-      if (!file) return this.send(res, 404, plainHeaders(), "Not found");
-      return this.send(res, 200, this.appHeaders(MIME_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream"), readFileSync(file));
-    }
-    return this.send(res, 404, plainHeaders(), "Not found");
   }
 
   /** `file` set: that file from the screen's folder; unset: the screen itself. */

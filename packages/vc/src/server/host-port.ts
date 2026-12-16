@@ -1,6 +1,6 @@
 import type { AnswerMsg, HostMsg } from "@kladler/core/protocol";
 import type { Client, Hub } from "./session/hub.js";
-import type { ServerMsg } from "../shared/protocol.js";
+import { CAPS, type ServerMsg } from "../shared/protocol.js";
 
 /** A port Klådler's main process hands the session for its window (Electron's MessagePortMain), or a test's stand-in. */
 export type TabPort = {
@@ -45,11 +45,16 @@ export function connectTab(hub: Hub, port: TabPort): void {
   const client: Client = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
   hub.connect(client);
   port.on("message", (e) => {
+    const text = String(e.data);
+    if (text.length > CAPS.tabMessage) {
+      client.send({ type: "error", message: `A message over ${CAPS.tabMessage} characters was refused.` });
+      return;
+    }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(String(e.data));
+      parsed = JSON.parse(text);
     } catch {
-      process.stderr.write(`vc: ignored a message from Klådler's window that is not JSON: ${String(e.data).slice(0, 200)}\n`);
+      process.stderr.write(`vc: ignored a message from Klådler's window that is not JSON: ${text.slice(0, 200)}\n`);
       return;
     }
     try {

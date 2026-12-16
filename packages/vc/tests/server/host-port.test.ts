@@ -2,6 +2,7 @@ import type { HostMsg } from "@kladler/core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { connectHostPort, type HostPort, type TabPort } from "../../src/server/host-port.js";
 import { Hub } from "../../src/server/session/hub.js";
+import { CAPS } from "../../src/shared/protocol.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "./helpers.js";
 
@@ -126,5 +127,19 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(handle).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledTimes(1);
     err.mockRestore();
+  });
+
+  it("refuses a message over the cap unread, and an oversize field with the Hub's own error", () => {
+    const h = hub();
+    const main = port();
+    connectHostPort(h, main.p);
+    const tab = tabPort();
+    main.fromMain({ type: "tab" }, [tab.p]);
+    const handle = vi.spyOn(h, "handle");
+    tab.fromWindow("x".repeat(CAPS.tabMessage + 1));
+    expect(handle).not.toHaveBeenCalled();
+    expect(tab.sent.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("was refused") });
+    tab.fromWindow(JSON.stringify({ type: "send", text: "x".repeat(CAPS.message + 1) }));
+    expect(tab.sent.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("longer than") });
   });
 });

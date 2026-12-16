@@ -104,6 +104,16 @@ async function main(): Promise<number> {
     process.stderr.write(missing + "\n");
     return 1;
   }
+  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
+  // window, whose origin may frame screens and Live, reaches the session over a port of its own (plan 0d3).
+  const parentPort = (process as { parentPort?: HostPort }).parentPort;
+  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey } = process.env;
+  if (!parentPort || !pageOrigin || !liveKey) {
+    process.stderr.write("vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n");
+    return 1;
+  }
+  // Claude Code and the commands it runs inherit this environment: the key stays in vc.
+  delete process.env.KLADLER_LIVE_KEY;
 
   let token: string;
   let brief: string | null = null;
@@ -284,22 +294,10 @@ async function main(): Promise<number> {
   };
   installStopHandlers(process, shutdown);
 
-  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
-  // window loads the page from Klådler itself (plan 0d4a).
-  const parentPort = (process as { parentPort?: HostPort }).parentPort;
-  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey } = process.env;
-  // Claude Code and the commands it runs inherit this environment: the key stays in vc.
-  delete process.env.KLADLER_LIVE_KEY;
-  server = new AppServer({
-    hub,
-    screenCap: newSecret(),
-    webDist: join(root, "dist", "web"),
-    runtimeDist: join(root, "dist", "runtime"),
-    ...(parentPort && pageOrigin && liveKey ? { kladler: { pageOrigin, liveKey } } : {}),
-  });
-  await server.listen(args.port);
-  process.stdout.write(`Visual Companion: ${server.url}\n`);
-  if (parentPort) connectHostPort(hub, parentPort);
+  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey });
+  await server.listen();
+  process.stdout.write(`Visual Companion: screens on ${server.screenOrigin}\n`);
+  connectHostPort(hub, parentPort);
   hub.live.configure({
     proxy: server.live,
     reservedPorts: () => server!.ports,
