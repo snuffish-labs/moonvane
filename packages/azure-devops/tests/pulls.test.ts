@@ -174,6 +174,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
   });
   expect(() => pullOf("shop", { ...pr(7, "x"), title: 3 })).toThrow("Azure DevOps sent a title without text");
   expect(pullOf("shop", { ...pr(7, "x"), lastMergeSourceCommit: undefined }).head).toBeNull();
+  expect(pullOf("shop", pr(7, "x", { lastMergeSourceCommit: { commitId: null } })).head).toBeNull();
 });
 
 it("takes only a commit id as the head, and only safe folder names as the organization and repository id", () => {

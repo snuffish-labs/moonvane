@@ -67,7 +67,7 @@ function segment(v: unknown, what: string): string {
 
 /** A commit id, or null when there is none yet; it goes to git as an argument, so nothing else may pass. */
 function commitOf(v: unknown): string | null {
-  if (v === undefined) return null;
+  if (v === undefined || v === null) return null;
   if (typeof v !== "string" || !/^[0-9a-f]{40,64}$/.test(v)) {
     throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
   }
