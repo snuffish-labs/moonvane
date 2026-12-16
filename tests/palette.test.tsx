@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import type { Card } from "@kladler/core/protocol";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
+import { Palette } from "../src/renderer/palette/Palette.js";
+import { HISTORY, NEEDS_YOU } from "../src/renderer/window/Window.js";
+import "./setup-ui-sdk.js";
+
+afterEach(cleanup);
+
+const approval: Card = { id: "c1", kind: "approval", tool: "Bash", detail: "npm test", rule: null };
+
+function context(over: Partial<PaletteContext> = {}): PaletteContext {
+  return {
+    mac: true,
+    queue: [{ sessionId: "2", card: approval }],
+    sessions: [
+      { id: "1", name: "kladler", ring: "idle", status: "Idle", age: "now", path: "~/Projects/kladler" },
+      { id: "2", name: "dotfiles", ring: "waiting", status: "Approval", age: "2m", path: "~/dotfiles" },
+    ],
+    session: "1",
+    sessionName: (id) => (id === "2" ? "dotfiles" : `Session ${id}`),
+    openCard: vi.fn(),
+    select: vi.fn(),
+    newSession: vi.fn(),
+    next: vi.fn(),
+    review: vi.fn(),
+    shortcuts: vi.fn(),
+    settings: vi.fn(),
+    ...over,
+  };
+}
+
+const options = () => screen.getAllByRole("option").map((o) => o.querySelector(".kd-palette-label")?.textContent);
+const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session or a command" });
+
+describe("the palette", () => {
+  it("lists the cards that wait, the sessions, then the commands, each with its key", () => {
+    const items = paletteItems(context());
+    expect(items.map((i) => [i.group, i.label, i.detail ?? "", i.keys ?? ""])).toEqual([
+      ["Needs you", "Approve Bash?", "dotfiles", ""],
+      ["Sessions", "kladler", "Idle · ~/Projects/kladler", "⌘1"],
+      ["Sessions", "dotfiles", "Approval · ~/dotfiles", "⌘2"],
+      ["Commands", "Start a session", "", "⌘N"],
+      ["Commands", "Show Needs you", "", "⌘0"],
+      ["Commands", "Go to the next card that waits", "", "⌘J"],
+      ["Commands", "Show History", "", "⌘Y"],
+      ["Commands", "Show the Review tab", "", "⇧⌘R"],
+      ["Commands", "Show keyboard shortcuts", "", "?"],
+      ["Commands", "Open Settings", "", "⌘,"],
+    ]);
+    // No selected session: no Review tab to show. Ctrl off a Mac.
+    const none = paletteItems(context({ session: null, mac: false }));
+    expect(none.some((i) => i.label === "Show the Review tab")).toBe(false);
+    expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
+  });
+
+  it("finds by every word, in the label or the detail", () => {
+    const items = paletteItems(context());
+    expect(findItems(items, "dot").map((i) => i.label)).toEqual(["Approve Bash?", "dotfiles"]);
+    expect(findItems(items, "show hist").map((i) => i.label)).toEqual(["Show History"]);
+    expect(findItems(items, "zebra")).toEqual([]);
+  });
+
+  it("runs what the items stand for", () => {
+    const c = context();
+    for (const item of paletteItems(c)) item.run();
+    expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", card: approval });
+    expect(vi.mocked(c.select).mock.calls).toEqual([["1"], ["2"], [NEEDS_YOU], [HISTORY]]);
+    for (const f of [c.newSession, c.next, c.review, c.shortcuts, c.settings]) expect(f).toHaveBeenCalledOnce();
+  });
+
+  it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
+    const c = context();
+    const onClose = vi.fn();
+    render(<Palette items={paletteItems(c)} onClose={onClose} />);
+    await waitFor(() => expect(document.activeElement).toBe(find()));
+    fireEvent.change(find(), { target: { value: "show" } });
+    expect(options()).toEqual(["Show Needs you", "Show History", "Show the Review tab", "Show keyboard shortcuts"]);
+    const selected = () => screen.getByRole("option", { selected: true }).textContent;
+    expect(selected()).toContain("Show Needs you");
+    fireEvent.keyDown(find(), { key: "ArrowDown" });
+    expect(selected()).toContain("Show History");
+    fireEvent.keyDown(find(), { key: "ArrowUp" });
+    fireEvent.keyDown(find(), { key: "ArrowUp" });
+    expect(selected()).toContain("Show keyboard shortcuts");
+    fireEvent.keyDown(find(), { key: "Enter" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(c.shortcuts).toHaveBeenCalledOnce();
+  });
+
+  it("says when nothing matches, and a click runs an item", () => {
+    const c = context();
+    render(<Palette items={paletteItems(c)} onClose={vi.fn()} />);
+    fireEvent.change(find(), { target: { value: "zebra" } });
+    expect(screen.getByText("Nothing matches “zebra”.")).toBeTruthy();
+    fireEvent.change(find(), { target: { value: "kladler" } });
+    fireEvent.click(screen.getByRole("option", { name: /kladler/ }));
+    expect(c.select).toHaveBeenCalledWith("1");
+  });
+});

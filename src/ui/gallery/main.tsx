@@ -359,6 +359,7 @@ function WindowSample() {
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
+        onPalette={() => undefined}
         onRename={() => undefined}
         onArchive={() => undefined}
         selected={selected}

@@ -35,6 +35,8 @@ interface WindowProps {
   onNew: () => void;
   /** `?`: the shortcuts sheet. */
   onShortcuts: () => void;
+  /** ⌘K: the palette. */
+  onPalette: () => void;
   /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
@@ -60,7 +62,7 @@ const inDialog = (target: EventTarget | null) =>
 
 type KeyProps = Pick<
   WindowProps,
-  "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview" | "onRename" | "onArchive"
+  "sessions" | "onSelect" | "onNext" | "onNew" | "onPalette" | "review" | "onReview" | "onRename" | "onArchive"
 >;
 
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive. */
@@ -73,12 +75,13 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   return undefined;
 }
 
-/** What a window key does: ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⌘1–9 a session. */
+/** What a window key does: ⌘K the palette, ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⌘1–9 a session. */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
+  if (key === "k") return p.onPalette;
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
   return session ? () => p.onSelect(session.id) : sessionKey(key, p);
 }
@@ -97,6 +100,7 @@ export function Window(props: WindowProps) {
     onNext,
     onNew,
     onShortcuts,
+    onPalette,
     review,
     onReview,
     onRename,
@@ -115,14 +119,24 @@ export function Window(props: WindowProps) {
       const key = windowKey(e, mac);
       // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
       if (key === null || (key === "backspace" && (typing(e.target) || inDialog(e.target)))) return;
-      const act = keyAction(key, { sessions, onSelect, onNext, onNew, review, onReview, onRename, onArchive });
+      const act = keyAction(key, {
+        sessions,
+        onSelect,
+        onNext,
+        onNew,
+        onPalette,
+        review,
+        onReview,
+        onRename,
+        onArchive,
+      });
       if (!act) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, review, onReview, onRename, onArchive]);
+  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
   return (
     <div className="kd-window">

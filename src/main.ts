@@ -113,6 +113,8 @@ const CLAUDE_MODE = "claude:default-mode";
 const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
+/** The palette's Open Settings: the same window as the menu's Settings…. */
+const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -678,6 +680,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(SETTINGS_OPEN, () => openSettings());
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");

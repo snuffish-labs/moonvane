@@ -27,6 +27,8 @@ import { modKey, shortcutGroups } from "./keys.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
+import { type PaletteContext, paletteItems } from "./palette/items.js";
+import { Palette } from "./palette/Palette.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { RenameSheet } from "./session-menu/RenameSheet.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
@@ -139,6 +141,23 @@ function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id:
   return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
 }
 
+/** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
+function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
+  const s = sessions.find((x) => x.info.id === id);
+  return s ? nameOf(s.info) : `Session ${id}`;
+}
+
+/** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
+type Overlay = "shortcuts" | "palette" | null;
+
+function Overlays({ open, onClose, palette }: { open: Overlay; onClose: () => void; palette: PaletteContext }) {
+  // Read on each open, so a key rebound in the session view shows.
+  if (open === "shortcuts")
+    return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={onClose} />;
+  if (open === "palette") return <Palette items={paletteItems(palette)} onClose={onClose} />;
+  return null;
+}
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The Rename sheet for the session being renamed; nothing while none is. */
@@ -185,15 +204,12 @@ function App({ views }: { views: SessionViews }) {
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const [shortcuts, setShortcuts] = useState(false);
+  const [overlay, setOverlay] = useState<Overlay>(null);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
   const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
-  const sessionName = (id: string) => {
-    const s = sessions.find((x) => x.info.id === id);
-    return s ? nameOf(s.info) : `Session ${id}`;
-  };
+  const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
     {
       hold: (item, a: CardAnswer) =>
@@ -290,7 +306,8 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
-      onShortcuts={() => setShortcuts(true)}
+      onShortcuts={() => setOverlay("shortcuts")}
+      onPalette={() => setOverlay("palette")}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       onRename={onRename}
@@ -342,7 +359,7 @@ function App({ views }: { views: SessionViews }) {
             const item = queue.sending.find((w) => w.card.id === id);
             void outbox.undo(id).then((back) => back && item && reveal(item.card));
           }}
-          covered={starting || shortcuts}
+          covered={starting || overlay !== null}
           filter={filter}
           onFilter={setFilter}
           sessionName={sessionName}
@@ -366,10 +383,30 @@ function App({ views }: { views: SessionViews }) {
       {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
-      {/* Read on each open, so a key rebound in the session view shows. */}
-      {shortcuts && (
-        <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={() => setShortcuts(false)} />
-      )}
+      <Overlays
+        open={overlay}
+        onClose={() => setOverlay(null)}
+        palette={{
+          mac,
+          queue: queue.waiting,
+          sessions: entries,
+          session,
+          sessionName,
+          openCard: (item) => {
+            setOpenCard(item.card.id);
+            setPicked(NEEDS_YOU);
+          },
+          select: setPicked,
+          newSession: () => setStarting(true),
+          next,
+          review: () => setReviewing(true),
+          shortcuts: () => setOverlay("shortcuts"),
+          settings: () =>
+            bridge()
+              .openSettings()
+              .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`)),
+        }}
+      />
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>
