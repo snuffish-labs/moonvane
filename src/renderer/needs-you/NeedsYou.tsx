@@ -1,6 +1,6 @@
 import type { Card, CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -87,12 +87,14 @@ function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, w
 
 /**
  * Needs you (plan steps 4b, N1, N2): every session's open cards, oldest first, one open at a time and the rest folded
- * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping.
- * An answer waits in the window's outbox, folded with Undo (U), before it is sent; each step is announced.
+ * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping,
+ * and / focuses the chips; an open question takes 1–9, ⇧R and ⌘↵. An answer waits in main's outbox, folded with Undo
+ * (U), before it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false, filter, onFilter } = props;
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
+  const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
   const newest = sending.at(-1)?.card.id;
   // Skip's card: the next one, wrapping to the first.
@@ -109,6 +111,7 @@ export function NeedsYou(props: NeedsYouProps) {
       j: () => go(step(shown, current, 1, false)),
       k: () => go(step(shown, current, -1, false)),
       s: () => go(after),
+      "/": () => section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
       // U undoes the newest answer still in the outbox.
       u: () => {
         if (newest !== undefined) undo(newest);
@@ -125,7 +128,7 @@ export function NeedsYou(props: NeedsYouProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered]);
   return (
-    <section className="kd-needs" aria-labelledby="kd-needs-title">
+    <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <h1 id="kd-needs-title" className="kd-needs-title">
         Needs you
       </h1>
@@ -166,7 +169,7 @@ export function NeedsYou(props: NeedsYouProps) {
         item === current ? (
           <div key={item.card.id} className="kd-needs-open">
             <span className="kd-needs-session">{sessionName(item.sessionId)}</span>
-            <CardView card={item.card} answer={(_, a) => answer(item, a)} />
+            <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
             {shown.length > 1 && (
               <div className="kd-needs-actions">
                 <Button variant="secondary" kbd="S" onClick={skip}>

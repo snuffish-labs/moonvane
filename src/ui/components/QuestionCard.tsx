@@ -1,6 +1,7 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@kladler/core/protocol";
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button.js";
+import { Kbd } from "./Kbd.js";
 import { StatusRing } from "./StatusRing.js";
 
 interface Option {
@@ -24,7 +25,42 @@ interface QuestionCardProps {
   onAnswer: (labels: string[]) => void;
   /** Needs you moves on to the next card; without it there is no Skip. */
   onSkip?: () => void;
+  /**
+   * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), ⇧R the recommended one,
+   * ⌘↵ answers. Off in the chat, where the message box takes the keys.
+   */
+  keys?: boolean;
 }
+
+/** A key typed into a field is text, not a shortcut. */
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+/** What a key does to the card in Needs you: pick an option (alone for ⇧R), answer, or nothing. */
+function keyAction(
+  e: globalThis.KeyboardEvent,
+  options: Option[],
+  answer: string[],
+): { label: string; alone: boolean } | "answer" | null {
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === "Enter" && mod) return answer.length > 0 ? "answer" : null;
+  if (mod || e.altKey) return null;
+  if (e.key === "R" && e.shiftKey) {
+    const best = recommended(options);
+    return best ? { label: best.label, alone: true } : null;
+  }
+  const digit = /^[1-9]$/.test(e.key) ? options[Number(e.key) - 1] : undefined;
+  return digit ? { label: digit.label, alone: false } : null;
+}
+
+/** The picks after `label` is picked: alone, or toggled among the others. */
+function picked(now: string[], label: string, alone: boolean): string[] {
+  if (alone) return [label];
+  return now.includes(label) ? now.filter((l) => l !== label) : [...now, label];
+}
+
+/** The option Claude recommends: the one whose label says so. */
+const recommended = (options: Option[]) => options.find((o) => /\(recommended\)/i.test(o.label));
 
 /** An AskUserQuestion or approval. Nothing is preselected, so Answer waits for a choice. */
 export function QuestionCard({
@@ -36,10 +72,30 @@ export function QuestionCard({
   answered,
   onAnswer,
   onSkip,
+  keys = false,
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [own, setOwn] = useState("");
   const name = useId();
+  const box = useRef<HTMLFieldSetElement>(null);
+  // The window's keys read the latest picks without listening again on each one.
+  const latest = useRef({ options, multiSelect, onAnswer, answer: [] as string[] });
+
+  useEffect(() => {
+    if (!keys || answered !== undefined) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      // Inside the card the card's own ⌘↵ answers, and a field takes digits as text.
+      if (e.repeat || typing(e.target) || (e.target instanceof Node && box.current?.contains(e.target))) return;
+      const { options: opts, multiSelect: many, onAnswer: send, answer: now } = latest.current;
+      const act = keyAction(e, opts, now);
+      if (!act) return;
+      e.preventDefault();
+      if (act === "answer") send(now);
+      else setChosen((was) => picked(was, act.label, act.alone || !many));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keys, answered]);
 
   if (answered !== undefined) {
     return (
@@ -49,11 +105,9 @@ export function QuestionCard({
     );
   }
 
-  const toggle = (label: string) =>
-    setChosen((now) =>
-      multiSelect ? (now.includes(label) ? now.filter((l) => l !== label) : [...now, label]) : [label],
-    );
+  const toggle = (label: string) => setChosen((now) => picked(now, label, !multiSelect));
   const answer = own.trim() ? [own.trim()] : chosen;
+  latest.current = { options, multiSelect, onAnswer, answer };
   const submit = () => {
     if (answer.length > 0) onAnswer(answer);
   };
@@ -65,14 +119,14 @@ export function QuestionCard({
   };
 
   return (
-    <fieldset className="kd-card kd-question" onKeyDown={onKeyDown}>
+    <fieldset ref={box} className="kd-card kd-question" onKeyDown={onKeyDown}>
       <legend className="kd-question-head">
         <StatusRing state="waiting" size={14} />
         Question · {session}
       </legend>
       <p className="kd-question-text">{question}</p>
       <div className="kd-question-options">
-        {options.map((o) => (
+        {options.map((o, i) => (
           <label key={o.label} className="kd-option">
             <input
               type={multiSelect ? "checkbox" : "radio"}
@@ -91,6 +145,7 @@ export function QuestionCard({
                 tabIndex={-1}
               />
             )}
+            {keys && i < 9 && <Kbd keys={String(i + 1)} />}
           </label>
         ))}
         {other && (

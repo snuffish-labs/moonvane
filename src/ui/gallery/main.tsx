@@ -422,7 +422,17 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             card: {
               id: "q",
               kind: "question",
-              questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+              questions: [
+                {
+                  question: "Which page first?",
+                  header: "Page",
+                  multiSelect: false,
+                  options: [
+                    { label: "Home (recommended)", description: "The first-run view" },
+                    { label: "Settings", description: "The ⌘, window" },
+                  ],
+                },
+              ],
             },
           },
         ]}

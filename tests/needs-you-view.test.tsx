@@ -99,6 +99,12 @@ describe("Needs you", () => {
     expect(onOpen).toHaveBeenLastCalledWith("a");
   });
 
+  it("focuses the filter chips on /", () => {
+    view([approval]);
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "All 1" }));
+  });
+
   it("says when the filter hides every card", () => {
     view([approval]);
     fireEvent.click(screen.getByRole("radio", { name: "Questions 0" }));

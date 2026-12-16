@@ -69,6 +69,31 @@ describe("QuestionCard", () => {
 });
 
 describe("QuestionCard in the chat", () => {
+  it("in Needs you, picks by number or ⇧R and answers on ⌘↵ from anywhere in the window", () => {
+    const { onAnswer } = question({ keys: true });
+    expect(screen.getByLabelText(/Spark first/).closest("label")?.textContent).toContain("2");
+    fireEvent.keyDown(window, { key: "2" });
+    expect(screen.getByLabelText(/Spark first/)).toHaveProperty("checked", true);
+    fireEvent.keyDown(window, { key: "R", shiftKey: true });
+    expect(screen.getByLabelText(/Tokens first/)).toHaveProperty("checked", true);
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    expect(onAnswer).toHaveBeenCalledWith(["Tokens first (recommended)"]);
+  });
+
+  it("takes no keys from the window in the chat, or as text in a field", () => {
+    const { onAnswer } = question({ other: true });
+    fireEvent.keyDown(window, { key: "1" });
+    expect(screen.getByLabelText(/Tokens first/)).toHaveProperty("checked", false);
+    cleanup();
+    const inNeedsYou = question({ keys: true, other: true });
+    fireEvent.keyDown(screen.getByLabelText("Other answer"), { key: "1" });
+    expect(screen.getByLabelText(/Tokens first/)).toHaveProperty("checked", false);
+    // ⌘↵ inside the card is the card's own: it answers once.
+    fireEvent.click(screen.getByLabelText(/Spark first/));
+    fireEvent.keyDown(screen.getByLabelText(/Spark first/), { key: "Enter", metaKey: true });
+    expect([onAnswer.mock.calls, inNeedsYou.onAnswer.mock.calls]).toEqual([[], [[["Spark first"]]]]);
+  });
+
   it("has no Skip without onSkip", () => {
     render(<QuestionCard session="kladler" question="Where to start?" options={options} onAnswer={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
