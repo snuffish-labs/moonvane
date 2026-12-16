@@ -23,9 +23,10 @@ import {
   type UtilityProcess,
   utilityProcess,
 } from "electron";
-import { CardWatcher, hostMsgOf } from "./card-watcher.js";
+import { hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
+import { NeedsYou, type Waiting } from "./needs-you.js";
 import {
   onWindowClose,
   opensExternally,
@@ -112,8 +113,9 @@ function startVc(host: string, cwd: string, extra: string[]): Promise<void> {
     env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
   });
   vc = child;
-  // Before the first message: the session posts its open cards as soon as it listens.
-  watchCards(child);
+  // Before the first message: the session posts its open cards as soon as it listens. Until sessions have ids of
+  // their own (plan step 2), the one session is named by its folder.
+  needsYou.watch(cwd, child);
   child.once("spawn", () => log.info(`vc started in ${cwd} (pid ${child.pid})`));
   const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
   if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
@@ -223,43 +225,45 @@ function clearNotices(): void {
   notices.clear();
 }
 
-function watchCards(child: UtilityProcess): void {
-  const w = new CardWatcher(
-    child,
-    {
-      opened(card) {
-        if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-          return;
-        // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
-        app.dock?.bounce("informational");
-        if (!Notification.isSupported()) return;
-        const notice = noticeFor(card);
-        const n = new Notification({
-          title: notice.title,
-          body: notice.body,
-          actions: notice.actions.map((text) => ({ type: "button" as const, text })),
-        });
-        n.on("failed", (_e, error) => log.error("notification failed", error));
-        n.on("click", () => showWindow());
-        n.on("action", (_e, index) => {
-          const open = w.card(card.id);
-          const msg = open ? answerFor(open, index) : null;
-          if (!msg || !w.answer(msg)) showWindow();
-        });
-        notices.set(card.id, n);
-        n.show();
-      },
-      closed(id) {
-        notices.get(id)?.close();
-        notices.delete(id);
-      },
-      count(n) {
-        app.setBadgeCount(n);
-      },
-    },
-    (data) => log.warn(`ignored a message from vc's session: ${JSON.stringify(data).slice(0, 200)}`),
-  );
+/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
+function notify({ sessionId, card }: Waiting, first: boolean): void {
+  if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
+    return;
+  // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
+  // (UNErrorDomain error 1), so the bounce is what reaches the user there.
+  if (first) app.dock?.bounce("informational");
+  if (!Notification.isSupported()) return;
+  const notice = noticeFor(card);
+  const n = new Notification({
+    title: notice.title,
+    body: notice.body,
+    actions: notice.actions.map((text) => ({ type: "button" as const, text })),
+  });
+  n.on("failed", (_e, error) => log.error("notification failed", error));
+  n.on("click", () => showWindow());
+  n.on("action", (_e, index) => {
+    const open = needsYou.card(sessionId, card.id);
+    const msg = open ? answerFor(open, index) : null;
+    if (!msg || !needsYou.answer(sessionId, msg)) showWindow();
+  });
+  notices.set(card.id, n);
+  n.show();
 }
+
+const needsYou = new NeedsYou(
+  {
+    opened: notify,
+    closed({ card }) {
+      notices.get(card.id)?.close();
+      notices.delete(card.id);
+    },
+    changed(queue) {
+      app.setBadgeCount(queue.length);
+    },
+  },
+  (sessionId, data) =>
+    log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+);
 
 /**
  * Gives vc's page a port to its session (plan 0d3): main keeps neither end. Each ask makes a new tab, so a reloaded
