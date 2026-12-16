@@ -171,11 +171,8 @@ changed.
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
 - **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
-  Klådler. Four PRs:
+  Klådler. Two PRs; the contract and Klådler's own layout moved to the Ideas list (Snuffish, 2026-12-16):
   - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
-  - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
-    compare, Live, surfaces, decisions and the rest.
-  - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
   - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
@@ -345,11 +342,21 @@ Post.
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
      - **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
+   It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
+   - **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
+     PR's source commit.
+   - **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
+     file order it hands back as data.
+   - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
 
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Klådler lays out vc's panes** (was M1 3b2 and 3b3): vc's session view tells Klådler its panes (id, title, key:
+  screens, compare, Live, surfaces, decisions), and Klådler lays them out beside the chat in place of vc's own top bar
+  and body layout. vc keeps its shell layout (rail, drawer, stage) until then.
 
 - **Visual PR review**, drawn on page *D · Review a teammate's PR* of the [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC):
   - 1–4: the journey in depth (first read, walking a file with Ask Claude, posting, after the author pushes).
