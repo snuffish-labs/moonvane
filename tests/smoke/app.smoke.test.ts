@@ -272,9 +272,17 @@ describe("the built app", () => {
     });
     const settings = await opened;
     expect(settings.url()).toBe("app://kladler/settings.html");
-    await settings.getByRole("heading", { name: "Appearance" }).waitFor();
+    await settings.getByRole("heading", { name: "General" }).waitFor();
     // The file each section saves to, as the boards name it: the home folder shown as ~.
     await settings.getByText("Saved as you change · ~/.config/kladler/settings.json").waitFor();
+    // Launch at login reads the system; a development build refuses to register the bare Electron binary.
+    await settings.getByText("On", { exact: true }).click();
+    await settings
+      .getByRole("alert")
+      .getByText(/only in the installed app/)
+      .waitFor();
+    expect(existsSync(join(home, ".config", "autostart"))).toBe(false);
+    await settings.getByRole("button", { name: "Appearance" }).click();
     await settings.getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');

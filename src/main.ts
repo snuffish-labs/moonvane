@@ -66,6 +66,7 @@ import type {
   SettingsSnapshot,
 } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
+import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
@@ -1097,7 +1098,28 @@ async function settingsSnapshot(): Promise<SettingsSnapshot> {
   });
   const home = app.getPath("home");
   const file = settingsFile();
-  return { ...settings, claude, file: file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file };
+  return {
+    ...settings,
+    claude,
+    file: file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file,
+    launchAtLogin: launchAtLogin(),
+  };
+}
+
+const autostartFile = () => join(app.getPath("appData"), "autostart", "kladler.desktop");
+
+/** Settings › General's Launch at login, as the system has it now. */
+function launchAtLogin(): boolean {
+  return process.platform === "linux" ? existsSync(autostartFile()) : app.getLoginItemSettings().openAtLogin;
+}
+
+async function setLaunchAtLogin(value: unknown): Promise<void> {
+  if (value !== "on" && value !== "off") throw new Error(`launchAtLogin must be on or off, not ${String(value)}`);
+  // A development build would register the bare Electron binary, which opens no app at login.
+  if (!app.isPackaged) throw new Error("Launch at login works only in the installed app, not a development build.");
+  if (process.platform !== "linux") return app.setLoginItemSettings({ openAtLogin: value === "on" });
+  // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
+  await setAutostart(autostartFile(), process.env.APPIMAGE ?? process.execPath, value === "on");
 }
 
 async function pushSettings(): Promise<void> {
@@ -1167,6 +1189,7 @@ function serveSettings(): void {
     return inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
+      else if (key === "launchAtLogin") await setLaunchAtLogin(value);
       else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
