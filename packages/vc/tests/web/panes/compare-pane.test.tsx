@@ -161,9 +161,9 @@ describe("compare view: notes on the newer screen", () => {
     fireEvent.click(screen.getByText("⇆ Compare"));
     // The hidden screen pane has its own; these are the compare view's.
     const pane = container.querySelector<HTMLElement>(".pane.compare")!;
-    const comment = within(pane).getByText("✎ Comment").closest("button")!;
+    const comment = within(pane).getByText("Comment").closest("button")!;
     expect(comment.lastElementChild?.textContent).toBe("C");
-    expect(within(pane).getByText("▭ Draw").closest("button")!.lastElementChild?.textContent).toBe("D");
+    expect(within(pane).getByText("Draw").closest("button")!.lastElementChild?.textContent).toBe("D");
     const posted: unknown[] = [];
     const after = container.querySelector<HTMLIFrameElement>(".compare-after")!;
     after.contentWindow!.postMessage = ((m: unknown) => posted.push(m)) as never;

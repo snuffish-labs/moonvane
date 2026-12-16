@@ -46,7 +46,7 @@ describe.skipIf(!canRun)("end to end: /vc:circuit new in a repo with no board", 
     const blocks = hub.screens.show("circuit-sensor-node-blocks.html", blocksScreen(BLOCKS_WHY));
     await expect.poll(() => f.locator(".wf-block[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["b-power", "b-mcu", "b-sensor"]);
     expect(await f.locator(".wf-blocks > :last-child").evaluate((el) => el.tagName.toLowerCase())).toBe("svg");
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
     const from = (await f.locator("#b-sensor").boundingBox())!;
     const to = (await f.locator("#b-power").boundingBox())!;

@@ -156,7 +156,7 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await expect.poll(() => bar.getByRole("button", { name: "Reset zoom, now 110%" }).count()).toBe(1);
 
     // Draw tools appear in Draw mode: Box, Pen, Arrow, with the arrows moving between them.
-    await page.getByRole("button", { name: "▭ Draw" }).click();
+    await page.getByRole("button", { name: "Draw" }).click();
     expect(await checked(app, "Drawing tool")).toEqual(["true", "false", "false"]);
     await page.getByRole("radio", { name: "▭ Box" }).focus();
     await page.keyboard.press("ArrowRight");

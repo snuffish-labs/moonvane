@@ -162,13 +162,13 @@ describe("Live pane: the notes queue and Send", () => {
   it("mode buttons carry their keys, and the frame's mode shows in the pane", async () => {
     const { container } = await mount({ live: LIVE });
     fireEvent.click(screen.getByText("● Open your app live"));
-    for (const [label, key] of [["✎ Comment", "C"], ["▭ Draw", "D"], ["⌖ Pick", "P"]]) {
+    for (const [label, key] of [["Comment", "C"], ["Draw", "D"], ["Pick", "P"]]) {
       const b = screen.getByText(label).closest("button")!;
       expect(b.lastElementChild?.textContent).toBe(key);
     }
     await fromFrame(container, { vc: "live", type: "mode", mode: "draw", tool: "pen" });
     // The key goes in the chip, not the label text (CLAUDE.md).
-    const on = screen.getByText("▭ Drawing").closest("button")!;
+    const on = screen.getByText("Drawing").closest("button")!;
     expect(on.lastElementChild?.className).toBe("kbd");
     expect(on.textContent).not.toMatch(/Esc/);
     expect(screen.getByRole("radio", { name: /Pen/ }).getAttribute("aria-checked")).toBe("true");

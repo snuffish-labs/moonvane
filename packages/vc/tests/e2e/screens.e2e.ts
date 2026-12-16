@@ -109,7 +109,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     const EDITABLE = (v = "") => `<h2 id="title" data-editable>Account settings${v}</h2><div class="options"><div class="option" data-choice="a"><h3>Plain</h3><button id="save" data-editable>Save</button></div></div>`;
     const v1 = hub.screens.show("copy.html", EDITABLE());
     const f = frame(page);
-    await page.getByRole("button", { name: "✏ Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await f.locator("#save").click();
     await page.keyboard.press("End");
     await page.keyboard.type(" changes");
@@ -117,7 +117,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await expect.poll(() => page.locator(".sfoot").first().innerText()).toContain("1 edit");
     // Leaving Edit mode with Esc from the frame updates the pane's button.
     await f.locator("body").press("Escape");
-    await expect.poll(() => page.getByRole("button", { name: "✏ Edit", exact: true }).isVisible()).toBe(true);
+    await expect.poll(() => page.getByRole("button", { name: "Edit", exact: true }).isVisible()).toBe(true);
     await page.getByRole("button", { name: "Send to Claude" }).click();
     expect(await sent(v1)).toMatchObject({ edits: [{ selector: "#save", choice: "a", before: "Save", after: "Save changes" }], labels: { a: "Plain" } });
 
@@ -133,7 +133,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     void hub.screens.show("plain.html", OPTIONS());
     await expect.poll(() => frame(page).locator('[data-choice="a"]').count()).toBe(1);
     await page.waitForTimeout(300);
-    expect(await page.getByRole("button", { name: "✏ Edit", exact: true }).count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Edit", exact: true }).count()).toBe(0);
   });
 
   it("Tokens, viewport and Dark: the frame restyles live and the result says what the user looked at", async () => {
@@ -215,7 +215,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     const { hub, page, files, server } = app;
     const html = `<div style="padding:40px"><div id="target" style="width:200px;height:120px;background:rgb(255,0,0)"></div><p id="other" style="margin-top:300px">far below</p></div>`;
     const outcome = hub.screens.show("draw.html", html);
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     const box = (await frame(page).locator("#target").boundingBox())!;
     await page.mouse.move(box.x - 10, box.y - 10);
     await page.mouse.down();
@@ -244,7 +244,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) => void sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
     const html = `<div style="padding:40px"><div id="target" style="width:200px;height:120px;background:rgb(255,0,0)"></div></div>`;
     expect(await hub.screens.show("board-draw.html", html, undefined, { wait: false })).toEqual({ status: "shown", file: "board-draw.html" });
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     const box = (await frame(page).locator("#target").boundingBox())!;
     await page.mouse.move(box.x - 10, box.y - 10);
     await page.mouse.down();
@@ -271,7 +271,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     const { hub, page, files, server } = app;
     const html = `<div style="padding:60px;display:flex;gap:160px"><div id="a" style="width:120px;height:80px;background:rgb(0,128,255)"></div><div id="b" style="width:120px;height:80px;background:rgb(0,200,0)"></div></div>`;
     const outcome = hub.screens.show("mark.html", html);
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     await page.getByRole("radio", { name: "〰 Pen", exact: true }).click();
     const a = (await frame(page).locator("#a").boundingBox())!;
     const b = (await frame(page).locator("#b").boundingBox())!;

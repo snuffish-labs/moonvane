@@ -118,7 +118,7 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
 }
 
 /**
- * The strip under the pane header: one frame per topic in first-shown order, ⊞ Sheet at its end. A
+ * The strip under the pane header: one frame per topic in first-shown order, Sheet at its end. A
  * toolbar: arrows move between frames, Tab leaves. A single frame opens its screen; a stack fans out.
  */
 export function ContactStrip({ browse, current }: { browse: ScreenBrowse; current: string }) {
@@ -154,7 +154,7 @@ export function ContactStrip({ browse, current }: { browse: ScreenBrowse; curren
         );
       })}
       <ToolbarButton className="mode-off sheet-btn" title="Grow the strip into the sheet: every topic and version" onClick={() => browse.onSheet(true)}>
-        ⊞ Sheet
+        Sheet
         <Kbd hotkey={SHEET_KEY} />
       </ToolbarButton>
     </Toolbar>

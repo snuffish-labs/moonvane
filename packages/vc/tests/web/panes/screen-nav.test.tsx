@@ -86,7 +86,7 @@ describe("the strip and the version fan", () => {
     expect(frames[0]!.classList.contains("stack")).toBe(true);
     // The waiting dot has a name of its own.
     expect(within(frames[1]!).getByRole("img", { hidden: true, name: "waiting" })).toBeTruthy();
-    expect(within(strip).getByRole("button", { name: "⊞ Sheet" }).querySelector(".kbd")?.textContent).toBe("S");
+    expect(within(strip).getByRole("button", { name: "Sheet" }).querySelector(".kbd")?.textContent).toBe("S");
   });
 
   it("a stack fans its versions out; a sent one opens read-only and the fan closes, focus back on the stack", async () => {
@@ -279,15 +279,15 @@ describe("on the phone", () => {
     expect(screen.getByRole("tab", { name: /Screen/ }).textContent).toContain("02/03");
   });
 
-  it("⌕ Go to sits after ▭ Draw and before ⇆ Compare", async () => {
+  it("⌕ Go to sits after Draw and before ⇆ Compare", async () => {
     await startPhone();
     // header-v2 has an earlier version, so ⇆ Compare shows.
     fireEvent.click(within(visible()).getByRole("button", { name: "Previous topic" }));
     await tick();
     const actions = [...visible().querySelectorAll(".pane-actions > button")].map((b) => b.textContent ?? "");
     const at = (label: string) => actions.findIndex((t) => t.startsWith(label));
-    expect(at("▭ Draw")).toBeGreaterThanOrEqual(0);
-    expect(at("⌕ Go to")).toBe(at("▭ Draw") + 1);
+    expect(at("Draw")).toBeGreaterThanOrEqual(0);
+    expect(at("⌕ Go to")).toBe(at("Draw") + 1);
     expect(at("⇆ Compare")).toBeGreaterThan(at("⌕ Go to"));
   });
 
