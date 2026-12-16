@@ -13,7 +13,7 @@ interface StatusRingProps {
  * the accessible text, so the ring itself is decorative.
  */
 export function StatusRing({ state, size }: StatusRingProps) {
-  if (state === "working") return <Spark size={size} spinner={size === 14 ? "twinkle" : "orbit"} />;
+  if (state === "working") return <Spark size={size} spinner="working" />;
   return (
     <svg className="kd-ring" data-state={state} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
       {state === "waiting" ? <circle cx="8" cy="8" r="7" /> : <circle cx="8" cy="8" r="6.25" />}

@@ -155,7 +155,7 @@ The one "needs me" mark. It appears at 12px in pills, 14px in session rows and q
 | --- | --- | --- |
 | Idle | Hollow ring, 1.5px stroke | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
-| Working | The Spark, running the Twinkle spinner (below) | `--accent` |
+| Working | The Spark, running the working spinner (below) | `--accent` |
 | Done | Hollow ring with a tick inside | `--done` |
 
 Errors are not a ring: they are `✗` plus text. Waiting never animates, so anything moving can be ignored. A one-shot 200ms fade when a state changes is allowed.
@@ -164,14 +164,18 @@ Errors are not a ring: they are `✗` plus text. Waiting never animates, so anyt
 
 The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
+At 16px and below the Spark is drawn on a 16 grid instead, with fuller points and a bigger moon: scaled down, the 100-grid points are under a pixel wide and blur into a faint "+". Path `M8 1.5 Q9 7 14.5 8 Q9 9 8 14.5 Q7 9 1.5 8 Q7 7 8 1.5 Z`, about 2px across at the waist; moon at (12.5, 3.5), r 1.5, so Orbit stays inside the box.
+
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
-| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
+| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state |
+| Twinkle | A point at a time lights to full over the star at .35, the moon circles once per two cycles. 1.6s cycle. | Working, when picked |
+| Arc | The star shrinks to .55 and holds; a quarter arc in `--accent` turns around it in place of the moon. 1.6s cycle. | Working, when picked |
+| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | Working, when picked; the menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
 | Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |
 
-Settings › Appearance › Working spinner can swap Twinkle for Orbit everywhere, or for the still Spark. Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
+Settings › Appearance › Working spinner picks Turn, Twinkle, Arc, Orbit or the still Spark; every working mark follows it (`spinner="working"`). Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark, which still reads as working: the star in `--accent` is a different shape from every other state's ring. The Dock icon never animates.
 
 ## Base components
 
@@ -309,7 +313,7 @@ A card for an `AskUserQuestion` or an approval.
 - The conversation, oldest first, `--space-3` between messages and around them, then the session's cards, then the Working line. It follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
-- The Working line: the 14px Twinkle Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
 
 ### Message box
 

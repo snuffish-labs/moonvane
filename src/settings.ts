@@ -27,8 +27,8 @@ export type CodeFont = (typeof CODE_FONTS)[number];
 export const ACCENTS = ["mauve", "pink", "blue", "teal", "green", "peach", "red"] as const;
 export type Accent = (typeof ACCENTS)[number];
 
-/** Settings › Appearance › Working spinner: Twinkle (Orbit below 16px, as DESIGN.md has it), Orbit or a still Spark. */
-export const WORKING_SPINNERS = ["twinkle", "orbit", "still"] as const;
+/** Settings › Appearance › Working spinner: how the Spark moves while a session works (DESIGN.md). */
+export const WORKING_SPINNERS = ["turn", "twinkle", "arc", "orbit", "still"] as const;
 export type WorkingSpinner = (typeof WORKING_SPINNERS)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
@@ -114,7 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
   dockIcon: "auto",
-  workingSpinner: "twinkle",
+  workingSpinner: "turn",
   reduceMotion: "system",
   density: "comfortable",
   codeFont: "jetbrains-mono",
