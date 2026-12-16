@@ -114,7 +114,7 @@ export type FrameMsg =
 export const FRAME_MODES = ["comment", "draw", "edit"] as const;
 export type FrameMode = (typeof FRAME_MODES)[number];
 
-/** One mode at a time: the modes that turn off when `mode` turns on. The frame, the pane and a `vc mcp` card all follow this. */
+/** One mode at a time: the modes that turn off when `mode` turns on. The frame and the pane both follow this. */
 export const exclusiveModes = (mode: FrameMode): FrameMode[] => FRAME_MODES.filter((m) => m !== mode);
 
 /** How a screen's options sit: one per row (as written), side by side reflowed, or side by side scaled. */
@@ -130,11 +130,10 @@ export type ParentMsg =
   | { vc: "parent"; type: "set-token"; name: string; value: string | null }
   /**
    * The pane's viewport preset (null: fit) and theme, for the result and the `vc-theme-dark` class.
-   * `host`: a `vc mcp` card's host set the theme, not the user, so the footer leaves it out.
    * `layout`: each `.options` as a grid of columns (the `vc-columns` class), its content reflowed
    * (`columns`) or its wide parts shrunk from their row-view width (`scaled`). A view only.
    */
-  | { vc: "parent"; type: "view"; width: number | null; dark: boolean; host?: boolean; layout?: "columns" | "scaled" }
+  | { vc: "parent"; type: "view"; width: number | null; dark: boolean; layout?: "columns" | "scaled" }
   /**
    * Picks to put back: saved before a reload, or (`carried`) sent on the earlier version `from`,
    * whose comments come back marked as carried over.

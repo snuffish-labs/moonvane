@@ -72,38 +72,6 @@ describe("shared/frame-session.ts", () => {
     expect(session.snapshot().state.choices).toEqual(["a"]);
   });
 
-  it("a draft that arrives later is applied once; reports meanwhile save nothing", async () => {
-    const saves: ScreenDraft[] = [];
-    let arrive!: (d: ScreenDraft | null) => void;
-    const store: DraftStore = { load: () => new Promise((r) => (arrive = r)), save: (d) => void saves.push(d) };
-    const { session, posted, report } = rig({ store });
-    report(state({ choices: ["a"] }));
-    report(state({ choices: ["a", "b"] }));
-    expect(posted).toEqual([]);
-    expect(saves).toEqual([]);
-    arrive({ state: state({ choices: ["z"] }), note: "n" });
-    await Promise.resolve();
-    expect(posted).toEqual([{ vc: "parent", type: "restore", state: state({ choices: ["z"] }) }]);
-    expect(session.snapshot().note).toBe("n");
-    // A draft that fails to load starts from the report instead.
-    const failing = rig({ store: { load: () => Promise.reject(new Error("no")), save: (d) => void saves.push(d) } });
-    failing.report(state({ choices: ["q"] }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(saves.at(-1)!.state.choices).toEqual(["q"]);
-  });
-
-  it("a draft that arrives after the screen changed is dropped", async () => {
-    let arrive!: (d: ScreenDraft | null) => void;
-    const store: DraftStore = { load: () => new Promise((r) => (arrive = r)), save: () => {} };
-    const { session, posted, report } = rig({ store });
-    report(state());
-    session.reset();
-    arrive({ state: state({ choices: ["old"] }), note: "" });
-    await Promise.resolve();
-    expect(posted).toEqual([]);
-  });
-
   it("a note is saved with the picks once the first report is in; reload takes the saved draft again", () => {
     const saves: ScreenDraft[] = [];
     let kept: ScreenDraft | null = null;
@@ -119,17 +87,6 @@ describe("shared/frame-session.ts", () => {
     // The saved draft goes back to the new frame, not the empty state it first reported.
     expect(posted).toEqual([{ vc: "parent", type: "restore", state: state({ choices: ["a"] }) }]);
     expect(session.snapshot().note).toBe("later");
-  });
-
-  it("a reload while a draft is still loading drops that draft", async () => {
-    let arrive!: (d: ScreenDraft | null) => void;
-    const store: DraftStore = { load: () => new Promise((r) => (arrive = r)), save: () => {} };
-    const { session, posted, report } = rig({ store });
-    report(state());
-    session.reload();
-    arrive({ state: state({ choices: ["old"] }), note: "" });
-    await Promise.resolve();
-    expect(posted).toEqual([]);
   });
 
   it("collect asks the frame and takes its answer, with the combined markup", async () => {

@@ -121,7 +121,7 @@ every test green. M1 builds on it.
     - **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
       its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
       retires them; `docs/architecture.md` and vc's docs say so. Mostly deletions, so four PRs by what goes:
-      - **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
+      - [x] **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
         handed its cards to a running vc through `vc show`'s route. First, because it uses that route.
       - **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
         `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:

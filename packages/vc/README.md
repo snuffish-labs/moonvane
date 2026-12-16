@@ -35,7 +35,6 @@ vc decisions [--all]                # print this repo's decision log
 vc decisions --records              # list the decision records in docs/decisions
 vc why <path[:line] | NNNN>         # the decision records behind a file, a line, or a number
 vc check [--base <ref>] [--url <u>] # decision records against the code, for CI (no token needed)
-vc mcp [--dir <project>]            # experimental: vc's cards and skills in another MCP Apps host (Claude desktop, VS Code), over stdio; --no-inbox keeps cards out of a running vc
 ```
 
 `vc --fork` continues a session in the browser as a copy and leaves the original's transcript alone. **⟲ Back** returns to the original: it writes `handback.md` (the copy's id, the picks, each build contract's state, Claude's last reply) in the vc session folder and prints one line naming it, which reaches the launching session when vc runs as its background job. `--back-to copy` hands over the copy instead, and the original is then the older one. `vc --continue` picks up the last vc session of the current folder in place (the same session id, its trust answer and its screens); when vc stops it prints that command. After **⟲ Back to CLI** the terminal may be using the session, so `--continue` forks it instead; add `--force` to resume in place once the terminal is closed. **⟲ Back to CLI** denies anything still waiting, stops the turn and shows the `claude --resume` command for the session it returns to.
@@ -62,6 +61,6 @@ npm run test:e2e    # after a build: the real server and web app in headless Chr
 npm run docs:screenshots   # regenerates docs/images from canned data; set CHROME to your browser binary, ONLY=mix,draw for some
 ```
 
-While working on vc itself, run `vc --dev` after one `npm run build`. On save it rebuilds the app (`src/web`), the screen runtime and the Live pane's runtime (`src/runtime/index.ts`, `src/runtime/live.ts`), and reloads the open pages once `dist/web` or `dist/runtime` changes, so the session and its screens carry on. The `vc mcp` card shell (`src/runtime/mcp-app.ts`) is not rebuilt: run `npm run build` for it. Changes under `src/server/` still need a vc restart.
+While working on vc itself, run `vc --dev` after one `npm run build`. On save it rebuilds the app (`src/web`), the screen runtime and the Live pane's runtime (`src/runtime/index.ts`, `src/runtime/live.ts`), and reloads the open pages once `dist/web` or `dist/runtime` changes, so the session and its screens carry on. Changes under `src/server/` still need a vc restart.
 
 `src/server/` is the Node app (HTTP, WebSocket, SDK session, `agent/prompt.md`), `src/web/` the React client, `src/runtime/` the screen runtime that runs inside each screen frame (served from its own port), and `src/shared/` the wire contracts shared between them.
