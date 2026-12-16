@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SESSION_ID } from "@kladler/core";
 import { CAPS, HOST_SESSION_ID, PERMISSION_MODES, appContinueUrl, type BackTo, type ReturnTarget, type VcPermissionMode } from "../../shared/protocol.js";
 
 export class UsageError extends Error {}
@@ -11,6 +12,8 @@ export type VcArgs = {
   fork: string | null;
   /** Resume the last vc session of this folder (`--continue`). */
   continue: boolean;
+  /** `--resume <id>`: resume that Claude Code session of this folder in place; how Klådler restarts a session. */
+  resume: string | null;
   /** With --continue: resume in place even after Back to CLI. */
   force: boolean;
   brief: string | null;
@@ -22,12 +25,13 @@ export type VcArgs = {
   backTo: BackTo | null;
 };
 
-export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
+export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --resume <session-id>] [--brief <text|path>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
 
   --fork <id>     Continue a Claude Code session in the browser as a copy; the original is left as it was, and
                   ⟲ Back returns to it with a hand-back note (handback.md) of what was decided.
   --continue      Resume the last vc session of this folder in place. After Back to CLI it forks instead,
                   since the terminal may be using that session; --force resumes it in place anyway.
+  --resume <id>   Resume that session of this folder in place: how Klådler restarts a session that stopped.
   --brief <x>     First message to Claude: text, or a path to a file holding it.
   --permission-mode <mode>
                   ${PERMISSION_MODES.join(" | ")}; default: your settings' defaultMode.
@@ -41,7 +45,7 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--
 vc always binds 127.0.0.1; there is no --host.`;
 
 export function parseArgs(argv: string[]): VcArgs {
-  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, help: false, permissionMode: null, returnTo: null, backTo: null };
+  const out: VcArgs = { fork: null, continue: false, resume: null, force: false, brief: null, help: false, permissionMode: null, returnTo: null, backTo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
@@ -82,6 +86,10 @@ export function parseArgs(argv: string[]): VcArgs {
       case "--continue":
         out.continue = true;
         break;
+      case "--resume":
+        out.resume = take();
+        if (!SESSION_ID.test(out.resume)) throw new UsageError(`--resume needs a session id, not "${out.resume}"`);
+        break;
       case "--force":
         out.force = true;
         break;
@@ -95,7 +103,7 @@ export function parseArgs(argv: string[]): VcArgs {
         throw new UsageError(`Unknown argument: ${a}`);
     }
   }
-  if (out.continue && out.fork) throw new UsageError("--continue and --fork cannot be used together");
+  if ([out.continue, out.fork, out.resume].filter(Boolean).length > 1) throw new UsageError("--continue, --fork and --resume cannot be used together");
   if (out.force && !out.continue) throw new UsageError("--force only goes with --continue");
   return out;
 }

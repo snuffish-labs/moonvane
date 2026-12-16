@@ -39,6 +39,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
+  resumeArgs,
   shouldNotify,
   staysInWindow,
   vcHost,
@@ -121,12 +122,11 @@ function vcPassThrough(argv: string[]): string[] {
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
 function sessionsFor(host: string, extra: string[]): Sessions {
-  // One writer for every session's lines, so two processes never rotate the same file.
-  const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
   return new Sessions(
-    (cwd) => {
+    (cwd, resume) => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
-      return utilityProcess.fork(host, extra, {
+      // A restart goes on with the conversation the process last ran, not where the launch started it (plan 7b).
+      return utilityProcess.fork(host, resume ? resumeArgs(extra, resume) : extra, {
         cwd,
         stdio: "pipe",
         serviceName: "vc session",
@@ -137,9 +137,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
-        log.info(`session ${id} started (pid ${child.pid})`);
-        if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => vcLog.info(`session ${id}: ${l}`));
-        if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => vcLog.warn(`session ${id}: ${l}`));
+        // Its own file (plan 7b), written only here, so no two processes rotate the same file.
+        const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
+        log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
+        sessionLog.info(`started (pid ${child.pid})`);
+        if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => sessionLog.info(l));
+        if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => sessionLog.warn(l));
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },

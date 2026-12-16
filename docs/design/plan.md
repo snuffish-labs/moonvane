@@ -158,8 +158,9 @@ changed.
 
 - ✓ 3a. vc's panes on Mocka role tokens: vc's web app imports `src/ui/tokens.css`, Figtree and JetBrains Mono, and
   maps ui-sdk's roles onto Mocka's. CSS only.
-- Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
-  Klådler's renderer).
+- ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
+  Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
+  `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
 - One pane model; `⌘L` for the message box.
 - From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
   the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
@@ -194,10 +195,12 @@ changed.
 ### 7. Logs and crashes
 
 - ✓ **7a.** One log file per process, rotated by size, and a "Reveal logs" menu item: main and vc so far
-  ([decision 0005](../decisions/0005-own-log-files.md)). Each session's process gets its own file in 7b.
+  ([decision 0005](../decisions/0005-own-log-files.md)). Each session's process has its own file since 7b.
 - ✓ **7a.** Errors that reach the user carry a short id that is also in the log.
-- **7b.** A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
-  the same way vc's pending work is today.
+- ✓ **7b.** A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
+  the same way vc's pending work is today. Done: a died session stays listed as stopped with its exit code and the end
+  of its stderr (2a), its cards leave Needs you, each session logs to `session-<id>.log`, and a restart resumes its
+  Claude Code session in place (`vc --resume <id>`), so waiting screens come back as after any stop.
 
 ## M2 · Comfort
 

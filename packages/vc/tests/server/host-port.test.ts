@@ -62,6 +62,15 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(sent.slice(3)).toEqual([{ type: "card-closed", id }]);
   });
 
+  it("tells main the Claude Code session it runs once that has an id, so main can resume it after a crash", () => {
+    const h = hub();
+    const { p, sent } = port();
+    connectHostPort(h, p);
+    h.setContext({ returnTo: "cli" });
+    h.setContext({ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(sent.slice(2)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
+  });
+
   it("keeps a card open while main is the only one connected (window hidden or closed)", async () => {
     const h = hub();
     const tab = { send: () => {} };

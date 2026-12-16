@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { continueTarget, lastSessionPath, markHandedOver, readLastSession, resumeLine, writeLastSession, type LastSession } from "../../../src/server/session/last-session.js";
+import { continueTarget, lastSessionPath, resumeTarget, markHandedOver, readLastSession, resumeLine, writeLastSession, type LastSession } from "../../../src/server/session/last-session.js";
 import { tempDir } from "../helpers.js";
 
 const ID = "11111111-2222-3333-4444-555555555555";
@@ -47,5 +47,13 @@ describe("server/last-session.ts", () => {
     const line = resumeLine(ID, "/work/my repo");
     expect(line).toContain("npm start -- --dir '/work/my repo' -- --continue");
     expect(line).toContain(`claude --resume ${ID}`);
+  });
+
+  it("--resume <id> takes that session's stored trust and hand-over, and asks again when another session was stored since", () => {
+    expect(resumeTarget(ID, last({ trusted: true }), "/work/repo")).toEqual({ sessionId: ID, cwd: "/work/repo", trusted: true, fork: false, note: null });
+    expect(resumeTarget(ID, last({ handedOver: true }), "/work/repo")).toMatchObject({ fork: true });
+    const other = "99999999-2222-3333-4444-555555555555";
+    expect(resumeTarget(other, last({ trusted: true }), "/work/repo")).toEqual({ sessionId: other, cwd: "/work/repo", trusted: null, fork: false, note: null });
+    expect(resumeTarget(ID, null, "/work/repo")).toMatchObject({ trusted: null, fork: false });
   });
 });
