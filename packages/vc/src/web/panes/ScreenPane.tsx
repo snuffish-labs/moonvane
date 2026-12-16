@@ -340,7 +340,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               <span className="row pane-actions tools">
                 {!sent && !preview && (
                   <button className={commentMode ? "mode-on" : "mode-off"} onClick={toggleComments}>
-                    {`✎ ${commentMode ? "Comment mode on" : "Comment"}`}
+                    {commentMode ? "Comment mode on" : "Comment"}
                     <Kbd hotkey="C" />
                   </button>
                 )}
@@ -350,13 +350,13 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                     title="Drag a box over any area and say what is wrong with it; Claude gets the note and a cropped image of the area"
                     onClick={toggleDraw}
                   >
-                    {`▭ ${drawMode ? "Drawing" : "Draw"}`}
+                    {drawMode ? "Drawing" : "Draw"}
                     <Kbd hotkey={drawMode ? "Escape" : "D"} />
                   </button>
                 )}
                 {!sent && !preview && editable && (
                   <button className={editMode ? "mode-on" : "mode-off"} title="Change the text Claude marked editable, in place; Claude gets the exact words" onClick={toggleEdit}>
-                    {`✏ ${editMode ? "Editing" : "Edit"}`}
+                    {editMode ? "Editing" : "Edit"}
                     <Kbd hotkey={editMode ? "Escape" : "E"} />
                   </button>
                 )}
@@ -530,7 +530,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
         <span className="row pane-actions">
           {!sent && !preview && (
             <button className={commentMode ? "mode-on" : "mode-off"} onClick={toggleComments}>
-              {commentMode ? "✎ Comment mode on" : "✎ Comment"}
+              {commentMode ? "Comment mode on" : "Comment"}
               <Kbd hotkey="C" />
             </button>
           )}
@@ -540,7 +540,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               title="Drag a box over any area and say what is wrong with it; Claude gets the note and a cropped image of the area"
               onClick={toggleDraw}
             >
-              {drawMode ? "▭ Drawing" : "▭ Draw"}
+              {drawMode ? "Drawing" : "Draw"}
               <Kbd hotkey={drawMode ? "Escape" : "D"} />
             </button>
           )}
@@ -550,7 +550,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               title="Change the text Claude marked editable, in place; Claude gets the exact words"
               onClick={toggleEdit}
             >
-              {editMode ? "✏ Editing" : "✏ Edit"}
+              {editMode ? "Editing" : "Edit"}
               <Kbd hotkey={editMode ? "Escape" : "E"} />
             </button>
           )}

@@ -31,7 +31,7 @@ describe("web sandbox", () => {
     const { container } = render(<ScreenPane screen={remote} disabled={false} onSend={() => {}} onEvent={() => {}} />, { wrapper: AppHotkeysRoot });
     const win = container.querySelector("iframe")!.contentWindow!;
     const spy = vi.spyOn(win, "postMessage").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "✎ Comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     expect(spy).toHaveBeenCalledWith({ vc: "parent", type: "comment-mode", on: true }, "http://127.0.0.1:5001");
   });
 
@@ -157,10 +157,10 @@ describe("web components per Build contract", () => {
     const remote: ScreenCard = { ...card, url: "http://127.0.0.1:5001/cap/c/s1" };
     render(<ScreenPane screen={remote} disabled={false} onSend={() => {}} onEvent={() => {}} onMaximize={() => {}} nav={{ index: 2, total: 2, onBack: () => {} }} />, { wrapper: AppHotkeysRoot });
     const key = (name: string) => (screen.queryByRole("button", { name }) ?? screen.getByRole("radio", { name })).querySelector(".kbd")?.textContent;
-    expect(key("✎ Comment")).toBe("C");
-    expect(key("▭ Draw")).toBe("D");
+    expect(key("Comment")).toBe("C");
+    expect(key("Draw")).toBe("D");
     expect(key("Send to Claude")).toMatch(/↵|Enter/);
-    fireEvent.click(screen.getByRole("button", { name: "▭ Draw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw" }));
     expect(key("▭ Box")).toBe("B");
     expect(key("〰 Pen")).toBe("W");
     expect(key("↗ Arrow")).toBe("A");

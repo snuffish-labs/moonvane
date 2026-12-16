@@ -131,7 +131,7 @@ describe.skipIf(!canRun)("end to end: /vc:schema on a fixture repo", () => {
     await f.locator(".vc-comment textarea").fill("Can this overflow?");
     await page.getByRole("button", { name: /Comment/ }).click();
     // ...and draws an arrow from a column of Order to the accounts lane, below its tables.
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
     const from = (await f.locator("#n-order--shipping-street").boundingBox())!;
     const session = (await f.locator("#n-session").boundingBox())!;

@@ -66,7 +66,7 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
     const timeline = hub.screens.show(`postmortem-${INCIDENT}-timeline.html`, timelineScreen(TITLE, events));
     await expect.poll(() => f.locator(".wf-row[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"]);
     expect(await f.locator("#t1").innerText()).toContain(badSha);
-    await page.getByRole("button", { name: "✏ Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await f.locator("#t4-time").click();
     await page.keyboard.press("End");
     await page.keyboard.press("Backspace");
@@ -86,7 +86,7 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
     const causes = hub.screens.show(`postmortem-${INCIDENT}-causes.html`, causesScreen(TITLE, causeEvents, FACTORS, CAUSES_REC));
     await expect.poll(() => f.locator("[id^=t].wf-event").evaluateAll((els) => els.map((e) => e.id))).toEqual(["t1", "t3", "t4", "t6", "t7"]);
     expect(await f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["f1", "f2", "f3"]);
-    await page.getByRole("button", { name: "▭ Draw", exact: true }).click();
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
     await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
     const from = (await f.locator("#t1").boundingBox())!;
     const to = (await f.locator("#f1 > h3.wf-title").boundingBox())!;
