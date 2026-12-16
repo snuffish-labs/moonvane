@@ -319,7 +319,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await f.getByRole("radiogroup", { name: "Effort for a" }).getByRole("radio", { name: "4" }).click();
     await f.getByRole("radiogroup", { name: "Fit for b" }).getByRole("radio", { name: "5" }).click();
     await expect.poll(() => page.locator(".sfoot").first().innerText()).toContain("2 options scored");
-    await page.getByLabel("Your answer").selectOption("defer");
+    await page.getByRole("radiogroup", { name: "Your answer" }).getByRole("radio", { name: "Defer" }).click();
     await page.getByLabel("Message for the whole screen").fill("after the user study");
     await page.getByRole("button", { name: "Send to Claude" }).click();
     expect(await sent(outcome)).toMatchObject({ choices: [], scores: { a: { Effort: 4 }, b: { Fit: 5 } }, verdict: "defer", message: "after the user study" });

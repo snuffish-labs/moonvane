@@ -837,7 +837,9 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .insp-row { font-size: var(--text-sm); color: var(--fg-2); }
 .inspector .carried { font: var(--text-xs)/var(--leading-xs) var(--font-mono); color: var(--fg-2); }
 .send-area { display: flex; flex-direction: column; gap: var(--space-2); }
-.send-area > :is(.screen-note, .verdict, .accept, .send) { width: 100%; min-width: 0; margin: 0; justify-content: center; }
+.verdict-seg { display: flex; }
+.verdict-seg > * { flex: 1; justify-content: center; }
+.send-area > :is(.screen-note, .verdict, .verdict-seg, .accept, .send) { width: 100%; min-width: 0; margin: 0; justify-content: center; }
 .inspector .sent-note { margin-left: 0; }
 @media (max-width: 1199px) {
   .inspector.sfoot { position: absolute; right: var(--space-4); bottom: var(--space-4); z-index: 5; width: auto; max-width: min(420px, calc(100% - 2 * var(--space-4))); max-height: calc(100% - 2 * var(--space-4)); padding: var(--space-3); background: var(--surface-raised); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); }

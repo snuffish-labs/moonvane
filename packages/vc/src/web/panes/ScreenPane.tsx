@@ -1,4 +1,5 @@
 import { useAppHotkeys } from "@tanstack/react-hotkeys";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "../chrome/Hotkeys";
@@ -20,6 +21,13 @@ import { ContactSheet, sheetTitle } from "./ContactSheet";
 import { ScreenFinder } from "./ScreenFinder";
 
 
+
+/** The inspector's three answers, as the *Review a screen* board labels them. */
+const VERDICTS: { value: Verdict; label: string; title: string }[] = [
+  { value: "decide", label: "Decide", title: "Decide now with what you picked" },
+  { value: "defer", label: "Defer", title: "Tell Claude to leave this open for now" },
+  { value: "delegate", label: "Ask", title: "Tell Claude someone else decides this" },
+];
 export type ScreenPaneHandle = {
   /** Decide, defer or delegate: what the user chose next to Send. */
   verdict: () => Verdict;
@@ -166,7 +174,10 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
   frameKey.current = onFrameKey;
   /** Viewport preset (null: fit the pane) and theme; they stay as set from one screen to the next. */
   const [viewWidth, setViewWidth] = useState<number | null>(null);
-  const [dark, setDark] = useState(false);
+  // Screens wear the app's theme (Mocha or Latte) until ☾ Dark is pressed; after that the press wins.
+  const appDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const [darkPick, setDark] = useState<boolean | null>(null);
+  const dark = darkPick ?? appDark;
   /**
    * Options one per row, or side by side (each `.options` as a grid of columns), reflowed or scaled.
    * Each screen opens in the layout it asks for (`data-layout`), else the one the user last picked.
@@ -450,11 +461,23 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                       }
                     }}
                   />
-                  <select className="verdict" aria-label="Your answer" title="Decide now, or tell Claude to leave this open" value={verdict} disabled={disabled} onChange={(e) => setVerdict(e.target.value as Verdict)}>
-                    <option value="decide">Decide</option>
-                    <option value="defer">Defer</option>
-                    <option value="delegate">Ask someone else</option>
-                  </select>
+                  <SegmentedControl
+                    className="verdict-seg"
+                    aria-label="Your answer"
+                    title="Decide now, or tell Claude to leave this open"
+                    value={verdict}
+                    disabled={disabled}
+                    onValueChange={(next) => {
+                      const v = VERDICTS.find((o) => o.value === next);
+                      if (v) setVerdict(v.value);
+                    }}
+                  >
+                    {VERDICTS.map((v) => (
+                      <SegmentedControlItem key={v.value} value={v.value} className={verdict === v.value ? "mode-on" : "mode-off"} title={v.title}>
+                        {v.label}
+                      </SegmentedControlItem>
+                    ))}
+                  </SegmentedControl>
                   {acceptable && onAccept && verdict === "decide" && (
                     <button className="accept" title="Pick what Claude recommended and send it as is" onClick={onAccept} disabled={disabled || offline}>
                       Accept recommended
