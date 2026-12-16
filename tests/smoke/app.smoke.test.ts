@@ -623,10 +623,14 @@ describe("the built app, launched again", () => {
       .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
     const sessionsReady = performance.now() - launched;
+    const startup = { windowShownMs: Math.round(windowShown), sessionsReadyMs: Math.round(sessionsReady) };
     // Straight to stdout: Vitest hides a passing test's console, and CI's log should show these.
     process.stdout.write(
-      `Startup: window shown in ${Math.round(windowShown)} ms, resumed sessions ready in ${Math.round(sessionsReady)} ms\n`,
+      `Startup: window shown in ${startup.windowShownMs} ms, resumed sessions ready in ${startup.sessionsReadyMs} ms\n`,
     );
+    // CI checks these against perf-budgets.json (scripts/startup-budget.ts) and keeps them as the perf artifact.
+    mkdirSync(join(root, "dist", "perf"), { recursive: true });
+    writeFileSync(join(root, "dist", "perf", "startup.json"), `${JSON.stringify(startup, null, 2)}\n`);
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
@@ -639,9 +643,6 @@ describe("the built app, launched again", () => {
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
-    // About 8 times what a launch takes, locally and on CI (#360), so only a real slowdown fails it.
-    expect(windowShown).toBeLessThan(5_000);
-    expect(sessionsReady).toBeLessThan(8_000);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
