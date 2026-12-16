@@ -111,3 +111,56 @@ describe.each([
     expect(issues).toEqual([]);
   }, 90_000);
 });
+
+describe("home's folder list", () => {
+  it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
+    const clone =
+      "/Users/me/Library/Application Support/Klådler/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
+    const folders: PastSession[] = [
+      {
+        sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a20",
+        title: "Review PR 19574",
+        cwd: clone,
+        lastModified: now - 3_600_000,
+        gitBranch: null,
+        screens: 0,
+        decisions: 0,
+      },
+      ...past,
+    ];
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const data: BridgeData = { past: folders, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    const list = page.getByRole("region", { name: "Folders from your Claude Code history" });
+    const rows = list.getByRole("button", { name: /Start here/ });
+    await rows.first().waitFor();
+    const line = await rows.nth(1).evaluate((row) => row.getBoundingClientRect().height);
+    for (const row of await rows.all()) {
+      // A row is as tall as one line, and nothing in it spills over its edges or into the next row.
+      expect(await row.evaluate((r) => r.getBoundingClientRect().height)).toBe(line);
+      const spills = await row.evaluate(
+        (r) =>
+          [...r.querySelectorAll("span")].filter((s) => {
+            const box = s.getBoundingClientRect();
+            const edge = r.getBoundingClientRect();
+            return box.height > edge.height || box.left < edge.left || box.right > edge.right;
+          }).length,
+      );
+      expect(spills).toBe(0);
+    }
+    expect(await rows.first().getAttribute("title")).toBe(clone);
+    const start = await rows
+      .first()
+      .getByText("Start here")
+      .evaluate((s) => s.getBoundingClientRect().height);
+    expect(start).toBeLessThan(line);
+    const edges = (el: Element) => [el.getBoundingClientRect().left, el.getBoundingClientRect().right];
+    const composer = await page
+      .getByRole("textbox", { name: "What should Claude work on?" })
+      .locator("..")
+      .evaluate(edges);
+    expect(await list.evaluate(edges)).toEqual(composer);
+    await page.close();
+  }, 30_000);
+});
