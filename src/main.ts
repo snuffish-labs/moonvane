@@ -84,7 +84,16 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
-import { DEFAULT_KEY_MAP, type KeyMap, readKeyMap, type VimKeys, watchKeyMap } from "./key-map.js";
+import {
+  DEFAULT_KEY_MAP,
+  KEY_ROWS,
+  type KeyMap,
+  readKeyMap,
+  rebind,
+  type VimKeys,
+  watchKeyMap,
+  writeKeyMap,
+} from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -1422,6 +1431,8 @@ async function loadSettings(): Promise<void> {
 }
 
 let keyMap: KeyMap = DEFAULT_KEY_MAP;
+/** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
+let keysBroken: string | null = null;
 const keysFile = () => join(app.getPath("userData"), "keys.json");
 
 /** Settings › Vim's settings and the key map, as the main window reads them. */
@@ -1431,7 +1442,9 @@ const vimKeys = (): VimKeys => ({ ...vimOf(settings), keys: keyMap });
 async function loadKeyMap(): Promise<void> {
   try {
     keyMap = await readKeyMap(keysFile());
+    keysBroken = null;
   } catch (err) {
+    keysBroken = err instanceof Error ? err.message : String(err);
     const id = log.error("reading the key map", err);
     const keys = Object.values(keyMap).join(", ");
     dialog.showErrorBox(
@@ -1441,13 +1454,35 @@ async function loadKeyMap(): Promise<void> {
   }
 }
 
+/** Saves a key map Settings › Vim changed, and tells the window at once rather than when the watch hears it. */
+async function saveKeyMap(map: KeyMap): Promise<void> {
+  await writeKeyMap(keysFile(), map);
+  keyMap = map;
+  keysBroken = null;
+  win?.webContents.send(VIM_CHANGED, vimKeys());
+}
+
+/** The key map a Settings change asks for: a key rebound, or the defaults back; null for any other setting. */
+function keyMapChange(key: unknown, value: unknown): KeyMap | null {
+  const row = (Object.keys(KEY_ROWS) as (keyof typeof KEY_ROWS)[]).find((k) => k === key);
+  // Writing the older map in use over a file that can't be read would lose the edit in it; Reset is meant to.
+  if (row && keysBroken)
+    throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${keysBroken}`);
+  if (row) return rebind(keyMap, row, value);
+  return key === "resetKeys" ? DEFAULT_KEY_MAP : null;
+}
+
 /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
 async function followKeyMap(): Promise<void> {
   await loadKeyMap();
   try {
     watchKeyMap(
       keysFile(),
-      () => void loadKeyMap().then(() => win?.webContents.send(VIM_CHANGED, vimKeys())),
+      () =>
+        void loadKeyMap().then(() => {
+          win?.webContents.send(VIM_CHANGED, vimKeys());
+          return pushSettings();
+        }),
       (err) => log.error("watching the key map", err),
     );
   } catch (err) {
@@ -1589,12 +1624,14 @@ async function settingsSnapshot(): Promise<SettingsSnapshot> {
     return { error: err instanceof Error ? err.message : String(err) };
   });
   const home = app.getPath("home");
-  const file = settingsFile();
+  const tilde = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
   return {
     ...settings,
     claude,
-    file: file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file,
+    file: tilde(settingsFile()),
     launchAtLogin: launchAtLogin(),
+    keyMap,
+    keysFile: tilde(keysFile()),
   };
 }
 
@@ -1665,6 +1702,15 @@ function serveSettings(): void {
       return projectsWithOverrides();
     });
   });
+  ipcMain.handle("settings:open-keys", async (e) => {
+    if (!fromSettings(e)) throw new Error("settings:open-keys is only for the Settings window");
+    // The system opens only a file that is there: the first Open writes the keys as they are, in turn with Change.
+    await inTurn(async () => {
+      if (!existsSync(keysFile())) await writeKeyMap(keysFile(), keyMap);
+    });
+    const failed = await shell.openPath(keysFile());
+    if (failed) throw new Error(`Couldn't open ${keysFile()}: ${failed}`);
+  });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
     return settingsSnapshot();
@@ -1684,8 +1730,10 @@ function serveSettings(): void {
     const claude = claudeChangeOf(key, value);
     return inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
+      const keys = keyMapChange(key, value);
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
       else if (key === "launchAtLogin") await setLaunchAtLogin(value);
+      else if (keys) await saveKeyMap(keys);
       else if (key === "neverRead") await saveSettings(neverReadChange(value, syncedPulls(), settings.neverRead));
       else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
