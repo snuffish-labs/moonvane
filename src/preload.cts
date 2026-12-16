@@ -53,6 +53,23 @@ const bridge: KladlerBridge = {
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
+  onUsageWarning(fn, onError) {
+    // The first reply is stale once a change has come, and unwanted once the caller has unsubscribed.
+    let current = true;
+    const listener = (_e: unknown, percent: number | null) => {
+      current = false;
+      fn(percent);
+    };
+    ipcRenderer.on("usage:warning-changed", listener);
+    ipcRenderer.invoke("usage:warning").then(
+      (percent: number | null) => current && fn(percent),
+      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+    );
+    return () => {
+      current = false;
+      ipcRenderer.off("usage:warning-changed", listener);
+    };
+  },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),

@@ -369,6 +369,7 @@ function WindowSample() {
           <UsageMeters
             sessions={usageSample}
             now={HOME_NOW}
+            warnAt={80}
             spendByDay={() =>
               Promise.resolve([
                 { day: "2026-12-16", usd: 4.29 },

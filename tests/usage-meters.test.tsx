@@ -33,7 +33,7 @@ describe("UsageMeters", () => {
       { id: "2", name: "shop", usage: spent(1.25, 5) },
       { id: "3", name: "idle", usage: EMPTY_USAGE },
     ];
-    render(<UsageMeters sessions={sessions} now={NOW} spendByDay={noDays} />);
+    render(<UsageMeters sessions={sessions} now={NOW} spendByDay={noDays} warnAt={null} />);
     const trigger = screen.getByRole("button", { name: /^Usage and limits/ });
     expect(trigger.textContent).toBe("Usage and limits:5h 42% wk — ");
     fireEvent.click(trigger);
@@ -45,10 +45,31 @@ describe("UsageMeters", () => {
   });
 
   it("says when no plan limits have been reported and no turns have run", () => {
-    render(<UsageMeters sessions={[{ id: "1", name: "a", usage: EMPTY_USAGE }]} now={NOW} spendByDay={noDays} />);
+    render(
+      <UsageMeters
+        sessions={[{ id: "1", name: "a", usage: EMPTY_USAGE }]}
+        now={NOW}
+        spendByDay={noDays}
+        warnAt={null}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
     expect(screen.getByText(/No plan limits reported yet/)).toBeTruthy();
     expect(screen.getByText("No turns yet.")).toBeTruthy();
+  });
+});
+
+describe("UsageMeters warning level", () => {
+  it("turns a meter amber at the level from Settings, and says where to change it", () => {
+    const usage = spent(1, 1, [{ window: "five_hour", utilization: 85, resetsAt: inHours(1), status: "allowed" }]);
+    render(<UsageMeters sessions={[{ id: "1", name: "a", usage }]} now={NOW} spendByDay={noDays} warnAt={80} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
+    expect(screen.getByRole("meter", { name: "5-hour limit used" }).dataset.status).toBe("allowed_warning");
+    expect(screen.getByText("Warns at 80%. Change it in Settings, Needs you & alerts.")).toBeTruthy();
+    cleanup();
+    render(<UsageMeters sessions={[{ id: "1", name: "a", usage }]} now={NOW} spendByDay={noDays} warnAt={null} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
+    expect(screen.getByRole("meter", { name: "5-hour limit used" }).dataset.status).toBe("allowed");
   });
 });
 
@@ -64,7 +85,7 @@ describe("UsageMeters by day", () => {
         { day: day(0), usd: 4.29 },
         { day: day(1), usd: 11.8 },
       ]);
-    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} />);
+    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} warnAt={null} />);
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
     expect(await screen.findByText("Today")).toBeTruthy();
     expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["Today≈$4.29", "Yesterday≈$11.80"]);
@@ -72,7 +93,7 @@ describe("UsageMeters by day", () => {
 
   it("says why the spend by day can't be shown", async () => {
     const spendByDay = () => Promise.reject(new Error("spend.json is not a map of day to dollars"));
-    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} />);
+    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} warnAt={null} />);
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the spend by day: spend.json is not a map of day to dollars",

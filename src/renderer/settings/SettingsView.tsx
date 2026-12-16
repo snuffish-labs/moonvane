@@ -5,6 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
+import { USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -122,6 +123,20 @@ const SECTIONS: Section[] = [
           },
         ],
       },
+      {
+        title: "Usage",
+        rows: [
+          {
+            key: "usageWarning",
+            label: "Warn about usage at",
+            note: "The footer's 5-hour and weekly meters turn amber past this. Your plan's own warning shows either way.",
+            options: [
+              { value: "off", label: "Off" },
+              ...USAGE_WARNINGS.map((n) => ({ value: String(n), label: `${n}%` })),
+            ],
+          },
+        ],
+      },
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
@@ -154,6 +169,7 @@ const NOT_SET = "";
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
+  if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };
 }

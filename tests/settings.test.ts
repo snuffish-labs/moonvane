@@ -18,10 +18,11 @@ describe("Klådler's settings", () => {
       theme: "latte" as const,
       trustedFolders: { "/work/a": "ab12" },
       systemJump: false,
+      usageWarning: null,
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true\n}\n',
+      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -39,6 +40,7 @@ describe("Klådler's settings", () => {
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
+      ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
       ['{"statusRing":0}', /"statusRing" is not true or false/],
     ] as const) {
@@ -51,6 +53,9 @@ describe("Klådler's settings", () => {
     const now = { ...DEFAULT_SETTINGS, trustedFolders: { "/work/a": "ab", "/work/b": "cd" } };
     expect(changeOf("theme", "mocha", now)).toEqual({ theme: "mocha" });
     expect(() => changeOf("theme", "dark", now)).toThrow(/must be one of/);
+    expect(changeOf("usageWarning", "90", now)).toEqual({ usageWarning: 90 });
+    expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
+    expect(() => changeOf("usageWarning", "75", now)).toThrow(/usage warning must be off or one of/);
     expect(changeOf("systemJump", "off", now)).toEqual({ systemJump: false });
     expect(changeOf("systemJump", "on", now)).toEqual({ systemJump: true });
     expect(() => changeOf("systemJump", false, now)).toThrow("systemJump must be on or off, not false");

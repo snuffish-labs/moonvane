@@ -7,6 +7,9 @@ import { SWITCHES, type Switch } from "./switches.js";
 export const THEMES = ["system", "mocha", "latte"] as const;
 export type Theme = (typeof THEMES)[number];
 
+/** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
+export const USAGE_WARNINGS = [50, 80, 90] as const;
+
 export type Settings = {
   /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
   theme: Theme;
@@ -15,6 +18,8 @@ export type Settings = {
    * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
    */
   trustedFolders: Record<string, string>;
+  /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
+  usageWarning: number | null;
 } & Record<Switch, boolean>;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   dockBadge: true,
   statusRing: true,
+  usageWarning: 80,
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
@@ -38,14 +44,19 @@ export async function readSettings(file: string): Promise<Settings> {
   const data: unknown = JSON.parse(text);
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
   const read = data as Record<string, unknown>;
-  const { theme = DEFAULT_SETTINGS.theme, trustedFolders = {} } = read;
+  const { theme = DEFAULT_SETTINGS.theme, trustedFolders = {}, usageWarning = DEFAULT_SETTINGS.usageWarning } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
     const value = read[key] ?? DEFAULT_SETTINGS[key];
     if (typeof value !== "boolean") throw new Error(`${file}: "${key}" is not true or false`);
     switches[key] = value;
   }
-  return { ...switches, theme: themeOf(theme), trustedFolders: trustedFoldersOf(trustedFolders, file) };
+  return {
+    ...switches,
+    theme: themeOf(theme),
+    trustedFolders: trustedFoldersOf(trustedFolders, file),
+    usageWarning: usageWarningOf(usageWarning),
+  };
 }
 
 /** Replaces the file in one step, so a crash mid-write leaves the old settings, not half a file. */
@@ -67,6 +78,8 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
     if (value !== "on" && value !== "off") throw new Error(`${on} must be on or off, not ${String(value)}`);
     return { [on]: value === "on" };
   }
+  // The Settings row's values are text, "off" or a percentage.
+  if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "forgetFolder") {
     if (typeof value !== "string" || !(value in now.trustedFolders)) {
       throw new Error(`${String(value)} is not a remembered folder`);
@@ -95,5 +108,12 @@ function trustedFoldersOf(value: unknown, file: string): Record<string, string> 
 function themeOf(value: unknown): Theme {
   const known = THEMES.find((t) => t === value);
   if (!known) throw new Error(`The theme must be one of ${THEMES.join(", ")}`);
+  return known;
+}
+
+function usageWarningOf(value: unknown): number | null {
+  if (value === null) return null;
+  const known = USAGE_WARNINGS.find((n) => n === value);
+  if (known === undefined) throw new Error(`The usage warning must be off or one of ${USAGE_WARNINGS.join(", ")}%`);
   return known;
 }

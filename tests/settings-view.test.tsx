@@ -46,6 +46,17 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
   });
 
+  it("sets the usage warning under Needs you & alerts, Off included", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("80%")).toEqual([true]);
+    // The Usage group's Off comes after the three switches' Offs.
+    fireEvent.click(screen.getAllByText("Off")[3] as HTMLElement);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
+    fireEvent.click(screen.getByText("90%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
+  });
+
   it("shows why a change was refused", async () => {
     view(vi.fn(async () => Promise.reject(new Error("disk full"))));
     fireEvent.click(screen.getByText("Mocha"));
