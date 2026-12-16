@@ -272,6 +272,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       status ring, each on or off.
     - ✓ **S5c.** Advanced: Reveal logs and Copy diagnostics, as Help's menu has them. Ports, export and import, flags
       and Reset wait for a need.
+    - ✓ **S5d.** Projects: the folders Claude Code worked in, newest first, each with the model and mode it sets for
+      itself and the file that sets them, found by the search.
+    - **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.

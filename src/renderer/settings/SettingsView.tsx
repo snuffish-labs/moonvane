@@ -4,12 +4,13 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
-import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
+import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
+import { ageOf, shortPath } from "../window/sessions.js";
 
 /** `null` is "not set": Claude Code's own default. */
 type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
@@ -17,7 +18,7 @@ type Row = { key: SettingKey; label: string; note: string; options: { value: str
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
  * `advanced`: the section shows the troubleshooting actions.
- * `accounts`: the section is the Azure DevOps sign-in.
+ * `accounts`: the section is the Azure DevOps sign-in. `projects`: the section lists the folders Claude Code worked in.
  */
 type Section = {
   id: string;
@@ -27,6 +28,7 @@ type Section = {
   keys?: boolean;
   advanced?: boolean;
   accounts?: boolean;
+  projects?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -165,6 +167,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
+  { id: "projects", title: "Projects", projects: true, groups: [] },
   {
     id: "keyboard",
     title: "Keyboard",
@@ -207,6 +210,17 @@ const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
 
+/** The projects, or why they can't be listed; null while main reads them. */
+type Projects = Project[] | { error: string } | null;
+
+/** Projects whose name or path match a search: all of them without one. */
+const projectsFor = (projects: Projects, query: string): Projects =>
+  projects && !("error" in projects)
+    ? projects.filter((p) => `${p.name} ${p.path}`.toLowerCase().includes(query))
+    : projects;
+
+const anyProject = (projects: Projects) => Array.isArray(projects) && projects.length > 0;
+
 type Props = {
   settings: SettingsSnapshot;
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
@@ -215,6 +229,7 @@ type Props = {
   onAction: (action: Action) => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
+  projects: Projects;
   mac: boolean;
   /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
   find: string;
@@ -244,6 +259,7 @@ export function SettingsView({
   onForgetFolder,
   onAction,
   accounts,
+  projects,
   mac,
   find,
 }: Props) {
@@ -279,7 +295,8 @@ export function SettingsView({
             (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
             (s.keys && findShortcuts(keys, q).length > 0) ||
             (s.advanced && actionsFor(q).length > 0) ||
-            (s.accounts && ACCOUNT_WORDS.includes(q)),
+            (s.accounts && ACCOUNT_WORDS.includes(q)) ||
+            (s.projects && anyProject(projectsFor(projects, q))),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
@@ -336,7 +353,7 @@ export function SettingsView({
           <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              {!s.advanced && (
+              {!s.advanced && !s.projects && (
                 <span className="kd-settings-saved">
                   {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : "Saved as you change"}
                 </span>
@@ -365,6 +382,7 @@ export function SettingsView({
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
             {s.accounts && accounts}
+            {s.projects && <ProjectList projects={projectsFor(projects, q)} />}
           </section>
         ))}
       </main>
@@ -471,6 +489,72 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
             <Button variant="secondary" aria-label={`Forget ${cwd}`} onClick={() => onForget(cwd)}>
               Forget
             </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** An option's label in the Sessions rows, for a value a project sets; a value Klådler doesn't offer shows as is. */
+function optionLabel(key: "model" | "defaultMode", value: string): string {
+  const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
+  return row?.options.find((o) => o.value === value)?.label ?? value;
+}
+
+function Overrides({ overrides }: { overrides: Project["overrides"] }) {
+  if ("error" in overrides) {
+    return <span className="kd-settings-note kd-settings-error">Can't read its settings: {overrides.error}</span>;
+  }
+  const set = (["model", "defaultMode"] as const).flatMap((key) => {
+    const o = overrides[key];
+    return o ? [{ key, ...o }] : [];
+  });
+  if (set.length === 0) return <span className="kd-settings-note">Uses your defaults</span>;
+  return set.map((o) => (
+    <span key={o.key} className="kd-settings-note">
+      {optionLabel(o.key, o.value)} in <code className="kd-settings-file">{`.claude/${o.file}`}</code>
+    </span>
+  ));
+}
+
+function usedText(ms: number): string {
+  const age = ageOf(Math.max(0, ms));
+  return age === "now" ? "used just now" : `used ${age} ago`;
+}
+
+function ProjectList({ projects }: { projects: Projects }) {
+  const now = Date.now();
+  if (projects === null) return <p className="kd-settings-note">Reading your projects…</p>;
+  if ("error" in projects) {
+    return <p className="kd-settings-note kd-settings-error">Can't list your projects: {projects.error}</p>;
+  }
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Projects · {projects.length}</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <span className="kd-settings-note">
+            The folders Claude Code worked in. A model or mode a project sets for itself wins over your defaults in its
+            sessions.
+          </span>
+        </div>
+        {projects.length === 0 && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">No project yet. A session's folder shows here once it starts.</span>
+          </div>
+        )}
+        {projects.map((p) => (
+          <div key={p.path} className="kd-settings-row">
+            <div className="kd-settings-text">
+              <span className="kd-settings-label">{p.name}</span>
+              <span className="kd-settings-note">
+                {shortPath(p.path)} · {usedText(now - p.lastUsed)}
+              </span>
+            </div>
+            <div className="kd-settings-overrides">
+              <Overrides overrides={p.overrides} />
+            </div>
           </div>
         ))}
       </div>

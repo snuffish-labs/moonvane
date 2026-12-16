@@ -266,6 +266,10 @@ describe("the built app", () => {
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
+    // Projects reads Claude Code's history in main, for the Settings window only.
+    await expect(page.evaluate("kladler.settings.projects()")).rejects.toThrow(/only for the Settings window/);
+    await settings.getByRole("button", { name: "Projects" }).click();
+    await settings.getByText(/^Projects · \d+$/).waitFor();
     // Keyboard › off lets go of ⌥⌘J for other apps; on takes it back.
     const held = () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"));
     await settings.getByRole("button", { name: "Keyboard" }).click();

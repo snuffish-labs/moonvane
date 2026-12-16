@@ -2,7 +2,13 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "../src/claude-settings.js";
+import {
+  claudeChangeOf,
+  readClaudeDefaults,
+  readDefaultMode,
+  readProjectOverrides,
+  writeClaudeDefault,
+} from "../src/claude-settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "claude-settings-")), ".claude", "settings.json");
 const home = () => mkdtempSync(join(tmpdir(), "claude-settings-"));
@@ -104,5 +110,29 @@ describe("the mode a session starts in", () => {
       JSON.stringify({ permissions: { defaultMode: "auto" } }),
     );
     expect(await readDefaultMode(user, project)).toBe("auto");
+  });
+});
+
+describe("a project's own settings", () => {
+  it("take each of model and mode from its local file first, then its shared one, saying which", async () => {
+    const project = home();
+    expect(await readProjectOverrides(project)).toEqual({ model: null, defaultMode: null });
+    mkdirSync(join(project, ".claude"));
+    writeFileSync(
+      join(project, ".claude", "settings.json"),
+      JSON.stringify({ model: "sonnet", permissions: { defaultMode: "plan" } }),
+    );
+    writeFileSync(join(project, ".claude", "settings.local.json"), JSON.stringify({ model: "opus" }));
+    expect(await readProjectOverrides(project)).toEqual({
+      model: { value: "opus", file: "settings.local.json" },
+      defaultMode: { value: "plan", file: "settings.json" },
+    });
+  });
+
+  it("refuse a file Claude Code couldn't read either", async () => {
+    const project = home();
+    mkdirSync(join(project, ".claude"));
+    writeFileSync(join(project, ".claude", "settings.local.json"), "{ not json");
+    await expect(readProjectOverrides(project)).rejects.toThrow("settings.local.json");
   });
 });

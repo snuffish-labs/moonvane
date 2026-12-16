@@ -191,3 +191,14 @@ dl.kd-settings-rows {
   margin: 0;
   color: var(--fg-2);
 }
+/* Projects: what a project sets for itself, at the row's end, each with the file it is in. */
+.kd-settings-overrides {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-half);
+}
+.kd-settings-file {
+  font-family: var(--font-mono);
+}

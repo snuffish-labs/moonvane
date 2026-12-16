@@ -37,7 +37,13 @@ import {
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
-import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
+import {
+  claudeChangeOf,
+  readClaudeDefaults,
+  readDefaultMode,
+  readProjectOverrides,
+  writeClaudeDefault,
+} from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff } from "./devops-diff.js";
 import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
@@ -52,6 +58,7 @@ import type {
   PastDecision,
   PastScreen,
   PastSession,
+  Project,
   SettingsSnapshot,
 } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
@@ -1039,6 +1046,23 @@ async function pushSettings(): Promise<void> {
   settingsWin?.webContents.send("settings:changed", await settingsSnapshot());
 }
 
+/** How many projects Settings › Projects lists. */
+const PROJECTS = 30;
+
+/** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
+async function projectsWithOverrides(): Promise<Project[]> {
+  const folders = recentFolders(await listHistory(), existsSync, PROJECTS);
+  return Promise.all(
+    folders.map(async (f) => ({
+      ...f,
+      overrides: await readProjectOverrides(f.path).catch((err: unknown) => {
+        log.error(`reading ${f.path}'s Claude Code settings`, err);
+        return { error: err instanceof Error ? err.message : String(err) };
+      }),
+    })),
+  );
+}
+
 function serveSettings(): void {
   ipcMain.handle("settings:reveal-logs", (e) => {
     if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
@@ -1047,6 +1071,10 @@ function serveSettings(): void {
   ipcMain.handle("settings:copy-diagnostics", (e) => {
     if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");
     return writeDiagnostics();
+  });
+  ipcMain.handle("settings:projects", async (e) => {
+    if (!fromSettings(e)) throw new Error("settings:projects is only for the Settings window");
+    return projectsWithOverrides();
   });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");

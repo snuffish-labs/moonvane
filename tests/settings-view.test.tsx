@@ -2,7 +2,7 @@
 import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SettingsSnapshot } from "../src/ipc.js";
+import type { Project, SettingsSnapshot } from "../src/ipc.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 import { DEFAULT_SETTINGS } from "../src/settings.js";
 
@@ -21,6 +21,7 @@ function view(
   onForgetFolder = vi.fn(async () => undefined),
   onAction = vi.fn(async (_action: string) => undefined),
   find = "",
+  projects: Project[] | { error: string } | null = [],
 ) {
   render(
     <SettingsView
@@ -30,6 +31,7 @@ function view(
       onForgetFolder={onForgetFolder}
       onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
+      projects={projects}
       mac
       find={find}
     />,
@@ -224,5 +226,52 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
     expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+  });
+
+  it("lists the projects under Projects with what each sets for itself, and finds them by name or path", () => {
+    const now = Date.now();
+    const projects: Project[] = [
+      {
+        path: "/home/me/shop-api",
+        name: "shop-api",
+        lastUsed: now,
+        overrides: {
+          model: { value: "opus", file: "settings.local.json" },
+          defaultMode: { value: "plan", file: "settings.json" },
+        },
+      },
+      {
+        path: "/home/me/web",
+        name: "web",
+        lastUsed: now - 3 * 3_600_000,
+        overrides: { model: null, defaultMode: null },
+      },
+      {
+        path: "/home/me/broken",
+        name: "broken",
+        lastUsed: now,
+        overrides: { error: "settings.json is not an object" },
+      },
+    ];
+    view(undefined, snapshot, undefined, undefined, undefined, "", projects);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.getByText("Projects · 3")).toBeTruthy();
+    expect(screen.getByText("~/shop-api · used just now")).toBeTruthy();
+    const said = (text: string) => screen.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
+    expect(said("Opus in .claude/settings.local.json")).toBeTruthy();
+    expect(said("Plan only in .claude/settings.json")).toBeTruthy();
+    expect(screen.getByText("~/web · used 3h ago")).toBeTruthy();
+    expect(screen.getByText("Uses your defaults")).toBeTruthy();
+    expect(screen.getByText("Can't read its settings: settings.json is not an object")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "me/web" } });
+    expect(screen.getByText("Projects · 1")).toBeTruthy();
+    expect(screen.queryByText("shop-api")).toBeNull();
+  });
+
+  it("says why the projects can't be listed", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "", { error: "history is unreadable" });
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.getByText("Can't list your projects: history is unreadable")).toBeTruthy();
   });
 });
