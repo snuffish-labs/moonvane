@@ -42,11 +42,37 @@ const outline = {
 describe("handoffChecks", () => {
   it("reads the branch, the last commit and the session's context from a real repository", async () => {
     const cwd = repo();
-    expect(await handoffChecks(cwd, transcript)).toEqual({
+    expect(await handoffChecks(cwd, transcript, null)).toEqual({
       branch: "checkout/payments",
       commit: git(cwd, "rev-parse", "--short", "HEAD"),
       uncommitted: 0,
       tokens: 601_500,
+      tests: null,
+      pull: null,
+    });
+  });
+
+  it("adds the session's last test run and the pull request from its branch", async () => {
+    const cwd = repo();
+    git(cwd, "remote", "add", "origin", "https://dev.azure.com/acme/shop/_git/web");
+    const at = "2026-12-16T10:00:00.000Z";
+    const test = [
+      {
+        type: "assistant",
+        timestamp: at,
+        message: { content: [{ type: "tool_use", id: "a", name: "Bash", input: { command: "npm test" } }] },
+      },
+      {
+        type: "user",
+        timestamp: at,
+        message: { content: [{ type: "tool_result", tool_use_id: "a", content: "Tests  212 passed (212)" }] },
+      },
+    ]
+      .map((r) => JSON.stringify(r))
+      .join("\n");
+    expect(await handoffChecks(cwd, test, [])).toMatchObject({
+      tests: { command: "npm test", passed: true, count: 212, at: Date.parse(at) },
+      pull: "none",
     });
   });
 
@@ -55,12 +81,12 @@ describe("handoffChecks", () => {
     git(cwd, "checkout", "-q", "--detach");
     writeFileSync(join(cwd, "a.txt"), "changed\n");
     writeFileSync(join(cwd, "new.txt"), "new\n");
-    expect(await handoffChecks(cwd, "")).toMatchObject({ branch: null, uncommitted: 2, tokens: null });
+    expect(await handoffChecks(cwd, "", null)).toMatchObject({ branch: null, uncommitted: 2, tokens: null });
   });
 });
 
 describe("saveHandoff", () => {
-  const checks = { branch: "main", commit: "a41c9e2", uncommitted: 0, tokens: 1000 };
+  const checks = { branch: "main", commit: "a41c9e2", uncommitted: 0, tokens: 1000, tests: null, pull: null };
 
   it("saves each handoff after the last in the repository's docs/handoffs, and reads it back", async () => {
     const cwd = repo();
@@ -95,7 +121,7 @@ describe("saveHandoff", () => {
 
 describe("editHandoff", () => {
   it("saves the edited outline over the file and keeps its title, phases and Klådler's checks", async () => {
-    const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000 };
+    const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000, tests: null, pull: null };
     const saved = await saveHandoff(repo(), "Checkout rewrite", outline, checks);
     const edited = { ...outline, next: ["Cart summary", "Payment step"], questions: ["Apple Pay in phase 3?"] };
     const back = await editHandoff(saved.file, edited);
