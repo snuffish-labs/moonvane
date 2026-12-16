@@ -2,7 +2,7 @@
 // (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
 // chat slot (0d4c2c2).
 
-import type { CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import "../ui/fonts.js";
@@ -17,6 +17,7 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
@@ -51,6 +52,37 @@ function useQueue(): readonly Waiting[] {
   return queue;
 }
 
+/**
+ * The ⌘N sheet, mounted only while open so each open starts blank, with the recent folders read when it opens. Its
+ * start resolves once the session runs; the window then shows it and sends the first message.
+ */
+function NewSession(props: {
+  onClose: () => void;
+  onStarted: (id: string, firstMessage: string) => void;
+  onError: (message: string) => void;
+}) {
+  const { onClose, onStarted, onError } = props;
+  const [recent, setRecent] = useState<RecentFolder[]>([]);
+  useEffect(() => {
+    bridge()
+      .recentFolders()
+      .then(setRecent, (err: unknown) => onError(`Couldn't read recent folders: ${errorText(err)}`));
+  }, [onError]);
+  return (
+    <NewSessionSheet
+      open
+      recent={recent}
+      pickFolder={bridge().pickFolder}
+      onStart={async (cwd, firstMessage, mode) => {
+        onStarted(await (mode ? bridge().start(cwd, mode) : bridge().start(cwd)), firstMessage);
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [picked, setPicked] = useState<string | null>(null);
@@ -61,6 +93,9 @@ function App({ views }: { views: SessionViews }) {
   const [reviewing, setReviewing] = useState(false);
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
+  const [notice, setNotice] = useState<string | null>(null);
   const session = selected === NEEDS_YOU ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
@@ -102,9 +137,13 @@ function App({ views }: { views: SessionViews }) {
       selected={selected}
       onSelect={setPicked}
       onNext={next}
+      onNew={() => {
+        setNotice(null);
+        setStarting(true);
+      }}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
-      footer={[footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
@@ -129,6 +168,22 @@ function App({ views }: { views: SessionViews }) {
             send={(text) => views.send(session, text)}
           />
         </div>
+      )}
+      {starting && (
+        <NewSession
+          onClose={() => setStarting(false)}
+          onError={setNotice}
+          onStarted={(id, firstMessage) => {
+            setStarting(false);
+            setPicked(id);
+            // The session runs, so a failure here is the message's, not the start's: it goes to the footer.
+            try {
+              if (firstMessage) views.send(id, firstMessage);
+            } catch (err) {
+              setNotice(`The first message wasn't sent: ${errorText(err)}`);
+            }
+          }}
+        />
       )}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
