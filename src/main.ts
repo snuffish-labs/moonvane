@@ -1033,7 +1033,7 @@ app.on("browser-window-created", (_, w) => {
   reduceMotion(w.webContents);
 });
 
-/** The style each window got for Settings' Density and Code font (its key once inserted), to take out at a change. */
+/** The style each window got for Settings' Density, Code font and Accent (its key once inserted), to take out at a change. */
 const lookStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
 
 /** Chained per window, so a quick change and change back never leaves the first insert behind. */
@@ -1046,7 +1046,7 @@ function applyLook(contents: Electron.WebContents): void {
       return css ? contents.insertCSS(css) : null;
     })
     .catch((err: unknown) => {
-      log.error("setting the density and code font", err);
+      log.error("setting the density, code font and accent", err);
       return null;
     });
   lookStyles.set(contents, next);
@@ -1222,12 +1222,12 @@ function followReadSettings(): void {
   else firstReads.stop();
 }
 
-/** The settings every window shows alike: text size, reduced motion, density and code font. */
+/** The settings every window shows alike: text size, reduced motion, density, code font and accent. */
 function applyToWindows(change: Partial<Settings>): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
     if (change.reduceMotion) reduceMotion(w.webContents);
-    if (change.density || change.codeFont) applyLook(w.webContents);
+    if (change.density || change.codeFont || change.accent) applyLook(w.webContents);
   }
 }
 
