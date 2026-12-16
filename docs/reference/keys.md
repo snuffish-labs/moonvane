@@ -24,8 +24,8 @@ In the session view, Z maximizes the screen.
 you type, best first, each with its ⌘ key. It matches as the palette does ([decision 0018](../decisions/0018-fuzzy-search.md)),
 so `ny` finds `needs-you`. `session` and a session's name, or letters from it, goes to that session, and the rest are
 the palette's commands (`settings`, `search`, `send-feedback`, `theme`, `messages` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
-and Esc closes; when nothing runs, the line says why. The picked row stays in sight as ↑ and ↓ move past the rows that
-fit, and stays picked while what you type still matches it.
+and Esc closes; when nothing runs, the line says why. Typing picks the best match. The picked row stays in sight as ↑ and
+↓ move past the rows that fit, and stays picked while sessions come and go under it.
 
 Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and G do nothing, and the mode chip goes;
 the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Hint letters hands labels out from the home row

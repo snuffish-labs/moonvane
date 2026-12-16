@@ -98,13 +98,13 @@ export function useCommandLine(on: boolean): [boolean, () => void, () => void] {
   return [open, show, close];
 }
 
-/** The row id the line's aria-activedescendant names. */
-const rowId = (r: Completion) => `kd-cmd-${r.fill.replace(/\W+/g, "-")}`;
+/** The id of the row at `index`, which the line's aria-activedescendant names; by place, as two fills may differ only in punctuation. */
+const rowId = (index: number) => `kd-cmd-${index}`;
 
 /**
- * The line in the status bar and its completions above it; ↵ runs, Tab completes, ↑ and ↓ pick, Esc closes. The
- * picked row stays picked, and in sight, while typing keeps it among the matches; else the best match is. With
- * `wrap` (Settings › Vim's Wrap at the ends), ↑ and ↓ go round the ends.
+ * The line in the status bar and its completions above it; ↵ runs, Tab completes, ↑ and ↓ pick, Esc closes. Typing
+ * picks the best match; a row picked with ↑ or ↓ stays picked, and in sight, while the list changes under it (sessions
+ * come and go). With `wrap` (Settings › Vim's Wrap at the ends), ↑ and ↓ go round the ends.
  */
 export function CommandLine(props: {
   commands: readonly LineCommand[];
@@ -118,14 +118,15 @@ export function CommandLine(props: {
   const [error, setError] = useState<string | null>(null);
   const rows = complete(commands, sessions, text);
   const picked = rows.find((r) => r.fill === chosen) ?? rows[0];
-  useActiveInView(picked && rowId(picked), rows.map((r) => r.fill).join("\n"));
+  const at = picked ? rows.indexOf(picked) : -1;
+  useActiveInView(picked && rowId(at), rows.map((r) => r.fill).join("\n"));
   const type = (next: string) => {
     setText(next);
+    setChosen(null);
     setError(null);
   };
   const fill = (r: Completion) => type(r.fill === "session" ? "session " : r.fill);
   const move = (step: -1 | 1) => {
-    const at = picked ? rows.indexOf(picked) : -1;
     const to = at + step;
     const next = wrap ? (to + rows.length) % rows.length : Math.max(0, Math.min(to, rows.length - 1));
     setChosen(rows[next]?.fill ?? null);
@@ -161,11 +162,11 @@ export function CommandLine(props: {
           aria-label="Commands"
           onMouseDown={(e) => e.preventDefault()}
         >
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: Tab, ↑ ↓ and ↵ are handled on the line that owns this list.
             <div
               key={r.fill}
-              id={rowId(r)}
+              id={rowId(i)}
               className="kd-cmd-row"
               role="option"
               tabIndex={-1}
@@ -187,7 +188,7 @@ export function CommandLine(props: {
           aria-label="Command"
           aria-expanded={rows.length > 0}
           aria-controls="kd-cmd-list"
-          aria-activedescendant={picked ? rowId(picked) : undefined}
+          aria-activedescendant={picked ? rowId(at) : undefined}
           // biome-ignore lint/a11y/noAutofocus: the line opens on : to be typed in, as the palette's search does.
           autoFocus
           spellCheck={false}

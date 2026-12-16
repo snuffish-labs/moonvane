@@ -828,12 +828,13 @@ describe("hints", () => {
 });
 
 describe("the command line", () => {
+  const SESSIONS = [entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")];
   function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
     const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
-    render(
+    const win = (sessions: SessionEntry[]) => (
       <Window
         mac={true}
-        sessions={[entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")]}
+        sessions={sessions}
         waiting={0}
         pulls={0}
         review={null}
@@ -857,9 +858,10 @@ describe("the command line", () => {
         {...props}
       >
         {view}
-      </Window>,
+      </Window>
     );
-    return props;
+    const { rerender } = render(win(SESSIONS));
+    return { ...props, sessionsNow: (sessions: SessionEntry[]) => rerender(win(sessions)) };
   }
   const line = () => screen.queryByRole("combobox", { name: "Command" });
   const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
@@ -890,12 +892,12 @@ describe("the command line", () => {
     ]);
   });
 
-  it("keeps the picked row in sight and picked while typing keeps it a match, and wraps with Wrap at the ends", () => {
+  it("keeps the picked row in sight, and picked while the list changes under it, and wraps with Wrap at the ends", () => {
     const seen: string[] = [];
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
       seen.push(this.id);
     });
-    lineWin(undefined, { ...VIM, listWrap: true });
+    const win = lineWin(undefined, { ...VIM, listWrap: true });
     fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
     const picked = () => screen.getByRole("option", { selected: true });
     const shown = () => [
@@ -911,15 +913,19 @@ describe("the command line", () => {
     expect(picked()).toBe(screen.getAllByRole("option")[0]);
     key("ArrowUp");
     expect(picked()).toBe(screen.getAllByRole("option").at(-1));
-    typeLine("se");
+    // Typing picks the best match, so ↵ runs what the text narrowed to.
+    typeLine("session ");
     key("ArrowDown");
-    expect(shown()).toEqual([":settings", picked().id]);
-    // Still a match: still picked, and scrolled to where the narrower list put it.
-    typeLine("set");
-    expect([shown(), seen.at(-1)]).toEqual([[":settings", picked().id], picked().id]);
+    expect(shown()).toEqual([":session kladler", picked().id]);
+    typeLine("session k");
+    expect(shown()[0]).toBe(":session kladler-old");
+    key("ArrowDown");
+    // A session that comes along moves the picked row down; it stays picked, and in sight.
+    win.sessionsNow([entry("d", "kladler-new"), ...SESSIONS]);
+    expect([shown(), seen.at(-1)]).toEqual([[":session kladler", picked().id], picked().id]);
     // Gone: the best match is picked.
-    typeLine("sea");
-    expect(shown()[0]).toBe(":search");
+    win.sessionsNow(SESSIONS.filter((s) => s.id !== "a"));
+    expect(shown()[0]).toBe(":session kladler-old");
     scrolled.mockRestore();
   });
 
