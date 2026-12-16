@@ -12,7 +12,9 @@ goes; this page says how it reads.
   unknown or untested, say so in so many words: "not yet checked".
 - **No em-dashes or arrow chains.** Use a full stop, a comma or a colon. Write "main forks the host, which posts
   `ready`", not "main → host → ready".
-- **No filler.** Leave out "simply", "just", "easily", "basically", "note that", "it is worth noting" and "please".
+- **No filler.** Leave out `simply`, `easily`, `basically`, `note that`, `it is worth noting`, `please`, and `just`
+  where it only softens ("just run it"). `npm run lint:docs` catches all but `just`, and em-dashes too; words in
+  backticks or code blocks are left alone.
 - **Name people and dates when a choice was theirs.** "Snuffish picked Mocka on 2026-12-15." Dates are always
   `YYYY-MM-DD`.
 
@@ -29,7 +31,8 @@ goes; this page says how it reads.
 ## Shape
 
 - **Headings** are in sentence case and say what the section holds: "Why main is a tab", not "Background".
-- **Lines** wrap at 120 characters. Tables and links that can't wrap may run longer.
+- **Lines** wrap at 120 characters in new pages. Tables and links that can't wrap may run longer. `DESIGN.md` and the
+  design base keep one paragraph per line, so lint doesn't check line length.
 - **Lists** are for things a reader scans or follows in order. Steps a reader must do in order are numbered; the
   rest are bullets. A bullet that starts with a bold phrase ends that phrase with a full stop.
 - **Tables** hold short facts, one per cell. When a cell needs more than a sentence or two, the detail gets its own

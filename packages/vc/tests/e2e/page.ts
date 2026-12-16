@@ -88,5 +88,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     onWorkingSpinner(fn) { fn("twinkle"); return () => {}; },
     pulls: { onChange(fn) { fn({ state: "signed-out" }); return () => {}; }, diff: async () => [], lines: async () => [], threads: async () => [] },
     spendByDay: async () => [],
+    // Help › Send feedback is main's menu; vc's tests never open it.
+    feedback: { onOpen() { return () => {}; }, send: async () => { throw new Error("vc's tests send no feedback"); } },
   };`);
 }

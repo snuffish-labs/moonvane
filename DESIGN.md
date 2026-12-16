@@ -31,7 +31,7 @@ vc's rules carry over unchanged. In short:
 ### Catppuccin primitives
 
 | Name | Mocha | Latte |
-|---|---|---|
+| --- | --- | --- |
 | crust | `#11111b` | `#dce0e8` |
 | mantle | `#181825` | `#e6e9ef` |
 | base | `#1e1e2e` | `#eff1f5` |
@@ -53,7 +53,7 @@ vc's rules carry over unchanged. In short:
 `-surface` variants are the state colour mixed into base (16% in Mocha, 12–14% in Latte).
 
 | Role | Mocha (dark) | Latte (light) | Use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--surface` | `#181825` mantle | `#e6e9ef` mantle | Window, rail, drawer, stage |
 | `--surface-raised` | `#1e1e2e` base | `#eff1f5` base | Cards, popovers, the pane, inputs |
 | `--surface-high` | `#313244` surface0 | `#dce0e8` crust | Selected row, hover. `--fg` and `--fg-2` text on it, never `--fg-3` |
@@ -87,7 +87,7 @@ Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--
 Mocha passes AA everywhere as published. These Latte colours are darkened in OKLCH, hue and chroma kept:
 
 | Catppuccin | Published | Used | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | subtext0 → `--fg-3` | `#6c6f85` | `#65687e` | 4.5:1 on mantle |
 | overlay1 → `--line-control` | `#8c8fa1` | `#828496` | 3:1 on mantle |
 | mauve → `--accent` | `#8839ef` | `#8737ed` | 4.5:1 on mantle (the primary fill keeps `#8839ef`) |
@@ -101,7 +101,7 @@ Mocha passes AA everywhere as published. These Latte colours are darkened in OKL
 ### Contrast (worst case over `--surface` and `--surface-raised`)
 
 | Pair | Mocha | Latte |
-|---|---|---|
+| --- | --- | --- |
 | `--fg` | 11.34 | 6.57 |
 | `--fg-2` | 9.26 | 5.14 |
 | `--fg-3` | 7.37 | 4.50 |
@@ -123,7 +123,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 - **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
 
 | Token | px | Leading | Use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--text-xs` | 11 | 1.4 | Key hints, meters, pill labels (the smallest size) |
 | `--text-sm` | 12 | 1.4 | Buttons, session names, tool lines |
 | `--text-base` | 13 | 1.5 | Body: chat, cards, pane |
@@ -152,7 +152,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 The one "needs me" mark. It appears at 12px in pills, 14px in session rows and question headers, and 16px in the menu bar. Each state is a different shape, so it reads without colour:
 
 | State | Shape | Colour |
-|---|---|---|
+| --- | --- | --- |
 | Idle | Hollow ring, 1.5px stroke | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
 | Working | The Spark, running the Twinkle spinner (below) | `--accent` |
@@ -165,7 +165,7 @@ Errors are not a ring: they are `✗` plus text. Waiting never animates, so anyt
 The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
 | Spinner | Motion | Where |
-|---|---|---|
+| --- | --- | --- |
 | **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
 | Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
@@ -238,7 +238,7 @@ A card for an `AskUserQuestion` or an approval.
 - Syntax colours are Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
 
 | Role | Catppuccin | Mocha | Latte |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--code-keyword` | mauve | `#cba6f7` | `#7f2be4` |
 | `--code-tag` | blue | `#89b4fa` | `#0954e2` |
 | `--code-component` | teal | `#94e2d5` | `#006b72` |
@@ -281,6 +281,9 @@ A card for an `AskUserQuestion` or an approval.
 
 - `--scrim` behind; `--surface-raised`, 1px `--line-pop`, `--radius-2`. A header bar of `--bar-h` with a `--line` rule under it, and Close (`Esc`) at its right.
 - Dialogs are `--dialog` wide. The file preview is the exception: it fills the window but for a `--space-8` margin.
+- Send feedback fills the whole window with no margin or edge, since it shows that window: the screenshot beside a
+  `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
+  mark's note is a popover `--inspector` wide.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
 
 ## App icon and Dock
@@ -290,7 +293,7 @@ A card for an `AskUserQuestion` or an approval.
 - **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
 | State | Dock icon | Badge | Bounce |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Idle | Mauve star, sky moon | none | no |
 | Waiting | Star and moon peach | count of open items | once, informational, when an item opens unseen |
 | Working | Moon blue | none | no |

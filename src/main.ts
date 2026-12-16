@@ -3,6 +3,7 @@
 // its process's port so that they reach the user as notifications while the window is hidden, minimised or behind
 // another app.
 
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -63,9 +64,11 @@ import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./devops-inbo
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
-import { diagnostics } from "./diagnostics.js";
+import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
+import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
+import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import type {
   DevOpsState,
@@ -169,6 +172,9 @@ const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
 const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
+/** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
+const FEEDBACK_OPEN = "feedback:open";
+const FEEDBACK_SEND = "feedback:send";
 const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
@@ -770,6 +776,64 @@ function serveUsage(appUrl: string): void {
   });
 }
 
+/** Where sent feedback is kept on this computer (decision 0014). */
+const feedbackDir = () => join(app.getPath("userData"), "feedback");
+
+/** Help › Send feedback (⇧⌘F): the window as it is now, for the page's feedback view to mark up. */
+async function openFeedback(): Promise<void> {
+  if (!win) return;
+  try {
+    const shot = await win.webContents.capturePage();
+    win.webContents.send(FEEDBACK_OPEN, shot.toDataURL(), redact(feedbackDir(), homedir()), FEEDBACK_REPO);
+  } catch (err) {
+    const id = log.error("taking the window's screenshot for feedback", err);
+    dialog.showErrorBox(
+      "Klådler could not take a screenshot",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  }
+}
+
+/** The version, and in a build from a checkout (`npm start`) the commit it was built from. */
+async function versionText(): Promise<string> {
+  const version = `Klådler ${app.getVersion()}, ${process.platform} ${process.arch} ${release()}`;
+  if (app.isPackaged) return version;
+  // A build run outside a checkout, or without git, still sends its feedback; the text says why the commit is missing.
+  const commit = await new Promise<string>((resolve) =>
+    execFile("git", ["-C", app.getAppPath(), "rev-parse", "--short", "HEAD"], (err, out) =>
+      resolve(err ? `unknown (${err.message.split("\n")[0]})` : out.trim()),
+    ),
+  );
+  return `${version}, commit ${commit}`;
+}
+
+function serveFeedback(appUrl: string): void {
+  ipcMain.handle(FEEDBACK_SEND, async (e, value: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${FEEDBACK_SEND} is only for Klådler's page`);
+    const report = parseReport(value);
+    const ctx = {
+      version: report.version ? await versionText() : "",
+      diagnostics: report.logs
+        ? diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8"))
+        : "",
+      home: homedir(),
+    };
+    const saved = await saveFeedback(feedbackDir(), report, ctx, new Date());
+    log.info(`feedback saved in ${saved.folder}`);
+    const folder = redact(saved.folder, homedir());
+    try {
+      const summary = redact(report.summary, homedir());
+      const parts = { ...saved, folder: basename(saved.folder), summary, png: pngOf(report.marked) };
+      const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
+      log.info(`feedback filed as ${issue.url}`);
+      return { folder, issue };
+    } catch (err) {
+      const id = log.error("filing feedback as an issue", err);
+      return { folder, issue: { error: `${err instanceof Error ? err.message : String(err)} (error id ${id})` } };
+    }
+  });
+}
+
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
 const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
@@ -1088,17 +1152,20 @@ app.on("activate", () => showWindow());
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
 
-/** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
-async function writeDiagnostics(): Promise<void> {
-  const versions = {
+function currentVersions(): Versions {
+  return {
     app: app.getVersion(),
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     node: process.versions.node,
     os: `${process.platform} ${process.arch} ${release()}`,
   };
+}
+
+/** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
+async function writeDiagnostics(): Promise<void> {
   const mainLog = await readFile(log.path, "utf8");
-  clipboard.writeText(diagnostics(versions, sessions?.list() ?? [], app.getPath("logs"), mainLog));
+  clipboard.writeText(diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), mainLog));
 }
 
 /** Help › Copy diagnostics: a failure shows as a dialog, since the menu has nowhere else to say it. */
@@ -1670,6 +1737,8 @@ function setMenu(): void {
         submenu: [
           { label: "Reveal logs", click: () => shell.showItemInFolder(log.path) },
           { label: "Copy diagnostics", click: () => void copyDiagnostics() },
+          { type: "separator" },
+          { label: "Send feedback…", accelerator: "CommandOrControl+Shift+F", click: () => void openFeedback() },
         ],
       },
     ]),
@@ -1703,6 +1772,7 @@ app.whenReady().then(async () => {
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
     serveUsage(PAGE_URL);
+    serveFeedback(PAGE_URL);
     servePulls(PAGE_URL);
     win = createWindow(PAGE_URL);
     applyJump();

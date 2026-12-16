@@ -44,8 +44,9 @@ for the full life cycle of a change.
    spacing. If the design needs something new, change `DESIGN.md` (and the canvas) in the same PR and say so.
 8. **Every button with a shortcut shows it** as a key chip (`<Kbd>`) as the button's last child, never in the
    label text. Waiting never animates; motion respects reduced motion.
-9. **Docs move with the code.** A change to processes, IPC or files updates `docs/architecture.md`; a choice someone
-   could reasonably question gets a record in `docs/decisions/`; a finished plan step is ticked in `plan.md`.
+9. **Docs move with the code.** The PR that changes behaviour updates the page that describes it, from the table
+   below, and says which in its *Docs* line. Write it as [`docs/style.md`](docs/style.md) says; `npm run lint:docs`
+   checks links and the scripts the docs name.
 10. **Dependencies are a decision.** A new runtime dependency needs a line in the PR saying why Node, Electron or
     the code we have can't do it, and how big it is. Dev tools that format or lint are pinned exactly.
 11. **The main process is the only place that imports Electron's main APIs.** Renderers get `contextIsolation`,
@@ -57,6 +58,21 @@ for the full life cycle of a change.
     README wins on what it does. Put a mockup-vs-build side-by-side in Mocha and Latte in the PR, and list each
     difference that is left under *Follow-ups* with why. A view that works but doesn't look like its board isn't
     done. Run `/design-review` on the side-by-side before you turn on auto-merge.
+
+## Which page a change updates
+
+| When you change | Update |
+| --- | --- |
+| A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* table); a channel also in `docs/reference/ipc.md` |
+| What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
+| How home, Needs you, the New session sheet or Review looks | The guide's pictures: `npm run docs:screenshots` |
+| A token, a component or how something looks | `DESIGN.md` |
+| How to run, build or install Klådler | `README.md` |
+| CI, the life cycle of a change, a check | `docs/development.md` |
+| A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
+| A plan step, finished | Tick it in `docs/design/plan.md` |
+| A word for a new thing | `docs/glossary.md` |
+| A new page | Its kind and place from `docs/README.md`, and a line there |
 
 ## How to shape code
 

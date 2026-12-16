@@ -16,6 +16,7 @@ import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
+import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { ReviewScope } from "./review.js";
@@ -193,6 +194,20 @@ export type DevOpsBridge = {
   signOut(): Promise<void>;
 };
 
+/** Send feedback (plan step 8): Help › Send feedback… (⇧⌘F) freezes the window, and the page marks it up. */
+export type FeedbackBridge = {
+  /**
+   * Calls `fn` each time the user asks to send feedback, with the window as a PNG data URL, the folder feedback is
+   * saved in (home as `~`) and the repository it is filed in, until the returned function is called.
+   */
+  onOpen(fn: (shot: string, folder: string, repo: string) => void): () => void;
+  /**
+   * Saves the report as a folder, then files it as a GitHub issue; resolves with the folder and the issue or why it
+   * wasn't filed, or rejects with why nothing was saved.
+   */
+  send(report: FeedbackReport): Promise<FeedbackSent>;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -247,6 +262,7 @@ export type KladlerBridge = {
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
+  feedback: FeedbackBridge;
 };
 
 /**

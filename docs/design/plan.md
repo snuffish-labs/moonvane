@@ -284,12 +284,12 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 Asked for by Snuffish on 2026-12-16, to test the app by hand and send what they find to Claude. Board *Send feedback*
 (canvas page *H · Feedback while testing*). Where it goes is [decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md).
 
-- [ ] **F1. Capture and save.** ⇧⌘F or Help › Send feedback… freezes the window as a screenshot; Pin (C) and Box (B)
+- ✓ **F1. Capture and save.** ⇧⌘F or Help › Send feedback… freezes the window as a screenshot; Pin (C) and Box (B)
   marks with numbered notes, "What happened?", and the context Claude needs (the view, version and commit, sessions,
   the end of `main.log`) with the home folder as `~` and tokens taken out. Send saves a folder under
   `userData/feedback`: `feedback.md`, the marked `screenshot.png` and `context.txt`.
-- [ ] **F2. Pen and Arrow** marks, and ⌘Z.
-- [ ] **F3. The issue.** Send also files an issue in `snuffish/kladler` labelled `feedback` with the person's `gh`
+- ✓ **F2. Pen and Arrow** marks, and ⌘Z.
+- ✓ **F3. The issue.** Send also files an issue in `snuffish/kladler` labelled `feedback` with the person's `gh`
   sign-in, its screenshot stored on the repository's `feedback` branch. Without `gh`, or when it fails, the folder is
   still saved and the status bar says why.
 
@@ -443,19 +443,27 @@ Snuffish on 2026-12-16. Each item is one PR.
 
 - ✓ D1. The docs index (`docs/README.md`), the style guide (`docs/style.md`), the glossary (`docs/glossary.md`), and
   the README and `architecture.md` intros brought in line with decision 0002.
-- D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
+- ✓ D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
   `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
   the style guide.
-- D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
+- ✓ D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
   and the PR template asks for the page touched.
-- D4. Reference out of `architecture.md`: `docs/reference/` for settings, profile files and IPC channels, leaving
+- ✓ D4a. `docs/reference/ipc.md`: every IPC channel with its bridge method, and a test that it names exactly the
+  channels `src/preload.cts` uses.
+- D4b. Reference out of `architecture.md`: `docs/reference/` for settings and profile files, leaving
   `architecture.md` to explain the processes.
 - D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
   `src/settings.ts`, the IPC page against the shared IPC module.
-- D6. A user guide: getting started, then one how-to per M1 view, with pictures from `npm run compare`.
-- D7. A decision index with each record's status, and vc's old plans in `packages/vc/docs/plans` kept as history or
+- ✓ D6a. A getting-started tutorial (`docs/guide/getting-started.md`): from a fresh clone to a reviewed change.
+- ✓ D6b. How-tos in `docs/guide/`: start a session, answer from Needs you, review Claude's changes.
+- ✓ D6c. Pictures in the guide, made by a script from the build (as vc's `docs:screenshots` does), so they can be
+  made again when a view changes.
+- ✓ D7a. A decision index with each record's status (`docs/decisions/README.md`), and a docs check that a folder's
+  README.md under `docs/` links every page beside it.
+- D7b. vc's old plans in `packages/vc/docs/plans` kept as history or
   removed.
-- D8. Prose lint (Vale) with a small Klådler style taken from `docs/style.md`.
+- ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
+  outgrows a few words.
 
 ## Ideas
 

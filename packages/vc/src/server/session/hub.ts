@@ -223,6 +223,7 @@ export class Hub {
   attachAgent(agent: AgentLike): void {
     this.agent = agent;
     void this.settings.loadModels(agent).catch(() => undefined);
+    this.chat.agentAttached();
   }
 
   /** `error`: why Claude Code did not start, with "failed"; every tab's connecting overlay shows it. */

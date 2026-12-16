@@ -329,7 +329,7 @@ beforeAll(async () => {
   if (!local) throw new Error("vite preview printed no local URL");
   url = new URL("index.html", local).href;
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  mkdirSync(out, { recursive: true });
+  mkdirSync(resolve(out, "build"), { recursive: true });
 }, 60_000);
 
 afterAll(async () => {
@@ -357,7 +357,8 @@ describe.each([
       await page.evaluate("document.fonts.ready");
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
-      const build = await page.screenshot();
+      // The build alone too: `npm run docs:screenshots` takes the guide's pictures from here.
+      const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
       await page.close();

@@ -1,0 +1,89 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { docProblems } from "../scripts/check-docs.ts";
+
+function repo(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "check-docs-"));
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  return root;
+}
+
+const pkg = JSON.stringify({ scripts: { build: "tsc", "vc:build": "tsc" } });
+
+describe("docProblems", () => {
+  it("passes links to pages and headings that exist", () => {
+    const root = repo({
+      "package.json": pkg,
+      "README.md":
+        "See [the guide](docs/guide.md#run-it-from-source) and [why](#why-klådler-1).\n\n## Why Klådler\n\n## Why Klådler\n",
+      "docs/guide.md": "# Guide\n\n## Run `it` from source\n\nRun `npm run build`, then [up](../README.md).\n",
+    });
+    expect(docProblems(root, ["README.md", "docs/guide.md"], ["package.json"])).toEqual([]);
+  });
+
+  it("reports a link to a missing page", () => {
+    const root = repo({ "package.json": pkg, "README.md": "See [the guide](docs/gone.md).\n" });
+    expect(docProblems(root, ["README.md"], ["package.json"])).toEqual([
+      "README.md: links to docs/gone.md, which doesn't exist",
+    ]);
+  });
+
+  it("reports a heading the linked page doesn't have", () => {
+    const root = repo({ "package.json": pkg, "README.md": "# Home\n\n[Run it](#run-it)\n" });
+    expect(docProblems(root, ["README.md"], ["package.json"])).toEqual([
+      "README.md: links to #run-it, but README.md has no such heading",
+    ]);
+  });
+
+  it("reports an npm script that no package.json defines, in prose or a code block", () => {
+    const root = repo({
+      "package.json": pkg,
+      "packages/vc/package.json": JSON.stringify({ scripts: { "test:e2e": "vitest" } }),
+      "README.md": "Run `npm run vc:build` and `npm run test:e2e`.\n\n```sh\nnpm run vc:install\n```\n",
+    });
+    expect(docProblems(root, ["README.md"], ["package.json", "packages/vc/package.json"])).toEqual([
+      "README.md: names `npm run vc:install`, which no package.json defines",
+    ]);
+  });
+
+  it("ignores links inside code and links to other sites", () => {
+    const root = repo({
+      "package.json": pkg,
+      "README.md": "[site](https://example.com/x.md) `[not](a-link.md)`\n\n```md\n[nor](this.md)\n```\n",
+    });
+    expect(docProblems(root, ["README.md"], ["package.json"])).toEqual([]);
+  });
+
+  it("reports a page under docs/ that its folder's README.md doesn't link", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/decisions/README.md": "# Decisions\n\n- [0001](0001-a.md)\n",
+      "docs/decisions/0001-a.md": "# 0001\n",
+      "docs/decisions/0002-b.md": "# 0002\n",
+      "packages/vc/README.md": "# vc\n",
+      "packages/vc/AGENTS.md": "# Agents\n",
+    });
+    const files = [
+      "docs/decisions/README.md",
+      "docs/decisions/0001-a.md",
+      "docs/decisions/0002-b.md",
+      "packages/vc/README.md",
+      "packages/vc/AGENTS.md",
+    ];
+    expect(docProblems(root, files, ["package.json"])).toEqual(["docs/decisions/README.md: doesn't link 0002-b.md"]);
+  });
+
+  it("reports em-dashes and filler words in prose, by line, but not in code or vc's docs", () => {
+    const text = "# Run\n\n```sh\necho simply\n```\n\nIt simply works \u2014 see `please`.\nIt just arrived.\n";
+    const root = repo({ "package.json": pkg, "docs/run.md": text, "packages/vc/docs/run.md": text });
+    expect(docProblems(root, ["docs/run.md", "packages/vc/docs/run.md"], ["package.json"])).toEqual([
+      "docs/run.md:7: an em-dash; use a full stop, comma or colon",
+      'docs/run.md:7: "simply" is filler (docs/style.md)',
+    ]);
+  });
+});
