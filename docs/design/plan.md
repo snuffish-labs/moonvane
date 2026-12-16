@@ -177,18 +177,27 @@ changed.
 ### 5. Starting a session
 
 - ⌘N sheet and the trust prompt for a folder with hooks.
+  ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
+  servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
+  settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
   ✓ **5b. The ⌘N sheet:** `NewSessionSheet` (`src/renderer/new-session/`): recent projects on 1–4, Other folder… (the
   system picker), the first message and Start (⌘↵); the bridge's `pickFolder()` and `recentFolders()`. The window
   mounts it with ⌘N and the sidebar's New session. Mode and model in the sheet wait for `start` to take them.
 
 ### 6. Reviewing Claude's changes
 
-- ✓ **6a. The diff.** `snapshot` and `diffSince` in the core: any point in a session as a git tree, untracked files
+- ✓ **6a. The diff.** `snapshot` and `diffSince` in main (`src/diff.ts`): any point in a session as a git tree, untracked files
   included and the user's index untouched, and the diff from it as files, hunks and numbered lines
   ([decision 0009](../decisions/0009-diff-snapshots.md)).
-- **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager: main snapshots at session start,
-  each turn and each review, and the renderer asks for a scope over typed IPC. File list and a unified diff with
-  syntax colours.
+- **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
+  - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `kladler.review.diff` for Whole
+    session and Branch vs main.
+  - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
+    scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
+    selected session with ⇧⌘R once it shows several sessions.
+  - **6b3. Syntax colours** in the diff's lines.
+  - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
+    each review.
 - **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
   in-chat approval card opens this view.
 

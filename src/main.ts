@@ -31,6 +31,7 @@ import { answerMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import {
   onWindowClose,
@@ -79,6 +80,8 @@ const SESSIONS_CHANGED = "sessions:changed";
 const SESSION_START = "session:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+/** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
+const REVIEW_DIFF = "review:diff";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -151,6 +154,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
       changed(list) {
+        for (const s of list) void reviews.track(s.id, s.cwd);
         win?.webContents.send(SESSIONS_CHANGED, list);
       },
       died(info) {
@@ -299,6 +303,20 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
   );
 }
 
+/** What each session changed, for the Review tab (plan step 6). */
+const reviews = new Reviews();
+const SCOPES: readonly ReviewScope[] = ["session", "branch"];
+
+/** The Review tab's diffs: a session's changes in one scope. */
+function serveReview(appUrl: string): void {
+  ipcMain.handle(REVIEW_DIFF, (e, sessionId: unknown, scope: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DIFF} is only for Klådler's page`);
+    const known = SCOPES.find((s) => s === scope);
+    if (typeof sessionId !== "string" || !known) throw new Error("Klådler got a review request it can't read.");
+    return reviews.diff(sessionId, known);
+  });
+}
+
 /** A session id the page sent, checked where it enters. */
 function idOf(arg: unknown): string {
   if (typeof arg !== "string") throw new Error("A session id must be a string");
@@ -403,6 +421,7 @@ app.whenReady().then(async () => {
     const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()));
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
+    serveReview(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);

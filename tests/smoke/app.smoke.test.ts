@@ -20,6 +20,8 @@ beforeAll(async () => {
   writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
   const project = join(home, "project");
   mkdirSync(project);
+  // Project settings, so the session's first card asks whether to trust them (a bare folder asks nothing).
+  writeFileSync(join(project, "CLAUDE.md"), "# Smoke test\n");
   app = await electron.launch({
     args: [root, "--no-sandbox", "--dir", project],
     cwd: root,
@@ -87,7 +89,7 @@ describe("the built app", () => {
 
   it("gives the page the Needs you queue: the queue now first, ⌘J's next card, and an answer to a gone card", async () => {
     const page = await app.firstWindow();
-    // A string script: tests typecheck without the DOM lib. A new session's first card asks whether to trust the folder.
+    // A string script: tests typecheck without the DOM lib. A new session's first card asks whether to trust the folder's settings.
     const got = await page.evaluate(`new Promise((resolve) => {
       const off = window.kladler.needsYou.onQueue(async (queue) => {
         off();
@@ -139,6 +141,12 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.pickFolder()")).toBe(join(home, "picked"));
     // This profile's Claude Code has no history yet.
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
+  });
+
+  it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
+    const page = await app.firstWindow();
+    await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
+    await expect(page.evaluate(`window.kladler.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
   });
 
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {

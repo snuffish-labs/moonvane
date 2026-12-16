@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { diffSince, snapshot } from "../src/diff.js";
+import { branchBase, diffSince, snapshot } from "../src/diff.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -120,5 +120,38 @@ describe("snapshot", () => {
     const empty = await snapshot(cwd);
     writeFileSync(join(cwd, "a.txt"), "a\n");
     expect((await diffSince(cwd, empty)).map((f) => f.path)).toEqual(["a.txt"]);
+  });
+});
+
+describe("branchBase", () => {
+  it("is where the branch left main, so the diff from it holds the branch's commits and what isn't committed", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    git(cwd, "branch", "-M", "main");
+    git(cwd, "switch", "-q", "-c", "feature");
+    writeFileSync(join(cwd, "b.txt"), "b\n");
+    git(cwd, "add", "b.txt");
+    git(cwd, "commit", "-q", "-m", "b");
+    git(cwd, "switch", "-q", "main");
+    writeFileSync(join(cwd, "later-on-main.txt"), "x\n");
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "-q", "-m", "main moves on");
+    git(cwd, "switch", "-q", "feature");
+    writeFileSync(join(cwd, "c.txt"), "c\n");
+    const files = await diffSince(cwd, await branchBase(cwd));
+    expect(files.map((f) => f.path)).toEqual(["b.txt", "c.txt"]);
+  });
+
+  it("prefers the branch origin/HEAD names", async () => {
+    const upstream = repo({ "a.txt": "a\n" });
+    git(upstream, "branch", "-M", "trunk");
+    const cwd = mkdtempSync(join(tmpdir(), "core-diff-"));
+    execFileSync("git", ["clone", "-q", upstream, cwd]);
+    expect(await branchBase(cwd)).toBe(git(cwd, "rev-parse", "origin/trunk").trim());
+  });
+
+  it("errors when there is no main line to compare with", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    git(cwd, "branch", "-M", "work");
+    await expect(branchBase(cwd)).rejects.toThrow(/No main branch/);
   });
 });

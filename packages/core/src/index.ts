@@ -18,7 +18,6 @@ export {
 export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
 export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
-export { type DiffLine, diffSince, type FileDiff, type Hunk, snapshot } from "./diff.js";
 export {
   AuthError,
   assertAccount,
@@ -29,6 +28,7 @@ export {
   STRIPPED_CREDENTIALS,
 } from "./env.js";
 export type { Feature } from "./feature.js";
+export { folderSettings } from "./folder-settings.js";
 export {
   findInTranscript,
   historyMessages,
@@ -52,6 +52,7 @@ export type {
   Card,
   CardAnswer,
   EffortLevel,
+  FolderSettings,
   HostMsg,
   ImageInput,
   MainMsg,

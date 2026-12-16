@@ -2,7 +2,9 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { AnswerMsg, RecentFolder } from "@kladler/core/protocol";
+import type { FileDiff } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
+import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
@@ -13,6 +15,12 @@ export type NeedsYouBridge = {
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
+};
+
+/** What Claude changed in a session, for the Review tab (plan step 6). */
+export type ReviewBridge = {
+  /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
+  diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
 };
 
 export type KladlerBridge = {
@@ -32,4 +40,5 @@ export type KladlerBridge = {
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
   needsYou: NeedsYouBridge;
+  review: ReviewBridge;
 };
