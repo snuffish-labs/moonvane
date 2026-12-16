@@ -86,7 +86,7 @@ included, since each one resumes its Claude Code session.
 
 - How-tos for each part: [start a session](start-a-session.md), [answer from Needs you](answer-from-needs-you.md)
   and [review Claude's changes](review-changes.md).
-- Press `?` in the window for every key it answers to.
+- Press `?` in the window for every key it answers to, or read [Keyboard shortcuts](../reference/keys.md).
 - [The design base](../design/README.md) describes each view and what it must do.
 - [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the
   stage beside the chat.
