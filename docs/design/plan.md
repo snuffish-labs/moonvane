@@ -511,7 +511,7 @@ CI measures startup time, memory per session and the renderer's bundle size, eac
 Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish/kladler/issues/415)).
-- **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
+- ✓ **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
   ([#416](https://github.com/snuffish/kladler/issues/416)).
 - **PB2.** Memory of main, the renderer and each session, with budgets
   ([#417](https://github.com/snuffish/kladler/issues/417)).
