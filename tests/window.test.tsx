@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
@@ -26,14 +26,17 @@ const entry = (id: string, name: string): SessionEntry => ({
   path: `~/Projects/${name}`,
 });
 
-function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn()) {
+function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview = vi.fn(), onNew = vi.fn()) {
   const onSelect = vi.fn();
   render(
     <Window
       mac={mac}
       sessions={sessions}
       waiting={2}
+      review={false}
+      onReview={onReview}
       onNext={onNext}
+      onNew={onNew}
       selected="a"
       onSelect={onSelect}
       footer={["Ready", "2 sessions"]}
@@ -47,13 +50,14 @@ function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn()) {
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
-    const rows = screen.getAllByRole("button");
+    const rows = within(screen.getByRole("navigation")).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
+      "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
     ]);
-    expect(rows[1]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[2]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
   });
@@ -72,7 +76,9 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(screen.getAllByRole("button")[2]?.textContent).toBe("dotfilesCtrl2Idle · now~/Projects/dotfiles");
+    expect(within(screen.getByRole("navigation")).getAllByRole("button")[3]?.textContent).toBe(
+      "dotfilesCtrl2Idle · now~/Projects/dotfiles",
+    );
   });
 
   it("opens Needs you with ⌘0 and its entry, and asks for the next card with ⌘J", () => {
@@ -83,6 +89,25 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the New session sheet with ⌘N or its entry", () => {
+    const onNew = vi.fn();
+    win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /New session/ }));
+    expect(onNew).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
+  });
+
+  it("opens the selected session's Review tab with ⇧⌘R or its button, and goes back with Session", () => {
+    const onReview = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), onReview);
+    fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Session" }));
+    expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
+    expect(screen.getByRole("button", { name: /Review/ }).textContent).toBe("Review⇧⌘R");
   });
 
   it("selects a session by clicking its row", () => {
