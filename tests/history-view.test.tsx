@@ -26,6 +26,12 @@ const sessions = [
   stored(2, "Tidy the dotfiles", "/Users/snuffish/dotfiles", 30),
 ];
 
+/** The handoff bridge's ask and start, which History's plans use. */
+const handoffFake = () => ({
+  ask: vi.fn(async () => "Three: card_declined, requires_action and network."),
+  start: vi.fn(async () => ({ id: "5", message: "Go on from the handoff." })),
+});
+
 /** History's side of the preload bridge: main and Claude Code's files are across the process boundary. */
 function fakeHistory(
   matches: SessionMatch[] = [],
@@ -83,7 +89,9 @@ describe("History", () => {
   it("lists past sessions newest first with folder, branch and age, and reopens one", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+    );
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     const first = screen.getByRole("button", { name: /Fix the Safari export button/ });
     expect(first.textContent).toContain("kladler · main2h");
@@ -96,9 +104,9 @@ describe("History", () => {
   it("searches the transcripts once typing pauses and shows where the words were", async () => {
     vi.useFakeTimers();
     const history = fakeHistory([{ sessionId: sessions[1]?.sessionId ?? "", snippet: "…brew install zsh…" }]);
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await act(async () => {});
-    const find = screen.getByRole("searchbox", { name: "Search titles and transcripts" });
+    const find = screen.getByRole("searchbox", { name: "Search titles, transcripts and handoffs" });
     fireEvent.change(find, { target: { value: "z" } });
     fireEvent.change(find, { target: { value: "zsh" } });
     expect(names()).toEqual([]);
@@ -116,7 +124,9 @@ describe("History", () => {
   it("continues a past session in a new one with its button or ⌘↵", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+    );
     const row = await screen.findByRole("button", { name: /Tidy the dotfiles/ });
     fireEvent.keyDown(row, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onReopened).toHaveBeenCalledWith("4"));
@@ -130,7 +140,7 @@ describe("History", () => {
 
   it("acts on the picked row from the preview, which marks that row picked", async () => {
     const history = fakeHistory();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     const pane = await screen.findByRole("complementary", { name: "Preview" });
     const picked = () => [...document.querySelectorAll("[data-picked] .kd-history-name")].map((n) => n.textContent);
     expect(picked()).toEqual(["Fix the Safari export button"]);
@@ -152,7 +162,7 @@ describe("History", () => {
     );
     const history = fakeHistory();
     history.preview = vi.fn(async () => ({ first: "**Fix** the `export`", recent: [] }));
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     const pane = await screen.findByRole("complementary", { name: "Preview" });
     await waitFor(() => expect(pane.textContent).toContain("Fix the export"));
     expect(pane.textContent).not.toContain("**");
@@ -164,7 +174,9 @@ describe("History", () => {
       throw new Error("That session is no longer in Claude Code's history");
     });
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /Tidy the dotfiles/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't reopen the session: That session is no longer in Claude Code's history",
@@ -174,7 +186,7 @@ describe("History", () => {
 
   it("previews the first session, then the one pointed at or focused, with why one can't be read", async () => {
     const history = fakeHistory();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     const pane = () => screen.getByRole("complementary", { name: "Preview" });
     await waitFor(() => expect(pane().textContent).toContain("The export button does nothing on Safari"));
     expect(pane().textContent).toContain("Fix the Safari export button");
@@ -195,7 +207,14 @@ describe("History", () => {
 
   it("narrows to the project the window showed last with This project, and offers it only with one", async () => {
     const { unmount } = render(
-      <HistoryView history={fakeHistory()} mac now={NOW} project="/Users/snuffish/dotfiles" onReopened={vi.fn()} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory()}
+        mac
+        now={NOW}
+        project="/Users/snuffish/dotfiles"
+        onReopened={vi.fn()}
+      />,
     );
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     fireEvent.click(screen.getByRole("radio", { name: "This project" }));
@@ -203,7 +222,9 @@ describe("History", () => {
     fireEvent.click(screen.getByRole("radio", { name: "All" }));
     expect(names()).toHaveLength(2);
     unmount();
-    render(<HistoryView history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />,
+    );
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
   });
@@ -217,7 +238,7 @@ describe("History", () => {
       { sessionId: "gone", file: "lost.html", at: NOW },
     ];
     const history = fakeHistory([], [shop, ...sessions.slice(1)], shots);
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     // All mixes the sessions and their screens, newest first; Sessions leaves the screens out.
     await waitFor(() =>
       expect(names()).toEqual(["Pick the onboarding layout", "checkout-v2", "checkout-v1", "Tidy the dotfiles"]),
@@ -251,7 +272,7 @@ describe("History", () => {
       { sessionId: shop.sessionId, id: "0009", topic: "Odd", date: "someday", status: "active" },
     ];
     const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() =>
       expect(names()).toEqual([
         "Fix the Safari export button",
@@ -279,7 +300,9 @@ describe("History", () => {
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<HistoryView history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Back to CLI" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Copied. Paste it in a terminal to go on there."),
@@ -296,7 +319,7 @@ describe("History", () => {
 
   it("archives a session out of the list, shows it under Archived, and restores it", async () => {
     const history = fakeHistory();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() => expect(names()).toHaveLength(2));
     // No filter to pick while nothing is archived and no session is shown.
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
@@ -320,13 +343,21 @@ describe("History", () => {
       title: "Checkout rewrite",
       phases: 5,
       ran: [
-        { number: 1, name: "Map the cart", session: sessions[1]?.sessionId ?? "", tokens: 318_000, tokensError: null },
+        {
+          number: 1,
+          name: "Map the cart",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 318_000,
+          tokensError: null,
+          handoff: null,
+        },
         {
           number: 2,
           name: "Payment service",
           session: sessions[0]?.sessionId ?? "",
           tokens: 612_000,
           tokensError: null,
+          handoff: null,
         },
         {
           number: 3,
@@ -334,6 +365,7 @@ describe("History", () => {
           session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
           tokens: null,
           tokensError: "No transcript for session 0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a29",
+          handoff: null,
         },
       ],
       error: null,
@@ -344,11 +376,22 @@ describe("History", () => {
       path: "/Users/snuffish/dotfiles/plan.md",
       title: "Dotfiles",
       phases: 1,
-      ran: [{ number: 1, name: "Tidy", session: sessions[1]?.sessionId ?? "", tokens: 1000, tokensError: null }],
+      ran: [
+        {
+          number: 1,
+          name: "Tidy",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 1000,
+          tokensError: null,
+          handoff: null,
+        },
+      ],
     };
     const history = fakeHistory([], sessions, [], [], [older, plan]);
     const onReopened = vi.fn();
-    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    render(
+      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+    );
     fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
     // Phase 3's transcript is gone, so it has no row and the plan opens phase 2.
     expect(names()).toEqual([
@@ -375,5 +418,95 @@ describe("History", () => {
     expect(names()).toEqual(["Checkout rewrite", "Phase 1 · Map the cart", "Phase 2 · Payment service"]);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "tmux" } });
     expect(names()).toEqual([]);
+  });
+
+  it("shows a phase's handoff in its plan, previews it, finds its text, and opens, asks or starts again from it", async () => {
+    const outline = {
+      goal: "Ship checkout",
+      done: "Payments",
+      decisions: ["Idempotency key is made in the client"],
+      didntWork: ["Mocking Stripe hid a currency bug"],
+      next: ["Cart summary"],
+      readFirst: [],
+      questions: [],
+    };
+    const file = "/Users/snuffish/Projects/kladler/docs/handoffs/checkout-rewrite/1-to-2.md";
+    const plan: PastPlan = {
+      file: "docs/plan.md",
+      path: "/Users/snuffish/Projects/kladler/docs/plan.md",
+      cwd: "/Users/snuffish/Projects/kladler",
+      title: "Checkout rewrite",
+      phases: 3,
+      ran: [
+        {
+          number: 1,
+          name: "Map the cart",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 318_000,
+          tokensError: null,
+          handoff: { file, name: "docs/handoffs/checkout-rewrite/1-to-2.md", to: 2, tokens: 1600, outline },
+        },
+        {
+          number: 2,
+          name: "Payment service",
+          session: sessions[0]?.sessionId ?? "",
+          tokens: 14_000,
+          tokensError: null,
+          handoff: null,
+        },
+      ],
+      error: null,
+    };
+    const history = fakeHistory([], sessions, [], [], [plan]);
+    const handoff = handoffFake();
+    const onReopened = vi.fn();
+    render(<HistoryView handoff={handoff} history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
+    expect(names()).toEqual([
+      "Checkout rewrite",
+      "Phase 1 · Map the cart",
+      "Handoff 1 → 2",
+      "Phase 2 · Payment service",
+    ]);
+    const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
+    expect(row.textContent).toContain("1-to-2.md · 1.6k tokens");
+    fireEvent.focus(row);
+    const pane = screen.getByRole("complementary", { name: "Preview" });
+    expect(pane.textContent).toContain("Read by phase 2's session as its first message.");
+    expect([...pane.querySelectorAll(".kd-history-preview-head")].map((h) => h.textContent)).toEqual([
+      "Decisions and why",
+      "What didn't work",
+      "Next: phase 2",
+      "Tokens by phase",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Open phase 2/ }));
+    await waitFor(() => expect(history.reopen).toHaveBeenLastCalledWith(sessions[0]?.sessionId));
+    fireEvent.click(screen.getByRole("button", { name: "Reopen phase 1" }));
+    await waitFor(() => expect(history.reopen).toHaveBeenLastCalledWith(sessions[1]?.sessionId));
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask phase 1" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Question for phase 1" }), {
+      target: { value: "Which errors can confirm() throw?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() =>
+      expect(handoff.ask).toHaveBeenCalledWith(sessions[1]?.sessionId, "Which errors can confirm() throw?"),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add to this chat" }));
+    // The answer goes to the phase the handoff handed to.
+    await waitFor(() =>
+      expect(onReopened).toHaveBeenLastCalledWith("3", expect.stringContaining("Phase 1 answered: Three")),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Start again from this handoff/ }));
+    await waitFor(() => expect(onReopened).toHaveBeenLastCalledWith("5", "Go on from the handoff."));
+    expect(handoff.start).toHaveBeenCalledWith(file);
+    fireEvent.keyDown(row, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(handoff.start).toHaveBeenCalledTimes(2));
+    expect(history.continueFrom).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "currency bug" } });
+    expect(names()).toContain("Handoff 1 → 2");
   });
 });

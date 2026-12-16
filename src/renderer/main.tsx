@@ -741,7 +741,14 @@ function App({ views }: { views: SessionViews }) {
         />
       )}
       {selected === HISTORY && (
-        <HistoryView history={bridge().history} mac={mac} now={now} project={project} onReopened={setPicked} />
+        <HistoryView
+          history={bridge().history}
+          handoff={bridge().handoff}
+          mac={mac}
+          now={now}
+          project={project}
+          onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
+        />
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou

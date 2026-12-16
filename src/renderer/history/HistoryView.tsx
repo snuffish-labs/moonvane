@@ -1,14 +1,14 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
-import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
+import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../plans.js";
-import { PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
+import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
 const SEARCH_DELAY_MS = 250;
@@ -368,7 +368,7 @@ const NOUN: Record<Scope, string> = {
 
 /** A row's key: its session, and the screen or decision record it is. */
 const rowKey = ({ session, screen, decision, plan }: HistoryRow) =>
-  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""} ${plan ? `${plan.plan.path} ${plan.phase?.number ?? "plan"}` : ""}`;
+  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""} ${plan ? `${plan.plan.path} ${plan.phase?.number ?? "plan"}${plan.handoff ? " handoff" : ""}` : ""}`;
 
 /** A screen's name as History shows it: its file name without `.html`. */
 const screenName = (file: string) => file.replace(/\.html$/i, "");
@@ -437,6 +437,12 @@ function rowTime({ session, screen, decision }: HistoryRow): number {
   return Number.isNaN(dated) ? session.lastModified : dated;
 }
 
+/** The file of a handoff row that can start again: one History could read. */
+function handoffFile({ plan }: HistoryRow): string | null {
+  const h = plan?.handoff ? plan.phase?.handoff : null;
+  return h && "outline" in h ? h.file : null;
+}
+
 /** All's rows: sessions, screens and records together, newest first. */
 const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));
 
@@ -493,23 +499,26 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
 
 /**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
- * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation.
- * The window then shows that session.
+ * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation;
+ * a plan's handoff starts again from itself (⌘↵). The window then shows that session.
  */
 export function HistoryView({
   history,
+  handoff,
   mac,
   now,
   project,
   onReopened,
 }: {
   history: HistoryBridge;
+  /** Ask phase N and Start again from a plan's handoff. */
+  handoff: Pick<HandoffBridge, "ask" | "start">;
   mac: boolean;
   now: number;
   /** The folder of the session the window showed last, for the This project filter; null with none. */
   project: string | null;
-  /** The window's session that goes on with the chosen one, reopened or continued in a new session. */
-  onReopened: (id: string) => void;
+  /** The window's session that goes on with the chosen one, and a first message to send it once it runs. */
+  onReopened: (id: string, message?: string) => void;
 }) {
   const [sessions, setSessions] = useState<PastSession[] | null>(null);
   const [query, setQuery] = useState("");
@@ -537,16 +546,37 @@ export function HistoryView({
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
-  const open = async (id: string, how: "reopen" | "continueFrom") => {
+  const open = async (id: string, how: "reopen" | "continueFrom", message?: string) => {
     setReopening(id);
     setError(null);
     try {
-      onReopened(await history[how](id));
+      const reopened = await history[how](id);
+      if (message === undefined) onReopened(reopened);
+      else onReopened(reopened, message);
     } catch (err) {
       setError(`Couldn't ${how === "reopen" ? "reopen the session" : "continue in a new session"}: ${errorText(err)}`);
     } finally {
       setReopening(null);
     }
+  };
+  const startAgain = async (file: string) => {
+    setReopening(file);
+    setError(null);
+    try {
+      const { id, message } = await handoff.start(file);
+      onReopened(id, message);
+    } catch (err) {
+      setError(`Couldn't start again from the handoff: ${errorText(err)}`);
+    } finally {
+      setReopening(null);
+    }
+  };
+  const handoffActions: HandoffActions = {
+    mac,
+    busy: reopening !== null,
+    reopen: (id, message) => void open(id, "reopen", message),
+    ask: handoff.ask,
+    startAgain: (file) => void startAgain(file),
   };
 
   return (
@@ -556,8 +586,8 @@ export function HistoryView({
         <input
           className="kd-history-find"
           type="search"
-          aria-label="Search titles and transcripts"
-          placeholder="Search titles and transcripts"
+          aria-label="Search titles, transcripts and handoffs"
+          placeholder="Search titles, transcripts and handoffs"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -583,7 +613,9 @@ export function HistoryView({
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
                 e.preventDefault();
-                void open(row.session.sessionId, "continueFrom");
+                const file = handoffFile(row);
+                if (file) void startAgain(file);
+                else void open(row.session.sessionId, "continueFrom");
               }}
             >
               <button
@@ -610,7 +642,10 @@ export function HistoryView({
           onOpen={() => void open(shown.session.sessionId, "reopen")}
         />
       )}
-      {shown && !(shown.plan && !shown.plan.phase) && (
+      {shown?.plan?.handoff && shown.plan.phase && (
+        <HandoffPreview key={rowKey(shown)} plan={shown.plan.plan} phase={shown.plan.phase} act={handoffActions} />
+      )}
+      {shown && !(shown.plan && (!shown.plan.phase || shown.plan.handoff)) && (
         <PreviewPane
           row={shown}
           preview={preview}

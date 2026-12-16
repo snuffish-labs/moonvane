@@ -70,7 +70,7 @@ sending to the page, which listens with `on`.
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
 | `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
-| `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
+| `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, or one a plan's phase wrote (History's Start again), linked to it; resolves with its id and the first message to send. |
 | `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
 | `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
@@ -91,7 +91,7 @@ sending to the page, which listens with `on`.
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session. |
-| `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session and tokens. |
+| `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session, tokens and handoff. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |
 | `usage:warning` | ask | `onUsageWarning(fn, onError)` | Settings' usage warning level, once. |
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
