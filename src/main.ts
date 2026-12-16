@@ -13,6 +13,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
 import {
+  buildSdkEnv,
+  claudeSources,
+  defaultModel,
   historyPreview,
   listHistory,
   loadToken,
@@ -173,6 +176,7 @@ const FOLDERS_RECENT = "folders:recent";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
+const CLAUDE_MODEL = "claude:default-model";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SCREENS = "history:screens";
@@ -932,6 +936,15 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     return readDefaultMode(claudeSettingsFile(), cwd);
+  });
+  // A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+  handle(CLAUDE_MODEL, async () => {
+    try {
+      return await defaultModel(claudeSources(buildSdkEnv(process.env, loadToken())));
+    } catch (err) {
+      log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
   });
   handle(HISTORY_LIST, () => pastSessions());
   handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {

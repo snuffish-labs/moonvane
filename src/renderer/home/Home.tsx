@@ -12,6 +12,8 @@ export type HomeProps = {
   /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
   recent: RecentFolder[];
   now: number;
+  /** The model a session starts on without a pick, in words (`kladler.claudeDefaultModel()`); null while unknown. */
+  defaultModel: string | null;
   /** The ⌘N sheet is open over home, so ⌘O is the sheet's. */
   covered: boolean;
   /** The system's folder picker; null when the user cancels. */
@@ -43,7 +45,8 @@ const FolderIcon = () => (
  * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
-export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume, pathOf }: HomeProps) {
+export function Home(props: HomeProps) {
+  const { mac, recent, now, defaultModel, covered, pickFolder, onStart, onResume, pathOf } = props;
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -53,6 +56,10 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
   const [starting, setStarting] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const ready = folder !== null && message.trim() !== "" && !starting;
+  // Home is where you type the task (board First): the box takes the keys whenever home shows uncovered.
+  useEffect(() => {
+    if (!covered) box.current?.focus();
+  }, [covered]);
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
   const choose = () =>
@@ -147,7 +154,7 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
             >
               {MODELS.map((m) => (
                 <option key={m.label} value={m.value ?? ""}>
-                  {m.label}
+                  {m.value === null ? (defaultModel ?? m.label) : m.label}
                 </option>
               ))}
             </select>
