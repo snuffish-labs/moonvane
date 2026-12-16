@@ -14,7 +14,7 @@ export function statusOf(state: SessionState): SessionStatus {
   const card = state.cards[0];
   if (card) return { ring: "waiting", status: CARD_WORDS[card.kind] };
   if (state.inbox.length > 0) return { ring: "waiting", status: "Screen" };
-  if (state.stopped) return { ring: "idle", status: "Stopped" };
+  if (state.stopped || state.unreachable) return { ring: "idle", status: "Stopped" };
   if (!state.connected) return { ring: "idle", status: "Connecting" };
   if (state.busy) return { ring: "working", status: "Working" };
   return { ring: "idle", status: "Idle" };

@@ -9,6 +9,7 @@ afterEach(cleanup);
 
 const idle: SessionState = {
   connected: true,
+  unreachable: false,
   busy: false,
   stopped: false,
   cards: [],
@@ -88,6 +89,7 @@ describe("a session row's status", () => {
     expect(statusOf({ ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(statusOf({ ...idle, stopped: true })).toEqual({ ring: "idle", status: "Stopped" });
     expect(statusOf({ ...idle, connected: false })).toEqual({ ring: "idle", status: "Connecting" });
+    expect(statusOf({ ...idle, connected: false, unreachable: true })).toEqual({ ring: "idle", status: "Stopped" });
     expect(statusOf(idle)).toEqual({ ring: "idle", status: "Idle" });
   });
 

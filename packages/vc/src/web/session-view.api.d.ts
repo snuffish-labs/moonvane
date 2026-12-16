@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 /** The part of the session's reduced state that Klådler's window reads; vc's `State` holds more. */
 export declare interface SessionState {
   connected: boolean;
+  /** Several reconnects in a row failed: the session's process has likely stopped. */
+  unreachable: boolean;
   busy: boolean;
   stopped: boolean;
   cards: readonly Card[];

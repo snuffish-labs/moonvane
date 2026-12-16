@@ -4,7 +4,7 @@
 
 import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { createSession, mountSessionView, type Session } from "visual-companion/session-view";
+import { createSession, mountSessionView, type Session, type SessionState } from "visual-companion/session-view";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
@@ -37,6 +37,12 @@ function useNow(): number {
   return now;
 }
 
+/** The footer's word for the app: the session's process may be gone, which the row's Stopped also says. */
+function footerState(state: SessionState): string {
+  if (state.connected) return "Ready";
+  return state.unreachable ? "Can't reach the session" : "Connecting…";
+}
+
 function App({ session, showStage }: { session: Session; showStage: (host: HTMLElement) => void }) {
   const { state } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [selected, setSelected] = useState<string | null>(SESSION_ID);
@@ -64,7 +70,7 @@ function App({ session, showStage }: { session: Session; showStage: (host: HTMLE
       sessions={sessions}
       selected={selected}
       onSelect={setSelected}
-      footer={[state.connected ? "Ready" : "Connecting…", "1 session"]}
+      footer={[footerState(state), "1 session"]}
     >
       <div ref={host} className="kd-window-stage" />
     </Window>

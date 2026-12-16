@@ -86,11 +86,8 @@ body,
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-/* vc's view was written to fill the viewport: containing its layout keeps its fixed overlays (scrims, toasts) inside
-   the stage, beside the sidebar and under the title bar. */
 .kd-window-stage {
   height: 100%;
-  contain: layout;
 }
 
 /* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
