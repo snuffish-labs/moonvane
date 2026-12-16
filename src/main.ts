@@ -389,7 +389,20 @@ function setMenu(): void {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      // The View menu without Reset Zoom: its ⌘0 (Ctrl0) opens Needs you, and a menu's key wins over the page's.
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
       { role: "windowMenu" },
       { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
     ]),

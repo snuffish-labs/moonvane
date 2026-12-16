@@ -179,6 +179,10 @@ changed.
   ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
   routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
   view and the ⌘0/⌘J keys join it with step 2's window.
+  ✓ **4b:** the window's Needs you view (`src/renderer/needs-you`): the sidebar's Needs you entry with its count and
+  ⌘0, the oldest card open and the rest folded to rows, Skip, answers sent to the card's session through main and
+  announced in an `aria-live` line (or that the card was already gone), and ⌘J to the next card. Filters, the 8s
+  outbox with Undo and the J/K, 1–9 and S keys come in M2 ("Needs you, the rest").
 
 ### 5. Starting a session
 

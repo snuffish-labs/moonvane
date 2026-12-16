@@ -1,0 +1,69 @@
+/* Needs you (docs/design/README.md, "Needs you"). Role tokens only. */
+
+.kd-needs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--composer);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  box-sizing: border-box;
+  overflow-y: auto;
+  max-height: 100%;
+}
+.kd-needs-title {
+  margin: 0;
+  font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+}
+.kd-needs-said {
+  min-height: calc(var(--text-sm) * var(--leading-sm));
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-needs-empty {
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-needs-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-needs-session,
+.kd-needs-row-session {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-needs-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.kd-needs-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-needs-row:hover {
+  background: var(--surface-high);
+}
+.kd-needs-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-needs-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
