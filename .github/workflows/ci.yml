@@ -77,6 +77,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+      # The renderer's total JS and largest chunk against perf-budgets.json (decision 0021), sizes in the job summary.
+      - name: Bundle budget
+        # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
+        shell: bash
+        run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm test
       - name: Core typecheck, tests and build
         run: npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run core:build

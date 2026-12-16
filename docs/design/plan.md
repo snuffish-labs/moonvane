@@ -517,7 +517,7 @@ Each step is one PR, and its issue's *Depends on* says what comes first.
   ([#417](https://github.com/snuffish/kladler/issues/417)).
 - **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
   ([#418](https://github.com/snuffish/kladler/issues/418)).
-- **PB4.** A budget for the renderer's total JS and its largest chunk
+- ✓ **PB4.** A budget for the renderer's total JS and its largest chunk
   ([#419](https://github.com/snuffish/kladler/issues/419)).
 - **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
   ([#420](https://github.com/snuffish/kladler/issues/420)).
