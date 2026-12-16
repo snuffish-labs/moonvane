@@ -1,5 +1,5 @@
 import { afterEach } from "vitest";
-import type { ChatSlot, ChatSlotProps } from "../../src/web/chat-slot";
+import type { ChatSlot, ChatSlotProps, StartingSlot } from "../../src/web/chat-slot";
 import { Session } from "../../src/web/state/session";
 import type { Socket } from "../../src/web/state/socket";
 
@@ -47,3 +47,8 @@ afterEach(() => {
   fake = null;
   slot = null;
 });
+
+/** Klådler's starting state, as plain text: "Starting · <context>", or "Didn't start · <context> · <error>". */
+export const testStarting: StartingSlot = ({ failed, context, error }) => (
+  <p className="test-starting">{[failed ? "Didn't start" : "Starting", context, error].filter(Boolean).join(" · ")}</p>
+);

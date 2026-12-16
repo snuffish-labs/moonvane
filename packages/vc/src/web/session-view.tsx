@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import type { ChatSlot } from "./chat-slot";
+import type { ChatSlot, StartingSlot } from "./chat-slot";
 import { Session } from "./state/session";
 import { dialSession } from "./state/socket";
 import { initPointer } from "./state/pointer";
@@ -29,14 +29,19 @@ export function createSession(id?: string): Session {
  * Klådler keeps one per session and shows one (plan 3b4): `show(false)` keeps the view, its screens and Live loaded,
  * but turns its page-wide hotkeys and alerts off.
  */
-export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): { show(visible: boolean): void; unmount(): void } {
+export function mountSessionView(
+  el: HTMLElement,
+  session: Session,
+  chat: ChatSlot,
+  starting: StartingSlot,
+): { show(visible: boolean): void; unmount(): void } {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
   const root = createRoot(el);
   const render = (visible: boolean) =>
     root.render(
       <StrictMode>
-        <App session={session} chat={chat} visible={visible} />
+        <App session={session} chat={chat} starting={starting} visible={visible} />
       </StrictMode>,
     );
   render(true);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { previousVersion, versionOf } from "../../../src/web/panes/ComparePane";
-import { stubSocket, testSession, testChat } from "../session";
+import { stubSocket, testSession, testChat, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -59,7 +59,7 @@ const tick = (ms = 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
 
 async function mount(screens: ScreenCard[], waiting: ScreenCard | null) {
   sock = fakeSocket();
-  const view = render(<App session={testSession()} chat={testChat} />);
+  const view = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
   await tick();
   await sock.push({
     type: "hello",

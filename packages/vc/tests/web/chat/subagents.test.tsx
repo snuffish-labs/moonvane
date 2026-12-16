@@ -5,7 +5,7 @@ import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";
 import type { SubagentInfo } from "../../../src/shared/protocol";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { chatProps, stubSocket, testSession, testChat } from "../session";
+import { chatProps, stubSocket, testSession, testChat, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -79,7 +79,7 @@ describe("subagents state", () => {
 describe("the subagents vc hands Klådler's chat column", () => {
   it("lists them, stops one and sends a note with its pinned steps, and says when the note reached Claude", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ subagents: [agent()] }));
     await tick();
@@ -99,7 +99,7 @@ describe("the subagents vc hands Klådler's chat column", () => {
 
   it("offers no Stop while the session is stopped", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ subagents: [agent()], stopped: true }));
     await tick();

@@ -7,7 +7,7 @@ import { App } from "../../../src/web/App";
 import { lastUserImages } from "../../../src/web/state/chat-connection";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { appendQuote, quoteBlock } from "../../../src/web/chat/Quote";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -68,7 +68,7 @@ const png = () => new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { ty
 describe("attached images", () => {
   it("an attached image waits in the column and goes out with the message", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello);
     await tick();
@@ -85,7 +85,7 @@ describe("attached images", () => {
 
   it("Send while a screen waits sends the attached image with the screen and clears it", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();
@@ -102,7 +102,7 @@ describe("attached images", () => {
 
   it("a second Send while the screen's picks are on their way sends nothing more", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();

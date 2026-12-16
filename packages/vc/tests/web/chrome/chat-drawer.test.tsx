@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -52,7 +52,7 @@ const card = { id: "s1", file: "header-styles.html", index: 1, total: 1, url: "/
 describe("the chat drawer", () => {
   it("has no top bar and no rail strip on the desktop: the chat sits straight beside the stage", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     expect(document.querySelector(".bar")).toBeNull();
@@ -64,7 +64,7 @@ describe("the chat drawer", () => {
 
   it("stays open beside a screen that arrives; F closes it and opens it again", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     await sock.push({ type: "screen", screen: card });
@@ -78,7 +78,7 @@ describe("the chat drawer", () => {
 
   it("opens when a turn ends with no screen waiting, and stays closed when one waits", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     toggleChat();
@@ -97,7 +97,7 @@ describe("the chat drawer", () => {
 
   it("while closed, the latest line shows Claude's last reply and opens the chat", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     toggleChat();
@@ -111,7 +111,7 @@ describe("the chat drawer", () => {
 
   it("hands the chat column vc's starter chips for an empty chat", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     expect(chatProps().starters).toContainEqual(["Map this folder", "/vc:explain "]);

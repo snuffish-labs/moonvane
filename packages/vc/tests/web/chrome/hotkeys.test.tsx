@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { AppHotkeysRoot, ShortcutsDialog, sessionShortcuts, useKeyLabel } from "../../../src/web/chrome/Hotkeys";
 import "../setup-ui-sdk";
-import { stubSocket, testSession, testChat } from "../session";
+import { stubSocket, testSession, testChat, testStarting } from "../session";
 
 const mac = detectPlatform() === "mac";
 /** Mod is Cmd on macOS and Ctrl elsewhere. */
@@ -52,7 +52,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("? opens nothing in the session view: it is Klådler's shortcuts sheet", () => {
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     pressQuestion();
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
   });
@@ -78,7 +78,7 @@ describe("keyboard shortcuts", () => {
       push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     });
     stubSocket(ws);
-    const { container } = render(<App session={testSession()} chat={testChat} />);
+    const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     const body = container.querySelector(".body")!;
     press("f", "KeyF");
     expect(body.classList.contains("max")).toBe(false);
@@ -97,7 +97,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Esc Esc leaves a text field; one Esc keeps it focused", () => {
-    const { container } = render(<App session={testSession()} chat={testChat} />);
+    const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     const field = document.createElement("textarea");
     container.append(field);
     field.focus();

@@ -55,3 +55,16 @@ export interface SubagentSlot {
 }
 
 export type ChatSlot = (props: ChatSlotProps) => ReactNode;
+
+/** What vc's view hands Klådler's starting state, drawn over the view until Claude Code is ready. */
+export interface StartingSlotProps {
+  /** Starting, or Claude Code didn't start (`error` says why when the server knows). */
+  failed: boolean;
+  /** "<cwd> · new session", "<cwd> · fork of <id>" or "<cwd> · session <id>". */
+  context: string;
+  error: string | null;
+  /** The session's thread id: a new one is a new start. */
+  sessionKey: string;
+}
+
+export type StartingSlot = (props: StartingSlotProps) => ReactNode;

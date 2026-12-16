@@ -318,3 +318,68 @@ body,
     justify-content: center;
   }
 }
+
+/* A session's starting state, on vc's scrim over its chat and pane until Claude Code is ready. */
+.kd-starting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(var(--dialog), calc(100% - 2 * var(--space-6)));
+  padding: var(--space-6);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  text-align: center;
+}
+.kd-starting-name {
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+  overflow: hidden;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-starting-where {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-starting-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: var(--space-2) 0 0;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-starting-time {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.kd-starting-failed {
+  color: var(--error);
+  font-weight: 600;
+}
+.kd-starting-error {
+  align-self: stretch;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--error-surface);
+  color: var(--fg);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-starting-note {
+  margin: 0;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+}

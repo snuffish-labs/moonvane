@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { toolStatus } from "../../../src/web/chat/Progress";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -54,7 +54,7 @@ describe("tool status", () => {
 describe("working and Stop", () => {
   it("tells the chat column Claude is working; its Stop sends interrupt", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ busy: true }));
     await tick();
@@ -82,7 +82,7 @@ describe("sent screen", () => {
 
   it("sends the footer's note as the screen's message, before the draft", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ openScreens: [card] }));
     await tick();
@@ -96,7 +96,7 @@ describe("sent screen", () => {
 
   it("keeps the same frame in view, dimmed, with no Send button", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ openScreens: [card] }));
     await tick();
