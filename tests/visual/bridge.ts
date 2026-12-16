@@ -58,6 +58,7 @@ export function installBridge(data: BridgeData): void {
     restart: refused,
     rename: refused,
     archive: refused,
+    markDone: refused,
     pickFolder: async () => null,
     recentFolders: async () =>
       past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
@@ -150,6 +151,8 @@ export function installBridge(data: BridgeData): void {
       readAgain: refused,
       revealLogs: refused,
       copyDiagnostics: refused,
+      openKeyMap: refused,
+      resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
       devOps: { account: refused, signIn: refused, signOut: refused },

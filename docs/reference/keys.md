@@ -28,7 +28,9 @@ the palette's commands (`settings`, `search`, `send-feedback`, `theme`, `message
 and Esc closes; when nothing runs, the line says why. Typing picks the best match. The picked row stays in sight as ↑ and
 ↓ move past the rows that fit, and stays picked while sessions come and go under it.
 
-Your key map, `keys.json` in the [profile folder](profile.md), can rebind Space, F and : ([decision 0022](../decisions/0022-key-map-file.md)):
+Settings › Vim's **Change** on the Leader key, Command line and Hint key rows rebinds Space, : and F: press the new key,
+or Esc to keep the old one. They are kept in your key map, `keys.json` in the [profile folder](profile.md), which
+**Open** opens in your editor and **Reset to defaults** puts back. You can also edit it yourself ([decision 0022](../decisions/0022-key-map-file.md)):
 
 ```json
 { "leader": ",", "hints": "t", "command": ";" }
@@ -90,6 +92,7 @@ session, vc's L still shows or hides the Live pane.
 | --- | --- |
 | ⇧⌘R | Show the Review tab, or the session |
 | ⌘R | Rename the session |
+| ⌘D | Mark the session done, or not done |
 | ⇧⌘A | Show the subagents |
 | ⇧⌘H | Hand off to a new session |
 | ⌘S | Save the handoff, in the handoff sheet |

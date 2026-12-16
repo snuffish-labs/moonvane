@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEY_MAP, readKeyMap, watchKeyMap } from "../src/key-map.js";
+import { DEFAULT_KEY_MAP, readKeyMap, rebind, watchKeyMap } from "../src/key-map.js";
 import { shortcutGroups } from "../src/renderer/keys.js";
 
 const file = (content?: string) => {
@@ -29,6 +29,14 @@ describe("the key map", () => {
     ] as const) {
       await expect(readKeyMap(file(content))).rejects.toThrow(error);
     }
+  });
+
+  it("rebinds one key from Settings, and refuses one that is held, saying by what", () => {
+    expect(rebind(DEFAULT_KEY_MAP, "leaderKey", ",")).toEqual({ ...DEFAULT_KEY_MAP, leader: "," });
+    expect(() => rebind(DEFAULT_KEY_MAP, "commandKey", "Space")).toThrow(
+      "Space can't start the leader: the command line has it",
+    );
+    expect(() => rebind(DEFAULT_KEY_MAP, "hintKey", "l")).toThrow(/^l can't start hints: h and l between panes/);
   });
 
   it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {

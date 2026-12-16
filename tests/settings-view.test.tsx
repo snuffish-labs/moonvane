@@ -3,6 +3,7 @@ import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project, SettingsSnapshot } from "../src/ipc.js";
+import { DEFAULT_KEY_MAP } from "../src/key-map.js";
 import type { OptOut } from "../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 import { DEFAULT_SETTINGS } from "../src/settings.js";
@@ -15,6 +16,8 @@ const snapshot: SettingsSnapshot = {
   claude: { model: null, defaultMode: "plan", rules },
   file: "~/.config/kladler/settings.json",
   launchAtLogin: false,
+  keyMap: DEFAULT_KEY_MAP,
+  keysFile: "~/.config/kladler/keys.json",
 };
 
 const noOptOut: OptOut = {
@@ -222,19 +225,42 @@ describe("the Settings window", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
+  it("picks what happens at a phase's end and when to suggest a handoff, saved in Klådler's own file", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
+    expect(checked("Start the next on its own")).toEqual([true]);
+    expect(checked("60%")).toEqual([true]);
+    fireEvent.click(screen.getByText("Ask"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("phaseEnd", "ask"));
+    fireEvent.click(screen.getByText("70%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("handoffAt", "70"));
+  });
+
+  it("finds the handoff rows by search", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "handoffs saved" } });
+    expect(screen.getByText("At the end of a phase")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggest a handoff" } });
+    expect(screen.getByText("Suggest a handoff at")).toBeTruthy();
+  });
+
   it("opens searching for the row the palette asked for, in whichever section it is", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
     const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
     expect(search.value).toBe("Permission mode");
-    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.textContent)).toEqual([
+    // The label's own words, not the ~/.claude chip beside them.
+    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.firstChild?.textContent)).toEqual([
       "Permission mode",
     ]);
   });
 
-  it("shows Claude Code's defaults under Sessions, saved to Claude Code's own file", async () => {
+  it("shows Claude Code's defaults under Sessions, each marked as kept in its own file", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getByText("Saved to Claude Code's ~/.claude/settings.json")).toBeTruthy();
+    expect(
+      screen.getAllByText("~/.claude").map((c) => c.closest(".kd-settings-row")?.textContent?.split("~")[0]),
+    ).toEqual(["Model", "Permission mode"]);
     expect(checked("Plan only")).toEqual([true]);
     // The model is unset: Claude Code's own default is the pick.
     expect(checked("Claude Code's default")).toEqual([true, false]);
@@ -256,7 +282,8 @@ describe("the Settings window", () => {
     view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Permission mode" })).toBeNull();
   });
 
   it("lists Claude Code's permission rules by list, and removes one", async () => {
@@ -335,6 +362,45 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
     fireEvent.click(screen.getByRole("radio", { name: "Always" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hlPanes", "always"));
+  });
+
+  it("rebinds the leader, hint and command line keys with Change, Esc keeps a key, and opens or resets the key map", async () => {
+    const onChange = vi.fn(async (...[, value]: unknown[]) => {
+      if (value === "j") throw new Error(`j can't start the leader: J / K, which move through lists and cards has it`);
+      return undefined;
+    });
+    const onAction = vi.fn(async (_action: string) => undefined);
+    view(onChange, { ...snapshot, keyMap: { leader: "Space", hints: "t", command: ":" } }, vi.fn(), vi.fn(), onAction);
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("t");
+    const press = (key: string, over: object = {}) =>
+      fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
+    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
+    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside Klådler/)]).toEqual([
+      document.activeElement,
+      null,
+    ]);
+    press("Shift");
+    press("f", { altKey: true });
+    press("Escape");
+    expect([onChange.mock.calls, document.activeElement]).toEqual([
+      [],
+      screen.getByRole("button", { name: "Change hint key" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
+    press("y");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintKey", "y"));
+    // One row listens at a time: starting another ends the first, so a key binds only one.
+    fireEvent.click(screen.getByRole("button", { name: "Change command line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change leader key" }));
+    expect(screen.getAllByDisplayValue("Press a key")).toHaveLength(1);
+    press("j");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/j can't start the leader: J \/ K/);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("~/.config/kladler/keys.json")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    await waitFor(() => expect(onAction.mock.calls).toEqual([["openKeyMap"], ["resetKeyMap"]]));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
@@ -534,6 +600,8 @@ describe("the Settings window", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
+    // A project's rows save to its own file, so they carry no ~/.claude chip.
+    expect(screen.queryByText("~/.claude")).toBeNull();
     // Only the local file's value is the project's pick here; the shared file's plan is shown, not picked.
     const model = screen.getByRole("radiogroup", { name: "Model" });
     const mode = screen.getByRole("radiogroup", { name: "Permission mode" });

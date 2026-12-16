@@ -21,6 +21,7 @@ sending to the page, which listens with `on`.
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
 | `session:archive` | ask | `archive(id)` | Ends a session and takes it off the list (⌘⌫). |
+| `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
@@ -110,7 +111,8 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
-| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain` | Changes one setting; main checks each change. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
+| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
 | `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
 | `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |

@@ -211,7 +211,8 @@ body {
 .kd-settings-label {
   font-weight: 600;
 }
-/* Marks a row that sets a feature package's own option (Visual Companion's "vc"), as the boards draw it. */
+/* Marks a row kept elsewhere: a feature package's own option (Visual Companion's "vc"), or Claude Code's file
+   ("~/.claude"), as the boards draw it. */
 .kd-settings-feature {
   margin-left: var(--space-2);
   padding: 0 var(--space-1);
@@ -373,4 +374,38 @@ dl.kd-settings-rows {
 .kd-settings-pick option {
   background: var(--surface-raised);
   color: var(--fg);
+}
+
+/* Settings › Vim: a key the key map binds, in a chip, with Change after it as the board draws it. */
+.kd-settings-rebind,
+.kd-settings-buttons {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-settings-bound {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  field-sizing: content;
+}
+.kd-settings-change {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-settings-change:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }

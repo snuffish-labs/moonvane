@@ -130,6 +130,10 @@ export function SessionMenu(props: {
   onCompact: () => void;
   /** Opens the Rename sheet; the window's ⌘R does the same. */
   onRename: () => void;
+  /** Whether the session is marked done, which turns Mark done into Mark not done. */
+  done: boolean;
+  /** Marks the session done, or not done when it is; the window's ⌘D does the same. */
+  onMarkDone: () => void;
   /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
   onArchive: () => void;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
@@ -139,7 +143,7 @@ export function SessionMenu(props: {
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const [open, setOpen] = useState(false);
-  // Hand off, Run as phases, Rename and Archive open a sheet or another session, or take this one away from under the
+  // Hand off, Run as phases, Rename, Mark done and Archive open a sheet or another session, or take this one away from under the
   // menu, so it closes first.
   const closing = (fn: () => void) => () => {
     setOpen(false);
@@ -205,8 +209,13 @@ export function SessionMenu(props: {
           <Button variant="quiet" onClick={closing(props.onRunPlan)}>
             Run as phases…
           </Button>
+        </div>
+        <div className="kd-session-menu-actions">
           <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
             Rename
+          </Button>
+          <Button variant="quiet" kbd={modKey(mac, "D")} onClick={closing(props.onMarkDone)}>
+            {props.done ? "Mark not done" : "Mark done"}
           </Button>
           <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
             Archive

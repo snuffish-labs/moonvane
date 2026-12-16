@@ -3,7 +3,7 @@
 
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
-import { isObject, readJsonFile } from "./json-file.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import type { VimSettings } from "./settings.js";
 
 /** The keys a key map rebinds: each is `Space` or one character, as `KeyboardEvent.key` gives it. */
@@ -50,11 +50,28 @@ function heldBy(key: string, which: keyof KeyMap, map: KeyMap): string | null {
 }
 
 /** One entry's shape: `Space` or a single character other than a space. */
-function keyOf(value: unknown, which: string, file: string): string {
+function keyOf(value: unknown, which: string, at: string): string {
   if (typeof value === "string" && (value === "Space" || ([...value].length === 1 && value.trim() !== ""))) {
     return value;
   }
-  throw new Error(`${file}: "${which}" must be Space or one key, not ${JSON.stringify(value)}`);
+  throw new Error(`${at}"${which}" must be Space or one key, not ${JSON.stringify(value)}`);
+}
+
+/** The entries of `data` over `base`, each checked; an error starts with `at`, the file it came from, if any. */
+function keyMapOf(data: Record<string, unknown>, base: KeyMap, at: string): KeyMap {
+  const unknown = Object.keys(data).find((k) => !WHICH.some((w) => w === k));
+  if (unknown !== undefined) throw new Error(`${at}there is no key "${unknown}" to rebind`);
+  const { leader = base.leader, hints = base.hints, command = base.command } = data;
+  const map = {
+    leader: keyOf(leader, "leader", at),
+    hints: keyOf(hints, "hints", at),
+    command: keyOf(command, "command", at),
+  };
+  for (const which of WHICH) {
+    const held = heldBy(map[which], which, map);
+    if (held) throw new Error(`${at}${map[which]} can't start ${NAMES[which]}: ${held} has it`);
+  }
+  return map;
 }
 
 /**
@@ -65,19 +82,21 @@ export async function readKeyMap(file: string): Promise<KeyMap> {
   const data = await readJsonFile(file);
   if (data === undefined) return { ...DEFAULT_KEY_MAP };
   if (!isObject(data)) throw new Error(`${file} is not an object`);
-  const unknown = Object.keys(data).find((k) => !WHICH.some((w) => w === k));
-  if (unknown !== undefined) throw new Error(`${file}: there is no key "${unknown}" to rebind`);
-  const { leader = DEFAULT_KEY_MAP.leader, hints = DEFAULT_KEY_MAP.hints, command = DEFAULT_KEY_MAP.command } = data;
-  const map = {
-    leader: keyOf(leader, "leader", file),
-    hints: keyOf(hints, "hints", file),
-    command: keyOf(command, "command", file),
-  };
-  for (const which of WHICH) {
-    const held = heldBy(map[which], which, map);
-    if (held) throw new Error(`${file}: ${map[which]} can't start ${NAMES[which]}: ${held} has it`);
-  }
-  return map;
+  return keyMapOf(data, DEFAULT_KEY_MAP, `${file}: `);
+}
+
+/** Settings › Vim's rows that rebind a key, by the entry each changes. */
+export const KEY_ROWS = { leaderKey: "leader", hintKey: "hints", commandKey: "command" } as const;
+export type KeyRow = keyof typeof KEY_ROWS;
+
+/** `map` with the row's key bound to `key`, as Settings › Vim's Change sends it; throws when something holds it. */
+export function rebind(map: KeyMap, row: KeyRow, key: unknown): KeyMap {
+  return keyMapOf({ [KEY_ROWS[row]]: key }, map, "");
+}
+
+/** Replaces the key map in one rename. */
+export async function writeKeyMap(file: string, map: KeyMap): Promise<void> {
+  await writeJsonAtomic(file, map);
 }
 
 /** How long the key map must stay unchanged before it counts as saved: an editor may write it in several steps. */
