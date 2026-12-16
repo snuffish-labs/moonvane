@@ -123,10 +123,10 @@ describe("keyboard shortcuts", () => {
     pressQuestion();
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
 
-    // Mod+K belongs to "Focus the message box": rejected, still recording.
+    // Mod+L belongs to "Focus the message box": rejected, still recording.
     fireEvent.click(change);
     expect(change.textContent).toBe("Press keys…");
-    press("k", "KeyK", mod);
+    press("l", "KeyL", mod);
     press("Enter", "Enter");
     expect(screen.getAllByRole("status").map((s) => s.textContent).join("\n")).toContain("Focus the message box");
     expect(localStorage.getItem("vc.hotkeys")).toBeNull();

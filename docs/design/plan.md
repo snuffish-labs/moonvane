@@ -149,13 +149,16 @@ changed.
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
-- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Two PRs, the first
+- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
   - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
-  - **2b2. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
+  - **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
+    then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
+    while another shows, so switching keeps screens and chat as they were.
+  - **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
@@ -167,10 +170,14 @@ changed.
 - ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
-- One pane model; `⌘L` for the message box.
-- From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
-  the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
-  goes.
+- **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
+  Klådler. Four PRs:
+  - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
+  - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
+    compare, Live, surfaces, decisions and the rest.
+  - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
+  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+    session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
 

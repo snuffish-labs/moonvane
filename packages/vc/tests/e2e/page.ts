@@ -68,6 +68,8 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
       channel.port1.onmessage = (e) => window.__kladlerToHub(e.data);
       window.__kladlerConnect().then(() => window.postMessage({ type: "kladler:session-port", port: channel.port2 }, location.origin, [channel.port2]));
     },
+    // Main's one session, which is the Hub's; vc's tests start no others.
+    sessions(fn) { fn([{ id: "1", cwd: ${JSON.stringify(hub.context.cwd)}, state: "running", startedAt: Date.now() }]); return () => {}; },
     // Main's Needs you queue across sessions; vc's tests answer cards in the session's own chat.
     needsYou: { onQueue(fn) { fn([]); return () => {}; }, answer: async () => false, next: async () => null },
   };`);

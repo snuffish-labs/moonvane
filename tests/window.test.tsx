@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ageOf, folderName, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import { ageOf, folderName, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
@@ -121,5 +121,14 @@ describe("a session row's status", () => {
     expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");
     expect(shortPath("/home/snuffish")).toBe("~");
     expect(shortPath("/srv/app")).toBe("/srv/app");
+  });
+});
+
+describe("a row from main's process state", () => {
+  it("says Starting or Stopped from the process before the session's own state", () => {
+    const busy = { ...idle, busy: true };
+    expect(rowStatus("starting", busy)).toEqual({ ring: "idle", status: "Starting" });
+    expect(rowStatus("stopped", busy)).toEqual({ ring: "idle", status: "Stopped" });
+    expect(rowStatus("running", busy)).toEqual({ ring: "working", status: "Working" });
   });
 });
