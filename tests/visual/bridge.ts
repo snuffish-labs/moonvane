@@ -34,6 +34,7 @@ export function installBridge(data: BridgeData): void {
     openAt: async () => "last",
     openSettings: async () => {},
     claudeDefaultMode: async () => null,
+    claudeDefaultModel: async () => "Opus 5.5 · high",
     needsYou: {
       onQueue: (fn) => {
         fn(waiting, []);

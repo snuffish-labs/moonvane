@@ -210,6 +210,11 @@ export type KladlerBridge = {
    * sets one: what the session menu's Reset goes back to.
    */
   claudeDefaultMode(cwd: string): Promise<string | null>;
+  /**
+   * The model and effort a session started without either runs on, from the user's Claude Code settings, in words
+   * (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
+   */
+  claudeDefaultModel(): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

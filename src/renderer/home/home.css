@@ -38,9 +38,11 @@
   border-radius: var(--radius-2);
   background: var(--surface-raised);
 }
+/* Board First draws the box you type in with a doubled accent edge, not the plain focus ring. */
 .kd-home-box:focus-within {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-width) * -1);
+  border-color: var(--accent);
+  outline: var(--rule) solid var(--accent);
+  outline-offset: 0;
 }
 .kd-home-message {
   min-height: calc(3 * var(--control-md));

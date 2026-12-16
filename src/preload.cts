@@ -26,6 +26,7 @@ const bridge: KladlerBridge = {
   setupChecks: () => ipcRenderer.invoke("setup:checks"),
   openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
+  claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>[0];
