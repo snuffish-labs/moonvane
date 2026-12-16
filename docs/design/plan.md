@@ -249,7 +249,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     word, ↑ ↓ ↵.
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
   - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
-    ✓ This project), ✓ Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
+    ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
@@ -334,6 +334,10 @@ Post.
      them.
    - **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
      review, yours, with build and policy status; the app-area contract is written here, for it.
+     - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
+       you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
+     - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
+     - **R3c.** Build and policy status on each pull request.
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.

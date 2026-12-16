@@ -46,6 +46,7 @@ export function pullOf(organization: string, p: Json): Pull {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
+  const head = isObject(p.lastMergeSourceCommit) ? p.lastMergeSourceCommit : {};
   if (typeof p.pullRequestId !== "number") throw new Error("Azure DevOps sent a pull request without an id");
   const projectName = text(project.name, "a project");
   const repoName = text(repo.name, "a repository");
@@ -61,6 +62,8 @@ export function pullOf(organization: string, p: Json): Pull {
     draft: p.isDraft === true,
     source: branch(p.sourceRefName),
     target: branch(p.targetRefName),
+    // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
+    head: typeof head.commitId === "string" ? head.commitId : null,
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map(reviewerOf) : [],
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };

@@ -1,6 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
+import type { Pull } from "@kladler/azure-devops/protocol";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -152,4 +153,36 @@ export type KladlerBridge = {
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
+  pulls: PullsBridge;
+};
+
+/**
+ * Where a pull request sits in the inbox (plan M3, R3). waiting: you review and haven't voted. updated: you voted and
+ * its source branch moved since. reviewed: you voted, nothing new. yours: you are the author.
+ */
+export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
+export type InboxPull = Pull & { group: InboxGroup };
+
+/** The PR inbox as main keeps it. */
+export type Inbox =
+  | { state: "signed-out" }
+  /** Signed in, and no sync has answered yet. */
+  | { state: "syncing" }
+  /** No sync has worked yet, and why the last one didn't. */
+  | { state: "failed"; error: string }
+  | {
+      state: "synced";
+      /** When the last good sync answered, ISO. */
+      at: string;
+      pulls: InboxPull[];
+      /** Organizations that failed in it; their pull requests are missing. */
+      failures: { organization: string; error: string }[];
+      /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
+      error: string | null;
+    };
+
+/** Teammates' pull requests for the main window (plan M3, R3); main answers only Klådler's page. */
+export type PullsBridge = {
+  /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
+  onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
 };
