@@ -32,36 +32,48 @@ function nextKey(e: KeyboardEvent): string | null | undefined {
   return e.key.length === 1 ? e.key.toLowerCase() : e.key;
 }
 
+/** Where the leader is: closed, waiting for its key with the panel not shown yet, or showing the panel. */
+type LeaderState = "closed" | "waiting" | "open";
+
 /**
- * Space opens the panel. While it is open, the next key is the leader's alone: it is taken ahead of every other
- * listener (the view's own single keys among them), acts, and closes the panel. Esc, another key, a click outside or
- * leaving the window only close it. `main` is the window's main region, to tell a sheet over it from its own overlays.
- * `on` is Settings › Vim's Vim keys: off, Space opens nothing. Returns whether the panel is open, and how to close it.
+ * Space starts the leader. Its panel shows after `pause` ms (Settings › Vim's Show what comes next after; 0 at once),
+ * and a key typed before then acts all the same. While the leader waits, the next key is its alone: it is taken ahead
+ * of every other listener (the view's own single keys among them), acts, and closes the panel. Esc, another key, a
+ * click outside or leaving the window only close it. `main` is the window's main region, to tell a sheet over it from
+ * its own overlays. `on` is Settings › Vim's Vim keys: off, Space opens nothing. Returns whether the leader waits for
+ * a key, whether its panel shows, and how to close it.
  */
 export function useLeader(
   main: RefObject<HTMLElement | null>,
   act: (key: string) => void,
   on: boolean,
-): [boolean, () => void] {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  pause: number,
+): [boolean, boolean, () => void] {
+  const [state, setState] = useState<LeaderState>("closed");
+  const close = useCallback(() => setState("closed"), []);
   // The latest act, so the listeners don't come and go with each render.
   const acts = useRef(act);
   acts.current = act;
   useEffect(() => {
+    if (state !== "waiting") return;
+    const show = setTimeout(() => setState("open"), pause);
+    return () => clearTimeout(show);
+  }, [state, pause]);
+  useEffect(() => {
+    const active = state !== "closed";
+    const start: LeaderState = pause > 0 ? "waiting" : "open";
     const onKey = (e: KeyboardEvent) => {
-      if (!open && !opensLeader(e, main.current, on)) return;
-      const key = nextKey(e);
+      const key = active || opensLeader(e, main.current, on) ? nextKey(e) : undefined;
       if (key === undefined) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!open) return setOpen(true);
+      if (!active) return setState(start);
       if (key === null) return;
       close();
       acts.current(key);
     };
     const onDown = (e: PointerEvent) => {
-      if (open && !(e.target instanceof Element && e.target.closest(".kd-leader"))) close();
+      if (active && !(e.target instanceof Element && e.target.closest(".kd-leader"))) close();
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
@@ -72,8 +84,8 @@ export function useLeader(
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", close);
     };
-  }, [open, close, main, on]);
-  return [open, close];
+  }, [state, close, main, on, pause]);
+  return [state !== "closed", state === "open", close];
 }
 
 /** The which-key panel across the foot of the view, over its last rows. */

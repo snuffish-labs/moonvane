@@ -58,6 +58,10 @@ export type HintLetters = (typeof HINT_LETTERS)[number];
 export const LEAVE_FIELDS = ["esc", "jk", "jj", "ctrl-["] as const;
 export type LeaveField = (typeof LEAVE_FIELDS)[number];
 
+/** How long the Space leader waits, in ms, before its panel shows what comes next; 0 shows it at once. */
+export const LEADER_PAUSES = [0, 200, 400] as const;
+export type LeaderPause = (typeof LEADER_PAUSES)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -104,15 +108,28 @@ export type Settings = {
   hintLetters: HintLetters;
   /** Settings › Vim's Leave a text field. */
   leaveField: LeaveField;
+  /** Settings › Vim's Show what comes next after. */
+  leaderPause: LeaderPause;
 } & Record<Switch, boolean>;
 
 /** The settings the main window's Vim-style keys read (Settings › Vim). */
-export type VimSettings = Pick<Settings, "vimKeys" | "modeChip" | "leaveField" | "hintLetters" | "listWrap">;
+export type VimSettings = Pick<
+  Settings,
+  "vimKeys" | "modeChip" | "leaveField" | "leaderPause" | "hintLetters" | "listWrap"
+>;
 
-export const vimOf = ({ vimKeys, modeChip, leaveField, hintLetters, listWrap }: Settings): VimSettings => ({
+export const vimOf = ({
   vimKeys,
   modeChip,
   leaveField,
+  leaderPause,
+  hintLetters,
+  listWrap,
+}: Settings): VimSettings => ({
+  vimKeys,
+  modeChip,
+  leaveField,
+  leaderPause,
   hintLetters,
   listWrap,
 });
@@ -147,6 +164,7 @@ export const DEFAULT_SETTINGS: Settings = {
   archivedSessions: [],
   hintLetters: "home-row",
   leaveField: "esc",
+  leaderPause: 400,
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
@@ -176,6 +194,7 @@ export async function readSettings(file: string): Promise<Settings> {
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
+    leaderPause = DEFAULT_SETTINGS.leaderPause,
   } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
@@ -205,6 +224,7 @@ export async function readSettings(file: string): Promise<Settings> {
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
+    leaderPause: leaderPauseOf(leaderPause),
   };
 }
 
@@ -235,6 +255,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
+  if (key === "leaderPause") return { leaderPause: leaderPauseOf(value === "off" ? 0 : Number(value)) };
   const removed = removalOf(key, value, now);
   if (removed) return removed;
   throw new Error(`There is no setting "${String(key)}"`);
@@ -340,6 +361,12 @@ function archivedOf(value: unknown, file: string): string[] {
 function leaveFieldOf(value: unknown): LeaveField {
   const known = LEAVE_FIELDS.find((l) => l === value);
   if (!known) throw new Error(`Leave a text field must be one of ${LEAVE_FIELDS.join(", ")}`);
+  return known;
+}
+
+function leaderPauseOf(value: unknown): LeaderPause {
+  const known = LEADER_PAUSES.find((p) => p === value);
+  if (known === undefined) throw new Error(`Show what comes next after must be one of ${LEADER_PAUSES.join(", ")} ms`);
   return known;
 }
 
