@@ -2,6 +2,10 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
+Every step that changes a view names its board (the README's view table), and is ticked only when the build matches
+that board or the PR lists what is left. Steps ticked before 2026-12-16 were checked for behaviour, not look; the
+gaps found then are in the *Match the mockups* items under M1.
+
 **Status:** approved by Snuffish on 2026-12-15; split into milestones the same day so that a thin version is usable
 every day before the rest is built. Finished items are marked ✓.
 
@@ -143,6 +147,24 @@ every test green. M1 builds on it.
 
 Replaces the terminal for Snuffish's own work: several sessions, the questions they ask, and a look at what Claude
 changed.
+
+### Match the mockups
+
+Found on 2026-12-16: the views below work but don't look like their boards. One PR per view; each attaches the
+mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is in the PR that added this section.
+
+- [ ] **MM1. Title bar and status bar** (*Answer from the queue*, *Review a screen*): breadcrumb with status ring,
+  ⌘K search field, waiting pill, theme toggle; status bar says what the session does, then model · effort · context.
+- [ ] **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
+  folder; usage at the sidebar's foot; the dashed drop target.
+- [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
+  floating vc toolbars, screens in the app theme.
+- [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
+- [ ] **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
+  requests inbox*), one PR each.
+- [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
+- [ ] **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo, a script that shoots the
+  build with the same example data and writes side-by-sides, uploaded by CI with each PR.
 
 ### 2. The window and sessions
 

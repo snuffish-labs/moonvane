@@ -52,6 +52,11 @@ for the full life cycle of a change.
     `sandbox` and a typed preload bridge, never Node. Keep logic in pure modules that tests can import.
 12. **Look before you report.** After a visible change, screenshot it in Mocha and Latte and look at it. Unit tests
     don't catch wrapping, spacing or inherited text styles.
+13. **Build what the board shows.** A UI change names its canvas board (the README's view table lists them) and
+    matches it: layout, spacing, type, colours and every element on it. The canvas wins on how a view looks; the
+    README wins on what it does. Put a mockup-vs-build side-by-side in Mocha and Latte in the PR, and list each
+    difference that is left under *Follow-ups* with why. A view that works but doesn't look like its board isn't
+    done. Run `/design-review` on the side-by-side before you turn on auto-merge.
 
 ## How to shape code
 
