@@ -160,13 +160,13 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
   floating vc toolbars, screens in the app theme.
 - [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
-- [ ] **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
-  requests inbox*), one PR each.
+- ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
+  requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
 - [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
   - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
     change" with the file's path, and Klådler · About at the list's foot.
-  - [ ] **MM6b. Appearance:** Text size ✓ (zoom on every window), Reduce motion, Working spinner, Dock icon, then Accent, Density and Code font
-    (these three need DESIGN.md's tokens to grow first).
+  - [ ] **MM6b. Appearance:** Text size ✓ (a zoom on every window), Reduce motion, Working spinner, Dock icon, then
+    Accent, Density and Code font (these three need DESIGN.md's tokens to grow first).
   - [ ] **MM6c. General:** Open at launch and Launch at login; the `kladler` command, updates and language wait for
     their features.
   - [ ] **MM6d. Needs you & alerts and Accounts** as their boards: the rows whose features exist (what counts, the
