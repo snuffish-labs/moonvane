@@ -338,7 +338,7 @@ describe("the Settings window", () => {
     expect(everywhere.textContent).toContain("⌘Y");
   });
 
-  it("turns the Vim keys and the mode chip off, picks the way out of a field and the hint letters, and turns wrapping on, under Vim", async () => {
+  it("turns the Vim keys and the mode chip off, picks the way out of a field, the leader's pause and the hint letters, and turns wrapping on, under Vim", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
     expect(["Vim keys", "Mode chip", "Wrap at the ends"].map(on)).toEqual([true, true, false]);
@@ -349,6 +349,10 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("modeChip", "off"));
     fireEvent.click(screen.getByRole("radio", { name: "jk" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("leaveField", "jk"));
+    const pause = screen.getByRole("combobox", { name: "Show what comes next after" });
+    expect(pause).toHaveProperty("value", "400");
+    fireEvent.change(pause, { target: { value: "off" } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("leaderPause", "off"));
     fireEvent.click(screen.getByRole("radio", { name: "Alphabet" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintLetters", "alphabet"));
     fireEvent.click(screen.getByRole("switch", { name: "Wrap at the ends" }));

@@ -26,6 +26,8 @@ tabs with no click.
 
 ## Consequences
 
-- A screen's Copy button doesn't work. Copying from the chat and the app's own views still works.
+- A screen's Copy button doesn't work. Copying from the chat and the app's own views still works. Snuffish looked at
+  this trade-off on 2026-12-16 and kept it: screens stay without the clipboard, so a Copy button in a screen not
+  working is expected, not a bug to fix.
 - A screen can still open one link within 5 s of a click, Enter or Space anywhere in the window. It can't open
   more than one per press, and it can't open any on its own.
