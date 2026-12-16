@@ -451,6 +451,42 @@ Post.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
 
+## M4 · Handoffs between phases
+
+Moved out of [Ideas](#ideas) on 2026-12-16, when Snuffish asked for it to be planned (tracking issue [#292](https://github.com/snuffish/kladler/issues/292),
+[decision 0017](../decisions/0017-handoffs-between-phases.md)). Drawn on page *I · Handoffs between phases* of the
+[canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC), boards *Overview* and *1–4*. A long plan runs as a chain
+of lean sessions: at a phase's end Claude writes a handoff (goal, done, decisions and why, what didn't work, next
+steps, files to read first, open questions), Klådler adds what it checks itself (branch, tests, PR), you edit it, and
+the next phase starts as a fresh session with the handoff as its first message. The canvas calls the slices H1–H4;
+here they are HO, since H1 and H2 are History. Each step is one PR, and its issue's *Depends on* says what comes
+first.
+
+- ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish/kladler/issues/293)).
+- **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
+  - **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
+    goes in `docs/handoffs/` ([#294](https://github.com/snuffish/kladler/issues/294)).
+  - **HO1b.** The context meter with Hand off (⇧⌘H) in the session view ([#295](https://github.com/snuffish/kladler/issues/295)).
+  - **HO1c.** The handoff sheet: review, edit, Save only, Start ([#296](https://github.com/snuffish/kladler/issues/296)).
+  - **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish/kladler/issues/297)).
+- **HO2 · Plans and phases.**
+  - **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
+  - **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
+  - **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+- **HO3 · The chain.**
+  - **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
+  - **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)).
+  - **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
+- **HO4 · Hands off on its own.**
+  - **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
+    ([#304](https://github.com/snuffish/kladler/issues/304)).
+  - **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
+  - **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
+  - **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish/kladler/issues/307)).
+
+Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue
+checklist are follow-ups.
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -516,15 +552,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Performance budgets:** startup time and memory per session measured in CI, with a budget that fails the build.
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
-- **Handoffs between phases,** drawn on page *I · Handoffs between phases* of the
-  [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC): run a plan as a chain of sessions, one per phase. At a
-  phase's end Claude writes a handoff (goal, done, decisions and why, what didn't work, next steps, files to read
-  first, open questions), Klådler adds what it checks itself (branch, tests, PR), you edit it, and the next phase
-  starts as a fresh session with the handoff as its first message. A plan strip and a context meter
-  (`getContextUsage()`) suggest when to hand off; the chain shows as one sidebar row and in History, and "Ask phase N"
-  resumes an earlier session as a fork. Slices if planned: H1 hand off by hand, H2 plans and phases, H3 the chain,
-  H4 hands off on its own. Snuffish decided (2026-12-16): handoffs are saved in the repo but git-ignored, and by
-  default the next phase starts on its own, showing the handoff at the top with Stop and Edit.
 
 ## Open questions
 

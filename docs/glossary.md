@@ -9,6 +9,7 @@ do.
 | Approval | A card that asks you to allow or deny something Claude wants to do, such as running a command. |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
+| Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what Klådler checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | Klådler | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
@@ -16,6 +17,10 @@ do.
 | Mocha, Latte | The dark and the light theme of Mocka, Klådler's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
+| Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
+| Phase done card | The card a session shows when Claude says its phase is done, with Klådler's checks and the handoff to review. |
+| Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
+| Plan strip | The bar above a plan's session with its phases, the one under way, and the context meter. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
