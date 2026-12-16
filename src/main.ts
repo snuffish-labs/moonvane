@@ -33,6 +33,7 @@ import {
   PAGE_ORIGIN,
   PAGE_URL,
   pageFile,
+  projectFolder,
   shouldNotify,
   staysInWindow,
   vcArgs,
@@ -313,7 +314,7 @@ app.whenReady().then(async () => {
     const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
-    await startVc(host, dir, vcPassThrough(argv));
+    await startVc(host, projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), vcPassThrough(argv));
     connectSession(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
