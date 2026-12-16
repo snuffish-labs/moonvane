@@ -9,6 +9,7 @@ import { FirstReads, replyOf } from "../src/first-reads.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   organization: "shop",
+  me: "me",
   project: "Payments",
   projectId: "p1",
   repository: "web",

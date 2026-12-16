@@ -686,9 +686,9 @@ function servePulls(appUrl: string): void {
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const auth = await authHeader(signIn);
-    const { id: me } = await whoAmI(auth);
     try {
-      await postReview(pull, me, comments, vote, auth, fetch);
+      // Your id in the pull request's organization, which a guest account's profile id isn't.
+      await postReview(pull, pull.me, comments, vote, auth, fetch);
       log.info(`azure devops: posted ${comments.length} comments and a vote on ${pull.organization} !${pull.id}`);
       return { posted: comments.length, error: null, unsure: false };
     } catch (err) {
@@ -1291,10 +1291,9 @@ const inboxFailed = (error: string): Inbox =>
 /** Each pull request with its first read as it stands now. */
 const withReads = (pulls: GroupedPull[]): InboxPull[] => pulls.map((p) => ({ ...p, firstRead: firstReads.stateOf(p) }));
 
-async function syncedInbox(result: Synced, me: string): Promise<Inbox> {
+async function syncedInbox(result: Synced): Promise<Inbox> {
   const grouped = groupPulls(
     result.pulls,
-    me,
     await readSeen(seenFile()),
     result.failures.map((f) => f.organization),
   );
@@ -1396,11 +1395,12 @@ const devOpsSync = new DevOpsSync(
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(auth);
     devOpsMe = id;
-    return { type: "sync", auth, me: id, organizations };
+    return { type: "sync", auth, organizations };
   },
   {
     synced(result) {
       lastSync = { at: result.at.toISOString(), pulls: result.pulls.length, failures: result.failures };
+      for (const line of result.trace) log.info(`azure devops: ${line}`);
       log.info(`azure devops: ${result.pulls.length} open pull requests`);
       for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
       if (!devOpsMe) return;
@@ -1410,7 +1410,7 @@ const devOpsSync = new DevOpsSync(
         setInbox(next);
         afterSync(next);
       };
-      syncedInbox(result, devOpsMe).then(keep, (err: unknown) => {
+      syncedInbox(result).then(keep, (err: unknown) => {
         const id = log.error("grouping the PR inbox", err);
         keep(inboxFailed(withErrorId(err instanceof Error ? err.message : String(err), id)));
       });

@@ -102,8 +102,8 @@ export function Accounts({ devOps }: { devOps: DevOpsBridge }) {
                     Personal access token
                   </label>
                   <span className="kd-settings-note">
-                    Made for All accessible organizations, with Code (Read & write) and Build (Read). Your system's
-                    keychain encrypts it.
+                    Made for All accessible organizations, with Code (Read & write), Build (Read) and Identity (Read).
+                    Your system's keychain encrypts it.
                   </span>
                 </div>
                 <input

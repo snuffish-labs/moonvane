@@ -19,7 +19,7 @@ class FakeChild extends EventEmitter {
   }
 }
 
-const req: SyncRequest = { type: "sync", auth: "Bearer t", me: "me", organizations: ["shop"] };
+const req: SyncRequest = { type: "sync", auth: "Bearer t", organizations: ["shop"] };
 
 function sync(ask: () => Promise<SyncRequest> = async () => req) {
   const children: FakeChild[] = [];
@@ -47,7 +47,7 @@ describe("the Azure DevOps sync", () => {
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
     await vi.waitFor(() => expect(child.sent).toEqual([req]));
-    child.reply({ type: "synced", pulls: [], failures: [] });
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [] });
     expect(synced).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
     expect(child.sent).toHaveLength(2);
@@ -117,7 +117,7 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const first = children[0] as FakeChild;
     s.stop();
-    first.reply({ type: "synced", pulls: [], failures: [] });
+    first.reply({ type: "synced", pulls: [], failures: [], trace: [] });
     expect(synced).toEqual([]);
     s.start();
     const second = children[1] as FakeChild;

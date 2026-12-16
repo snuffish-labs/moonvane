@@ -23,8 +23,13 @@ export function syncReplyOf(data: unknown): SyncReply {
   if (typeof data === "object" && data !== null) {
     const msg = data as Record<string, unknown>;
     if (msg.type === "ready") return { type: "ready" };
-    if (msg.type === "synced" && Array.isArray(msg.pulls) && Array.isArray(msg.failures)) {
-      return { type: "synced", pulls: msg.pulls as Pull[], failures: msg.failures as Synced["failures"] };
+    if (msg.type === "synced" && Array.isArray(msg.pulls) && Array.isArray(msg.failures) && Array.isArray(msg.trace)) {
+      return {
+        type: "synced",
+        pulls: msg.pulls as Pull[],
+        failures: msg.failures as Synced["failures"],
+        trace: msg.trace as string[],
+      };
     }
   }
   throw new Error(`The Azure DevOps sync sent ${JSON.stringify(data)}`);

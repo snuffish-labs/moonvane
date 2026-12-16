@@ -6,8 +6,6 @@ export type SyncRequest = {
   type: "sync";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
-  /** Your Azure DevOps identity id: the profile's id. */
-  me: string;
   organizations: string[];
 };
 
@@ -58,6 +56,11 @@ export type Pull = {
   stats: PullStats;
   /** The PR's page in Azure DevOps. */
   url: string;
+  /**
+   * Your identity id in this pull request's organization, as it signs you in there: an organization backed by
+   * another directory (a guest account) knows you by another id than your profile's.
+   */
+  me: string;
 };
 
 /** The sync process's answers: `ready` once it listens, then one `synced` per request. */
@@ -68,4 +71,6 @@ export type SyncReply =
       pulls: Pull[];
       /** Organizations that failed, with why; the others' pulls still come. */
       failures: { organization: string; error: string }[];
+      /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
+      trace: string[];
     };

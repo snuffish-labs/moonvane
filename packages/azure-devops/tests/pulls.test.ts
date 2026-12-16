@@ -17,49 +17,106 @@ const pr = (id: number, created: string, extra: Record<string, unknown> = {}) =>
   ...extra,
 });
 
-/** Azure DevOps as two organizations: shop has one project with PRs, infra refuses the sign-in. */
-function devOps(asked: string[] = []) {
+/** You in shop's directory: a member of team "t-web" and group "g-all", unless the token can't read identities. */
+function identities(url: string, groups: "ok" | "refused") {
+  if (groups === "refused") return new Response("", { status: 401 });
+  if (url.includes("identityIds=me")) return json({ value: [{ id: "me", memberOf: ["d-web", "d-all"] }] });
+  return json({ value: url.includes("descriptors=d-web,d-all") ? [{ id: "t-web" }, { id: "g-all" }] : [] });
+}
+
+/** PR 1's policies can't be read; the others pass one blocking policy. */
+function evaluations(url: string) {
+  if (url.includes("%2F1&")) return new Response("", { status: 500, statusText: "Server Error" });
+  return json({ value: [{ status: "approved", configuration: { isBlocking: true, type: { id: "x" } } }] });
+}
+
+/**
+ * Azure DevOps as two organizations: shop knows you as "me", in team "t-web", and has one project with PRs; infra
+ * refuses the sign-in. `groups` answers the identities API, or fails as a token without Identity (Read) does.
+ */
+function devOps(asked: string[] = [], groups: "ok" | "refused" = "ok", open = shopPulls) {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     asked.push(url);
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer t");
     if (url.startsWith("https://dev.azure.com/infra/")) return new Response("<html>", { status: 203 });
+    if (url.endsWith("/_apis/connectionData"))
+      return json({ authenticatedUser: { id: "me", providerDisplayName: "Sam" } });
+    if (url.includes("vssps.dev.azure.com/shop/_apis/identities")) return identities(url, groups);
     if (url.includes("/_apis/projects")) return json({ value: [{ id: "p1", name: "Payments" }] });
-    if (url.includes("/policy/evaluations")) {
-      if (url.includes("%2F1&")) return new Response("", { status: 500, statusText: "Server Error" });
-      return json({ value: [{ status: "approved", configuration: { isBlocking: true, type: { id: "x" } } }] });
+    if (url.includes("/policy/evaluations")) return evaluations(url);
+    if (url.includes("/_apis/git/pullrequests?")) {
+      const skip = Number(new URL(url).searchParams.get("$skip"));
+      return json({ value: open.slice(skip, skip + 500) });
     }
-    if (url.includes("reviewerId=me"))
-      return json({ value: [pr(1, "2026-12-14T10:00:00Z"), pr(2, "2026-12-16T09:00:00Z")] });
-    return json({ value: [pr(2, "2026-12-16T09:00:00Z")] });
+    return json({ value: [] });
   }) as typeof fetch;
 }
 
+const team = (id: string) => [{ id, displayName: "Web team", vote: 0, isRequired: true }];
+/** Shop's open PRs: you review 1, you wrote 2, your team reviews 3, and 4 is someone else's. */
+const shopPulls = [
+  pr(1, "2026-12-14T10:00:00Z"),
+  pr(2, "2026-12-16T09:00:00Z", { createdBy: { id: "me", displayName: "Sam" }, reviewers: [] }),
+  pr(3, "2026-12-15T09:00:00Z", { reviewers: team("t-web") }),
+  pr(4, "2026-12-15T08:00:00Z", { reviewers: team("t-ops") }),
+];
+
+const sync = (get: typeof fetch) =>
+  syncPulls({ type: "sync", auth: "Bearer t", organizations: ["shop", "infra"] }, get);
+
 describe("a sync", () => {
-  it("lists the open PRs you review or wrote, each once, newest first, and names an organization that fails", async () => {
+  it("lists the open PRs you wrote or that ask you or your team, each once, newest first, with your id there", async () => {
     const asked: string[] = [];
-    const reply = await syncPulls(
-      { type: "sync", auth: "Bearer t", me: "me", organizations: ["shop", "infra"] },
-      devOps(asked),
-    );
-    expect(reply.type === "synced" && reply.pulls.map((p) => p.id)).toEqual([2, 1]);
-    expect(reply.type === "synced" && reply.failures).toEqual([
-      { organization: "infra", error: "Azure DevOps refused the sign-in" },
+    const reply = await sync(devOps(asked));
+    if (reply.type !== "synced") throw new Error("no sync");
+    expect(reply.pulls.map((p) => [p.id, p.me])).toEqual([
+      [2, "me"],
+      [3, "me"],
+      [1, "me"],
     ]);
-    expect(reply.type === "synced" && reply.pulls.map((p) => p.checks)).toEqual([
-      {
-        build: "none",
-        policies: { passed: 1, required: 1 },
-        list: [{ name: "Policy", state: "passed", blocking: true }],
-      },
-      { error: "Azure DevOps answered 500 Server Error for /shop/p1/_apis/policy/evaluations" },
+    expect(reply.failures).toEqual([{ organization: "infra", error: "Azure DevOps refused the sign-in" }]);
+    expect(reply.trace).toEqual([
+      "shop: signed in as Sam (me), in 2 teams and groups",
+      "shop: 1 projects, 4 open pull requests, 3 yours or asking you",
     ]);
+    expect(reply.pulls.find((p) => p.id === 1)?.checks).toEqual({
+      error: "Azure DevOps answered 500 Server Error for /shop/p1/_apis/policy/evaluations",
+    });
     expect(asked).toContain(
-      "https://dev.azure.com/shop/p1/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2Fp1%2F2&api-version=7.1-preview.1",
+      "https://dev.azure.com/shop/p1/_apis/git/pullrequests?searchCriteria.status=active&$top=500&$skip=0&api-version=7.1",
     );
-    expect(asked).toContain(
-      "https://dev.azure.com/shop/p1/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.creatorId=me&$top=1000&api-version=7.1",
-    );
+  });
+
+  it("knows you by your identity in the organization, not your profile's id", async () => {
+    // A guest account: the organization's directory has its own id for you.
+    const get = devOps([], "ok", [
+      pr(5, "2026-12-16T09:00:00Z", { reviewers: [{ id: "guest-7", displayName: "Sam" }] }),
+    ]);
+    const guest = (async (input: string | URL | Request, init?: RequestInit) =>
+      String(input).endsWith("/_apis/connectionData")
+        ? json({ authenticatedUser: { id: "guest-7", providerDisplayName: "Sam" } })
+        : get(input, init)) as typeof fetch;
+    const reply = await sync(guest);
+    expect(reply.type === "synced" && reply.pulls.map((p) => [p.id, p.me])).toEqual([[5, "guest-7"]]);
+  });
+
+  it("reads every page of a project's open pull requests", async () => {
+    const many = Array.from({ length: 501 }, (_, i) => pr(i + 10, "2026-12-01T00:00:00Z", { reviewers: [] }));
+    many.push(pr(9999, "2026-12-16T00:00:00Z"));
+    const reply = await sync(devOps([], "ok", many));
+    expect(reply.type === "synced" && reply.pulls.map((p) => p.id)).toEqual([9999]);
+  });
+
+  it("still lists the PRs that name you when your teams can't be read, and says why the team ones are missing", async () => {
+    const reply = await sync(devOps([], "refused"));
+    if (reply.type !== "synced") throw new Error("no sync");
+    expect(reply.pulls.map((p) => p.id)).toEqual([2, 1]);
+    expect(reply.failures[0]).toEqual({
+      organization: "shop",
+      error:
+        "Couldn't read your teams, so PRs that ask only a team of yours are missing (Azure DevOps refused the sign-in). Give the token Identity (Read).",
+    });
   });
 });
 
@@ -86,7 +143,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
 });
 
 it("takes only a sync request from main", () => {
-  const req = { type: "sync", auth: "a", me: "m", organizations: ["shop"] };
+  const req = { type: "sync", auth: "a", organizations: ["shop"] };
   expect(requestOf(req)).toEqual(req);
   expect(() => requestOf({ ...req, organizations: [1] })).toThrow(/isn't a sync request/);
 });
