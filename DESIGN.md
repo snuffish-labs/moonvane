@@ -168,7 +168,7 @@ At 16px and below the Spark is drawn on a 16 grid instead, with fuller points an
 
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state |
+| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state, the handoff sheet while Claude writes |
 | Twinkle | A point at a time lights to full over the star at .35, the moon circles once per two cycles. 1.6s cycle. | Working, when picked |
 | Arc | The star shrinks to .55 and holds; a quarter arc in `--accent` turns around it in place of the moon. 1.6s cycle. | Working, when picked |
 | Orbit | The Spark holds still, the moon circles. 1.6s cycle. | Working, when picked; the menu bar (frames swapped by the main process) |
