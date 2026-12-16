@@ -3,7 +3,17 @@
 // chat slot (0d4c2c2).
 
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
-import { type ReactNode, StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  type ReactNode,
+  StrictMode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { sessionShortcuts } from "visual-companion/session-view";
 import "../ui/fonts.js";
@@ -32,9 +42,6 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
-import { FeedbackView } from "./feedback/FeedbackView.js";
-import { HandoffSheet } from "./handoff/HandoffSheet.js";
-import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, type ShortcutScope, shortcutGroups } from "./keys.js";
@@ -43,19 +50,25 @@ import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
-import { Palette } from "./palette/Palette.js";
 import { usePastRecords } from "./palette/records.js";
-import { PullsView, pullsCount } from "./pulls/PullsView.js";
-import { ReviewView } from "./review/ReviewView.js";
-import { RenameSheet } from "./session-menu/RenameSheet.js";
+import { pullsCount } from "./pulls/count.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
-import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { useStatusMessages } from "./window/messages.js";
 import { ageOf, folderName, nameOf, planRows, shortPath } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
+
+// Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
+const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
+const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
+const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
+const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
+const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
+const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
+const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
@@ -356,15 +369,17 @@ function Overlays(props: {
   // Read on each open, so a key rebound in the session view shows.
   if (open === "shortcuts")
     return (
-      <ShortcutsSheet
-        groups={shortcutGroups(mac, sessionShortcuts(), props.keys)}
-        scope={scope}
-        onKeyboardSettings={() => {
-          onClose();
-          palette.settings("Keyboard");
-        }}
-        onClose={onClose}
-      />
+      <Suspense fallback={null}>
+        <ShortcutsSheet
+          groups={shortcutGroups(mac, sessionShortcuts(), props.keys)}
+          scope={scope}
+          onKeyboardSettings={() => {
+            onClose();
+            palette.settings("Keyboard");
+          }}
+          onClose={onClose}
+        />
+      </Suspense>
     );
   if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
   return null;
@@ -377,7 +392,11 @@ function PaletteOverlay(props: {
   onError: (message: string) => void;
 }) {
   const records = usePastRecords(bridge().history, props.onError);
-  return <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />;
+  return (
+    <Suspense fallback={null}>
+      <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />
+    </Suspense>
+  );
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -461,18 +480,20 @@ function OpenHandOff(props: {
 }) {
   const defaultModel = useDefaultModel(props.notice);
   return (
-    <HandoffSheet
-      mac={mac}
-      pending={props.open.pending}
-      readOnly={props.open.readOnly}
-      retry={props.retry}
-      save={(file, outline) => bridge().handoff.save(file, outline)}
-      onSaved={props.notice}
-      defaultModel={defaultModel}
-      start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
-      onStarted={props.onStarted}
-      onClose={props.close}
-    />
+    <Suspense fallback={null}>
+      <HandoffSheet
+        mac={mac}
+        pending={props.open.pending}
+        readOnly={props.open.readOnly}
+        retry={props.retry}
+        save={(file, outline) => bridge().handoff.save(file, outline)}
+        onSaved={props.notice}
+        defaultModel={defaultModel}
+        start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
+        onStarted={props.onStarted}
+        onClose={props.close}
+      />
+    </Suspense>
   );
 }
 
@@ -481,12 +502,14 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   const { session, onClose } = props;
   if (!session) return null;
   return (
-    <RenameSheet
-      name={session.title ?? ""}
-      unnamed={session.task ?? folderName(session.cwd)}
-      rename={(title) => bridge().rename(session.id, title)}
-      onClose={onClose}
-    />
+    <Suspense fallback={null}>
+      <RenameSheet
+        name={session.title ?? ""}
+        unnamed={session.task ?? folderName(session.cwd)}
+        rename={(title) => bridge().rename(session.id, title)}
+        onClose={onClose}
+      />
+    </Suspense>
   );
 }
 
@@ -526,24 +549,26 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
   );
   if (!open) return null;
   return (
-    <FeedbackView
-      mac={mac}
-      shot={open.shot}
-      folder={open.folder}
-      view={view}
-      draw={drawMarks}
-      send={bridge().feedback.send}
-      repo={open.repo}
-      onSent={({ folder, issue }) => {
-        setOpen(null);
-        onSaved(
-          "error" in issue
-            ? `Feedback saved in ${folder}, but not filed as an issue: ${issue.error}`
-            : `Feedback saved in ${folder} and filed as issue #${issue.number}.`,
-        );
-      }}
-      onClose={() => setOpen(null)}
-    />
+    <Suspense fallback={null}>
+      <FeedbackView
+        mac={mac}
+        shot={open.shot}
+        folder={open.folder}
+        view={view}
+        draw={drawMarks}
+        send={bridge().feedback.send}
+        repo={open.repo}
+        onSent={({ folder, issue }) => {
+          setOpen(null);
+          onSaved(
+            "error" in issue
+              ? `Feedback saved in ${folder}, but not filed as an issue: ${issue.error}`
+              : `Feedback saved in ${folder} and filed as issue #${issue.number}.`,
+          );
+        }}
+        onClose={() => setOpen(null)}
+      />
+    </Suspense>
   );
 }
 
@@ -744,25 +769,29 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       {selected === PULLS && (
-        <PullsView
-          inbox={inbox}
-          now={now}
-          onSignIn={openSettings}
-          diff={bridge().pulls.diff}
-          lines={bridge().pulls.lines}
-          threads={bridge().pulls.threads}
-          post={bridge().pulls.post}
-        />
+        <Suspense fallback={null}>
+          <PullsView
+            inbox={inbox}
+            now={now}
+            onSignIn={openSettings}
+            diff={bridge().pulls.diff}
+            lines={bridge().pulls.lines}
+            threads={bridge().pulls.threads}
+            post={bridge().pulls.post}
+          />
+        </Suspense>
       )}
       {selected === HISTORY && (
-        <HistoryView
-          history={bridge().history}
-          handoff={bridge().handoff}
-          mac={mac}
-          now={now}
-          project={project}
-          onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
-        />
+        <Suspense fallback={null}>
+          <HistoryView
+            history={bridge().history}
+            handoff={bridge().handoff}
+            mac={mac}
+            now={now}
+            project={project}
+            onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
+          />
+        </Suspense>
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
@@ -786,17 +815,19 @@ function App({ views }: { views: SessionViews }) {
       )}
       {session !== null && (reviewing || reviewOpened === session) && (
         <div key={session} className="kd-window-review" hidden={!reviewing}>
-          <ReviewView
-            sessionId={session}
-            diff={reviewDiff}
-            reviewed={reviewed}
-            send={(text) => views.send(session, text)}
-            lines={reviewLines}
-            revert={reviewRevert}
-            askTurn={askTurn === session}
-            onTurnShown={turnShown}
-            approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
-          />
+          <Suspense fallback={null}>
+            <ReviewView
+              sessionId={session}
+              diff={reviewDiff}
+              reviewed={reviewed}
+              send={(text) => views.send(session, text)}
+              lines={reviewLines}
+              revert={reviewRevert}
+              askTurn={askTurn === session}
+              onTurnShown={turnShown}
+              approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
+            />
+          </Suspense>
         </div>
       )}
       {selected === null && (
