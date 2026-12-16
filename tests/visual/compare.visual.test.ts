@@ -313,6 +313,7 @@ describe("the Settings boards beside the build in mocha", () => {
         viewport: { width: 1440, height: 900 },
         colorScheme: "dark",
         reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));

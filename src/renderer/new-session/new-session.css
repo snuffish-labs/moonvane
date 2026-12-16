@@ -133,6 +133,7 @@
 /* Board C-new drops the sheet from under the title bar, as a Mac sheet does, not centred in the window. */
 .kd-sheet.kd-new {
   margin-top: calc(var(--bar-h) + var(--space-8));
+  max-height: calc(100dvh - var(--bar-h) - 2 * var(--space-8));
 }
 .kd-new .kd-sheet-title {
   font-size: var(--text-md);
