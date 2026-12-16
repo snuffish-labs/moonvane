@@ -16,7 +16,7 @@ or a default here differs from the code's.
 | `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, vc's panes and its screens follow it. The main window's light or dark switch saves here too. |
 | `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and vc's frames scale together. |
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
-| `workingSpinner` | `twinkle`, `orbit`, `still` | `"twinkle"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
+| `workingSpinner` | `turn`, `twinkle`, `arc`, `orbit`, `still` | `"turn"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
 | `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. Screens and Live are frames it may not reach. |
 | `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
 | `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |
@@ -66,7 +66,7 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `vimKeys` | `true`, `false` | `true` | Space, f, :, j/k and gg/G act where you aren't typing ([decision 0016](../decisions/0016-vim-style-keys.md)). Off leaves the ⌘ keys, the arrows and Esc, and hides the mode chip. |
 | `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, SPACE, HINTS or COMMAND chip. |
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
-| `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last. |
+| `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 
 ## Permissions and accounts
 

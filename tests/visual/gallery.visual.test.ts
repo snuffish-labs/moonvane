@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -52,6 +52,48 @@ describe("the component gallery", () => {
     await box.fill("");
   });
 
+  // Issue 377: ↑ and ↓ past the rows that fit left the highlight off screen, or on a row the menu never drew.
+  it.each(["mocha", "latte"])(
+    "keeps the highlighted slash command drawn and in sight as ↓ moves past the last row, in %s",
+    async (mode) => {
+      const box = page.locator(`[data-theme="${mode}"] .kd-composer-box`).first();
+      await box.fill("/");
+      const menu = page.getByRole("listbox", { name: "Slash commands" });
+      const names = (await menu.locator(".kd-menu-name").allTextContents()).slice(0, 8);
+      expect(names).toHaveLength(8);
+      for (let i = 1; i < names.length; i++) {
+        await box.press("ArrowDown");
+        expect(await highlighted(menu, "[data-highlighted]")).toEqual({ text: names[i], inSight: true });
+      }
+      await page.screenshot({ path: resolve(shots, `slash-menu-${mode}.png`) });
+      await box.press("ArrowDown");
+      expect(await highlighted(menu, "[data-highlighted]")).toEqual({ text: names[0], inSight: true });
+      // The menu lists and steps through the fuzzy matches alone, so /cr finds code-review (issue 363).
+      await box.fill("/cr");
+      expect(await highlighted(menu, "[data-highlighted]")).toEqual({ text: "/code-review", inSight: true });
+      await box.press("Escape");
+      await box.fill("");
+    },
+  );
+
+  it("keeps the : line's picked row in sight as ↓ and ↑ move past the rows that fit", async () => {
+    // Each gallery window opens its line on :, and the one that keeps focus stays open.
+    await page.locator(".kd-window-main").first().focus();
+    await page.keyboard.press(":");
+    const line = page.getByRole("combobox", { name: "Command" });
+    const list = page.getByRole("listbox", { name: "Commands" });
+    const names = await list.locator(".kd-cmd-name").allTextContents();
+    expect(names.length).toBeGreaterThan(12);
+    for (let i = 1; i < names.length; i++) {
+      await line.press("ArrowDown");
+      expect(await highlighted(list, '[aria-selected="true"]')).toEqual({ text: names[i], inSight: true });
+    }
+    await page.screenshot({ path: resolve(shots, "command-line.png") });
+    await line.press("ArrowUp");
+    expect(await highlighted(list, '[aria-selected="true"]')).toEqual({ text: names.at(-2), inSight: true });
+    await line.press("Escape");
+  });
+
   it("has no serious or critical axe issues in either mode", async () => {
     await page.addScriptTag({ content: axe.source });
     // A string script: tests typecheck without the DOM lib's window.axe.
@@ -62,3 +104,13 @@ describe("the component gallery", () => {
     expect(issues).toEqual([]);
   });
 });
+
+/** The highlighted row's name, and whether all of it shows inside its scrolling list. */
+async function highlighted(list: Locator, selector: string) {
+  const row = list.locator(selector);
+  if ((await row.count()) !== 1) return { text: null, inSight: false };
+  const [box, at] = await Promise.all([list.boundingBox(), row.boundingBox()]);
+  const inSight = !!box && !!at && at.y >= box.y - 0.5 && at.y + at.height <= box.y + box.height + 0.5;
+  const text = await row.locator(".kd-menu-name, .kd-cmd-name").textContent();
+  return { text, inSight };
+}

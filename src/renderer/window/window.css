@@ -445,6 +445,7 @@ body,
 }
 .kd-cmd-row[aria-selected="true"] {
   background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
 .kd-cmd-name {
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);

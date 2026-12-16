@@ -1,6 +1,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { findItems, nextTab, type PaletteItem, type PaletteTab, paletteTabs, tabItems } from "./items.js";
 import "./palette.css";
 
@@ -24,6 +25,8 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     setActive(0);
   };
   const current = shown[Math.min(active, shown.length - 1)];
+  useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
+  const moved = usePointerMoved();
   const run = (item: PaletteItem) => {
     onClose();
     item.run();
@@ -112,7 +115,7 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
                       tabIndex={-1}
                       aria-selected={item === current}
                       onClick={() => run(item)}
-                      onMouseMove={() => setActive(shown.indexOf(item))}
+                      onMouseMove={(e) => moved(e) && setActive(shown.indexOf(item))}
                     >
                       <span className="kd-palette-text">
                         <span className="kd-palette-label">{item.label}</span>

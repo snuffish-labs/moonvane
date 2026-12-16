@@ -28,7 +28,7 @@ describe("a session's starting state", () => {
     const { container } = render(<Starting {...start} />);
     expect(screen.getByRole("heading", { name: "shop-web" })).toBeTruthy();
     expect(screen.getByText("~/work/shop-web · new session")).toBeTruthy();
-    expect(container.querySelector(".kd-spark")?.getAttribute("data-spinner")).toBe("twinkle");
+    expect(container.querySelector(".kd-spark")?.getAttribute("data-spinner")).toBe("working");
     expect(container.textContent).not.toMatch(/Visual Companion|vc|CLI/);
   });
 

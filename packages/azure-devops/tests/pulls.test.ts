@@ -189,6 +189,14 @@ it("takes only a commit id as the head, and only safe folder names as the organi
   expect(() => pullOf("../shop", pr(7, "x"))).toThrow("an organization that isn't a safe folder name");
 });
 
+it("takes only a branch name git would take as the source", () => {
+  const source = (name: string) => () => pullOf("shop", pr(7, "x", { sourceRefName: `refs/heads/${name}` })).source;
+  expect(source("feature/x")()).toBe("feature/x");
+  for (const bad of ["a:b", "a..b", "-x", "a b", "a/.hidden", "x.lock", "a@{1}", "a\\b", "a/", "HEAD", "a\tb"]) {
+    expect(source(bad), bad).toThrow("a branch name git doesn't take");
+  }
+});
+
 it("takes only a sync request from main", () => {
   const req = { type: "sync", auth: "a", organizations: ["shop"] };
   expect(requestOf(req)).toEqual(req);

@@ -2,15 +2,18 @@
 // session (HO1a), you edit it, and Save only writes your edits over the file. Start (HO1d) saves them too, then starts
 // the next session from the handoff with the model and mode picked under Next session.
 
-import type { HandoffOutline } from "@kladler/core";
+import type { HandoffChecks, HandoffOutline } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { Spark } from "../../ui/components/Spark.js";
+import { elapsed } from "../chat/ChatLog.js";
 import { modKey } from "../keys.js";
 import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
+import { ageOf } from "../window/sessions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -52,6 +55,29 @@ function outlineOfDraft(d: Draft): HandoffOutline {
     readFirst: lines(d.readFirst),
     questions: lines(d.questions),
   };
+}
+
+/** The working line while Claude writes: the working spinner, as the chat's Working line has it, and the time so far. */
+function Writing() {
+  const [since] = useState(Date.now);
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const secs = Math.floor((now - since) / 1000);
+  return (
+    <>
+      <div className="kd-working">
+        <Spark size={14} spinner="working" />
+        <span role="status">Writing the handoff…</span>
+        {secs >= 2 && <span className="kd-working-time">{elapsed(secs)}</span>}
+      </div>
+      <p className="kd-sheet-note">
+        Claude is writing it from a copy of this session, which stays as it was. This takes a minute or two.
+      </p>
+    </>
+  );
 }
 
 /** About how many tokens the handoff costs the session that reads it: some four characters a token. */
@@ -113,13 +139,29 @@ function NextSession(props: { next: Next; defaultModel: string | null; tokens: s
   );
 }
 
+/** "212 passed · 1m": the last test run, how many passed if it said, and how long ago. */
+function testsText(tests: HandoffChecks["tests"]): string {
+  if (tests === null) return "none run";
+  const count = tests.count === null ? "" : `${tests.count} `;
+  const age = Number.isFinite(tests.at) ? ` · ${ageOf(Math.max(0, Date.now() - tests.at))}` : "";
+  return `${count}${tests.passed ? "passed" : "failed"}${age}`;
+}
+
+/** The pull request's row; none when nothing could tell, as with no Azure DevOps sign-in or `gh`. */
+function pullRow(pull: HandoffChecks["pull"]): [string, string][] {
+  if (pull === null) return [];
+  return [["Pull request", pull === "none" ? "none open" : `${pull.number} · open`]];
+}
+
 function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
   const c = handoff.checks;
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
     ["Last commit", c.commit ?? "none"],
     ["Uncommitted", c.uncommitted === 0 ? "none" : `${c.uncommitted} ${c.uncommitted === 1 ? "file" : "files"}`],
-    ["This session used", c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
+    ["Tests", testsText(c.tests)],
+    ...pullRow(c.pull),
+    [`Phase ${handoff.from} used`, c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
   ];
   return (
     <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
@@ -304,12 +346,7 @@ export function HandoffSheet(props: {
                 </div>
               </>
             ) : (
-              !error && (
-                <p className="kd-sheet-note">
-                  Claude is writing the handoff from a copy of this session, which stays as it was. This takes a minute
-                  or two.
-                </p>
-              )
+              !error && <Writing />
             )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">

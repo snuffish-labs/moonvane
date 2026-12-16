@@ -100,7 +100,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
-import { lastTestRun, openPull, type PhaseDone } from "./phase-checks.js";
+import type { PhaseDone } from "./phase-checks.js";
 import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -1012,7 +1012,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
   const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
-  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
+  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
   return written;
@@ -1101,7 +1101,7 @@ async function checkPhase(id: string, phase: number): Promise<void> {
   const claude = info && sessions?.claudeSession(id);
   if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
   const transcript = await readFile(findTranscript(claude), "utf8");
-  const checks = await handoffChecks(info.cwd, transcript);
+  const checks = await handoffChecks(info.cwd, transcript, yourPulls());
   const view = plans.view(id);
   if (!view) throw new Error(`Session ${id} runs no plan`);
   const done: PhaseDone = {
@@ -1109,9 +1109,9 @@ async function checkPhase(id: string, phase: number): Promise<void> {
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
     ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
-    tests: lastTestRun(transcript),
+    tests: checks.tests,
     uncommitted: checks.uncommitted,
-    pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
+    pull: checks.pull,
     tokens: checks.tokens,
   };
   phasesDone.set(id, done);
