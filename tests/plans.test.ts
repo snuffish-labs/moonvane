@@ -1,0 +1,109 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { defaultPlanFile, PlanRuns, type PlanView } from "../src/plans.js";
+
+const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+
+const PLAN = `# Checkout rewrite
+
+## 1. Payment API
+- [x] Endpoints
+- [x] Tests
+
+## 2. Checkout screens
+- [ ] Cart
+- [ ] Pay
+
+## 3. Ship it
+- [ ] Release notes
+`;
+
+/** A project folder with `docs/plan.md`, and a profile folder for plans.json. */
+function folders() {
+  const root = mkdtempSync(join(tmpdir(), "plans-"));
+  const cwd = join(root, "project");
+  mkdirSync(join(cwd, "docs"), { recursive: true });
+  const plan = join(cwd, "docs", "plan.md");
+  writeFileSync(plan, PLAN);
+  return { cwd, plan, profile: join(root, "plans.json") };
+}
+
+const fail = (err: unknown) => {
+  throw err;
+};
+
+describe("plan runs", () => {
+  it("picks docs/plan.md, else plan.md, else asks", async () => {
+    const { cwd, plan } = folders();
+    expect(await defaultPlanFile(cwd)).toBe(plan);
+    const bare = mkdtempSync(join(tmpdir(), "plans-bare-"));
+    expect(await defaultPlanFile(bare)).toBeNull();
+    writeFileSync(join(bare, "plan.md"), PLAN);
+    expect(await defaultPlanFile(bare)).toBe(join(bare, "plan.md"));
+  });
+
+  it("starts at the first phase not done, naming it in the first message", async () => {
+    const { cwd, plan, profile } = folders();
+    const runs = new PlanRuns(profile, () => {}, fail);
+    expect(await runs.next(plan, cwd)).toEqual({
+      phase: 2,
+      message: "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them.",
+    });
+  });
+
+  it("brings a run back after a restart, by the Claude Code session that ran the phase", async () => {
+    const { cwd, plan, profile } = folders();
+    const before = new PlanRuns(profile, () => {}, fail);
+    await before.link("1", plan, cwd, 2);
+    // The Claude Code session comes with the session's first turn.
+    await before.sync([{ id: "1", claude: null }]);
+    await before.sync([{ id: "1", claude: CLAUDE }]);
+    await before.sync([]);
+
+    const after = new PlanRuns(profile, () => {}, fail);
+    await after.load();
+    await after.sync([{ id: "4", claude: CLAUDE }]);
+    expect(after.view("4")).toEqual({
+      file: join("docs", "plan.md"),
+      title: "Checkout rewrite",
+      phases: [
+        { number: 1, name: "Payment API", done: true },
+        { number: 2, name: "Checkout screens", done: false },
+        { number: 3, name: "Ship it", done: false },
+      ],
+      current: 2,
+      error: null,
+    });
+    await after.sync([]);
+  });
+
+  it("follows edits to the plan file", async () => {
+    const { cwd, plan, profile } = folders();
+    let changed: (view: PlanView) => void = () => {};
+    const runs = new PlanRuns(profile, (id, view) => id === "1" && changed(view), fail);
+    await runs.link("1", plan, cwd, 2);
+    const next = new Promise<PlanView>((resolve) => {
+      changed = (view) => view.phases[1]?.done && resolve(view);
+    });
+    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    expect((await next).phases.map((p) => p.done)).toEqual([true, true, false]);
+    await runs.sync([]);
+  });
+
+  it("says why the plan file can't be read, keeping the phases it read last", async () => {
+    const { cwd, plan, profile } = folders();
+    let changed: (view: PlanView) => void = () => {};
+    const runs = new PlanRuns(profile, (_id, view) => changed(view), fail);
+    await runs.link("1", plan, cwd, 2);
+    const next = new Promise<PlanView>((resolve) => {
+      changed = (view) => view.error && resolve(view);
+    });
+    writeFileSync(plan, "# Just notes\n");
+    const view = await next;
+    expect(view.error).toMatch(/no phases/);
+    expect(view.phases).toHaveLength(3);
+    await runs.sync([]);
+  });
+});
