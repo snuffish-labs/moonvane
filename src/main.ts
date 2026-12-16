@@ -95,7 +95,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
-import { openLog, withErrorId } from "./log.js";
+import { openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
@@ -164,6 +164,23 @@ const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
 
 // An error nothing else caught still reaches the user, with an id they can find in the log.
+/**
+ * A catch for a promise nothing waits on: logs the error and shows it in a dialog titled `title`, with its id. While
+ * quitting it is only logged: closing a window aborts its load, and a dialog then would hold the quit up.
+ */
+const showFailure = (title: string, context: string) =>
+  shownWith(log, context, (text) => {
+    if (!quitting) dialog.showErrorBox(title, text);
+  });
+
+/** Loads `url` in `w`: a failure is shown, unless the window closed meanwhile, which aborts its load, and is logged. */
+function load(w: BrowserWindow, url: string, title: string, context: string): void {
+  w.loadURL(url).catch((err: unknown) => {
+    if (w.isDestroyed()) log.error(context, err);
+    else showFailure(title, context)(err);
+  });
+}
+
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(event, (err: unknown) => {
     const id = log.error(event, err);
@@ -494,7 +511,8 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
   w.webContents.on("before-input-event", (_e, key) => presses.input(key));
   const open = (target: string) => {
     if (!opensExternally(target)) return;
-    if (presses.take()) void shell.openExternal(target);
+    if (presses.take())
+      shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
     else log.warn(`didn't open ${target}: no click or key press asked for it`);
   };
   w.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -543,7 +561,7 @@ function createWindow(url: string): BrowserWindow {
   });
   // Showing the window answers nothing; the user answers in the card there.
   w.on("focus", () => clearNotices());
-  void w.loadURL(url);
+  load(w, url, "Klådler's window didn't load", "loading the window's page");
   return w;
 }
 
@@ -692,7 +710,7 @@ function createPanel(): BrowserWindow {
   // A panel, not a window: it goes when the user looks elsewhere.
   w.on("blur", () => w.hide());
   w.on("closed", () => (panel = null));
-  void w.loadURL(PANEL_URL);
+  load(w, PANEL_URL, "The answer panel didn't load", "loading the answer panel");
   return w;
 }
 
@@ -1383,9 +1401,11 @@ app.on("before-quit", (e) => {
   if (needsYou.sending.length > 0) {
     e.preventDefault();
     // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+    // Quits anyway once it has said so: a failed send must not keep the app from quitting.
     void needsYou
       .flush(QUIT_FLUSH_MS)
       .then(() => settingsQueue)
+      .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
       .then(() => app.quit());
     return;
   }
@@ -1538,12 +1558,13 @@ function openSettings(find?: string): void {
   w.once("ready-to-show", () => w.show());
   openLinksOnPress(w, () => false);
   // Claude Code's file may have changed in the CLI meanwhile.
-  w.on("focus", () => void pushSettings());
+  // Only logged: the window keeps what it shows, and a dialog would take the focus and come back on every return.
+  w.on("focus", () => pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)));
   w.on("closed", () => {
     settingsWin = null;
     pendingFind = null;
   });
-  void w.loadURL(SETTINGS_URL);
+  load(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
   settingsWin = w;
 }
 
