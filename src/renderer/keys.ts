@@ -23,11 +23,20 @@ export function windowKey(e: KeyboardEvent, mac: boolean): string | null {
   return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
 }
 
+/** Inputs that take no text: a key pressed on one is still a shortcut. */
+const PICKS = /^(radio|checkbox|button|submit|reset)$/;
+
+/** Whether a key went into a text field, where single keys are text, not shortcuts. */
+export function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement) return !PICKS.test(target.type);
+  return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
 /** `?` with no ⌘, Ctrl or Alt, and not typed into a text field: single keys never act while typing. */
 export function opensShortcuts(e: KeyboardEvent): boolean {
   if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
-  const t = e.target;
-  return !(t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+  return !typing(e.target);
 }
 
 /** The chip for a ⌘ (Ctrl) key: ⌘N and ⇧⌘R on a Mac, CtrlN and Ctrl⇧R elsewhere. */
@@ -52,6 +61,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
+        { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
@@ -63,12 +73,21 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
       rows: [
         { keys: modKey(mac, "↵"), name: "Answer the open card: allow, trust and load, or send" },
         { keys: "↵", name: "Deny, from the note" },
+        { keys: "J / K", name: "Open the next or previous card" },
+        { keys: "S", name: "Skip to the next card" },
+        { keys: "1–9", name: "Pick a question's option" },
+        { keys: "⇧R", name: "Pick the recommended option" },
+        { keys: "U", name: "Undo the last answer while it waits to send" },
+        { keys: "/", name: "Go to the filters" },
       ],
     },
     {
       title: "Session",
       rows: [
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
+        { keys: modKey(mac, "R"), name: "Rename the session" },
+        { keys: modKey(mac, "A", true), name: "Show the subagents" },
+        { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
         { keys: "↑ ↓", name: "Step through messages you sent" },
         ...of(SESSION_GROUPS),

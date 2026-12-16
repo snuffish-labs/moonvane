@@ -17,6 +17,7 @@ const idle: SessionState = {
   inbox: [],
   context: { cwd: "/Users/snuffish/Projects/kladler" },
   usage: EMPTY_USAGE,
+  settings: null,
 };
 
 const entry = (id: string, name: string): SessionEntry => ({
@@ -36,6 +37,8 @@ function win(
   onNew = vi.fn(),
   onShortcuts = vi.fn(),
   onPalette = vi.fn(),
+  onRename = vi.fn(),
+  onArchive = vi.fn(),
 ) {
   const onSelect = vi.fn();
   render(
@@ -49,6 +52,8 @@ function win(
       onNew={onNew}
       onShortcuts={onShortcuts}
       onPalette={onPalette}
+      onRename={onRename}
+      onArchive={onArchive}
       selected="a"
       meters={null}
       banner={null}
@@ -139,6 +144,22 @@ describe("the window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Session" }));
     expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
     expect(screen.getByRole("button", { name: /Review/ }).textContent).toBe("Review⇧⌘R");
+  });
+
+  it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
+    const onRename = vi.fn();
+    const onArchive = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onRename, onArchive);
+    fireEvent.keyDown(window, { key: "r", metaKey: true });
+    fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+    const box = document.body.appendChild(document.createElement("input"));
+    fireEvent.keyDown(box, { key: "Backspace", metaKey: true });
+    box.remove();
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.setAttribute("role", "dialog");
+    fireEvent.keyDown(sheet.appendChild(document.createElement("button")), { key: "Backspace", metaKey: true });
+    sheet.remove();
+    expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
   });
 
   it("opens the shortcuts sheet with ?, but not while typing or with ⌘", () => {

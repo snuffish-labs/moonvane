@@ -112,6 +112,29 @@ describe("the built app", () => {
     );
   });
 
+  it("holds ⌥⌘J for the whole system, and opens the waiting card in Needs you on it", async () => {
+    const page = await app.firstWindow();
+    expect(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"))).toBe(
+      true,
+    );
+    // The key itself can't be pressed from here; main's handler sends this once the window is forward.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL() === "app://kladler/")
+        ?.webContents.send("needs-you:jump", null),
+    );
+    await page.getByRole("heading", { name: "Needs you" }).waitFor();
+    await page.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+  });
+
+  it("keeps the menu-bar answer panel ready, showing the waiting card, and lets only the panel open the window", async () => {
+    const panel = app.windows().find((w) => w.url() === "app://kladler/panel.html");
+    expect(panel).toBeDefined();
+    await panel?.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+    const page = await app.firstWindow();
+    await expect(page.evaluate("window.kladler.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
+  });
+
   it("lists the sessions to the page, starts another one in its own process and stops it", async () => {
     const page = await app.firstWindow();
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
@@ -132,6 +155,10 @@ describe("the built app", () => {
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
     ]);
     await expect.poll(processes).toBe(1);
+    await page.evaluate(`kladler.archive("2")`);
+    await page.evaluate(`kladler.rename("1", "Fix the login")`);
+    expect(await list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
+    expect(await list()).toHaveLength(1);
   }, 60_000);
 
   it("gives the page the system's folder picker and the folders Claude Code worked in", async () => {
@@ -207,6 +234,8 @@ describe("the built app", () => {
     await settings.getByText("Plan only", { exact: true }).click();
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
+    // The session menu's Reset reads the same mode back from Claude Code's file.
+    expect(await page.evaluate(`kladler.claudeDefaultMode(${JSON.stringify(join(home, "project"))})`)).toBe("plan");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: "Remove Bash(npm test)" }).click();
     await expect
@@ -276,14 +305,16 @@ describe("the built app, launched again", () => {
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(home, ".config", "kladler", "open-sessions.json");
     await app.close();
-    // Quitting stops every session, but the list is the one from before: the session that was stopped by hand is out.
-    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([{ cwd: join(home, "project"), mode: null }]);
+    // Quitting stops every session, but the list is the one from before, with the name the session was given.
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([
+      { cwd: join(home, "project"), mode: null, title: "Fix the login" },
+    ]);
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
     const page = await app.firstWindow();
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
     await expect
       .poll(list, { timeout: 30_000 })
-      .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
+      .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
@@ -292,13 +323,16 @@ describe("the built app, launched again", () => {
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
-    const opened = app.waitForEvent("window");
     await app.evaluate(({ Menu }) => {
       for (const item of Menu.getApplicationMenu()?.items ?? []) {
         item.submenu?.items.find((i) => i.label === "Settings…")?.click();
       }
     });
-    const settings = await opened;
+    // After a launch the menu-bar panel may open late, so the next window isn't always Settings.
+    const settingsWindow = () => app.windows().find((w) => w.url() === "app://kladler/settings.html");
+    await expect.poll(settingsWindow).toBeDefined();
+    const settings = settingsWindow();
+    if (!settings) throw new Error("No Settings window");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: `Forget ${join(home, "project")}` }).click();
     const file = join(home, ".config", "kladler", "settings.json");

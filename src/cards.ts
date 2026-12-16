@@ -1,7 +1,9 @@
-// Klådler: what a vc card looks like as a desktop notification, and the answer each of its buttons sends.
+// Klådler: what a vc card looks like as a desktop notification or in the menu-bar menu, and the answer each of its
+// buttons sends.
 // No Electron import here, so Vitest runs it in plain Node.
 
 import type { AnswerMsg, Card } from "@kladler/core/protocol";
+import type { Waiting } from "./needs-you.js";
 
 /** A notification for one card. `actions[i]` is the button text; `answer(i)` is what pressing it sends. */
 export type CardNotice = {
@@ -60,4 +62,27 @@ export function answerFor(card: Card, index: number): AnswerMsg | null {
   const option = q?.options[index];
   if (!q || !option) return null;
   return { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } };
+}
+
+/** One waiting card in the menu-bar menu: its line, and the answers one click gives (`answerFor`'s indexes). */
+export type TrayEntry = { sessionId: string; cardId: string; label: string; answers: string[] };
+
+/** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
+function asksIn(card: Card): string | undefined {
+  // A menu label is one line: a multi-line command reads as one, its line breaks as spaces.
+  if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
+  if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
+  return undefined;
+}
+
+/**
+ * The menu-bar menu's cards, oldest first: under its session, what the card asks (a question's or an approval's own
+ * words, else the notice's title), with the notice's buttons.
+ */
+export function trayEntries(waiting: readonly Waiting[], sessionName: (id: string) => string): TrayEntry[] {
+  return waiting.map(({ sessionId, card }) => {
+    const notice = noticeFor(card);
+    const asks = asksIn(card) ?? notice.title;
+    return { sessionId, cardId: card.id, label: `${sessionName(sessionId)}: ${asks}`, answers: notice.actions };
+  });
 }

@@ -10,9 +10,11 @@ import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
 import "../../renderer/needs-you/needs-you.css";
+import "../../renderer/panel/panel.css";
+import "../../renderer/session-menu/session-menu.css";
 import "../../renderer/usage/usage.css";
 import "./gallery.css";
-import { EMPTY_USAGE } from "@kladler/core/protocol";
+import { EMPTY_USAGE, type SubagentInfo } from "@kladler/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { FileDiff } from "../../diff.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
@@ -21,12 +23,16 @@ import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
+import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Home } from "../../renderer/home/Home.js";
-import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
+import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
+import { Panel } from "../../renderer/panel/Panel.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
+import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
@@ -243,6 +249,67 @@ function GalleryNewSession() {
   );
 }
 
+/** Two agents of one session: one still running, one done. */
+const galleryAgents: SubagentInfo[] = [
+  {
+    id: "a1",
+    toolUseId: null,
+    parentId: null,
+    description: "Map the checkout flow",
+    agentType: "Explore",
+    prompt: "Find every file the checkout page uses and how they connect.",
+    status: "completed",
+    background: false,
+    startedAt: Date.now() - 95_000,
+    endedAt: Date.now() - 40_000,
+    tokens: 18_400,
+    toolUses: 9,
+    summary: null,
+    result: "Checkout lives in `src/checkout/`: `Cart.tsx` posts to `api/orders.ts`.",
+    steps: [
+      { kind: "tool", id: "g1", name: "Grep", detail: "checkout", status: "done" },
+      { kind: "text", text: "The page is `src/checkout/Page.tsx`; it renders `Cart` and `Pay`." },
+    ],
+    droppedSteps: 0,
+  },
+  {
+    id: "a2",
+    toolUseId: null,
+    parentId: null,
+    description: "Find the auth code",
+    agentType: "general-purpose",
+    prompt: null,
+    status: "running",
+    background: true,
+    startedAt: Date.now() - 34_000,
+    endedAt: null,
+    tokens: 1_500,
+    toolUses: 2,
+    summary: null,
+    result: null,
+    steps: [
+      { kind: "text", text: "Searching the repo for the login flow." },
+      { kind: "tool", id: "r1", name: "Read", detail: "src/auth/session.ts", status: "running" },
+    ],
+    droppedSteps: 0,
+  },
+];
+
+/** The Rename sheet behind a button, like the ⌘N sheet. */
+function GalleryRename() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Rename…
+      </Button>
+      {open && (
+        <RenameSheet name="Fix the login" folder="shop" rename={async () => undefined} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
+}
+
 const windowSessions: SessionEntry[] = [
   { id: "a", name: "kladler", ring: "waiting", status: "Question", age: "2m", path: "~/Projects/kladler" },
   {
@@ -293,6 +360,8 @@ function WindowSample() {
         onNew={() => undefined}
         onShortcuts={() => undefined}
         onPalette={() => undefined}
+        onRename={() => undefined}
+        onArchive={() => undefined}
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}
@@ -318,6 +387,7 @@ function WindowSample() {
 }
 
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
+  const [needsFilter, setNeedsFilter] = useState<Filter>("all");
   return (
     <section className="gallery-theme" data-theme={mode}>
       <h2 className="gallery-caps">{mode.toUpperCase()} · THE SPARK</h2>
@@ -401,6 +471,60 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onStart={async () => undefined}
         />
       </div>
+      <h2 className="gallery-caps">SESSION MENU</h2>
+      <div className="gallery-session-menu">
+        <SessionMenu
+          mac
+          settings={{
+            model: null,
+            effort: "high",
+            mode: "acceptEdits",
+            models: [
+              {
+                value: "default",
+                displayName: "Opus 5.5",
+                description: "",
+                resolvedModel: null,
+                efforts: ["low", "medium", "high", "xhigh", "max"],
+              },
+              {
+                value: "sonnet",
+                displayName: "Sonnet 5.5",
+                description: "",
+                resolvedModel: null,
+                efforts: ["low", "medium", "high"],
+              },
+              { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
+            ],
+          }}
+          current="claude-opus-5-5"
+          live
+          change={() => undefined}
+          onReset={() => undefined}
+          onCompact={() => undefined}
+          onRename={() => undefined}
+          onArchive={() => undefined}
+        />
+        <GalleryRename />
+      </div>
+      <h2 className="gallery-caps">MENU-BAR PANEL</h2>
+      <div className="gallery-panel">
+        <Panel
+          waiting={[
+            {
+              sessionId: "2",
+              card: { id: "pa", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
+            },
+            {
+              sessionId: "1",
+              card: { id: "pb", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
+            },
+          ]}
+          answer={async () => true}
+          onOpen={() => undefined}
+          problem=""
+        />
+      </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
         queue={[
@@ -417,6 +541,24 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             sessionId: "2",
             card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
           },
+          {
+            sessionId: "2",
+            card: {
+              id: "q",
+              kind: "question",
+              questions: [
+                {
+                  question: "Which page first?",
+                  header: "Page",
+                  multiSelect: false,
+                  options: [
+                    { label: "Home (recommended)", description: "The first-run view" },
+                    { label: "Settings", description: "The ⌘, window" },
+                  ],
+                },
+              ],
+            },
+          },
         ]}
         sending={[
           {
@@ -430,6 +572,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         answer={() => undefined}
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
+        filter={needsFilter}
+        onFilter={setNeedsFilter}
       />
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
@@ -580,6 +724,18 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           starters={[]}
           onStarter={() => undefined}
           cards={null}
+        />
+      </div>
+      <h2 className="gallery-caps">SUBAGENTS</h2>
+      <div className="gallery-chat">
+        <Subagents
+          slot={{
+            list: galleryAgents,
+            stop: () => undefined,
+            note: () => undefined,
+            noteSent: null,
+            overlay: (c) => c,
+          }}
         />
       </div>
       <h2 className="gallery-caps">CARDS IN THE CHAT</h2>

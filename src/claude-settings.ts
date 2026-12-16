@@ -3,7 +3,7 @@
 // shows are touched; everything else in the file stays as it was. No Electron import.
 
 import { chmod, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 
 /** The model aliases Claude Code resolves to the newest of each family. */
@@ -116,6 +116,19 @@ function ruleOf(value: unknown): { list: RuleList; rule: string } {
   const known = RULE_LISTS.find((l) => l === list);
   if (!known || typeof rule !== "string") throw new Error("A rule to remove needs its list and its text");
   return { list: known, rule };
+}
+
+/**
+ * The mode Claude Code starts a session in `cwd` with when given none: `permissions.defaultMode` from the project's
+ * local settings, then its shared settings, then the user's (`userFile`); null when none sets it.
+ */
+export async function readDefaultMode(userFile: string, cwd: string): Promise<string | null> {
+  const files = [join(cwd, ".claude", "settings.local.json"), join(cwd, ".claude", "settings.json"), userFile];
+  for (const file of files) {
+    const { defaultMode } = await readClaudeDefaults(file);
+    if (defaultMode !== null) return defaultMode;
+  }
+  return null;
 }
 
 async function readObject(file: string): Promise<Record<string, unknown>> {

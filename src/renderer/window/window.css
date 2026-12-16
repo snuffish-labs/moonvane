@@ -53,6 +53,10 @@ body,
   background: var(--surface-high);
   color: var(--fg);
 }
+.kd-titlebar-end {
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
 .kd-titlebar-name {
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }

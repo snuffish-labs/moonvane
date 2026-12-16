@@ -16,23 +16,27 @@ import "./needs-you/needs-you.css";
 import "./review/review.css";
 import "./home/home.css";
 import "./usage/usage.css";
+import "./session-menu/session-menu.css";
+import type { SettingMsg } from "visual-companion/session-view";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
-import { shortcutGroups } from "./keys.js";
-import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { modKey, shortcutGroups } from "./keys.js";
+import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { Palette } from "./palette/Palette.js";
 import { ReviewView } from "./review/ReviewView.js";
+import { RenameSheet } from "./session-menu/RenameSheet.js";
+import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
-import { ageOf, folderName, shortPath } from "./window/sessions.js";
+import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -140,7 +144,7 @@ function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id:
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
 function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   const s = sessions.find((x) => x.info.id === id);
-  return s ? folderName(s.info.cwd) : `Session ${id}`;
+  return s ? nameOf(s.info) : `Session ${id}`;
 }
 
 /** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
@@ -155,6 +159,30 @@ function Overlays({ open, onClose, palette }: { open: Overlay; onClose: () => vo
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The Rename sheet for the session being renamed; nothing while none is. */
+function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
+  const { session, onClose } = props;
+  if (!session) return null;
+  return (
+    <RenameSheet
+      name={nameOf(session)}
+      folder={folderName(session.cwd)}
+      rename={(title) => bridge().rename(session.id, title)}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Archive (⌘⌫): main ends the session and drops it from the list; the footer says where it went. */
+function archive(session: SessionInfo, notice: (text: string) => void): void {
+  bridge()
+    .archive(session.id)
+    .then(
+      () => notice(`Archived ${nameOf(session)}. History (${modKey(mac, "Y")}) can reopen it.`),
+      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+    );
+}
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
@@ -191,16 +219,27 @@ function App({ views }: { views: SessionViews }) {
     sessionName,
     setNotice,
   );
-  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest. Answers in the outbox are
-  // skipped: their cards are folded.
-  const showing = selected === NEEDS_YOU ? shownCard(queue.waiting, openCard)?.card.id : undefined;
-  const next = () => {
-    const at = queue.waiting.findIndex((w) => w.card.id === showing);
-    const to = queue.waiting[(at + 1) % queue.waiting.length];
+  const [filter, setFilter] = useState<Filter>("all");
+  // A card the filter hides opens under All, rather than another card opening in its place.
+  const reveal = (card: Waiting["card"]) => {
+    if (!fits(card, filter)) setFilter("all");
+    setOpenCard(card.id);
+  };
+  // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
+  // A card named from outside (the menu bar) opens itself while it waits.
+  const next = (fromElsewhere = false, cardId: string | null = null) => {
+    const named = queue.waiting.find((w) => w.card.id === cardId);
+    const to = fromElsewhere
+      ? (named ?? landingCard(queue.waiting, filter, openCard))
+      : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
     if (!to) return;
-    setOpenCard(to.card.id);
+    reveal(to.card);
     setPicked(NEEDS_YOU);
   };
+  // ⌥⌘J from another app is ⌘J here; the listener reads the latest `next` without subscribing again.
+  const jump = useRef(next);
+  jump.current = next;
+  useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -213,7 +252,6 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
     }
   };
-  const nameOf = (info: SessionInfo) => folderName(info.cwd);
   const entries: SessionEntry[] = sessions.map((s) => ({
     id: s.info.id,
     name: nameOf(s.info),
@@ -232,6 +270,30 @@ function App({ views }: { views: SessionViews }) {
   // vc's hotkeys act on the whole page (⇧⌘↵ is also Request changes), so its view unmounts behind the Review tab.
   useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
   const shown = sessions.find((s) => s.info.id === selected);
+  const [renaming, setRenaming] = useState<SessionInfo | null>(null);
+  // ⌘R and ⌘⌫ come only while a session is shown, so `shown` is there.
+  const onRename = () => setRenaming(shown?.info ?? null);
+  const onArchive = () => shown && archive(shown.info, setNotice);
+  // The session menu's changes; one the session can't take goes to the footer, and vc's own refusals to its toast.
+  const configure = (id: string, msg: SettingMsg) => {
+    try {
+      views.configure(id, msg);
+    } catch (err) {
+      setNotice(`Couldn't change the session: ${errorText(err)}`);
+    }
+  };
+  // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
+  const reset = async (id: string, cwd: string) => {
+    try {
+      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd));
+      await views.configureInTurn(id, msgs);
+      setNotice(
+        kept ? `Reset, but your default mode, ${kept}, isn't one Klådler sets; the mode stays as it was.` : null,
+      );
+    } catch (err) {
+      setNotice(`Couldn't reset the session: ${errorText(err)}`);
+    }
+  };
   return (
     <Window
       mac={mac}
@@ -239,7 +301,7 @@ function App({ views }: { views: SessionViews }) {
       waiting={queue.waiting.length}
       selected={selected}
       onSelect={setPicked}
-      onNext={next}
+      onNext={() => next()}
       onNew={() => {
         setNotice(null);
         setStarting(true);
@@ -248,8 +310,34 @@ function App({ views }: { views: SessionViews }) {
       onPalette={() => setOverlay("palette")}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
+      onRename={onRename}
+      onArchive={onArchive}
       footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
+      sessionMenu={
+        shown?.settings && (
+          <SessionMenu
+            mac={mac}
+            settings={shown.settings}
+            current={shown.usage.model}
+            live={shown.info.state === "running" && shown.connected}
+            change={(msg) => configure(shown.info.id, msg)}
+            onReset={() => {
+              const { id, cwd } = shown.info;
+              void reset(id, cwd);
+            }}
+            onCompact={() => {
+              try {
+                views.send(shown.info.id, "/compact");
+              } catch (err) {
+                setNotice(`Couldn't compact the session: ${errorText(err)}`);
+              }
+            }}
+            onRename={onRename}
+            onArchive={onArchive}
+          />
+        )
+      }
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
@@ -268,9 +356,12 @@ function App({ views }: { views: SessionViews }) {
           onOpen={setOpenCard}
           answer={outbox.put}
           undo={(id) => {
-            void outbox.undo(id).then((back) => back && setOpenCard(id));
+            const item = queue.sending.find((w) => w.card.id === id);
+            void outbox.undo(id).then((back) => back && item && reveal(item.card));
           }}
-          covered={starting}
+          covered={starting || overlay !== null}
+          filter={filter}
+          onFilter={setFilter}
           sessionName={sessionName}
         />
       )}
@@ -291,6 +382,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
+      <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <Overlays
         open={overlay}
         onClose={() => setOverlay(null)}
