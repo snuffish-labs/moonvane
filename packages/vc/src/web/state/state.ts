@@ -16,6 +16,8 @@ export type State = {
   auth: AuthState;
   /** Why Claude Code did not start, with auth "failed"; null otherwise or when the server gave no reason. */
   authError: string | null;
+  /** Whether the session loads the folder's project settings; null until the start decides. */
+  projectSettings: boolean | null;
   /** This session reached "subscription" once: a later "failed" is not a failed start, so no overlay. */
   started: boolean;
   /** AG-UI thread id from hello; empty until the first hello. The chat lives in useChat, not here. */
@@ -86,6 +88,7 @@ export const initialState: State = {
   context: null,
   auth: "starting",
   authError: null,
+  projectSettings: null,
   started: false,
   threadId: "",
   pane: initialPane,
@@ -174,6 +177,7 @@ function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
         context: a.context,
         auth: a.auth,
         authError: a.authError ?? null,
+        projectSettings: a.projectSettings ?? null,
         started: a.auth === "subscription" || (a.threadId === s.threadId && s.started),
         threadId: a.threadId,
         cards: a.cards,
@@ -251,6 +255,8 @@ function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
       const closed = screens.find((x) => x.id === a.id) ?? s.screen;
       return { ...s, inbox, arrived, screens, screen: next, sentScreen: a.status === "sent" && !next ? closed : null };
     }
+    case "project-settings":
+      return { ...s, projectSettings: a.loaded };
     case "auth":
       return { ...s, auth: a.auth, authError: a.error ?? null, started: s.started || a.auth === "subscription" };
     case "context":

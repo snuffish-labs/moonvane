@@ -4,6 +4,8 @@ import type { UsageUpdate } from "./hub-types.js";
 /** What the agent reports about the session (sign-in, usage, commands, subagents); reset per session. */
 export class AgentStatus {
   auth: AuthState = "starting";
+  /** Whether the session loads the folder's project settings; null until that is decided (a trust card may ask). */
+  private projectSettings: boolean | null = null;
   /** Why Claude Code did not start; set only with auth "failed". */
   private authError: string | undefined;
   usage: UsageInfo = EMPTY_USAGE;
@@ -14,10 +16,11 @@ export class AgentStatus {
   constructor(private broadcast: (msg: ServerMsg) => void) {}
 
   /** The hello's share. */
-  hello(): { auth: AuthState; authError?: string; usage: UsageInfo; commands: SlashCommandInfo[]; subagents: SubagentInfo[] } {
+  hello(): { auth: AuthState; authError?: string; projectSettings: boolean | null; usage: UsageInfo; commands: SlashCommandInfo[]; subagents: SubagentInfo[] } {
     return {
       auth: this.auth,
       ...(this.authError ? { authError: this.authError } : {}),
+      projectSettings: this.projectSettings,
       usage: this.usage,
       commands: this.commands,
       subagents: [...this.subagents.values()],
@@ -29,6 +32,12 @@ export class AgentStatus {
     this.auth = auth;
     this.authError = auth === "failed" ? error : undefined;
     this.broadcast({ type: "auth", auth, ...(this.authError ? { error: this.authError } : {}) });
+  }
+
+  /** The start's settings step is done: every tab's starting state ticks it. */
+  setProjectSettings(loaded: boolean): void {
+    this.projectSettings = loaded;
+    this.broadcast({ type: "project-settings", loaded });
   }
 
   /** A subagent started or changed: every tab gets the new entry. */

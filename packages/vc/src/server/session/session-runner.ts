@@ -172,6 +172,7 @@ export class SessionRunner {
     // Project settings are loaded for a fork (its folder ran in the CLI) and when the user trusted the folder.
     const effectiveTrust = Boolean(spec.forkOf || spec.resume?.fork) || spec.trusted;
     this.runningTrusted = effectiveTrust;
+    this.ports.hub.setProjectSettings(effectiveTrust);
     const a = await this.ports.newAgent(spec, effectiveTrust, live);
     this.agent = a;
     await a.start();

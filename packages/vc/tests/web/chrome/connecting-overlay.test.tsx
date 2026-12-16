@@ -49,12 +49,18 @@ describe("connecting overlay", () => {
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
-    expect(screen.getByRole("dialog", { name: "Starting Claude Code" }).textContent).toBe("Starting · /r · new session");
+    expect(screen.getByRole("dialog", { name: "Starting Claude Code" }).textContent).toBe("Starting · /r · new session · connected");
     // The page under it, the chat column too, takes no clicks, focus or keys.
     expect(body().hasAttribute("inert")).toBe(true);
     expect(document.querySelector(".rail")?.closest("[inert]")).toBe(body());
 
+    await sock.push({ type: "project-settings", loaded: true });
+    expect(overlay()?.textContent).toBe("Starting · /r · new session · connected · project settings");
+
+    // Ready: every check stays on screen a moment, done, before the view lifts.
     await sock.push({ type: "auth", auth: "subscription" });
+    expect(overlay()?.textContent).toBe("Ready · /r · new session · connected · project settings");
+    await tick(800);
     expect(overlay()).toBeNull();
     expect(body().hasAttribute("inert")).toBe(false);
   });
@@ -66,7 +72,7 @@ describe("connecting overlay", () => {
     await sock.push(hello());
     await sock.push({ type: "auth", auth: "failed", error: "Claude Code would bill an API key." });
     expect(screen.getByRole("dialog", { name: "Claude Code didn't start" }).textContent).toBe(
-      "Didn't start · /r · new session · Claude Code would bill an API key.",
+      "Didn't start · /r · new session · connected · Claude Code would bill an API key.",
     );
   });
 
