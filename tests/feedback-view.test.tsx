@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FeedbackReport } from "../src/feedback.js";
+import type { FeedbackReport, FeedbackSent } from "../src/feedback.js";
 import { boxOf, extend, FeedbackView } from "../src/renderer/feedback/FeedbackView.js";
 import "./setup-ui-sdk.js";
 
@@ -10,7 +10,12 @@ afterEach(cleanup);
 const SHOT = "data:image/png;base64,c2hvdA==";
 const MARKED = "data:image/png;base64,bWFya2Vk";
 
-function open(send = vi.fn(async (_r: FeedbackReport) => "~/feedback/2026-12-16-14-26-01")) {
+const SENT: FeedbackSent = {
+  folder: "~/feedback/2026-12-16-14-26-01",
+  issue: { number: 7, url: "https://github.com/snuffish/kladler/issues/7" },
+};
+
+function open(send = vi.fn(async (_r: FeedbackReport): Promise<FeedbackSent> => SENT)) {
   const onSent = vi.fn();
   const onClose = vi.fn();
   render(
@@ -19,6 +24,7 @@ function open(send = vi.fn(async (_r: FeedbackReport) => "~/feedback/2026-12-16-
       shot={SHOT}
       view="Review · Fix sheet height"
       folder="~/feedback"
+      repo="snuffish/kladler"
       draw={() => MARKED}
       send={send}
       onSent={onSent}
@@ -42,7 +48,7 @@ describe("the feedback view", () => {
     expect(sendButton()).toHaveProperty("disabled", true);
     fireEvent.change(summary(), { target: { value: "The count is off by one" } });
     fireEvent.keyDown(window, { key: "Enter", metaKey: true });
-    await waitFor(() => expect(onSent).toHaveBeenCalledWith("~/feedback/2026-12-16-14-26-01"));
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(SENT));
     expect(send).toHaveBeenCalledWith({
       summary: "The count is off by one",
       view: "Review · Fix sheet height",

@@ -67,7 +67,8 @@ import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
-import { parseReport, redact, saveFeedback } from "./feedback.js";
+import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
+import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import type {
   DevOpsState,
@@ -777,7 +778,7 @@ async function openFeedback(): Promise<void> {
   if (!win) return;
   try {
     const shot = await win.webContents.capturePage();
-    win.webContents.send(FEEDBACK_OPEN, shot.toDataURL(), redact(feedbackDir(), homedir()));
+    win.webContents.send(FEEDBACK_OPEN, shot.toDataURL(), redact(feedbackDir(), homedir()), FEEDBACK_REPO);
   } catch (err) {
     const id = log.error("taking the window's screenshot for feedback", err);
     dialog.showErrorBox(
@@ -811,9 +812,19 @@ function serveFeedback(appUrl: string): void {
         : "",
       home: homedir(),
     };
-    const folder = await saveFeedback(feedbackDir(), report, ctx, new Date());
-    log.info(`feedback saved in ${folder}`);
-    return redact(folder, homedir());
+    const saved = await saveFeedback(feedbackDir(), report, ctx, new Date());
+    log.info(`feedback saved in ${saved.folder}`);
+    const folder = redact(saved.folder, homedir());
+    try {
+      const summary = redact(report.summary, homedir());
+      const parts = { ...saved, folder: basename(saved.folder), summary, png: pngOf(report.marked) };
+      const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
+      log.info(`feedback filed as ${issue.url}`);
+      return { folder, issue };
+    } catch (err) {
+      const id = log.error("filing feedback as an issue", err);
+      return { folder, issue: { error: `${err instanceof Error ? err.message : String(err)} (error id ${id})` } };
+    }
   });
 }
 

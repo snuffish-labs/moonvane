@@ -87,7 +87,7 @@ const bridge: KladlerBridge = {
   },
   feedback: {
     onOpen(fn) {
-      const listener = (_e: unknown, shot: string, folder: string) => fn(shot, folder);
+      const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);
       ipcRenderer.on("feedback:open", listener);
       return () => ipcRenderer.off("feedback:open", listener);
     },
