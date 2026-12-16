@@ -29,6 +29,9 @@ const bridge: KladlerBridge = {
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
+  review: {
+    diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
+  },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);
 

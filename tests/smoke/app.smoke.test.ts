@@ -127,6 +127,12 @@ describe("the built app", () => {
     await expect.poll(processes).toBe(1);
   }, 60_000);
 
+  it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
+    const page = await app.firstWindow();
+    await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
+    await expect(page.evaluate(`window.kladler.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
+  });
+
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
     const seen: Record<string, string | undefined> = {};
     const server = createServer((req, res) => {
