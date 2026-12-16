@@ -2,9 +2,9 @@
 // yours. Azure DevOps keeps no time for a vote, so main remembers the source branch's head at your vote, in
 // pull-reviews.json in the profile. No Electron import, so tests use real files.
 
-import { readFile, rename, writeFile } from "node:fs/promises";
 import type { Pull } from "@kladler/azure-devops/protocol";
 import type { InboxGroup } from "./ipc.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** A pull request with its inbox group, before main adds its first read. */
 export type GroupedPull = Pull & { group: InboxGroup };
@@ -40,15 +40,9 @@ export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls
 }
 
 export async function readSeen(file: string): Promise<Seen> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
   const seen: Seen = {};
   for (const [key, value] of Object.entries(data)) {
     const { vote, head } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
@@ -61,6 +55,5 @@ export async function readSeen(file: string): Promise<Seen> {
 }
 
 export async function writeSeen(file: string, seen: Seen): Promise<void> {
-  await writeFile(`${file}.tmp`, `${JSON.stringify(seen, null, 2)}\n`);
-  await rename(`${file}.tmp`, file);
+  await writeJsonAtomic(file, seen);
 }
