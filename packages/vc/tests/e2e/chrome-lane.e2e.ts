@@ -18,25 +18,22 @@ const railWidth = (a: App) => a.page.locator(".rail").evaluate((el) => el.getBou
 const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`);
 
 describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", () => {
-  // The desktop top bar's Usage and Alerts popovers are gone: Alerts and the session settings are in the
-  // rail strip's ⋯ menu, and Klådler's status bar shows the usage line.
-  for (const [button, popup] of [["More", "Session menu"]] as const) {
-    it(`${button}: opens, Escape closes it back onto the button, a click outside closes it`, async () => {
-      app = await openApp();
-      const { page } = app;
-      const trigger = page.getByRole("button", { name: button }).first();
-      const dialog = page.getByRole("dialog", { name: popup });
-      await trigger.click();
-      await expect.poll(() => dialog.count()).toBe(1);
-      await page.keyboard.press("Escape");
-      await expect.poll(() => dialog.count()).toBe(0);
-      expect(await focusedName(app)).toBe(button);
-      await trigger.click();
-      await expect.poll(() => dialog.count()).toBe(1);
-      await page.mouse.click(300, 600);
-      await expect.poll(() => dialog.count()).toBe(0);
-    });
-  }
+  it("the desktop has no rail strip: the chat starts at the session view's left edge, and View holds Maximize and Export", async () => {
+    app = await openApp();
+    const { hub, page } = app;
+    void hub.screens.show("first.html", PICK("a"));
+    await frame(page).getByText("Split").waitFor();
+    expect(await page.locator(".rail-strip").count()).toBe(0);
+    expect(await page.getByRole("button", { name: "More" }).count()).toBe(0);
+    expect((await page.locator(".rail").boundingBox())!.x).toBe((await page.locator(".body").boundingBox())!.x);
+    await viewMenu(page);
+    await page.getByRole("button", { name: /Maximize/ }).click();
+    await expect.poll(() => page.locator(".body.max").count()).toBe(1);
+    await viewMenu(page);
+    expect(await page.getByRole("button", { name: /Export/ }).count()).toBe(1);
+    await page.getByRole("button", { name: /Restore/ }).click();
+    await expect.poll(() => page.locator(".body.max").count()).toBe(0);
+  });
 
   it("phone ⋯ menu: Escape closes it and its scrim, focus returns to ⋯, and nothing else reacts", async () => {
     app = await openApp();
@@ -68,8 +65,8 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     const region = page.getByRole("region", { name: "Notifications" });
     await expect.poll(() => region.textContent()).toContain("sub.html");
     // The old toast was a click-only div; now Tab (F6 jumps into the region) reaches its button.
-    // Start from the strip's Chat button, before the drawer.
-    await page.locator(".strip-chat").focus();
+    // Start from the message box, before the toast region.
+    await page.getByLabel("Message Claude").focus();
     await page.keyboard.press("F6");
     let seen = false;
     for (let i = 0; i < 5 && !seen; i++) {

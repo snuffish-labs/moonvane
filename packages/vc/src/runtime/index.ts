@@ -22,10 +22,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /**
  * Footer line next to Send, per the Build contract: "Picked: Toolbar · 1 comment" or "Rank set · 2 sliders · 2 comments".
  * Fields are left out (contract rows "Footer summary"); `label` turns a choice value into the option's title.
+ * `recommended` are the options Claude recommends: picking exactly those adds "Follows the recommendation".
  */
-export function summarize(s: ScreenState, rankTouched: boolean, label: (choice: string) => string = (c) => c): string {
+export function summarize(s: ScreenState, rankTouched: boolean, label: (choice: string) => string = (c) => c, recommended: string[] = []): string {
   const parts: string[] = [];
   if (s.choices.length) parts.push(`Picked: ${s.choices.map(label).join(", ")}`);
+  if (s.choices.length && s.choices.length === recommended.length && s.choices.every((c) => recommended.includes(c))) parts.push("Follows the recommendation");
   parts.push(...summaryParts(s, "pick", label));
   if (rankTouched) parts.push("Rank set");
   const sliders = Object.keys(s.sliders).length;
@@ -135,8 +137,8 @@ export function install(doc: Document, post: Post): Runtime {
   const pristine = root.cloneNode(true) as HTMLElement;
   let commenting = false;
 
-  const title = (value: string) =>
-    choiceTitle(Array.from(root.querySelectorAll<HTMLElement>("[data-choice]")).find((el) => el.dataset.choice === value) ?? null, value);
+  const optionOf = (value: string) => Array.from(root.querySelectorAll<HTMLElement>("[data-choice]")).find((el) => el.dataset.choice === value) ?? null;
+  const title = (value: string) => choiceTitle(optionOf(value), value);
 
   const list = doc.createElement("div");
   list.className = "vc-comments";
@@ -144,7 +146,13 @@ export function install(doc: Document, post: Post): Runtime {
 
   // Set once every input is installed; a report before that has no combined view to refresh.
   let combined: CombinedHandle | undefined;
-  const footer = (s: ScreenState) => summarize(s, inputs.rankTouched(), title);
+  // The footer names an option as the screen shows it, "B · Split header"; no-break spaces keep the pair whole
+  // where the inspector splits the summary on " · ". Claude's labels stay the plain title.
+  const lettered = (value: string) => {
+    const letter = optionOf(value)?.querySelector(".letter")?.textContent?.trim();
+    return letter ? `${letter}\u00a0·\u00a0${title(value)}` : title(value);
+  };
+  const footer = (s: ScreenState) => summarize(s, inputs.rankTouched(), lettered, inputs.recommended());
   const report = () => {
     const picked = inputs.choices();
     combined?.refresh(picked, inputs.mix(picked));

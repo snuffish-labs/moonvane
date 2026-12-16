@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { SessionSummary } from "../../src/shared/protocol.js";
 import type { SwitchTarget } from "../../src/server/session/hub-types.js";
-import { canRun, closeBrowser, fromMore, moreButton, openApp, type App } from "./harness.js";
+import { canRun, closeBrowser, openApp, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -29,9 +29,11 @@ async function open() {
       switched.push(target);
     },
   });
-  // History is in the ⋯ menu; closing the dialog returns focus to ⋯.
-  const trigger = moreButton(app.page);
-  await fromMore(app.page, /History/);
+  // vc's History is reached from the phone's ⋯ menu (the desktop leaves it to Klådler); closing it returns focus to ⋯.
+  await app.page.setViewportSize({ width: 375, height: 812 });
+  const trigger = app.page.getByRole("button", { name: "More" });
+  await trigger.click();
+  await app.page.getByRole("menuitem", { name: /History/ }).click();
   const dialog = app.page.getByRole("dialog", { name: "History" });
   await expect.poll(() => dialog.count()).toBe(1);
   return { page: app.page, dialog, trigger, switched };

@@ -86,6 +86,8 @@ type Props = {
   onAccept?: () => void;
   /** The contract chip, at the toolbar's right end. */
   contract?: ReactNode;
+  /** Exports the session's screens; it sits at the end of the View menu. */
+  exportButton?: ReactNode;
   /** The connection is down: Send waits for it, and the picks are kept. */
   offline?: boolean;
 };
@@ -168,7 +170,7 @@ export function FrameCaption({ index, total, name, version, versions, strip, car
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
 /** The screen pane: header, cross-origin frame, footer summary and Send (pick A layout, pick B comments). */
-export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPane({ screen, sent, disabled, onSend, onEvent, onSelection, nav, preview, hidden, draftKey, onCompare, onLive, onSurfaces, onMaximize, maximized, onFrameKey, inbox, onAccept, contract, offline }, ref) {
+export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPane({ screen, sent, disabled, onSend, onEvent, onSelection, nav, preview, hidden, draftKey, onCompare, onLive, onSurfaces, onMaximize, maximized, onFrameKey, inbox, onAccept, contract, offline, exportButton }, ref) {
   const frame = useRef<HTMLIFrameElement>(null);
   /** The scrolling stage: a zoomed fixed-width frame is bigger than it, and Space+drag in the frame pans it once the frame's own page has scrolled as far as it goes. */
   const stage = useRef<HTMLDivElement>(null);
@@ -307,7 +309,9 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
 
   if (!phone) {
     const version = found ? ` · v${found.version}` : "";
-    const parts = summary.split(" · ").filter(Boolean);
+    // Two rows, as the board has them: what was picked, then the rest on one line.
+    const [lead = summary, ...rest] = summary.split(" · ").filter(Boolean);
+    const parts = rest.length ? [lead, rest.join(" · ")] : [lead];
     const drawing = !sent && !preview && drawMode;
     return (
       <div className={paneClass} hidden={hidden}>
@@ -388,6 +392,12 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                         ☾ Dark
                       </ToolbarButton>
                     </Toolbar>
+                    {(maximizeButton || exportButton) && (
+                      <div className="view-more">
+                        {maximizeButton}
+                        {exportButton}
+                      </div>
+                    )}
                   </AppPopover>
                 )}
               </span>

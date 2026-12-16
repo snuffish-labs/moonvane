@@ -148,18 +148,24 @@ export async function viewMenu(page: Page) {
   return bar;
 }
 
-/** The rail strip's ⋯ menu. */
-export const moreButton = (page: Page) => page.getByRole("button", { name: "More" }).first();
-
-/** Opens an item of the ⋯ menu, such as History or Export. */
-export async function fromMore(page: Page, item: RegExp | string): Promise<void> {
-  await moreButton(page).click();
-  // Klådler's window has its own History button beside vc's menu, so look only in the menu.
-  await page.locator(".more-action").filter({ hasText: item }).click();
+/**
+ * Opens vc's own History dialog. The desktop has no way in: Klådler's History (⌘Y) lists past sessions,
+ * screens and decisions. The phone's ⋯ menu still opens it, so go through there and back to the desktop size.
+ */
+export async function openHistory(page: Page): Promise<void> {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: /History/ }).click();
+  await page.getByRole("dialog", { name: "History" }).waitFor();
+  if (size) await page.setViewportSize(size);
 }
 
-/** Opens the chat drawer if it is closed (Chat or its key closed it). */
+/** Opens the chat drawer if it is closed (Maximize or its key closed it), from the View menu's Restore. */
 export async function openDrawer(page: Page): Promise<void> {
-  if (await page.locator(".body.max").count()) await page.locator(".strip-chat").click();
+  if (await page.locator(".body.max").count()) {
+    await viewMenu(page);
+    await page.getByRole("button", { name: /Restore/ }).click();
+  }
   await page.locator(".body:not(.max)").waitFor();
 }

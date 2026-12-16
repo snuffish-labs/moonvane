@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { SubagentInfo } from "../../src/shared/protocol.js";
-import { canRun, closeBrowser, fromMore, openApp, shotsDir, type App } from "./harness.js";
+import { canRun, closeBrowser, openApp, openHistory, shotsDir, type App } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -129,7 +129,7 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     expect(await page.locator(".app > .bar").count()).toBe(0);
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "subagents-desktop.png") });
     await page.keyboard.press("Escape");
-    await fromMore(page, /History/);
+    await openHistory(page);
     const history = page.getByRole("dialog", { name: "History" });
     await expect.poll(() => history.count()).toBe(1);
     expect((await history.boundingBox())!.y).toBe(0);

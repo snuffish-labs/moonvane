@@ -742,7 +742,7 @@ const STAGES: Stage[] = [
       await page.getByLabel("Message for the whole screen").fill("B: the underline reads clearly and leaves room for more tabs");
       await page.getByRole("button", { name: "Send to Claude" }).click();
       await page.waitForTimeout(400);
-      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("button", { name: /^View/ }).first().click();
       await page.getByRole("button", { name: "⇩ Export" }).click();
       for (let i = 0; i < 100 && !existsSync(join(files.dir, "export.html")); i++) await page.waitForTimeout(100);
       await page.goto(pathToFileURL(join(files.dir, "export.html")).href);
@@ -1287,8 +1287,12 @@ const STAGES: Stage[] = [
     after: async (page, files) => {
       // A skill's session note: listed under the repository's records.
       saveSkillRecord(files, { skill: "triage", slug: "42", markdown: "# Triage of PR 42\n\n## Decided\n\n- **t3** Fix: held until the fix is at the PR head\n- **c2** Reply: posted\n" });
-      await page.getByRole("button", { name: "More" }).first().click();
-      await page.getByRole("button", { name: /History/ }).click();
+      // The desktop leaves History to Klådler; vc's own opens from the phone's ⋯ menu.
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("menuitem", { name: /History/ }).click();
+      if (size) await page.setViewportSize(size);
       await page.getByRole("tab", { name: "Decisions" }).click();
       await page.frameLocator("iframe.record-mockup").locator("#save").waitFor();
     },
