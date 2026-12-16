@@ -22,6 +22,7 @@ const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
   file: "~/.config/kladler/settings.json",
+  launchAtLogin: false,
   claude: {
     model: "opus",
     defaultMode: "plan",

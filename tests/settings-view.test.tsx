@@ -13,6 +13,7 @@ const snapshot: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   claude: { model: null, defaultMode: "plan", rules },
   file: "~/.config/kladler/settings.json",
+  launchAtLogin: false,
 };
 
 function view(
@@ -71,6 +72,7 @@ describe("the Settings window", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([
+      "General",
       "Appearance",
       "Sessions",
       "Needs you & alerts",
@@ -86,8 +88,17 @@ describe("the Settings window", () => {
     expect(onAbout).toHaveBeenCalledOnce();
   });
 
+  it("opens at General, where Launch at login shows what the system does", async () => {
+    const onChange = view(undefined, { ...snapshot, launchAtLogin: true });
+    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeTruthy();
+    expect(checked("On")).toEqual([true]);
+    fireEvent.click(screen.getByText("Off"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("launchAtLogin", "off"));
+  });
+
   it("shows the theme and text size in Appearance and saves a pick as it is made", async () => {
     const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();
     expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
       "true",
@@ -112,6 +123,7 @@ describe("the Settings window", () => {
 
   it("shows why a change was refused", async () => {
     view(vi.fn(async () => Promise.reject(new Error("disk full"))));
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     fireEvent.click(screen.getByText("Mocha"));
     expect((await screen.findByRole("alert")).textContent).toBe("disk full");
   });

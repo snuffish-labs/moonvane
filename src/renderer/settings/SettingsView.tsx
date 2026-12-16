@@ -69,6 +69,18 @@ const actionsFor = (query: string) =>
 /** Every section and row, in order; the palette lists the rows too (plan M2 P2). */
 export const SECTIONS: Section[] = [
   {
+    id: "general",
+    title: "General",
+    groups: [
+      {
+        title: "Start",
+        rows: [
+          { key: "launchAtLogin", label: "Launch at login", note: "Opens Klådler when you log in.", options: ON_OFF },
+        ],
+      },
+    ],
+  },
+  {
     id: "appearance",
     title: "Appearance",
     groups: [
@@ -208,6 +220,12 @@ export const SECTIONS: Section[] = [
 
 /** Each section's mark in the list, a 16px line drawing as the canvas's Settings boards draw them. */
 const ICONS: Record<string, ReactNode> = {
+  general: (
+    <>
+      <circle cx="8" cy="8" r="2.5" />
+      <circle cx="8" cy="8" r="5.5" strokeDasharray="2 1.5" />
+    </>
+  ),
   appearance: (
     <>
       <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
@@ -248,6 +266,7 @@ const NOT_SET = "";
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
   if (key === "textSize") return { value: settings.textSize };
+  if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if ("error" in settings.claude) return { error: settings.claude.error };
