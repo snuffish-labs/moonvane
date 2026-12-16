@@ -367,6 +367,16 @@ function answerFromOutside(sessionId: string, cardId: string, index: number): vo
 
 let tray: Tray | null = null;
 
+/**
+ * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
+ * its black glyph as it is, so it gets the app icon, which reads on both.
+ */
+function trayIcon(): Electron.NativeImage {
+  const icons = join(root, "assets", "icons");
+  if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
+  return nativeImage.createFromPath(join(icons, "icon.png")).resize({ height: 22 });
+}
+
 /** The menu-bar status ring: the Spark, the count of waiting cards, and a menu to answer them while minimised. */
 function showTray(waiting: readonly Waiting[]): void {
   if (!tray) return;
@@ -848,8 +858,7 @@ app.whenReady().then(async () => {
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
     registerJump();
-    // The template image follows the menu bar's light or dark look on macOS.
-    tray = new Tray(nativeImage.createFromPath(join(root, "assets", "icons", "trayTemplate.png")));
+    tray = new Tray(trayIcon());
     showTray(needsYou.waiting);
   } catch (err) {
     const id = log.error("starting vc", err);
