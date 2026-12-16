@@ -48,8 +48,9 @@ const key = (k: string, mods: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey",
   fireEvent.keyDown(box(), { key: k, ...mods });
 
 describe("matchCommands", () => {
-  it("lists prefix matches before the rest, and only for a /token at the start", () => {
+  it("lists the best matches first, by runs and word starts, and only for a /token at the start", () => {
     expect(matchCommands("/re", commands).map((c) => c.name)).toEqual(["review", "code-review"]);
+    expect(matchCommands("/cr", commands).map((c) => c.name)).toEqual(["code-review"]);
     expect(matchCommands("/", commands)).toHaveLength(4);
     expect(matchCommands("hi /re", commands)).toEqual([]);
   });

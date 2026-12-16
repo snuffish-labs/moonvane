@@ -5,14 +5,15 @@ import { describe, expect, it } from "vitest";
 import { readOpenSessions, writeOpenSessions } from "../src/open-sessions.js";
 
 const ID = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+const link = { file: "/work/b/docs/handoffs/b/1-to-2.md", phase: 1, tokens: 520, from: ID, at: 1_766_000_000_000 };
 const file = () => join(mkdtempSync(join(tmpdir(), "open-sessions-")), "open-sessions.json");
 
 describe("open sessions", () => {
   it("reads back the list it wrote", async () => {
     const f = file();
     const list = [
-      { cwd: "/work/a", resume: ID, mode: "plan" as const, model: "sonnet", title: "Fix the login" },
-      { cwd: "/work/b", resume: null, mode: null, model: null, title: null },
+      { cwd: "/work/a", resume: ID, mode: "plan" as const, model: "sonnet", title: "Fix the login", handoff: null },
+      { cwd: "/work/b", resume: null, mode: null, model: null, title: null, handoff: link },
     ];
     await writeOpenSessions(f, list);
     expect(await readOpenSessions(f)).toEqual(list);
@@ -24,7 +25,7 @@ describe("open sessions", () => {
 
   it("replaces the list, leaving no temporary file behind", async () => {
     const f = file();
-    await writeOpenSessions(f, [{ cwd: "/work/a", resume: null, mode: null, model: null, title: null }]);
+    await writeOpenSessions(f, [{ cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null }]);
     await writeOpenSessions(f, []);
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual([]);
     await expect(readOpenSessions(`${f}.tmp`)).resolves.toEqual([]);
@@ -33,7 +34,9 @@ describe("open sessions", () => {
   it("reads a file from before sessions had names, naming them after their folders", async () => {
     const f = file();
     writeFileSync(f, '[{"cwd":"/work/a","resume":null,"mode":null}]');
-    expect(await readOpenSessions(f)).toEqual([{ cwd: "/work/a", resume: null, mode: null, model: null, title: null }]);
+    expect(await readOpenSessions(f)).toEqual([
+      { cwd: "/work/a", resume: null, mode: null, model: null, title: null, handoff: null },
+    ]);
   });
 
   it("refuses a file that isn't a list of sessions, naming the file", async () => {
@@ -45,6 +48,7 @@ describe("open sessions", () => {
       [`[{"cwd":"/a","resume":"../../etc","mode":null}]`, /is not a session id/],
       [`[{"cwd":"/a","resume":null,"mode":"bypassPermissions"}]`, /mode must be one of/],
       [`[{"cwd":"/a","resume":null,"mode":null,"title":3}]`, /title is not text/],
+      [`[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]`, /handoff is not one/],
     ] as const) {
       writeFileSync(f, content);
       await expect(readOpenSessions(f)).rejects.toThrow(error);

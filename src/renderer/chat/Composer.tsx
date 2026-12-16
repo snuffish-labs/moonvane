@@ -19,19 +19,21 @@ import {
   useRef,
   useState,
 } from "react";
+import { ranked } from "../fuzzy.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
 import { PastedImage } from "./PastedImage.js";
 
 const MENU_MAX = 8;
 
-/** The commands a `/token` typed at the start of the box could mean: prefix matches first, then the rest. */
+/**
+ * The commands a `/token` typed at the start of the box could mean, matched fuzzily and best first (decision 0018),
+ * so `/cr` finds code-review.
+ */
 export function matchCommands(value: string, commands: readonly SlashCommandInfo[]): SlashCommandInfo[] {
-  const query = /^\/(\S*)$/.exec(value)?.[1]?.toLowerCase();
+  const query = /^\/(\S*)$/.exec(value)?.[1];
   if (query === undefined) return [];
-  const starts = commands.filter((c) => c.name.toLowerCase().startsWith(query));
-  const inside = query ? commands.filter((c) => !starts.includes(c) && c.name.toLowerCase().includes(query)) : [];
-  return [...starts, ...inside].slice(0, MENU_MAX);
+  return ranked(commands, query, (c) => c.name).slice(0, MENU_MAX);
 }
 
 /** The `/` trigger: at the start of the box, matching the names `matchCommands` lists. */

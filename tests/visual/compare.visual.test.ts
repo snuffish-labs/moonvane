@@ -41,6 +41,24 @@ const past: PastSession[] = [
   decisions: 0,
 }));
 
+/** The V-History board's past sessions, newest first: title, folder, minutes ago and screens shown. */
+const historyPast: PastSession[] = [
+  ["Docs screenshots", "/Users/me/Projects/visual-companion", 24, 4],
+  ["Catppuccin for tmux", "/Users/me/dotfiles", 70, 0],
+  ["Electron spike", "/Users/me/Projects/kladler", 26 * 60, 2],
+  ["Account header v1–v2", "/Users/me/work/shop-web", 28 * 60, 6],
+  ["Hotkey rebinding", "/Users/me/Projects/visual-companion", 4 * 24 * 60, 0],
+  ["CLI handoff", "/Users/me/Projects/kladler", 5 * 24 * 60, 1],
+].map(([title, cwd, minutes, screens], i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a4${i}`,
+  title: String(title),
+  cwd: String(cwd),
+  lastModified: now - Number(minutes) * 60_000,
+  gitBranch: null,
+  screens: Number(screens),
+  decisions: 0,
+}));
+
 /** The C-queue board's sessions, in its sidebar's order. */
 const sessions: SessionInfo[] = [
   { title: "Session list layout", cwd: "/Users/me/Projects/kladler" },
@@ -100,6 +118,40 @@ const phaseHello = {
     lastTurnMs: null,
     rateLimits: [],
   },
+};
+
+/** The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty. */
+const nextSessions: SessionInfo[] = phaseSessions.map((s, i) =>
+  i === 0
+    ? {
+        ...s,
+        handoff: {
+          file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+          phase: 2,
+          tokens: 2100,
+          from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+          at: now - 3 * 60_000,
+        },
+      }
+    : s,
+);
+const nextHello = {
+  ...phaseHello,
+  threadId: "phase-3",
+  messages: [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          content:
+            "I have the handoff and the four files. Starting with the cart summary, then the payment step on `PaymentGateway.confirm()`.",
+        },
+      ],
+    },
+  ],
+  usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
 };
 
 /** The I-Handoff board's handoff, as main writes it from phase 2. */
@@ -387,6 +439,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "V-History",
+    keys: ["Meta+y"],
+    open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),
+    data: {
+      past: historyPast,
+      sessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      preview: {
+        first: "Regenerate the docs **screenshots** for the new theme.",
+        recent: [{ role: "assistant", text: "Regenerated every image in `docs/images` with the Mocka theme." }],
+      },
+    },
+  },
+  {
     board: "V-Keys",
     // The board draws the sheet over the Account header session; Esc first leaves its message box.
     keys: ["Meta+3", "Escape", "?"],
@@ -418,6 +486,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [phaseHello] },
       handoff,
+    },
+  },
+  {
+    board: "I-Next",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("Started from the phase 2 handoff").waitFor(),
+    data: {
+      past,
+      sessions: nextSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [nextHello] },
     },
   },
   {

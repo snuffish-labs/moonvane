@@ -897,6 +897,17 @@ describe("the command line", () => {
     expect(props.onSelect).toHaveBeenLastCalledWith("a");
   });
 
+  it("matches commands and sessions fuzzily, by runs and word starts, as the palette does", () => {
+    const props = lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("ny");
+    expect(document.querySelector(".kd-cmd-name")?.textContent).toBe(":needs-you");
+    typeLine("session ko");
+    expect(rows()).toEqual([":session kladler-old"]);
+    key("Enter");
+    expect(props.onSelect).toHaveBeenCalledWith("c");
+  });
+
   it("says why on ↵ when nothing runs, and Esc closes without running", () => {
     const props = lineWin();
     fireEvent.keyDown(screen.getByRole("main"), { key: ":" });

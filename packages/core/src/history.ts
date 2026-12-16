@@ -39,12 +39,15 @@ const titleOf = (s: SDKSessionInfo): string | null =>
   (s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
-/** Every project's sessions, newest first; sessions with no folder are left out (nothing to continue in). */
+/**
+ * Every project's sessions, newest first. Sessions with no folder are left out (nothing to continue in), and so are
+ * those another tool ran in a folder of its own: they are not the user's work.
+ */
 export async function listHistory(list: ListFn = (o) => listSessions(o)): Promise<StoredSession[]> {
   const all = await list({ limit: LIST_LIMIT });
   return all
     .flatMap((s) =>
-      s.cwd
+      s.cwd && !toolFolder(s.cwd)
         ? [
             {
               sessionId: s.sessionId,
@@ -81,7 +84,7 @@ export function recentFolders(
   for (const s of [...sessions].sort((a, b) => b.lastModified - a.lastModified)) {
     const known = seen.get(s.cwd);
     if (known) known.sessions += 1;
-    else if (seen.size < limit && exists(s.cwd) && !toolFolder(s.cwd)) {
+    else if (seen.size < limit && exists(s.cwd)) {
       seen.set(s.cwd, { path: s.cwd, name: basename(s.cwd) || s.cwd, lastUsed: s.lastModified, sessions: 1 });
     }
   }
@@ -89,10 +92,11 @@ export function recentFolders(
 }
 
 /**
- * A folder another tool runs Claude Code in for itself, not a project of the user's: named only by a number after a
- * dash, as claude-mem's observer sessions are ("-2233").
+ * A folder another tool runs Claude Code in for itself, not a project of the user's: inside claude-mem's own folder
+ * (its observer sessions run in `~/.claude-mem/observer-sessions`), or named only by a number after a dash, as they
+ * were before ("-2233").
  */
-const toolFolder = (path: string) => /^-\d+$/.test(basename(path));
+const toolFolder = (path: string) => /^-\d+$/.test(basename(path)) || path.split(/[\\/]/).includes(".claude-mem");
 
 /** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */
 const HARNESS =

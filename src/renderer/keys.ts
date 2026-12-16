@@ -105,6 +105,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "A", true), name: "Show the subagents" },
         { keys: modKey(mac, "H", true), name: "Hand off to a new session" },
         { keys: modKey(mac, "S"), name: "Save the handoff, in the handoff sheet" },
+        { keys: modKey(mac, "↵"), name: "Start the next session, in the handoff sheet" },
         { keys: modKey(mac, "."), name: "Stop every running subagent, in the subagents panel" },
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
