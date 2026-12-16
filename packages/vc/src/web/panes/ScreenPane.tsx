@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, 
 import { Kbd } from "../chrome/Hotkeys";
 import { DrawTools, type DrawToolSpec } from "./DrawTools";
 import { TokensPanel } from "./TokensPanel";
+import { AppPopover } from "../ui/AppPopover";
 import { isOptionsLayout, OptionsLayouts, saveOptionsLayout, savedOptionsLayout, step as stepZoom, ViewWidths, ZoomControl, type OptionsLayout } from "./ZoomControl";
 import { LIVE_KEY } from "./LivePane";
 import { CAPS, type ScreenCard, type Verdict } from "../../shared/protocol";
@@ -375,6 +376,20 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                     ◧ Surfaces
                   </button>
                 )}
+                {!preview && tokens.length > 0 && !sent && <TokensPanel tokens={tokens} onSet={setToken} />}
+                {/* The board's stage has nothing floating over the screen: how it is shown sits behind View. */}
+                {!preview && (
+                  <AppPopover trigger={<>View{zoom !== 1 ? ` · ${Math.round(zoom * 100)}%` : ""}</>} triggerClassName="mode-off" popupLabel="View" className="view-pop">
+                    <Toolbar className="pane-view view-menu" aria-label="View">
+                      <OptionsLayouts layout={layout} onLayout={pickLayout} />
+                      <ViewWidths width={viewWidth} onWidth={setViewWidth} what="screen" />
+                      <ZoomControl zoom={zoom} onZoom={setZoom} />
+                      <ToolbarButton className={dark ? "mode-on" : "mode-off"} aria-pressed={dark} title="Look at the screen with its dark theme (the vc-theme-dark class)" onClick={() => setDark(!dark)}>
+                        ☾ Dark
+                      </ToolbarButton>
+                    </Toolbar>
+                  </AppPopover>
+                )}
               </span>
               {contract}
             </>
@@ -401,17 +416,6 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
               onLoad={() => postView()}
             />
           </div>
-          {!preview && (
-            <Toolbar className="pane-view view-pill" aria-label="View">
-              <OptionsLayouts layout={layout} onLayout={pickLayout} />
-              <ViewWidths width={viewWidth} onWidth={setViewWidth} what="screen" />
-              <ZoomControl zoom={zoom} onZoom={setZoom} />
-              <ToolbarButton className={dark ? "mode-on" : "mode-off"} aria-pressed={dark} title="Look at the screen with its dark theme (the vc-theme-dark class)" onClick={() => setDark(!dark)}>
-                ☾ Dark
-              </ToolbarButton>
-              {tokens.length > 0 && !sent && <TokensPanel tokens={tokens} onSet={setToken} />}
-            </Toolbar>
-          )}
           <aside className="inspector sfoot" aria-label="This screen" data-open={inspectorOpen}>
             <button className="insp-chip" aria-expanded={inspectorOpen} title="Show what you picked on this screen, and Send" onClick={() => setInspectorOpen((o) => !o)}>
               This screen · {preview ? "earlier, read-only" : sent ? "sent" : summary}

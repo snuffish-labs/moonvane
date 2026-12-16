@@ -174,7 +174,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
     change" with the file's path, and Klådler · About at the list's foot.
   - [ ] **MM6b. Appearance:** Text size ✓ (a zoom on every window), Reduce motion, Working spinner, Dock icon, then
     Accent, Density and Code font (these three need DESIGN.md's tokens to grow first).
-  - [ ] **MM6c. General:** Launch at login ✓, Open at launch; the `kladler` command, updates and language wait for
+  - [ ] **MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for
     their features.
   - [ ] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account).

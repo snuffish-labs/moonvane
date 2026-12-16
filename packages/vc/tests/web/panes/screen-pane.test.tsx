@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { ScreenPane } from "../../../src/web/panes/ScreenPane";
@@ -59,11 +59,12 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     expect(container.querySelector(".pane-file")?.textContent).toBe("chrome-desktop.html");
   });
 
-  it("a pinch from the frame steps the zoom; the view pill floats over the stage", () => {
+  it("a pinch from the frame steps the zoom, which View names; nothing floats over the stage", async () => {
     const { container } = pane({ screen: local, nav: { index: 5, total: 5 } });
-    expect(container.querySelector(".stage-wrap > .view-pill")).not.toBeNull();
+    expect(container.querySelector(".stage-wrap .pane-view")).toBeNull();
     fromFrame(container, { type: "zoom", dir: 1 });
-    expect(screen.getByRole("button", { name: /Reset zoom, now 110%/ })).toBeTruthy();
     expect(container.querySelector(".frame-stage.zoomed")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View · 110%" }));
+    expect(await screen.findByRole("button", { name: /Reset zoom, now 110%/ })).toBeTruthy();
   });
 });

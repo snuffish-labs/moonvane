@@ -56,6 +56,8 @@ it.skipIf(!canRun)("writes C-session beside its board in Mocha and Latte", async
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.evaluate("document.fonts.ready");
+    // The screen's colours ease over 0.15 s when the theme flips (frame.css), and the frame doesn't follow reduced motion.
+    await page.waitForTimeout(400);
     const build = await page.screenshot();
     const shots = await (await browser()).newPage();
     const board = readFileSync(join(boards, `C-session-${mode}.png`));

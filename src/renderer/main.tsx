@@ -27,6 +27,7 @@ import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, shortcutGroups } from "./keys.js";
+import { HOME, useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
@@ -194,10 +195,22 @@ function NewSession(props: {
 const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
 
 /** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
-function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id: string) => void] {
+function useSelected(
+  sessions: readonly SessionSnapshot[],
+  onError: (message: string) => void,
+): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
   const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
-  return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
+  const selected = picked === HOME ? null : there ? picked : (sessions[0]?.info.id ?? null);
+  useLaunchView({
+    sessions: sessions.map((s) => s.info),
+    unpicked: picked === null,
+    pick: setPicked,
+    shownCwd: sessions.find((s) => s.info.id === selected)?.info.cwd ?? null,
+    readOpenAt: bridge().openAt,
+    onError,
+  });
+  return [selected, setPicked];
 }
 
 /** History's "This project": the folder of the session shown last, while it is still in the window. */
@@ -270,7 +283,9 @@ function archive(session: SessionInfo, notice: (text: string) => void): void {
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
-  const [selected, setPicked] = useSelected(sessions);
+  // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
+  const [notice, setNotice] = useState<string | null>(null);
+  const [selected, setPicked] = useSelected(sessions, setNotice);
   const project = useLastFolder(selected, sessions);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
@@ -290,8 +305,6 @@ function App({ views }: { views: SessionViews }) {
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
-  // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
-  const [notice, setNotice] = useState<string | null>(null);
   const warnAt = useUsageWarning(setNotice);
   const inbox = useInbox(setNotice);
   const setup = useSetupChecks(selected === null, setNotice);

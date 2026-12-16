@@ -13,6 +13,10 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
 
+/** What the window shows at launch: home, the session shown last before quitting, or Needs you. */
+export const OPEN_AT = ["home", "last", "needs-you"] as const;
+export type OpenAt = (typeof OPEN_AT)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -21,6 +25,8 @@ export type Settings = {
   theme: Theme;
   /** Scales every window, its chat, panes and vc's screens with it (Settings › Appearance). */
   textSize: TextSize;
+  /** Settings › General's Open at launch. */
+  openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
   dockBounce: DockBounce;
   /**
@@ -37,6 +43,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
+  openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
   systemJump: true,
@@ -63,6 +70,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
+    openAt = DEFAULT_SETTINGS.openAt,
     trustedFolders = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     archivedSessions = [],
@@ -78,6 +86,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme: themeOf(theme),
     textSize: textSizeOf(textSize),
     dockBounce: dockBounceOf(dockBounce),
+    openAt: openAtOf(openAt),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     usageWarning: usageWarningOf(usageWarning),
     archivedSessions: archivedOf(archivedSessions, file),
@@ -105,6 +114,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   if (key === "theme") return { theme: themeOf(value) };
   if (key === "textSize") return { textSize: textSizeOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
+  if (key === "openAt") return { openAt: openAtOf(value) };
   // The window's rows pick strings; the file keeps a boolean.
   const on = SWITCHES.find((s) => s === key);
   if (on) {
@@ -168,6 +178,12 @@ function textSizeOf(value: unknown): TextSize {
 function dockBounceOf(value: unknown): DockBounce {
   const known = DOCK_BOUNCES.find((b) => b === value);
   if (!known) throw new Error(`The Dock bounce must be one of ${DOCK_BOUNCES.join(", ")}`);
+  return known;
+}
+
+function openAtOf(value: unknown): OpenAt {
+  const known = OPEN_AT.find((o) => o === value);
+  if (!known) throw new Error(`Open at launch must be one of ${OPEN_AT.join(", ")}`);
   return known;
 }
 

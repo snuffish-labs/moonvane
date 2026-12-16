@@ -169,6 +169,7 @@ const PULLS_POST = "pulls:post";
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
 const SETUP_CHECKS = "setup:checks";
+const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
@@ -867,6 +868,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
+  handle(LAUNCH_OPEN_AT, () => settings.openAt);
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
   handle(SETUP_CHECKS, () =>
     setupChecks({

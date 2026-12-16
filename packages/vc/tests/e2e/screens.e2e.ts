@@ -10,7 +10,7 @@ import { cropDrawings } from "../../src/server/screens/drawings.js";
 import { outcomeToolResult } from "../../src/server/screens/answer.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
 import { tempDir } from "../server/helpers.js";
-import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
+import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
 
 const OPTIONS = (v = "") => `
 <div class="options">
@@ -148,7 +148,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await page.getByRole("button", { name: /Tokens/ }).click();
     await page.getByLabel("--radius value").fill("12");
     await expect.poll(() => f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
-    await page.getByRole("radio", { name: "360" }).click();
+    await (await viewMenu(page)).getByRole("radio", { name: "360" }).click();
     await expect.poll(() => page.locator("iframe.screen-frame").evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)).toBe(360);
     await expect.poll(() => f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).display)).toBe("block");
     await page.getByRole("button", { name: "☾ Dark" }).click();
