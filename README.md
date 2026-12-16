@@ -8,6 +8,8 @@ See [docs/architecture.md](docs/architecture.md), and [docs/README.md](docs/READ
 
 ## Run it
 
+New here? [Getting started](docs/guide/getting-started.md) walks you from a fresh clone to a reviewed change.
+
 Klådler starts vc from `packages/vc` (or `VC_HOME`), which must be built:
 
 ```sh
