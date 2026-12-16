@@ -61,6 +61,7 @@ import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
+import { type DockState, dockState } from "./dock-state.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import type {
   DevOpsState,
@@ -284,6 +285,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.on("message", (data) => {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
+          if (msg?.type === "turn" || msg?.type === "idle") followTurn(id, msg.type === "turn");
           if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
           // The popover reads the same file, so a failure here shows there.
           if (msg?.type === "spent")
@@ -300,6 +302,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
+        // A stopped session is no longer at work, whatever its last message said.
+        for (const id of working) if (!list.some((s) => s.id === id && s.state === "running")) working.delete(id);
+        applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
         if (!quitting) saveOpenSessions(all.open());
@@ -421,7 +426,11 @@ function createWindow(url: string): BrowserWindow {
     panel?.destroy();
   });
   // Showing the window answers nothing; the user answers in the card there.
-  w.on("focus", () => clearNotices());
+  w.on("focus", () => {
+    clearNotices();
+    doneUnseen = false;
+    applyDock();
+  });
   void w.loadURL(url);
   return w;
 }
@@ -454,6 +463,27 @@ let tray: Tray | null = null;
  * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
  * its black glyph as it is, so it gets the app icon, which reads on both.
  */
+/** Sessions in a turn, and whether one finished while the window was out of sight. */
+const working = new Set<string>();
+let doneUnseen = false;
+let dockShown: DockState = "idle";
+
+/** The Dock icon for what the sessions do now (macOS; the icon never animates). */
+function applyDock(): void {
+  const state = dockState(needsYou.waiting.length, doneUnseen, working.size);
+  if (!app.dock || state === dockShown) return;
+  dockShown = state;
+  app.dock.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", `dock-${state}.png`)));
+}
+
+/** A session's turn started or ended, for the Dock icon. */
+function followTurn(id: string, started: boolean): void {
+  if (started) working.add(id);
+  // Green until the window is looked at; a turn that ends in front of the user needs no signal.
+  else if (working.delete(id) && !win?.isFocused()) doneUnseen = true;
+  applyDock();
+}
+
 function trayIcon(): Electron.NativeImage {
   const icons = join(root, "assets", "icons");
   if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
@@ -609,6 +639,7 @@ const needsYou = new NeedsYou(
     },
     changed(waiting, sending) {
       app.setBadgeCount(settings.dockBadge ? waiting.length : 0);
+      applyDock();
       // An answered card's notice would offer a second, different answer while the first waits in the outbox.
       for (const { card } of sending) {
         notices.get(card.id)?.close();

@@ -91,14 +91,14 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(sent.slice(3)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
   });
 
-  it("tells main when a turn starts, and not when it ends", () => {
+  it("tells main when a turn starts and when it ends", () => {
     const h = hub();
     const { p, sent } = port();
     connectHostPort(h, p);
     const before = sent.length;
     h.setBusy(true);
     h.setBusy(false);
-    expect(sent.slice(before)).toEqual([{ type: "turn" }]);
+    expect(sent.slice(before)).toEqual([{ type: "turn" }, { type: "idle" }]);
   });
 
   it("tells main what each turn spent, once, and a new agent's spend from nothing", () => {

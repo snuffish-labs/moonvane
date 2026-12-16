@@ -53,6 +53,8 @@ export type HostMsg =
   | { type: "ready" }
   | { type: "session"; id: string }
   | { type: "turn" }
+  /** The turn ended: the session waits for the user's next message. */
+  | { type: "idle" }
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
   | { type: "spent"; usd: number }

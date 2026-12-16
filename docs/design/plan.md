@@ -443,7 +443,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   palette, and the narrow window.
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N, the `kladler` command, Back to CLI
   (⇧⌘E). (Setup checks, the sidebar and home drop targets and ⇧⌘O moved into MM2 and MM4 with board *First run*.)
-- **Dock and menu bar, the rest:** Dock icon states, the Dock menu with answer submenus, ⌥⌘J system-wide.
+- **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
+  submenus, ⌥⌘J system-wide.
 - **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
 - **Keyboard rebinding** with conflict checks.
 - **Update notice and About.**
