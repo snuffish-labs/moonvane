@@ -274,7 +274,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       and Reset wait for a need.
     - ✓ **S5d.** Projects: the folders Claude Code worked in, newest first, each with the model and mode it sets for
       itself and the file that sets them, found by the search.
-    - **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`.
+    - ✓ **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`; Not set leaves it
+      to the project's shared settings, then your defaults.
+    - Visual Companion waits: none of its board's rows (docked or floating inspector, how many screens are kept, phone
+      preview, decisions on screens) has a vc option behind it yet, and the phone layout retires (page G). Each row
+      comes with the vc feature it sets. Projects' Accent, first message and Azure DevOps project wait the same way.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
@@ -338,8 +342,7 @@ Post.
      review, yours, with build and policy status; the app-area contract is written here, for it.
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
-     - ✓ **R3b.** The inbox view (⇧⌘P), the sidebar's Pull requests entry and its count (waiting on you and updated
-       since your review), the picked pull request's reviewers and votes, and Open in Azure DevOps.
+     - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
      - ✓ **R4a.** The diff for the window (`kladler.pulls.diff`, `kladler.pulls.lines`): the latest iteration's

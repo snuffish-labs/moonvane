@@ -3,7 +3,7 @@
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { RuleList } from "../../claude-settings.js";
+import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
@@ -210,6 +210,20 @@ const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
 
+type ProjectKey = "model" | "defaultMode";
+
+/** The Sessions rows for a project: "not set" there leaves the choice to the shared file or your defaults. */
+const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
+  const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
+  if (!row) throw new Error(`Sessions has no ${key} row`);
+  return {
+    ...row,
+    key,
+    note: key === "model" ? "Its sessions start with this model." : "Its sessions start in this mode.",
+    options: row.options.map((o) => (o.value === null ? { value: null, label: "Not set" } : o)),
+  };
+});
+
 /** The projects, or why they can't be listed; null while main reads them. */
 type Projects = Project[] | { error: string } | null;
 
@@ -230,6 +244,8 @@ type Props = {
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
   projects: Projects;
+  /** Sets or, with null, removes a project's own model or mode. */
+  onSetProject: (path: string, key: ProjectKey, value: string | null) => Promise<void>;
   mac: boolean;
   /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
   find: string;
@@ -260,6 +276,7 @@ export function SettingsView({
   onAction,
   accounts,
   projects,
+  onSetProject,
   mac,
   find,
 }: Props) {
@@ -382,7 +399,12 @@ export function SettingsView({
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
             {s.accounts && accounts}
-            {s.projects && <ProjectList projects={projectsFor(projects, q)} />}
+            {s.projects && (
+              <ProjectList
+                projects={projectsFor(projects, q)}
+                onSet={(path, key, value) => shownError(onSetProject(path, key, value))}
+              />
+            )}
           </section>
         ))}
       </main>
@@ -394,10 +416,13 @@ function SettingRow({
   row,
   current,
   onPick,
+  labelId = `kd-row-${row.key}`,
 }: {
   row: Row;
   current: { value: string | null } | { error: string };
   onPick: (key: SettingKey, value: string) => void;
+  /** Unique on the page: a project's rows repeat the Sessions rows' keys. */
+  labelId?: string;
 }) {
   const value = "value" in current ? current.value : null;
   // A value set outside Klådler, which it doesn't offer (a full model id, bypassPermissions): shown, not picked.
@@ -405,7 +430,7 @@ function SettingRow({
   return (
     <div className="kd-settings-row">
       <div className="kd-settings-text">
-        <span className="kd-settings-label" id={`kd-row-${row.key}`}>
+        <span className="kd-settings-label" id={labelId}>
           {row.label}
         </span>
         <span className="kd-settings-note">{row.note}</span>
@@ -417,7 +442,7 @@ function SettingRow({
       {"value" in current && (
         <RadioGroup
           className="kd-segmented"
-          aria-labelledby={`kd-row-${row.key}`}
+          aria-labelledby={labelId}
           value={other ? null : (value ?? NOT_SET)}
           onValueChange={(v) => onPick(row.key, String(v))}
         >
@@ -523,7 +548,14 @@ function usedText(ms: number): string {
   return age === "now" ? "used just now" : `used ${age} ago`;
 }
 
-function ProjectList({ projects }: { projects: Projects }) {
+function ProjectList({
+  projects,
+  onSet,
+}: {
+  projects: Projects;
+  onSet: (path: string, key: ProjectKey, value: string | null) => void;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
   const now = Date.now();
   if (projects === null) return <p className="kd-settings-note">Reading your projects…</p>;
   if ("error" in projects) {
@@ -545,20 +577,70 @@ function ProjectList({ projects }: { projects: Projects }) {
           </div>
         )}
         {projects.map((p) => (
-          <div key={p.path} className="kd-settings-row">
-            <div className="kd-settings-text">
-              <span className="kd-settings-label">{p.name}</span>
-              <span className="kd-settings-note">
-                {shortPath(p.path)} · {usedText(now - p.lastUsed)}
-              </span>
+          <div key={p.path} className="kd-settings-project">
+            <div className="kd-settings-row">
+              <div className="kd-settings-text">
+                <span className="kd-settings-label">{p.name}</span>
+                <span className="kd-settings-note">
+                  {shortPath(p.path)} · {usedText(now - p.lastUsed)}
+                </span>
+              </div>
+              <div className="kd-settings-overrides">
+                <Overrides overrides={p.overrides} />
+              </div>
+              {!("error" in p.overrides) && (
+                <Button
+                  variant="secondary"
+                  aria-label={`${open === p.path ? "Done with" : "Change"} ${p.name}`}
+                  aria-expanded={open === p.path}
+                  onClick={() => setOpen(open === p.path ? null : p.path)}
+                >
+                  {open === p.path ? "Done" : "Change"}
+                </Button>
+              )}
             </div>
-            <div className="kd-settings-overrides">
-              <Overrides overrides={p.overrides} />
-            </div>
+            {open === p.path && !("error" in p.overrides) && (
+              <ProjectRows project={p} overrides={p.overrides} onSet={onSet} />
+            )}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/** A project's own model and mode, as its local file sets them; that file is the only one Klådler writes. */
+function ProjectRows({
+  project,
+  overrides,
+  onSet,
+}: {
+  project: Project;
+  overrides: ProjectOverrides;
+  onSet: (path: string, key: ProjectKey, value: string | null) => void;
+}) {
+  const local = (key: ProjectKey) => {
+    const o = overrides[key];
+    return o?.file === "settings.local.json" ? o.value : null;
+  };
+  return (
+    <>
+      {PROJECT_ROWS.map((row) => (
+        <SettingRow
+          key={row.key}
+          row={row}
+          labelId={`kd-project-${project.path}-${row.key}`}
+          current={{ value: local(row.key) }}
+          onPick={(_, value) => onSet(project.path, row.key, value === NOT_SET ? null : value)}
+        />
+      ))}
+      <div className="kd-settings-row">
+        <span className="kd-settings-note">
+          Saved to <code className="kd-settings-file">.claude/settings.local.json</code> in the project, which stays on
+          this computer. Not set leaves it to the project's shared settings, then your defaults.
+        </span>
+      </div>
+    </>
   );
 }
 

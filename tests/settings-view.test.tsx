@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project, SettingsSnapshot } from "../src/ipc.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
@@ -22,6 +22,7 @@ function view(
   onAction = vi.fn(async (_action: string) => undefined),
   find = "",
   projects: Project[] | { error: string } | null = [],
+  onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined),
 ) {
   render(
     <SettingsView
@@ -32,6 +33,7 @@ function view(
       onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
       projects={projects}
+      onSetProject={onSetProject}
       mac
       find={find}
     />,
@@ -273,5 +275,36 @@ describe("the Settings window", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "", { error: "history is unreadable" });
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(screen.getByText("Can't list your projects: history is unreadable")).toBeTruthy();
+  });
+
+  it("changes a project's own model and mode, and Not set removes one", async () => {
+    const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
+    const projects: Project[] = [
+      {
+        path: "/home/me/shop-api",
+        name: "shop-api",
+        lastUsed: Date.now(),
+        overrides: {
+          model: { value: "opus", file: "settings.local.json" },
+          defaultMode: { value: "plan", file: "settings.json" },
+        },
+      },
+    ];
+    view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
+    // Only the local file's value is the project's pick here; the shared file's plan is shown, not picked.
+    const model = screen.getByRole("radiogroup", { name: "Model" });
+    const mode = screen.getByRole("radiogroup", { name: "Permission mode" });
+    const on = (group: HTMLElement, name: string) =>
+      within(group).getByRole("radio", { name }).getAttribute("aria-checked") === "true";
+    expect(on(model, "Opus")).toBe(true);
+    expect(on(mode, "Not set")).toBe(true);
+    fireEvent.click(within(mode).getByText("Accept edits"));
+    await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/shop-api", "defaultMode", "acceptEdits"));
+    fireEvent.click(within(model).getByText("Not set"));
+    await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/shop-api", "model", null));
+    fireEvent.click(screen.getByRole("button", { name: "Done with shop-api" }));
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
   });
 });

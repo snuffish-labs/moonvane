@@ -122,6 +122,11 @@ export type SettingsBridge = {
   copyDiagnostics(): Promise<void>;
   /** The folders Claude Code worked in, newest first, each read afresh with its own Claude Code settings. */
   projects(): Promise<Project[]>;
+  /**
+   * Sets or, with null, removes a project's own model or mode in its `.claude/settings.local.json`, then lists the
+   * projects again. Rejects for a folder that isn't one of the projects.
+   */
+  setProject(path: string, key: "model" | "defaultMode", value: string | null): Promise<Project[]>;
   devOps: DevOpsBridge;
 };
 

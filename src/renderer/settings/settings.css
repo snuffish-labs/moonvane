@@ -202,3 +202,10 @@ dl.kd-settings-rows {
 .kd-settings-file {
   font-family: var(--font-mono);
 }
+.kd-settings-project + .kd-settings-project,
+.kd-settings-row + .kd-settings-project {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-settings-project > .kd-settings-row + .kd-settings-row {
+  padding-left: var(--space-6);
+}
