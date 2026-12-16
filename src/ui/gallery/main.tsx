@@ -10,6 +10,7 @@ import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
 import "../../renderer/needs-you/needs-you.css";
+import "../../renderer/panel/panel.css";
 import "../../renderer/usage/usage.css";
 import "./gallery.css";
 import { EMPTY_USAGE } from "@kladler/core/protocol";
@@ -26,6 +27,7 @@ import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
+import { Panel } from "../../renderer/panel/Panel.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
@@ -399,6 +401,24 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           pickFolder={async () => null}
           onStart={async () => undefined}
+        />
+      </div>
+      <h2 className="gallery-caps">MENU-BAR PANEL</h2>
+      <div className="gallery-panel">
+        <Panel
+          waiting={[
+            {
+              sessionId: "2",
+              card: { id: "pa", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
+            },
+            {
+              sessionId: "1",
+              card: { id: "pb", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
+            },
+          ]}
+          answer={() => undefined}
+          onOpen={() => undefined}
+          problem=""
         />
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>

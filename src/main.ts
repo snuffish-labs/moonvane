@@ -28,6 +28,7 @@ import {
   nativeTheme,
   type OpenDialogOptions,
   protocol,
+  screen,
   session,
   shell,
   Tray,
@@ -52,6 +53,7 @@ import {
   PAGE_CSP,
   PAGE_ORIGIN,
   PAGE_URL,
+  PANEL_URL,
   pageFile,
   projectFolder,
   SETTINGS_URL,
@@ -118,6 +120,7 @@ const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const NEEDS_YOU_OPEN = "needs-you:open";
 /** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
 const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
@@ -336,7 +339,11 @@ function createWindow(url: string): BrowserWindow {
       w.hide();
     }
   });
-  w.on("closed", () => (win = null));
+  w.on("closed", () => {
+    win = null;
+    // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
+    panel?.destroy();
+  });
   // Showing the window answers nothing; the user answers in the card there.
   w.on("focus", () => clearNotices());
   void w.loadURL(url);
@@ -395,12 +402,68 @@ function showTray(waiting: readonly Waiting[]): void {
       { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
     ],
   }));
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      ...(cards.length > 0 ? cards : [{ label: "Nothing needs you", enabled: false }]),
-      { type: "separator" },
-      { label: "Open Klådler", click: () => showWindow() },
-    ]),
+  trayMenu = Menu.buildFromTemplate([
+    ...(cards.length > 0 ? cards : [{ label: "Nothing needs you", enabled: false }]),
+    { type: "separator" },
+    { label: "Answer in a panel", click: () => showPanel() },
+    { label: "Open Klådler", click: () => showWindow() },
+  ]);
+  // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
+  if (process.platform !== "darwin") tray.setContextMenu(trayMenu);
+}
+
+let trayMenu: Menu | null = null;
+let panel: BrowserWindow | null = null;
+
+/** The answer panel (DESIGN.md: 400×480) under the Spark, or near the pointer where the tray has no bounds. */
+function showPanel(): void {
+  if (!panel) panel = createPanel();
+  const { width, height } = panel.getBounds();
+  const spark = tray?.getBounds();
+  const at =
+    spark && spark.width > 0
+      ? { x: spark.x + spark.width / 2, y: spark.y + spark.height }
+      : screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(at).workArea;
+  const x = Math.min(Math.max(Math.round(at.x - width / 2), area.x), area.x + area.width - width);
+  const y = Math.min(Math.max(Math.round(at.y), area.y), area.y + area.height - height);
+  panel.setPosition(x, y);
+  panel.show();
+  panel.focus();
+}
+
+function createPanel(): BrowserWindow {
+  const w = new BrowserWindow({
+    width: 400,
+    height: 480,
+    show: false,
+    frame: false,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    webPreferences: {
+      preload: join(root, "dist", "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e) => e.preventDefault());
+  // A panel, not a window: it goes when the user looks elsewhere.
+  w.on("blur", () => w.hide());
+  w.on("closed", () => (panel = null));
+  void w.loadURL(PANEL_URL);
+  return w;
+}
+
+/** Only the panel's own page. */
+function fromPanel(e: IpcMainInvokeEvent): boolean {
+  return (
+    panel !== null &&
+    e.sender === panel.webContents &&
+    e.senderFrame === panel.webContents.mainFrame &&
+    e.senderFrame.url === PANEL_URL
   );
 }
 
@@ -451,6 +514,7 @@ const needsYou = new NeedsYou(
         notices.delete(card.id);
       }
       win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
       showTray(waiting);
     },
   },
@@ -522,7 +586,9 @@ function serveNeedsYou(appUrl: string): void {
     throw new Error(`Klådler refused ${what}: it may come only from its window.`);
   };
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
-    fromPage(e, appUrl) ? { waiting: needsYou.waiting, sending: needsYou.sending } : refuse(e, "the Needs you queue"),
+    fromPage(e, appUrl) || fromPanel(e)
+      ? { waiting: needsYou.waiting, sending: needsYou.sending }
+      : refuse(e, "the Needs you queue"),
   );
   const answerOf = (sessionId: unknown, msg: unknown) => {
     const answer = answerMsgOf(msg);
@@ -530,7 +596,7 @@ function serveNeedsYou(appUrl: string): void {
     return { sessionId, answer };
   };
   ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    if (!fromPage(e, appUrl) && !fromPanel(e)) return refuse(e, "an answer");
     const a = answerOf(sessionId, msg);
     return needsYou.answer(a.sessionId, a.answer);
   });
@@ -538,6 +604,11 @@ function serveNeedsYou(appUrl: string): void {
     if (!fromPage(e, appUrl)) return refuse(e, "an answer");
     const a = answerOf(sessionId, msg);
     return needsYou.hold(a.sessionId, a.answer);
+  });
+  ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
+    if (!fromPanel(e)) return refuse(e, "opening the window");
+    panel?.hide();
+    jumpTo(typeof cardId === "string" ? cardId : null);
   });
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e, appUrl)) return refuse(e, "an undo");
@@ -859,6 +930,12 @@ app.whenReady().then(async () => {
     win = createWindow(PAGE_URL);
     registerJump();
     tray = new Tray(trayIcon());
+    tray.on("click", () => showPanel());
+    tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
+    // Made hidden once the window has its page, so the first click shows a page that has loaded.
+    win.webContents.once("did-finish-load", () => {
+      panel ??= createPanel();
+    });
     showTray(needsYou.waiting);
   } catch (err) {
     const id = log.error("starting vc", err);

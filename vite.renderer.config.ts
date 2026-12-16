@@ -10,11 +10,12 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    // The main window's page and the Settings window's (plan M2), sharing chunks.
+    // The main window's page, the Settings window's and the menu-bar panel's (plan M2), sharing chunks.
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "src/renderer/index.html"),
         settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
+        panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
       },
     },
     // The page's CSP allows scripts from 'self' only; keep everything in files.

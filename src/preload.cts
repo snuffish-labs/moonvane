@@ -34,6 +34,7 @@ const bridge: KladlerBridge = {
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     hold: (sessionId, msg) => ipcRenderer.invoke("needs-you:hold", sessionId, msg),
     undo: (cardId) => ipcRenderer.invoke("needs-you:undo", cardId),
+    open: (cardId) => ipcRenderer.invoke("needs-you:open", cardId),
     onJump(fn) {
       const listener = (_e: unknown, cardId: string | null) => fn(cardId);
       ipcRenderer.on("needs-you:jump", listener);

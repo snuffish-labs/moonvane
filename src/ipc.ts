@@ -28,6 +28,8 @@ export type NeedsYouBridge = {
    * the menu bar, or a notification that can't answer). Returns its unsubscribe.
    */
   onJump(fn: (cardId: string | null) => void): () => void;
+  /** From the menu-bar panel: brings the window forward on Needs you, open on `cardId` when given. */
+  open(cardId: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
 };
