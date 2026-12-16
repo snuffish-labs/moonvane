@@ -2,11 +2,8 @@
 // session, sends the session (and a question, for Ask phase N) over its parent port, and gets the outline or the answer,
 // or why it failed; then the process ends.
 
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { buildSdkEnv, loadToken } from "./env.js";
+import { buildSdkEnv, claudePath, loadToken } from "./env.js";
 import { type AskRequest, askSession, type HandoffReply, type HandoffRequest, writeHandoff } from "./handoff.js";
 
 type ParentPort = {
@@ -19,12 +16,6 @@ if (!port) throw new Error("Claude's handoff runs only as Klådler's utilityProc
 
 /** A handoff that runs longer than this is stopped and shown as failed. */
 const HANDOFF_MS = 5 * 60_000;
-
-/** The Claude Code the sessions use: the user's own install, as vc finds it. */
-function claudePath(): string {
-  const local = join(homedir(), ".local", "bin", "claude");
-  return existsSync(local) ? local : "claude";
-}
 
 port.once("message", ({ data }) => {
   const request = data as HandoffRequest | AskRequest;
