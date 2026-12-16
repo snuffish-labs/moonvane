@@ -2,7 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { Pull, SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead } from "@kladler/core";
+import type { FirstRead, HandoffOutline } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -75,6 +75,8 @@ export type HandoffBridge = {
    * in the repository's `docs/handoffs/`. Resolves with the handoff as saved; rejects with why when the fork fails.
    */
   write(sessionId: string): Promise<WrittenHandoff>;
+  /** Saves the sheet's edits over the outline of a handoff `write` made; its checks stay Klådler's. */
+  save(file: string, outline: HandoffOutline): Promise<WrittenHandoff>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */

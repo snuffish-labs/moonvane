@@ -65,6 +65,7 @@ sending to the page, which listens with `on`.
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
+| `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
 
 ## History, usage and feedback
 

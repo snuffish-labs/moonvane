@@ -21,6 +21,7 @@ import {
   historyPreview,
   listHistory,
   loadToken,
+  outlineOf,
   recentFolders,
   SESSION_ID,
   searchHistory,
@@ -71,7 +72,7 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
+import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -176,6 +177,8 @@ const SPINNER_CHANGED = "look:spinner-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
+/** The handoff sheet's edits, saved over a handoff main wrote (HO1c). */
+const HANDOFF_SAVE = "handoff:save";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -897,6 +900,9 @@ function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
   });
 }
 
+/** The handoff files main wrote since launch: the only files the page may save edits over. */
+const handoffFiles = new Set<string>();
+
 /** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
 async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const info = sessions?.list().find((s) => s.id === id);
@@ -905,7 +911,9 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
   const outline = await askHandoff({ cwd: info.cwd, sessionId });
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
-  return saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
+  const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
+  handoffFiles.add(written.file);
+  return written;
 }
 
 function serveHandoffs(appUrl: string): void {
@@ -916,6 +924,12 @@ function serveHandoffs(appUrl: string): void {
       log.error(`writing a handoff from session ${id}`, err);
       throw err;
     });
+  });
+  ipcMain.handle(HANDOFF_SAVE, (e, file: unknown, outline: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_SAVE} is only for Klådler's page`);
+    // The page names the file, so it can only be one main wrote: never any other path on disk.
+    if (typeof file !== "string" || !handoffFiles.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
+    return editHandoff(file, outlineOf(outline));
   });
 }
 
