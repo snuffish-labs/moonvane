@@ -17,6 +17,16 @@ export default defineConfig({
         settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
       },
+      // TanStack AI, under vc's session view, gets a chunk of its own so the window's main chunk stays under 500 kB
+      // (PB5). React has its own too: otherwise TanStack's chunk takes React along, and Settings and the panel load it.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+            { name: "tanstack-ai", test: /node_modules[\\/]@tanstack[\\/]ai/, priority: 1 },
+          ],
+        },
+      },
     },
     // The page's CSP allows scripts from 'self' only; keep everything in files.
     assetsInlineLimit: 0,
