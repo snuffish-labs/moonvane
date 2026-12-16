@@ -35,6 +35,16 @@ function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: 
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    preview: vi.fn(async (id: string) => {
+      if (id === sessions[1]?.sessionId) throw new Error("The transcript is gone");
+      return {
+        first: "The export button does nothing on Safari",
+        recent: [
+          { role: "user" as const, text: "Can you also add a test?" },
+          { role: "assistant" as const, text: "Added one that clicks Export in WebKit." },
+        ],
+      };
+    }),
   };
 }
 
@@ -79,7 +89,9 @@ describe("History", () => {
     });
     expect(history.searched).toEqual(["zsh"]);
     expect(names()).toEqual(["Tidy the dotfiles"]);
-    expect(screen.getByText("…brew install zsh…")).toBeTruthy();
+    // In its row, and in the preview, which shows the only row left.
+    expect(screen.getAllByText("…brew install zsh…")).toHaveLength(2);
+    expect(screen.getByRole("complementary", { name: "Preview" }).textContent).toContain("Matches the search");
   });
 
   it("continues a past session in a new one with its button or ⌘↵", async () => {
@@ -109,5 +121,26 @@ describe("History", () => {
       "Couldn't reopen the session: That session is no longer in Claude Code's history",
     );
     expect(onReopened).not.toHaveBeenCalled();
+  });
+
+  it("previews the first session, then the one pointed at or focused, with why one can't be read", async () => {
+    const history = fakeHistory();
+    render(<HistoryView history={history} mac now={NOW} onReopened={vi.fn()} />);
+    const pane = () => screen.getByRole("complementary", { name: "Preview" });
+    await waitFor(() => expect(pane().textContent).toContain("The export button does nothing on Safari"));
+    expect(pane().textContent).toContain("Fix the Safari export button");
+    expect([...pane().querySelectorAll(".kd-history-preview-line")].map((l) => l.textContent)).toEqual([
+      "YouCan you also add a test?",
+      "ClaudeAdded one that clicks Export in WebKit.",
+    ]);
+    fireEvent.focus(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Couldn't read this conversation: The transcript is gone"),
+    );
+    expect(pane().textContent).toContain("Tidy the dotfiles");
+    // Back on the first: read once, not again.
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /Fix the Safari export button/ }));
+    expect(pane().textContent).toContain("Started with");
+    expect(history.preview).toHaveBeenCalledTimes(2);
   });
 });
