@@ -9,6 +9,7 @@ import {
   readSettings,
   themeSource,
   writeSettings,
+  zoomFactor,
 } from "../src/settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json");
@@ -16,6 +17,12 @@ const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json
 describe("Klådler's settings", () => {
   it("are the defaults before anything is saved", async () => {
     expect(await readSettings(file())).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("reads a custom text size as its percent", async () => {
+    const f = file();
+    writeFileSync(f, '{"textSize":120}');
+    expect((await readSettings(f)).textSize).toBe(120);
   });
 
   it("read back what was written, as JSON a person can read", async () => {
@@ -65,6 +72,7 @@ describe("Klådler's settings", () => {
       ['{"reduceMotion":"off"}', /Reduce motion must be one of system, on/],
       ['{"dockIcon":"dark"}', /Dock icon must be one of auto, mocha, latte/],
       ['{"textSize":"huge"}', /text size must be one of small, default, large/],
+      ['{"textSize":200}', /whole percent from 75 to 150/],
       ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
@@ -93,6 +101,12 @@ describe("Klådler's settings", () => {
     expect(changeOf("openAt", "home", now)).toEqual({ openAt: "home" });
     expect(() => changeOf("openAt", "history", now)).toThrow(/Open at launch must be one of/);
     expect(() => changeOf("textSize", "1.2", now)).toThrow(/text size must be one of/);
+    // Custom: a whole percent in range, as the Settings box sends its digits.
+    expect(changeOf("textSize", "120", now)).toEqual({ textSize: 120 });
+    expect(() => changeOf("textSize", "74", now)).toThrow(/whole percent from 75 to 150/);
+    expect(() => changeOf("textSize", "151", now)).toThrow(/whole percent from 75 to 150/);
+    expect(zoomFactor(120)).toBe(1.2);
+    expect(zoomFactor("large")).toBe(1.15);
     expect(changeOf("usageWarning", "90", now)).toEqual({ usageWarning: 90 });
     expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
     expect(changeOf("undoWindow", "15", now)).toEqual({ undoWindow: 15 });

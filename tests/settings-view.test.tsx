@@ -133,6 +133,9 @@ describe("the Settings window", () => {
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
+    // Custom starts from the size showing, as a percent.
+    fireEvent.click(screen.getByText("Custom"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "100"));
     expect(checked("Auto")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
@@ -140,6 +143,17 @@ describe("the Settings window", () => {
     expect(spinner.value).toBe("twinkle");
     fireEvent.change(spinner, { target: { value: "orbit" } });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "orbit"));
+  });
+
+  it("takes a custom text size as a percent, sent on Enter", async () => {
+    const onChange = view(undefined, { ...snapshot, textSize: 120 });
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(checked("Custom")).toEqual([true]);
+    const box = screen.getByRole("spinbutton", { name: "Custom text size in percent" }) as HTMLInputElement;
+    expect(box.value).toBe("120");
+    fireEvent.change(box, { target: { value: "135" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "135"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {
