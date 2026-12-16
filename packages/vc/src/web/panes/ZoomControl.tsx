@@ -23,7 +23,7 @@ export function ZoomControl({ zoom, onZoom }: { zoom: number; onZoom: (z: number
       <ToolbarButton className="mode-off" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOMS[0]} focusableWhenDisabled={false} onClick={() => onZoom(step(zoom, -1))}>
         −
       </ToolbarButton>
-      <ToolbarButton className={zoom === 1 ? "mode-off" : "mode-on"} title="Back to 100%" aria-label={`Reset zoom (now ${pct}%)`} onClick={() => onZoom(1)}>
+      <ToolbarButton className={zoom === 1 ? "mode-off" : "mode-on"} title="Back to 100%" aria-label={`Reset zoom, now ${pct}%`} onClick={() => onZoom(1)}>
         {pct}%
       </ToolbarButton>
       <ToolbarButton className="mode-off" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOMS[ZOOMS.length - 1]} focusableWhenDisabled={false} onClick={() => onZoom(step(zoom, 1))}>

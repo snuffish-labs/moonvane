@@ -2,7 +2,7 @@
 
 This is the reference to build Klådler against. It lists every view, what each one must do, and the rules that cut across them. The look itself (tokens, type, components) is in [`DESIGN.md`](../../DESIGN.md). The order of the work is in [`plan.md`](plan.md).
 
-The pictures live on the **[Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC)**, page *C · Core flows*, with deeper pages for later work: *D · Review a teammate's PR*, *E · DevOps* and *F · Missing flows*. Every view is drawn in Mocha and Latte at 1440×900. Where this file and the canvas disagree, this file wins; fix the canvas or change this file, never just the code.
+The pictures live on the **[Klådler redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC)**, page *C · Core flows*, with deeper pages for later work: *D · Review a teammate's PR*, *E · DevOps* and *F · Missing flows*. Every view is drawn in Mocha and Latte at 1440×900. The canvas wins on how a view looks (layout, spacing, type, colours, which elements are on it); this file wins on what it does. Where they disagree, fix the canvas or change this file, never just the code.
 
 Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**, icon **Spark**, working spinner **Twinkle**. Ideas for later go on the canvas first, then here.
 

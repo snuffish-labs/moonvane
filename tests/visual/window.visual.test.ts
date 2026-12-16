@@ -71,6 +71,7 @@ function installBridge(past: PastSession[]): void {
       onChange: off,
       onFind: off,
       set: refused,
+      about: refused,
       removeRule: refused,
       forgetFolder: refused,
       revealLogs: refused,

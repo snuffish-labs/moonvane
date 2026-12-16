@@ -13,10 +13,11 @@ the why and the order.
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
 5. **Build the smallest thing that does the step.** See the rules in `AGENTS.md`.
-6. **Check it.** `npm run check` locally. For anything visible: screenshots in Mocha and Latte at 1440×900, compared
-   with the canvas board for that view, and keyboard-only use of what you added.
-7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` against
-   `DESIGN.md`. Say in the PR what each found and what you changed.
+6. **Check it.** `npm run check` locally. For anything visible: a side-by-side of the canvas board and the build in
+   Mocha and Latte at 1440×900, filled with the board's own example data so the two can be compared line by line,
+   and keyboard-only use of what you added. Every difference you see is either fixed or listed under *Follow-ups*.
+7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` on the
+   side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
    red, since `main` is protected. The agent keeps it mergeable (merges `main` in, fixes conflicts and failures).
    Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
@@ -31,8 +32,9 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 - Every behaviour change has a test that fails without it.
 - No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
 - Docs match the code: `docs/architecture.md` for structure, `docs/decisions/` for choices, `plan.md` ticked.
-- For UI: role tokens only, keys shown as key chips, reduced motion handled, screenshots in Mocha and Latte attached,
-  contrast pairs pass (the contrast test from plan step 1), and `/design-review` run.
+- For UI: it matches its canvas board, with the mockup-vs-build side-by-side in Mocha and Latte attached and each
+  remaining difference under *Follow-ups*; role tokens only, keys shown as key chips, reduced motion handled,
+  contrast pairs pass (the contrast test from plan step 1), and `/design-review` run on the side-by-side.
 - Anything left undone is listed under *Follow-ups*, not hidden in the code.
 
 ## What CI checks
@@ -51,7 +53,10 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 
 Visual and accessibility gates grow with the UI they check: the contrast test from plan step 1, and screenshots and
 axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step
-2b). Comparing a screenshot with the canvas stays a person's or `/design-review`'s job; CI only produces them.
+2b). CI produces the build's screenshots; matching them to the board is the PR author's job (rule 13 in `AGENTS.md`),
+checked by `/design-review`. On 2026-12-16 Snuffish found the window far from the mockups because that comparison was
+left to "a person" and nobody made it; the board renders and a side-by-side script come next, so CI can upload the
+pairs with each PR.
 
 ## Agent hooks
 

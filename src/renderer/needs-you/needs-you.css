@@ -12,9 +12,64 @@
   overflow-y: auto;
   max-height: 100%;
 }
+.kd-needs-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
 .kd-needs-title {
   margin: 0;
   font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+}
+.kd-needs-order,
+.kd-needs-legend {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-needs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+}
+/* Board C-queue: the filters are pill chips, the picked one filled. */
+.kd-needs-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-needs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  color: var(--fg);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+  cursor: pointer;
+}
+.kd-needs-chip:has([aria-checked="true"]) {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-needs-chip:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-needs-kind {
+  flex: none;
+  color: var(--waiting);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-needs-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
 }
 .kd-needs-said {
   min-height: calc(var(--text-sm) * var(--leading-sm));
@@ -30,6 +85,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--accent);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
 }
 .kd-needs-session,
 .kd-needs-row-session {
@@ -43,7 +102,7 @@
 .kd-needs-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
@@ -76,4 +135,30 @@
 .kd-needs-count {
   color: var(--fg-2);
   font-variant-numeric: tabular-nums;
+}
+.kd-needs-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Board C-queue: the open card is one card, so the card inside it drops its frame and its label reads as the ask. */
+.kd-needs-open .kd-card {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.kd-needs-open .kd-card-label {
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+  color: var(--fg);
+}
+.kd-needs-open .kd-card-label .kd-ring,
+.kd-needs-open .kd-question-head .kd-ring {
+  display: none;
+}
+/* The open card's head says what and where; the question's own head (header, step) steps back under it. */
+.kd-needs-open .kd-question-head {
+  color: var(--fg-3);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }

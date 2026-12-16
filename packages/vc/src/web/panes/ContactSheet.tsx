@@ -32,8 +32,8 @@ export function ContactSheet({ browse, current }: { browse: ScreenBrowse; curren
             {topic.versions.map((v, i) => {
               const mark = stateOf(v, browse.inbox);
               return (
-                <button key={v.id} className="strip-frame" aria-current={v.id === current ? "true" : undefined} aria-label={versionLabel(topic, i, mark)} onClick={() => browse.onOpen(v.id)}>
-                  <FrameBody no={`v${i + 1}`} mark={mark} card={v} />
+                <button key={v.id} className="strip-frame" aria-current={v.id === current ? "true" : undefined} onClick={() => browse.onOpen(v.id)}>
+                  <FrameBody label={versionLabel(topic, i, mark)} no={`v${i + 1}`} mark={mark} card={v} />
                 </button>
               );
             })}

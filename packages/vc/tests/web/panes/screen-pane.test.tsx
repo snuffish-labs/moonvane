@@ -63,7 +63,7 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     const { container } = pane({ screen: local, nav: { index: 5, total: 5 } });
     expect(container.querySelector(".stage-wrap > .view-pill")).not.toBeNull();
     fromFrame(container, { type: "zoom", dir: 1 });
-    expect(screen.getByRole("button", { name: /Reset zoom \(now 110%\)/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Reset zoom, now 110%/ })).toBeTruthy();
     expect(container.querySelector(".frame-stage.zoomed")).not.toBeNull();
   });
 });

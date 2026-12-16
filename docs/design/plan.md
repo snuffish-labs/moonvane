@@ -2,6 +2,10 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
 
+Every step that changes a view names its board (the README's view table), and is ticked only when the build matches
+that board or the PR lists what is left. Steps ticked before 2026-12-16 were checked for behaviour, not look; the
+gaps found then are in the *Match the mockups* items under M1.
+
 **Status:** approved by Snuffish on 2026-12-15; split into milestones the same day so that a thin version is usable
 every day before the rest is built. Finished items are marked ✓.
 
@@ -144,6 +148,33 @@ every test green. M1 builds on it.
 Replaces the terminal for Snuffish's own work: several sessions, the questions they ask, and a look at what Claude
 changed.
 
+### Match the mockups
+
+Found on 2026-12-16: the views below work but don't look like their boards. One PR per view; each attaches the
+mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is in the PR that added this section.
+
+- [ ] **MM1. Title bar and status bar** (*Answer from the queue*, *Review a screen*): breadcrumb with status ring,
+  ⌘K search field, waiting pill, theme toggle; status bar says what the session does, then model · effort · context.
+- [ ] **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
+  folder; usage at the sidebar's foot; the dashed drop target.
+- [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
+  floating vc toolbars, screens in the app theme.
+- [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
+- ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
+  requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
+- [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
+  - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
+    change" with the file's path, and Klådler · About at the list's foot.
+  - [ ] **MM6b. Appearance:** Text size, Reduce motion, Working spinner, Dock icon, then Accent, Density and Code font
+    (these three need DESIGN.md's tokens to grow first).
+  - [ ] **MM6c. General:** Open at launch and Launch at login; the `kladler` command, updates and language wait for
+    their features.
+  - [ ] **MM6d. Needs you & alerts and Accounts** as their boards: the rows whose features exist (what counts, the
+    bounce, sound, quiet hours; what Claude can read per account).
+  - Visual Companion's section waits for vc's options, as S5 says.
+- [ ] **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo, a script that shoots the
+  build with the same example data and writes side-by-sides, uploaded by CI with each PR.
+
 ### 2. The window and sessions
 
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
@@ -160,14 +191,13 @@ changed.
     while another shows, so switching keeps screens and chat as they were.
   - ✓ **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
-- A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
+- ✓ A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
   The Settings window joined it (each section), then the main window with no session running: home, Needs you,
   Pull requests, History, the palette and the shortcuts sheet, each over a typed stub of main's bridge.
   A session joined through vc's end-to-end harness (`tests/e2e/axe.e2e.ts`: the session view with an approval and a
-  question card, the Review tab, Needs you with both waiting). Left: vc's pane buttons whose names leave out their
-  visible key chips and numbers (topic arrows, the strip, Back to 100%, the version sheet; WCAG 2.5.3), so that one
-  axe rule is off in that check until they're fixed.
+  question card, the Review tab, Needs you with both waiting), with every axe rule on: vc's pane buttons are named by
+  their own text, so a name always holds what the button shows (WCAG 2.5.3).
 
 ### 3. vc's panes in Klådler
 

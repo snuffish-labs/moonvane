@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileDiff } from "../src/diff.js";
 import { ReviewView } from "../src/renderer/review/ReviewView.js";
@@ -65,7 +65,8 @@ describe("ReviewView", () => {
       />,
     );
     const files = await screen.findByRole("navigation", { name: "Changed files" });
-    expect(files.textContent).toContain("src/a.ts");
+    // By folder: src/ heads a.ts; b.ts sits at the top.
+    expect(within(files).getByRole("region", { name: "src/" }).textContent).toContain("a.ts");
     expect(files.textContent).toContain("old-b.ts → b.ts");
     const file = screen.getByRole("article", { name: "src/a.ts" });
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
@@ -224,7 +225,7 @@ describe("ReviewView", () => {
     now = { ...changed, blob: "b2" };
     fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
     const row = await screen.findByText("changed");
-    expect(row.closest(".kd-file")?.textContent).toContain("src/a.ts");
+    expect(row.closest(".kd-file")?.textContent).toContain("a.ts");
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).toContain("new line");
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/a.ts" }));
@@ -283,7 +284,7 @@ describe("ReviewView", () => {
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByText("Keep the old name.")).toBeTruthy();
-    expect(screen.getByText(/1 comment · drafts until you send/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Request changes · 1/ })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("region", { name: "Review changes" }), {
       key: "Enter",
       metaKey: true,
@@ -363,7 +364,7 @@ describe("ReviewView", () => {
     const diff = vi.fn().mockResolvedValueOnce([changed]).mockResolvedValue([]);
     const revert = vi.fn(done);
     render(<ReviewView lines={noLines} revert={revert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Revert" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revert hunk" }));
     expect(revert).not.toHaveBeenCalled();
     expect(screen.getByText("Revert this change?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
@@ -376,10 +377,79 @@ describe("ReviewView", () => {
     const revert = () => Promise.reject(new Error("That change no longer matches src/a.ts"));
     const diff = () => Promise.resolve([changed, added]);
     render(<ReviewView lines={noLines} revert={revert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
-    const buttons = await screen.findAllByRole("button", { name: "Revert" });
+    const buttons = await screen.findAllByRole("button", { name: "Revert hunk" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0] as HTMLElement);
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
     expect((await screen.findByRole("alert")).textContent).toBe("That change no longer matches src/a.ts");
+  });
+
+  it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {
+    const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, other])}
+      />,
+    );
+    const files = await screen.findByRole("navigation", { name: "Changed files" });
+    expect(files.textContent).toContain("0 of 2 viewed+4 −1");
+    expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("0");
+
+    const review = screen.getByRole("region", { name: "Review changes" });
+    fireEvent.keyDown(review, { key: "p", metaKey: true });
+    const filter = within(files).getByRole("searchbox", { name: "Filter files" });
+    expect(document.activeElement).toBe(filter);
+    fireEvent.change(filter, { target: { value: "TEST" } });
+    expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
+    fireEvent.change(filter, { target: { value: "" } });
+
+    fireEvent.click(within(files).getByRole("button", { name: "Group by folder" }));
+    expect(within(files).queryByRole("region", { name: "src/" })).toBeNull();
+    expect(files.textContent).toContain("src/a.ts");
+
+    fireEvent.click(within(files).getByRole("checkbox", { name: "Viewed src/a.ts" }));
+    expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("1");
+    fireEvent.click(within(files).getByRole("button", { name: "Hide viewed" }));
+    expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
+    expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
+  });
+
+  it("walks the diffs by keys: J K between hunks, [ ] between files, and lists the keys at its foot", async () => {
+    const two: FileDiff = {
+      ...changed,
+      hunks: [...changed.hunks, { ...(changed.hunks[0] as FileDiff["hunks"][number]), oldStart: 20, newStart: 20 }],
+    };
+    const other: FileDiff = { ...changed, path: "z.ts" };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([two, other])}
+      />,
+    );
+    const first = await screen.findByRole("article", { name: "src/a.ts" });
+    expect(first.textContent).toContain("hunk 1 of 2");
+    expect(first.textContent).toContain("hunk 2 of 2");
+    const review = screen.getByRole("region", { name: "Review changes" });
+    const heads = () => [...document.querySelectorAll(".kd-review-hunk-head")];
+    fireEvent.keyDown(review, { key: "j" });
+    expect(document.activeElement).toBe(heads()[0]);
+    fireEvent.keyDown(review, { key: "j" });
+    expect(document.activeElement).toBe(heads()[1]);
+    fireEvent.keyDown(review, { key: "k" });
+    expect(document.activeElement).toBe(heads()[0]);
+    fireEvent.keyDown(review, { key: "]" });
+    expect(document.activeElement).toBe(screen.getByRole("article", { name: "z.ts" }));
+    fireEvent.keyDown(review, { key: "[" });
+    expect(document.activeElement).toBe(first);
+    expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
   });
 });

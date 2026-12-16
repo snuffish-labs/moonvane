@@ -1085,7 +1085,9 @@ async function settingsSnapshot(): Promise<SettingsSnapshot> {
     log.error("reading Claude Code's settings", err);
     return { error: err instanceof Error ? err.message : String(err) };
   });
-  return { ...settings, claude };
+  const home = app.getPath("home");
+  const file = settingsFile();
+  return { ...settings, claude, file: file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file };
 }
 
 async function pushSettings(): Promise<void> {
@@ -1113,6 +1115,10 @@ function serveSettings(): void {
   ipcMain.handle("settings:reveal-logs", (e) => {
     if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
     shell.showItemInFolder(log.path);
+  });
+  ipcMain.handle("settings:about", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:about is only for the Settings window");
+    app.showAboutPanel();
   });
   ipcMain.handle("settings:copy-diagnostics", (e) => {
     if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");

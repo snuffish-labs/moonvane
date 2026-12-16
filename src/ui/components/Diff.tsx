@@ -39,6 +39,8 @@ export function DiffLine({ kind, oldNo, newNo, children }: DiffLineProps) {
 interface FileRowProps {
   status: "A" | "M" | "D";
   name: string;
+  /** The whole path, for the checkbox's name, when `name` is only the file's name under its folder. */
+  path?: string;
   adds: number;
   dels: number;
   viewed: boolean;
@@ -47,10 +49,10 @@ interface FileRowProps {
   onToggleViewed: () => void;
 }
 
-export function FileRow({ status, name, adds, dels, viewed, changed, onToggleViewed }: FileRowProps) {
+export function FileRow({ status, name, path, adds, dels, viewed, changed, onToggleViewed }: FileRowProps) {
   return (
     <div className="kd-file">
-      <input type="checkbox" aria-label={`Viewed ${name}`} checked={viewed} onChange={onToggleViewed} />
+      <input type="checkbox" aria-label={`Viewed ${path ?? name}`} checked={viewed} onChange={onToggleViewed} />
       <span className="kd-file-status">{status}</span>
       <span className="kd-file-name">{name}</span>
       {changed && <span className="kd-pill kd-file-changed">changed</span>}

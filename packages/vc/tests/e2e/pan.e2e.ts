@@ -40,7 +40,7 @@ describe.skipIf(!canRun)("end to end: Space+drag pans the screen", () => {
     const bar = a.page.getByRole("toolbar", { name: "View" });
     await bar.getByRole("button", { name: "Zoom in" }).click();
     await bar.getByRole("button", { name: "Zoom in" }).click();
-    await expect.poll(() => bar.getByRole("button", { name: /Reset zoom \(now 1[2-9]\d%\)/ }).count()).toBe(1);
+    await expect.poll(() => bar.getByRole("button", { name: /Reset zoom, now 1[2-9]\d%/ }).count()).toBe(1);
     await spaceDrag(a);
     const s = await scrolled(a);
     // Zoomed, 200 screen pixels are fewer frame pixels: the page moves with the pointer, not faster.
