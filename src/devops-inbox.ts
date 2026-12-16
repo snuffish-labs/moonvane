@@ -1,0 +1,66 @@
+// The PR inbox's groups (plan M3, R3): which synced pull requests wait on you, changed since your review, or are
+// yours. Azure DevOps keeps no time for a vote, so main remembers the source branch's head at your vote, in
+// pull-reviews.json in the profile. No Electron import, so tests use real files.
+
+import { readFile, rename, writeFile } from "node:fs/promises";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import type { InboxPull } from "./ipc.js";
+
+/** Your vote on a pull request, and its head when you cast it, by `pullKey`. */
+export type Seen = Record<string, { vote: number; head: string | null }>;
+
+const pullKey = (p: Pull) => `${p.organization}/${p.project}/${p.repository}/${p.id}`;
+
+/**
+ * Each pull's group, and what to remember next. A new or changed vote takes the head as it is now; a reset vote, or
+ * a pull request no longer open, is forgotten. Those of organizations that failed this sync are kept as they were.
+ */
+export function groupPulls(
+  pulls: Pull[],
+  me: string,
+  seen: Seen,
+  failed: string[],
+): { pulls: InboxPull[]; seen: Seen } {
+  const next: Seen = Object.fromEntries(
+    Object.entries(seen).filter(([key]) => failed.some((org) => key.startsWith(`${org}/`))),
+  );
+  const grouped = pulls.map((p): InboxPull => {
+    if (p.author.id === me) return { ...p, group: "yours" };
+    const vote = p.reviewers.find((r) => r.id === me)?.vote ?? 0;
+    if (vote === 0) return { ...p, group: "waiting" };
+    const key = pullKey(p);
+    const before = seen[key];
+    const atVote = before && before.vote === vote ? before : { vote, head: p.head };
+    next[key] = atVote;
+    // A head Azure DevOps hasn't sent yet is no news.
+    const moved = p.head !== null && atVote.head !== null && atVote.head !== p.head;
+    return { ...p, group: moved ? "updated" : "reviewed" };
+  });
+  return { pulls: grouped, seen: next };
+}
+
+export async function readSeen(file: string): Promise<Seen> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw err;
+  }
+  const data: unknown = JSON.parse(text);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
+  const seen: Seen = {};
+  for (const [key, value] of Object.entries(data)) {
+    const { vote, head } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+    if (typeof vote !== "number" || (typeof head !== "string" && head !== null)) {
+      throw new Error(`${file}: ${key} is not a vote and a commit`);
+    }
+    seen[key] = { vote, head };
+  }
+  return seen;
+}
+
+export async function writeSeen(file: string, seen: Seen): Promise<void> {
+  await writeFile(`${file}.tmp`, `${JSON.stringify(seen, null, 2)}\n`);
+  await rename(`${file}.tmp`, file);
+}

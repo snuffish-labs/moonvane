@@ -99,6 +99,8 @@ export class DevOpsSync {
       const req = await this.ask();
       if (this.child === child) child.postMessage(req);
     } catch (err) {
+      // Stopped meanwhile (Sign out): its failure is no one's concern now.
+      if (this.child !== child) return;
       this.asking = false;
       this.events.failed(err instanceof Error ? err.message : String(err));
       this.later(() => void this.sync(), SYNC_EVERY);

@@ -125,6 +125,17 @@ describe("the Azure DevOps sync", () => {
     expect(failed[0]).toMatch(/sync sent/);
     expect(second.killed).toBe(true);
   });
+
+  it("keeps quiet about a request that fails after Sign out", async () => {
+    let fail: (err: Error) => void = () => undefined;
+    const { s, children, failed } = sync(() => new Promise((_, reject) => (fail = reject)));
+    s.start();
+    (children[0] as FakeChild).reply({ type: "ready" });
+    s.stop();
+    fail(new Error("signed out"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(failed).toEqual([]);
+  });
 });
 
 it("takes only the sync process's own replies", () => {
