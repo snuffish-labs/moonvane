@@ -90,6 +90,17 @@ const phasePlan = {
   error: null,
 };
 
+/** Phase 2 ended a minute ago: the board's checks, 212 tests passed and PR 48 open. */
+const phaseDone = {
+  phase: 2,
+  name: "Payment service",
+  ticked: true,
+  tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+  uncommitted: 0,
+  pull: { number: 48, url: "https://dev.azure.com/acme/shop/_git/shop-web/pullrequest/48" },
+  tokens: 612_000,
+};
+
 /** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
 const phaseHello = {
   type: "hello",
@@ -486,6 +497,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [phaseHello] },
       plans: { "1": phasePlan },
+      phasesDone: { "1": phaseDone },
     },
   },
   {

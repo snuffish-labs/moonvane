@@ -577,6 +577,10 @@ function App({ views }: { views: SessionViews }) {
   const viewHandoff = useRef(handOff.view);
   viewHandoff.current = handOff.view;
   useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
+  // The Phase done card's Write the handoff opens the sheet as Hand off does, for the card's own session.
+  const startHandoff = useRef(handOff.start);
+  startHandoff.current = handOff.start;
+  useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
   const plan = usePlan(shown?.info.id);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
