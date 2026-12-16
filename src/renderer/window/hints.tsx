@@ -2,7 +2,7 @@
 // that can be clicked in the window, or in the open sheet only; typing a label clicks it.
 import { useEffect, useRef, useState } from "react";
 import type { HintLetters } from "../../settings.js";
-import { typing } from "../keys.js";
+import { pressed, typing } from "../keys.js";
 
 /** Settings › Vim's Hint letters: home row first, so the commonest labels sit under the fingers, or a to z. */
 const LETTERS: Record<HintLetters, string> = {
@@ -60,9 +60,9 @@ function press(el: HTMLElement): void {
   else el.click();
 }
 
-/** f with no modifier, outside a text field. */
-const opensHints = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "f" && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !typing(e.target);
+/** The hint key (f, unless the key map says otherwise) with no modifier, outside a text field. */
+const opensHints = (e: KeyboardEvent, key: string) =>
+  pressed(e, key) && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !typing(e.target);
 
 /**
  * f shows the hints; while they show, keys spell a label, Backspace takes a letter back, and anything else (Esc, a
@@ -71,12 +71,12 @@ const opensHints = (e: KeyboardEvent) =>
  * is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's Vim keys off, f opens
  * nothing.
  */
-export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | null; typed: string } {
+export function useHints(on: boolean, letters: HintLetters, key: string): { hints: Hint[] | null; typed: string } {
   const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });
   const now = useRef(state);
   // Read through a ref, so the listeners stay added once, ahead of the leader's, when Settings › Vim changes.
-  const settings = useRef({ on, letters });
-  settings.current = { on, letters };
+  const settings = useRef({ on, letters, key });
+  settings.current = { on, letters, key };
   useEffect(() => {
     const set = (next: { hints: Hint[] | null; typed: string }) => {
       now.current = next;
@@ -84,7 +84,7 @@ export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | n
     };
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
-      if (!settings.current.on || now.current.hints || !opensHints(e)) return;
+      if (!settings.current.on || now.current.hints || !opensHints(e, settings.current.key)) return;
       const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.closest("[hidden]") === null);
       const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
       if (hints.length === 0) return;

@@ -403,7 +403,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       ([#327](https://github.com/snuffish/kladler/issues/327)).
     - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
     - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
-    - [ ] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
+    - [x] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
     - [ ] K6e. Rebind the leader, hint and command keys, and the key map file
       ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
 
@@ -517,7 +517,7 @@ Each step is one PR, and its issue's *Depends on* says what comes first.
   ([#417](https://github.com/snuffish/kladler/issues/417)).
 - **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
   ([#418](https://github.com/snuffish/kladler/issues/418)).
-- **PB4.** A budget for the renderer's total JS and its largest chunk
+- ✓ **PB4.** A budget for the renderer's total JS and its largest chunk
   ([#419](https://github.com/snuffish/kladler/issues/419)).
 - **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
   ([#420](https://github.com/snuffish/kladler/issues/420)).
