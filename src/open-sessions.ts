@@ -4,6 +4,7 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { SESSION_ID } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
+import type { HandoffLink } from "./handoffs.js";
 import { modelOf, modeOf } from "./shell.js";
 
 export type OpenSession = {
@@ -15,6 +16,8 @@ export type OpenSession = {
   model: string | null;
   /** The name the user gave it; null names it after what it is about, else its folder. */
   title: string | null;
+  /** The handoff it started from (plan M4, HO1d); null for any other start. */
+  handoff: HandoffLink | null;
 };
 
 /** The saved list; none when the file isn't there yet. Throws on a file that isn't a list of sessions. */
@@ -45,6 +48,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     mode,
     model = null,
     title = null,
+    handoff = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -53,5 +57,22 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   // Files written before Rename have no title.
   if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
   // Files written before the New session sheet's model picker have no model.
-  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title };
+  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title, handoff: linkOf(handoff, file) };
+}
+
+/** A session's handoff link; files written before handoffs (HO1d) have none. */
+function linkOf(value: unknown, file: string): HandoffLink | null {
+  if (value === null) return null;
+  const {
+    file: path,
+    phase,
+    tokens,
+    from,
+    at,
+  } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  if (typeof path !== "string" || !count(phase) || !count(tokens) || !count(at) || typeof from !== "string") {
+    throw new Error(`${file}: a session's handoff is not one`);
+  }
+  return { file: path, phase, tokens, from, at };
 }

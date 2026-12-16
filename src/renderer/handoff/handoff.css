@@ -1,0 +1,137 @@
+/* The handoff sheet (board I · 2 Review the handoff): the outline to edit on the left, Klådler's checks on the right. */
+.kd-sheet.kd-handoff {
+  width: min(var(--handoff), calc(100vw - 2 * var(--space-8)));
+  height: calc(100dvh - var(--bar-h) - 2 * var(--space-8));
+  margin-top: calc(var(--bar-h) + var(--space-8));
+}
+.kd-handoff-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-handoff-heading {
+  flex: 1;
+}
+.kd-handoff-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: 700;
+}
+.kd-handoff-close {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.kd-handoff-close:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-handoff-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-handoff-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-right: var(--rule) solid var(--line);
+}
+/* Where the sheet puts focus as it opens; the sections and buttons in it show their own. */
+.kd-handoff-main:focus {
+  outline: none;
+}
+.kd-handoff-file {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-handoff-outline {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+}
+.kd-handoff-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-handoff-caps {
+  margin: 0;
+  color: var(--fg-3);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+/* Each section reads as text until you type in it: no edge of its own, as tall as what it holds. */
+.kd-handoff-text {
+  field-sizing: content;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-handoff-text:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-handoff-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: var(--handoff-checks);
+  padding: var(--space-4);
+}
+.kd-handoff-checks {
+  margin: var(--space-1) 0 0;
+}
+.kd-handoff-checks > div {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-top: var(--rule) solid var(--line);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-handoff-checks dt {
+  flex: 1;
+  color: var(--fg-2);
+}
+.kd-handoff-checks dd {
+  margin: 0;
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-handoff-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-handoff-foot .kd-sheet-note {
+  flex: 1;
+}

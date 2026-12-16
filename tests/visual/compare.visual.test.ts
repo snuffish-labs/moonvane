@@ -4,6 +4,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FileDiff } from "../../src/diff.js";
+import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
@@ -117,6 +118,27 @@ const phaseHello = {
     lastTurnMs: null,
     rateLimits: [],
   },
+};
+
+/** The I-Handoff board's handoff, as main writes it from phase 2. */
+const handoff: WrittenHandoff = {
+  title: "Checkout rewrite",
+  from: 2,
+  to: 3,
+  outline: {
+    goal: "Rewrite checkout as three steps (cart, payment, receipt) behind a feature flag, with no change to the order API.",
+    done: "Payment service in src/payments/ with retries and idempotency keys. Stripe sits behind PaymentGateway. PR 48.",
+    decisions: [
+      "Idempotency key is made in the client, so a double click on Pay can't charge twice.",
+      "No webhook yet: phase 4 owns receipts and needs it first.",
+    ],
+    didntWork: ["Mocking Stripe in tests hid a currency bug. Tests now use stripe-mock on port 12111."],
+    next: ["Cart summary component", "Payment step on PaymentGateway.confirm()", "Error states from PaymentError.kind"],
+    readFirst: ["docs/plan.md", "src/payments/gateway.ts", "src/payments/errors.ts", "src/checkout/flags.ts"],
+    questions: ["Should Apple Pay be in phase 3 or wait for phase 5?"],
+  },
+  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
+  file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
 };
 
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
@@ -416,6 +438,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+    },
+  },
+  {
+    board: "I-Handoff",
+    keys: ["Meta+1", "Meta+Shift+h"],
+    open: (p) => p.getByRole("textbox", { name: "Next steps" }).waitFor(),
+    data: {
+      past,
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [phaseHello] },
+      handoff,
     },
   },
   {
