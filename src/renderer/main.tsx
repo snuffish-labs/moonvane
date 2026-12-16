@@ -22,6 +22,7 @@ import { bridge } from "./bridge.js";
 import { Home } from "./home/Home.js";
 import { shortcutGroups } from "./keys.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
@@ -56,10 +57,12 @@ function footerState(shown: SessionSnapshot | undefined): string {
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
-/** Every session's open cards, as main's Needs you queue has them. */
-function useQueue(): readonly Waiting[] {
-  const [queue, setQueue] = useState<readonly Waiting[]>([]);
-  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
+type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
+
+/** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
+function useQueue(): Queue {
+  const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [] });
+  useEffect(() => bridge().needsYou.onQueue((waiting, sending) => setQueue({ waiting, sending })), []);
   return queue;
 }
 
@@ -151,17 +154,29 @@ function App({ views }: { views: SessionViews }) {
   const [notice, setNotice] = useState<string | null>(null);
   const session = selected === NEEDS_YOU ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
-  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
-  const showing = selected === NEEDS_YOU ? shownCard(queue, openCard)?.card.id : undefined;
-  const next = useCallback(() => {
-    void bridge()
-      .needsYou.next(showing)
-      .then((to) => {
-        if (!to) return;
-        setOpenCard(to.cardId);
-        setPicked(NEEDS_YOU);
-      });
-  }, [showing]);
+  const sessionName = (id: string) => {
+    const s = sessions.find((x) => x.info.id === id);
+    return s ? folderName(s.info.cwd) : `Session ${id}`;
+  };
+  const outbox = useOutbox(
+    {
+      hold: (item, a: CardAnswer) =>
+        bridge().needsYou.hold(item.sessionId, { type: "answer", id: item.card.id, answer: a }),
+      undo: (cardId) => bridge().needsYou.undo(cardId),
+    },
+    sessionName,
+    setNotice,
+  );
+  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest. Answers in the outbox are
+  // skipped: their cards are folded.
+  const showing = selected === NEEDS_YOU ? shownCard(queue.waiting, openCard)?.card.id : undefined;
+  const next = () => {
+    const at = queue.waiting.findIndex((w) => w.card.id === showing);
+    const to = queue.waiting[(at + 1) % queue.waiting.length];
+    if (!to) return;
+    setOpenCard(to.card.id);
+    setPicked(NEEDS_YOU);
+  };
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -197,7 +212,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       sessions={entries}
-      waiting={queue.length}
+      waiting={queue.waiting.length}
       selected={selected}
       onSelect={setPicked}
       onNext={next}
@@ -220,16 +235,17 @@ function App({ views }: { views: SessionViews }) {
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
-          queue={queue}
+          queue={queue.waiting}
+          sending={queue.sending}
+          said={outbox.said}
           open={openCard}
           onOpen={setOpenCard}
-          answer={(item, a: CardAnswer) =>
-            bridge().needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer: a })
-          }
-          sessionName={(id) => {
-            const s = sessions.find((x) => x.info.id === id);
-            return s ? nameOf(s.info) : `Session ${id}`;
+          answer={outbox.put}
+          undo={(id) => {
+            void outbox.undo(id).then((back) => back && setOpenCard(id));
           }}
+          covered={starting}
+          sessionName={sessionName}
         />
       )}
       {session !== null && (reviewing || reviewOpened === session) && (
