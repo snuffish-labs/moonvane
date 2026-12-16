@@ -81,6 +81,9 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
 | `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 
+Settings › Vim's Leader key, Command line and Hint key rows, and Your key map, are kept in `keys.json`, not here: see
+[keyboard shortcuts](keys.md) and the [profile folder](profile.md).
+
 ## Permissions and accounts
 
 | Key | Values | Default | Does |
