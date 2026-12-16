@@ -3,6 +3,8 @@
 .kd-history {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--pr-preview);
+  /* One row no taller than the stage, so the list and the preview each scroll inside it. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .kd-history-main {
