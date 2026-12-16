@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
@@ -44,7 +44,7 @@ import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, SettingsSnapshot } from "./ipc.js";
+import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, PastSession, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -74,12 +74,15 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  vcHistory,
+  vcHome,
   vcHost,
 } from "./shell.js";
 import { spendFile } from "./spend.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const vcFolder = () => vcHome(root, process.env, app.isPackaged ? process.resourcesPath : null);
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
@@ -668,6 +671,13 @@ function serveReview(appUrl: string): void {
 
 /** A session id the page sent, checked where it enters. */
 /** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
+/** History's list: Claude Code's past sessions, each with how many screens vc showed in it. */
+async function pastSessions(): Promise<PastSession[]> {
+  const vc: typeof import("visual-companion/history") = await import(pathToFileURL(vcHistory(vcFolder())).href);
+  const screens = vc.screensBySession();
+  return (await listHistory()).map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0 }));
+}
+
 async function pastSession(id: unknown): Promise<StoredSession> {
   if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
   const stored = (await listHistory()).find((s) => s.sessionId === id);
@@ -784,7 +794,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
-  handle(HISTORY_LIST, () => listHistory());
+  handle(HISTORY_LIST, () => pastSessions());
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
@@ -1213,7 +1223,7 @@ app.whenReady().then(async () => {
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
-    const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
+    const host = vcHost(vcFolder());
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
     sessions = sessionsFor(host, vcPassThrough(argv));
