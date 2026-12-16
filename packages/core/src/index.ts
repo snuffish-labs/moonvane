@@ -59,6 +59,7 @@ export {
   storedMessages,
   toUIMessages,
 } from "./history.js";
+export { type Plan, type PlanPhase, readPlan } from "./plan.js";
 export type {
   AnswerMsg,
   ApprovalAnswer,
