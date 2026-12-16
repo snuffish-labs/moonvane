@@ -37,7 +37,7 @@ function useNow(): number {
   return now;
 }
 
-function App({ session, stage }: { session: Session; stage: HTMLElement }) {
+function App({ session, showStage }: { session: Session; showStage: (host: HTMLElement) => void }) {
   const { state } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [selected, setSelected] = useState<string | null>(SESSION_ID);
   const { ring, status } = statusOf(state);
@@ -56,8 +56,8 @@ function App({ session, stage }: { session: Session; stage: HTMLElement }) {
   ];
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    host.current?.append(stage);
-  }, [stage]);
+    if (host.current) showStage(host.current);
+  }, [showStage]);
   return (
     <Window
       mac={mac}
@@ -75,12 +75,19 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Klådler's page has no #root");
 const session = createSession();
 session.open();
-// vc's view is its own React root, made once: the window's root re-renders around it without remounting it.
+// vc's view is its own React root, made once: the window's root re-renders around it without remounting it. It
+// mounts once its element is in the page, because its divider measures the space it has when it starts.
 const stage = document.createElement("div");
 stage.className = "kd-window-stage";
-mountSessionView(stage, session, (props) => <ChatColumn {...props} />);
+let mounted = false;
+function showStage(host: HTMLElement): void {
+  host.append(stage);
+  if (mounted) return;
+  mounted = true;
+  mountSessionView(stage, session, (props) => <ChatColumn {...props} />);
+}
 createRoot(root).render(
   <StrictMode>
-    <App session={session} stage={stage} />
+    <App session={session} showStage={showStage} />
   </StrictMode>,
 );
