@@ -122,6 +122,9 @@ describe("the Settings window", () => {
     expect(checked("Comfortable")).toEqual([true]);
     fireEvent.click(screen.getByText("Compact"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("density", "compact"));
+    expect(checked("JetBrains Mono")).toEqual([true]);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Code font" })).getByText("System"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("codeFont", "system"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));

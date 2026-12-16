@@ -118,7 +118,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 ## Type
 
 - **UI:** Figtree 400/600/700 (`--font-ui`; OFL, Google Fonts, bundle with `@fontsource`). Open and round, clear at 12px.
-- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL). Figures, meters, elapsed times, key hints, tool lines, code, session paths.
+- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, tool lines, code, session paths.
 - **Fallbacks:** `system-ui, -apple-system, "Segoe UI", sans-serif` and `ui-monospace, SFMono-Regular, Menlo, monospace`.
 - **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
 
