@@ -2,7 +2,7 @@
 
 Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
 `?` sheet shows. The sheet shows one group at a time, as a tab, and opens on the one for the view behind it; its
-search finds keys in every group. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J.
+search finds keys in every group, and Tab and ⇧Tab in the search step through the tabs, as they do in the palette. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J.
 `:` and `?` work however your layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
 The session view adds Visual Companion's own keys for the chat, the layout, screens and panes. They can be rebound,
@@ -43,6 +43,7 @@ and Esc closes; when nothing runs, the line says why.
 | ⌘1–9 | Show session 1 to 9 |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
+| ⇥ / ⇧⇥ | Step through the tabs, in the palette and the shortcuts sheet |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |

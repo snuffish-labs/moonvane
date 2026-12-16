@@ -28,6 +28,14 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* The scope tabs, and at the row's end the ⇥ chip that steps through them, as on the palette. */
+.kd-keys-scopes {
+  display: flex;
+  align-items: center;
+}
+.kd-keys-scopes > .kd-kbd {
+  margin-left: auto;
+}
 .kd-keys {
   flex: 1;
   min-height: 0;
