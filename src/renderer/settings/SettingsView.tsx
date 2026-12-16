@@ -16,6 +16,7 @@ type Row = { key: SettingKey; label: string; note: string; options: { value: str
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
  * Claude Code's permission rules after its rows. `keys`: the section lists the window's shortcuts after its rows.
+ * `advanced`: the section shows the troubleshooting actions.
  */
 type Section = {
   id: string;
@@ -23,6 +24,7 @@ type Section = {
   claude?: boolean;
   rules?: boolean;
   keys?: boolean;
+  advanced?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
 
@@ -38,6 +40,26 @@ const ON_OFF = [
   { value: "on", label: "On" },
   { value: "off", label: "Off" },
 ];
+
+/** Advanced's actions: each one a button that does something now, not a setting. */
+type Action = "revealLogs" | "copyDiagnostics";
+const ACTIONS: { action: Action; label: string; note: string; button: string }[] = [
+  {
+    action: "revealLogs",
+    label: "Logs",
+    note: "Klådler's log and each session's, in your file manager. An error's id points into them.",
+    button: "Reveal logs",
+  },
+  {
+    action: "copyDiagnostics",
+    label: "Diagnostics",
+    note: "Versions, the sessions and how they ended, and the end of the log, on the clipboard for a bug report.",
+    button: "Copy diagnostics",
+  },
+];
+
+const actionsFor = (query: string) =>
+  ACTIONS.filter((a) => `${a.label} ${a.note} ${a.button}`.toLowerCase().includes(query));
 
 const SECTIONS: Section[] = [
   {
@@ -158,6 +180,7 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
@@ -182,6 +205,7 @@ type Props = {
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
+  onAction: (action: Action) => Promise<void>;
   mac: boolean;
 };
 
@@ -202,7 +226,7 @@ const foldersFor = (settings: SettingsSnapshot, query: string) =>
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
-export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, mac }: Props) {
+export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, onAction, mac }: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -233,13 +257,21 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
           (s) =>
             s.groups.length > 0 ||
             (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
-            (s.keys && findShortcuts(keys, q).length > 0),
+            (s.keys && findShortcuts(keys, q).length > 0) ||
+            (s.advanced && actionsFor(q).length > 0),
         )
     : SECTIONS.filter((s) => s.id === shown);
 
-  const shownError = (work: Promise<void>) => {
+  /** Shows why `work` failed; resolves true once it succeeded. */
+  const shownError = (work: Promise<void>): Promise<boolean> => {
     setError(null);
-    work.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    return work.then(
+      () => true,
+      (err: unknown) => {
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      },
+    );
   };
   const change = (key: SettingKey, value: string) => shownError(onChange(key, value === NOT_SET ? null : value));
 
@@ -283,9 +315,11 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
           <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              <span className="kd-settings-saved">
-                {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : "Saved as you change"}
-              </span>
+              {!s.advanced && (
+                <span className="kd-settings-saved">
+                  {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : "Saved as you change"}
+                </span>
+              )}
             </header>
             {s.groups.map((g) => (
               <div key={g.title} className="kd-settings-group">
@@ -308,6 +342,7 @@ export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder,
               <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
             )}
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
+            {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
           </section>
         ))}
       </main>
@@ -446,5 +481,40 @@ function Shortcuts({ groups }: { groups: ShortcutGroup[] }) {
         </p>
       )}
     </>
+  );
+}
+
+function Actions({ actions, run }: { actions: typeof ACTIONS; run: (action: Action) => Promise<boolean> }) {
+  // The clipboard shows nothing by itself, so a copy says it worked.
+  const [copied, setCopied] = useState(false);
+  if (actions.length === 0) return null;
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Troubleshooting</h2>
+      <div className="kd-settings-rows">
+        {actions.map((a) => (
+          <div key={a.action} className="kd-settings-row">
+            <div className="kd-settings-text">
+              <span className="kd-settings-label">{a.label}</span>
+              <span className="kd-settings-note">{a.note}</span>
+              {copied && a.action === "copyDiagnostics" && (
+                <span className="kd-settings-note" role="status">
+                  Copied to the clipboard.
+                </span>
+              )}
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCopied(false);
+                void run(a.action).then((ok) => setCopied(ok && a.action === "copyDiagnostics"));
+              }}
+            >
+              {a.button}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

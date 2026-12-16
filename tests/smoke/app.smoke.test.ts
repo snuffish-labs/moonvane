@@ -259,6 +259,13 @@ describe("the built app", () => {
     expect(await badge()).toBe(0);
     await settings.getByText("On", { exact: true }).nth(1).click();
     await expect.poll(badge).toBe(before);
+    // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
+    await expect(page.evaluate("kladler.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
+    await app.evaluate(({ clipboard }) => clipboard.writeText(""));
+    await settings.getByRole("button", { name: "Advanced" }).click();
+    await settings.getByRole("button", { name: "Copy diagnostics" }).click();
+    await settings.getByText("Copied to the clipboard.").waitFor();
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("Klådler");
     await settings.close();
   }, 30_000);
 

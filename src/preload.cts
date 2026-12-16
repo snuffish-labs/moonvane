@@ -86,6 +86,8 @@ const bridge: KladlerBridge = {
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
+    revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
+    copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);
