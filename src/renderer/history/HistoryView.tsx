@@ -1,6 +1,8 @@
 import { SEARCH_MIN, type SessionMatch, type StoredSession } from "@kladler/core/protocol";
 import { useEffect, useState } from "react";
 import type { HistoryBridge } from "../../ipc.js";
+import { Button } from "../../ui/components/Button.js";
+import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 
@@ -66,15 +68,19 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
- * Reopen goes on with one in its folder; the window then shows that session.
+ * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation.
+ * The window then shows that session.
  */
 export function HistoryView({
   history,
+  mac,
   now,
   onReopened,
 }: {
   history: HistoryBridge;
+  mac: boolean;
   now: number;
+  /** The window's session that goes on with the chosen one, reopened or continued in a new session. */
   onReopened: (id: string) => void;
 }) {
   const [sessions, setSessions] = useState<StoredSession[] | null>(null);
@@ -87,13 +93,14 @@ export function HistoryView({
   const matches = useMatches(history, sessions, query, setError);
   const rows = sessions ? historyRows(sessions, query, matches) : [];
 
-  const reopen = async (id: string) => {
+  // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
+  const open = async (id: string, how: "reopen" | "continueFrom") => {
     setReopening(id);
     setError(null);
     try {
-      onReopened(await history.reopen(id));
+      onReopened(await history[how](id));
     } catch (err) {
-      setError(`Couldn't reopen the session: ${errorText(err)}`);
+      setError(`Couldn't ${how === "reopen" ? "reopen the session" : "continue in a new session"}: ${errorText(err)}`);
     } finally {
       setReopening(null);
     }
@@ -122,22 +129,38 @@ export function HistoryView({
       )}
       <ul className="kd-history-list">
         {rows.map(({ session, snippet }) => (
-          <li key={session.sessionId}>
+          <li
+            key={session.sessionId}
+            className="kd-history-item"
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
+              e.preventDefault();
+              void open(session.sessionId, "continueFrom");
+            }}
+          >
             <button
               type="button"
               className="kd-history-row"
               disabled={reopening !== null}
-              onClick={() => void reopen(session.sessionId)}
+              onClick={() => void open(session.sessionId, "reopen")}
             >
               <span className="kd-history-name">{session.title}</span>
               <span className="kd-history-meta">
                 {folderName(session.cwd)}
                 {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
-                {reopening === session.sessionId && " · Reopening…"}
+                {reopening === session.sessionId && " · Opening…"}
               </span>
               <span className="kd-history-path">{shortPath(session.cwd)}</span>
               {snippet && <span className="kd-history-snippet">{snippet}</span>}
             </button>
+            <Button
+              variant="quiet"
+              kbd={modKey(mac, "↵")}
+              disabled={reopening !== null}
+              onClick={() => void open(session.sessionId, "continueFrom")}
+            >
+              Continue in a new session
+            </Button>
           </li>
         ))}
       </ul>

@@ -36,7 +36,7 @@ describe("shell.ts", () => {
 
   it("restarts a session with the launch's settings, resuming it in place instead of where it first started", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
-    const resume = (extra: string[]) => sessionArgs(extra, { resume: id, mode: null });
+    const resume = (extra: string[]) => sessionArgs(extra, { resume: id, mode: null, from: null });
     expect(resume(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"])).toEqual([
       "--permission-mode",
       "plan",
@@ -47,10 +47,19 @@ describe("shell.ts", () => {
     expect(resume(["--fork=abc", "--continue", "--force"])).toEqual(["--resume", id]);
   });
 
+  it("continues from a past session with --fork in place of where the launch starts", () => {
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    expect(sessionArgs(["--brief", "Fix it", "--return-to=desktop"], { resume: null, mode: null, from: id })).toEqual([
+      "--return-to=desktop",
+      "--fork",
+      id,
+    ]);
+  });
+
   it("starts a session in the sheet's mode instead of the launch's, and passes the launch's on otherwise", () => {
     const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
-    expect(sessionArgs(extra, { resume: null, mode: null })).toEqual(extra);
-    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits" })).toEqual([
+    expect(sessionArgs(extra, { resume: null, mode: null, from: null })).toEqual(extra);
+    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits", from: null })).toEqual([
       "--brief",
       "Fix it",
       "--permission-mode",

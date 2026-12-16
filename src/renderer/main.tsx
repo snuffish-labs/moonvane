@@ -346,7 +346,7 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      {selected === HISTORY && <HistoryView history={bridge().history} now={now} onReopened={setPicked} />}
+      {selected === HISTORY && <HistoryView history={bridge().history} mac={mac} now={now} onReopened={setPicked} />}
       {selected === NEEDS_YOU && (
         <NeedsYou
           queue={queue.waiting}
