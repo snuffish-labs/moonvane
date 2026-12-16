@@ -43,7 +43,9 @@ function devOps(asked: string[], blobs: Record<string, string> = {}) {
     if (url.includes("/iterations?")) return json({ value: [{ id: 1 }, { id: 2 }] });
     if (url.includes("/iterations/2/changes")) {
       const skip = Number(new URL(url).searchParams.get("$skip"));
-      return json({ changeEntries: skip === 0 ? entries : [] });
+      // Two entries a page, with nextSkip, as Azure DevOps pages a large change list.
+      const next = skip + 2 < entries.length ? { nextSkip: skip + 2, nextTop: 2 } : {};
+      return json({ changeEntries: entries.slice(skip, skip + 2), ...next });
     }
     const blob = /\/blobs\/([0-9a-f]+)/.exec(url)?.[1] ?? "";
     return new Response(contents[blob] ?? "", { status: contents[blob] === undefined ? 404 : 200 });

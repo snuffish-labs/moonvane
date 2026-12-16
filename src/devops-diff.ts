@@ -50,7 +50,8 @@ async function changesOf(repoUrl: string, id: number, auth: string, fetcher: typ
   const last = list.at(-1)?.id;
   if (typeof last !== "number") throw new Error(`Pull request ${id} has no iterations yet`);
   const changes: Change[] = [];
-  for (let skip = 0; ; skip += PAGE) {
+  // Azure DevOps may send fewer than asked for and say where to go on (`nextSkip`); no `nextSkip` is the last page.
+  for (let skip = 0; ; ) {
     const url = `${repoUrl}/pullRequests/${id}/iterations/${last}/changes?$compareTo=0&$top=${PAGE}&$skip=${skip}&api-version=7.1`;
     const page = await getJson(url, auth, fetcher);
     const entries = Array.isArray(page.changeEntries) ? page.changeEntries.filter(isObject) : [];
@@ -58,7 +59,8 @@ async function changesOf(repoUrl: string, id: number, auth: string, fetcher: typ
       const change = changeOf(e);
       if (change) changes.push(change);
     }
-    if (entries.length < PAGE) return changes;
+    if (typeof page.nextSkip !== "number" || page.nextSkip <= skip) return changes;
+    skip = page.nextSkip;
   }
 }
 
