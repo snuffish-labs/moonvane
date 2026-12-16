@@ -28,16 +28,12 @@ export function testSession(): Session {
 }
 
 /**
- * A stand-in for Klådler's chat column: it draws only the drawer's header, and keeps the
- * props vc's view last handed it, for `chatProps()`. Klådler's own tests cover the column itself.
+ * A stand-in for Klådler's chat column: it draws nothing, and keeps the props vc's view last handed it, for
+ * `chatProps()`. Klådler's own tests cover the column itself.
  */
 export const testChat: ChatSlot = (props) => {
   slot = props;
-  return (
-    <>
-      {props.header}
-    </>
-  );
+  return null;
 };
 
 /** What vc's view last handed the chat column: what it sends, its draft, cards and rewind. */

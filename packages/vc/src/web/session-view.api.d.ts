@@ -57,7 +57,6 @@ export declare interface SlotAttachment {
 
 /** What vc's view hands Klådler's chat column; see chat-slot.ts. */
 export declare interface ChatSlotProps {
-  header: ReactNode;
   messages: readonly UIMessage[];
   busy: boolean;
   working: boolean;

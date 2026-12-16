@@ -6,12 +6,20 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { release } from "node:os";
+import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory, sessionTitle } from "@kladler/core";
+import {
+  historyPreview,
+  listHistory,
+  loadToken,
+  recentFolders,
+  SESSION_ID,
+  searchHistory,
+  sessionTitle,
+} from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -83,6 +91,7 @@ import {
   writeSettings,
   zoomFactor,
 } from "./settings.js";
+import { setupChecks } from "./setup-checks.js";
 import {
   devOpsSyncPath,
   firstReadHost,
@@ -159,6 +168,7 @@ const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+const SETUP_CHECKS = "setup:checks";
 const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
@@ -858,6 +868,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(SETUP_CHECKS, () =>
+    setupChecks({
+      env: process.env,
+      home: homedir(),
+      platform: process.platform,
+      packaged: app.isPackaged,
+      exists: existsSync,
+      loadToken: () => loadToken(),
+      vcHost: vcHost(vcFolder()),
+      notifications: settings.notifications,
+      notificationsSupported: Notification.isSupported(),
+      dockBadge: settings.dockBadge,
+    }),
+  );
   handle(SETTINGS_OPEN, (find) => {
     if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
       throw new Error("A settings search must be a short string");

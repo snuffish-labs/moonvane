@@ -60,8 +60,8 @@ describe("the rail strip and the chat drawer", () => {
     expect(document.querySelector(".strip-status")?.getAttribute("title")).toContain("Subscription");
     expect(document.querySelector(".strip-more")).not.toBeNull();
     expect(document.querySelector(".strip-back")?.getAttribute("title")).toBe("Back to CLI");
-    // The drawer's own header carries the folder and the status line.
-    expect(document.querySelector(".drawer-header")?.textContent).toContain("/r");
+    // The drawer has no header of its own: Klådler's title bar names the session and its folder.
+    expect(document.querySelector(".drawer-header")).toBeNull();
   });
 
   it("stays open beside a screen that arrives; a click on Chat closes it and opens it again", async () => {

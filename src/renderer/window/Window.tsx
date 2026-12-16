@@ -56,6 +56,8 @@ interface WindowProps {
   notice: string | null;
   /** The usage meters, at the sidebar's foot. */
   meters: ReactNode;
+  /** Home's setup checks, above the meters; null on every other view. */
+  setup: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
@@ -204,6 +206,7 @@ export function Window(props: WindowProps) {
     onArchive,
     notice,
     meters,
+    setup,
     banner,
     children,
   } = props;
@@ -332,6 +335,7 @@ export function Window(props: WindowProps) {
           <span className="kd-sidebar-entry-name">History</span>
           <Kbd keys={modKey(mac, "Y")} />
         </button>
+        {setup}
         <div className="kd-sidebar-foot">{meters}</div>
       </nav>
       <main className="kd-window-main">{children}</main>

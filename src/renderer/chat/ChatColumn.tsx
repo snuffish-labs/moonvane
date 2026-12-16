@@ -5,14 +5,13 @@ import { Composer } from "./Composer.js";
 import { Subagents } from "./Subagents.js";
 
 /**
- * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
+ * Klådler's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
  * cards, the subagents and the message box. vc still owns the session's state and hands it in.
  */
 export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
   const { busy, stop } = props;
   return (
     <div className="kd-column">
-      {props.header}
       <ChatLog
         messages={props.messages}
         busy={busy}
