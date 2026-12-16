@@ -19,8 +19,10 @@ For UI changes:
 
 - [ ] Role tokens only; no new sizes, radii or spacing outside `DESIGN.md`
 - [ ] Shortcuts shown as key chips; works with the keyboard alone; reduced motion handled
-- [ ] Screenshots in Mocha and Latte at 1440×900, compared with the canvas board
-- [ ] `/design-review` run; findings and fixes noted below
+- [ ] Canvas board(s) named here: <!-- e.g. *Review a screen* -->
+- [ ] Mockup-vs-build side-by-side in Mocha and Latte at 1440×900 attached, with the board's example data
+- [ ] Every remaining difference from the board listed under Follow-ups
+- [ ] `/design-review` run on the side-by-side; findings and fixes noted below
 
 ## Review notes
 
