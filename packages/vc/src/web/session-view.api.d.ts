@@ -90,6 +90,9 @@ export declare interface SubagentSlot {
 /** What vc's view hands Klådler's starting state; see chat-slot.ts. */
 export declare interface StartingSlotProps {
   failed: boolean;
+  connected: boolean;
+  projectSettings: boolean | null;
+  ready: boolean;
   context: string;
   error: string | null;
   sessionKey: string;

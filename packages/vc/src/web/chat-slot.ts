@@ -60,6 +60,11 @@ export type ChatSlot = (props: ChatSlotProps) => ReactNode;
 export interface StartingSlotProps {
   /** Starting, or Claude Code didn't start (`error` says why when the server knows). */
   failed: boolean;
+  /** The checks so far: the session answered, it decided about the folder's project settings (true loads them),
+   * and Claude Code started on the subscription. `ready` stays a moment before the view lifts. */
+  connected: boolean;
+  projectSettings: boolean | null;
+  ready: boolean;
   /** "<cwd> · new session", "<cwd> · fork of <id>" or "<cwd> · session <id>". */
   context: string;
   error: string | null;

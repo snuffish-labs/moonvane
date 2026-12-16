@@ -231,6 +231,11 @@ export class Hub {
     this.status.setAuth(auth, error);
   }
 
+  /** Whether the starting session loads the folder's project settings. */
+  setProjectSettings(loaded: boolean): void {
+    this.status.setProjectSettings(loaded);
+  }
+
   setContext(patch: Partial<SessionContext>): void {
     Object.assign(this.opts.context, patch);
     if ("sessionId" in patch) this.switcher.useSession(patch.sessionId ?? null);

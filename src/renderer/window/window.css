@@ -349,22 +349,61 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-starting-line {
+.kd-starting-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-self: stretch;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: var(--rule) solid var(--line);
+  list-style: none;
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+}
+.kd-starting-checks li {
   display: flex;
   gap: var(--space-2);
-  align-items: baseline;
-  margin: var(--space-2) 0 0;
+  align-items: center;
+  color: var(--fg-3);
+}
+.kd-starting-checks li[data-state="done"] {
   color: var(--fg-2);
-  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-starting-checks li[data-state="now"] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-starting-checks li[data-state="bad"] {
+  color: var(--error);
+  font-weight: 600;
+}
+.kd-starting-check {
+  flex: 1;
+}
+.kd-starting-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ring-md);
+  height: var(--ring-md);
+  flex: none;
+  font-size: var(--text-xs);
+}
+.kd-starting-checks li[data-state="done"] .kd-starting-mark {
+  color: var(--success);
+}
+.kd-starting-checks li[data-state="todo"] .kd-starting-mark::before {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
 }
 .kd-starting-time {
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   font-variant-numeric: tabular-nums;
-}
-.kd-starting-failed {
-  color: var(--error);
-  font-weight: 600;
 }
 .kd-starting-error {
   align-self: stretch;

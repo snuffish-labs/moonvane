@@ -48,7 +48,17 @@ afterEach(() => {
   slot = null;
 });
 
-/** Klådler's starting state, as plain text: "Starting · <context>", or "Didn't start · <context> · <error>". */
-export const testStarting: StartingSlot = ({ failed, context, error }) => (
-  <p className="test-starting">{[failed ? "Didn't start" : "Starting", context, error].filter(Boolean).join(" · ")}</p>
+/** Klådler's starting state, as plain text: what it is, the context, then each check that is done, and the error. */
+export const testStarting: StartingSlot = ({ failed, ready, context, connected, projectSettings, error }) => (
+  <p className="test-starting">
+    {[
+      failed ? "Didn't start" : ready ? "Ready" : "Starting",
+      context,
+      connected && "connected",
+      projectSettings !== null && (projectSettings ? "project settings" : "user settings"),
+      error,
+    ]
+      .filter(Boolean)
+      .join(" · ")}
+  </p>
 );

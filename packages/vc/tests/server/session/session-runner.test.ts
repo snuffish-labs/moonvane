@@ -55,6 +55,21 @@ describe("SessionRunner", () => {
     expect(bare.started[0]!.spec).toMatchObject({ trusted: false });
   });
 
+  it("tells every tab whether the starting session loads the folder's project settings, once that is decided", async () => {
+    const { hub, runner, here } = setup();
+    const got: unknown[] = [];
+    hub.connect({ send: (m) => got.push(m) });
+    expect(got[0]).toMatchObject({ type: "hello", projectSettings: null });
+    mkdirSync(join(here, ".claude"));
+    writeFileSync(join(here, ".claude", "settings.json"), "{}");
+    const run = runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    await vi.waitFor(() => expect(hub.cards.cards()).toHaveLength(1));
+    expect(got).not.toContainEqual(expect.objectContaining({ type: "project-settings" }));
+    hub.cards.answer(hub.cards.cards()[0]!.id, { trusted: false });
+    await run;
+    expect(got).toContainEqual({ type: "project-settings", loaded: false });
+  });
+
   it("remembers a trusted folder when asked, and trusts it without a card while its settings stay the same", async () => {
     const { hub, runner, started, here, remembered } = setup();
     mkdirSync(join(here, ".claude"));

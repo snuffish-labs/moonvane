@@ -156,6 +156,29 @@ function Rail(props: {
 }
 
 
+/** How long the starting state stays with every check done, so the last one is seen turning green. */
+const READY_HOLD_MS = 700;
+
+/**
+ * The start's state, with "ready" for a moment after Claude Code is ready on the subscription. Only a start the view
+ * watched holds: a page that opens on a running session (its first hello already ready) shows none.
+ */
+function useStarting(start: "starting" | "failed" | null, connected: boolean, subscribed: boolean): "starting" | "failed" | "ready" | null {
+  const [seen, setSeen] = useState({ start, connected });
+  const [holding, setHolding] = useState(false);
+  // Worked out while rendering, so the render that ends the start already shows "ready": no frame without the card.
+  if (seen.start !== start || seen.connected !== connected) {
+    setSeen({ start, connected });
+    setHolding(seen.start === "starting" && seen.connected && start === null && subscribed);
+  }
+  useEffect(() => {
+    if (!holding) return;
+    const t = setTimeout(() => setHolding(false), READY_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [holding]);
+  return start ?? (holding ? "ready" : null);
+}
+
 /**
  * vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. Klådler keeps a
  * view per session in the page and shows one: a hidden view (`shown` false) takes no keys and raises no alerts.
@@ -495,7 +518,7 @@ function AppBody({
   const [showShortcuts, setShowShortcuts] = useState(false);
   const hotkeys = useAppHotkeys();
   // While Claude Code starts (or did not), the overlay covers the body: it is inert, and its keys wait too.
-  const connecting = connectingState(state);
+  const connecting = useStarting(connectingState(state), state.hellos > 0, state.auth === "subscription");
   const inApp = visible && !state.handover && !connecting;
   const scrollChat = (top: boolean) => {
     const chat = chatRoot();
@@ -863,6 +886,9 @@ function AppBody({
         >
           {starting({
             failed: connecting === "failed",
+            connected: state.hellos > 0,
+            projectSettings: state.projectSettings,
+            ready: connecting === "ready",
             context: contextLine(state.context, state.handover),
             error: state.authError,
             sessionKey: state.threadId,
