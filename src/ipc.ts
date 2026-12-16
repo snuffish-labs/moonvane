@@ -18,13 +18,14 @@ import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
+import type { VimKeys } from "./key-map.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, VimSettings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -313,7 +314,7 @@ export type KladlerBridge = {
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
-  onVimKeys(fn: (vim: VimSettings) => void, onError: (err: Error) => void): () => void;
+  onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;

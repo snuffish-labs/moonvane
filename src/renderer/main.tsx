@@ -21,10 +21,11 @@ import "./handoff/handoff.css";
 import type { SettingMsg } from "visual-companion/session-view";
 import type { WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
+import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
 import type { Waiting } from "../needs-you.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
-import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../settings.js";
+import { DEFAULT_SETTINGS, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -125,8 +126,8 @@ function useWorkingSpinner(onError: (message: string) => void): void {
 }
 
 /** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
-function useVimKeys(onError: (message: string) => void): VimSettings {
-  const [vim, setVim] = useState<VimSettings>(() => vimOf(DEFAULT_SETTINGS));
+function useVimKeys(onError: (message: string) => void): VimKeys {
+  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }));
   useEffect(
     () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
     [onError],
@@ -344,6 +345,8 @@ type Overlay = "shortcuts" | "palette" | null;
 
 function Overlays(props: {
   open: Overlay;
+  /** The key map, for the leader, hint and command line keys as bound. */
+  keys: KeyMap;
   scope: ShortcutScope;
   onClose: () => void;
   palette: Omit<PaletteContext, "records">;
@@ -354,7 +357,7 @@ function Overlays(props: {
   if (open === "shortcuts")
     return (
       <ShortcutsSheet
-        groups={shortcutGroups(mac, sessionShortcuts())}
+        groups={shortcutGroups(mac, sessionShortcuts(), props.keys)}
         scope={scope}
         onKeyboardSettings={() => {
           onClose();
@@ -800,6 +803,7 @@ function App({ views }: { views: SessionViews }) {
       <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
       <Overlays
         open={overlay}
+        keys={vim.keys}
         scope={scopeOf(selected, session, reviewing)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
