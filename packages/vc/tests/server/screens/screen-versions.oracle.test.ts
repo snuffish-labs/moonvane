@@ -70,9 +70,9 @@ import { FakeClock } from "../helpers.js";
 
 /**
  * Stems: a plain word, one letter, one with `-v<digits>` inside it (not a version), and one long
- * enough that a six-digit version brings the name near the 81-character limit (session-files.ts).
+ * enough that a six-digit version spelled `-v0<n>` brings the name to the 81-character limit (session-files.ts).
  */
-const STEMS = ["layout", "a", "hdr-v2x", "p".repeat(73)] as const;
+const STEMS = ["layout", "a", "hdr-v2x", "p".repeat(72)] as const;
 /**
  * `replaces` codes: -1 none, -2 a name never shown, -3 the new screen's own name, k ≥ 0 the k-th shown screen.
  * `spelling` 1 writes the same version another way: `-v1` for version 1, `-v0<n>` for n ≥ 2.
