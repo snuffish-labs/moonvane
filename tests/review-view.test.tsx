@@ -263,7 +263,15 @@ describe("ReviewView", () => {
     const send = () => {
       throw new Error("The session isn't running");
     };
-    render(<ReviewView sessionId={sid} diff={() => Promise.resolve([changed])} reviewed={reviewed} send={send} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        sessionId={sid}
+        diff={() => Promise.resolve([changed])}
+        reviewed={reviewed}
+        send={send}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Fine to drop." },
