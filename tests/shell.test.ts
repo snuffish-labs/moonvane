@@ -1,8 +1,9 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  allowsPermission,
   devOpsSyncPath,
   firstReadHost,
   handoffHost,
@@ -16,6 +17,7 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  userPresses,
   vcHistory,
   vcHome,
   vcHost,
@@ -104,6 +106,38 @@ describe("shell.ts", () => {
     expect(opensExternally("https://example.com/")).toBe(true);
     expect(opensExternally("file:///etc/passwd")).toBe(false);
     expect(opensExternally("javascript:alert(1)")).toBe(false);
+  });
+
+  it("gives web permissions only to Klådler's own pages, and only to copy text", () => {
+    expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
+    expect(allowsPermission("clipboard-sanitized-write", "app://kladler/settings.html")).toBe(true);
+    // vc's screens and the Live pane are loopback frames: they get nothing, not even the clipboard.
+    expect(allowsPermission("clipboard-sanitized-write", "http://127.0.0.1:5173/screen.html")).toBe(false);
+    for (const p of ["media", "geolocation", "notifications", "clipboard-read", "fullscreen"]) {
+      expect(allowsPermission(p, "http://127.0.0.1:5173/")).toBe(false);
+      expect(allowsPermission(p, PAGE_URL)).toBe(false);
+    }
+    expect(allowsPermission("clipboard-sanitized-write", "")).toBe(false);
+  });
+
+  it("opens a link only right after a click or key press, and one link per press", () => {
+    vi.useFakeTimers();
+    try {
+      const presses = userPresses();
+      // A screen's window.open with no press first opens nothing.
+      expect(presses.take()).toBe(false);
+      presses.input("mouseMove");
+      expect(presses.take()).toBe(false);
+      presses.input("mouseDown");
+      presses.input("mouseUp");
+      expect(presses.take()).toBe(true);
+      expect(presses.take()).toBe(false);
+      presses.input("rawKeyDown");
+      vi.advanceTimersByTime(5000);
+      expect(presses.take()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("serves only vc's built page and its assets on the page's origin", () => {
