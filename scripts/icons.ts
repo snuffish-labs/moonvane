@@ -46,11 +46,16 @@ function template(): string {
 </svg>`;
 }
 
+// Settings › Appearance › Dock icon picks Mocha or Latte, or follows the theme, so each state comes in both.
 const states: Record<string, Look> = {
   "dock-idle": mocha,
   "dock-waiting": { ...mocha, star: peach, moon: peach },
   "dock-working": { ...mocha, moon: "#89b4fa" },
   "dock-done": { ...mocha, moon: "#a6e3a1" },
+  "dock-idle-latte": latte,
+  "dock-waiting-latte": { ...latte, star: "#fe640b", moon: "#fe640b" },
+  "dock-working-latte": { ...latte, moon: "#1e66f5" },
+  "dock-done-latte": { ...latte, moon: "#40a02b" },
 };
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});

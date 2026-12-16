@@ -285,7 +285,7 @@ describe("the built app", () => {
     // Open at launch: home, even with sessions to bring back (the relaunch below checks it).
     await settings.getByRole("radiogroup", { name: "Open at launch" }).getByText("Home", { exact: true }).click();
     await settings.getByRole("button", { name: "Appearance" }).click();
-    await settings.getByText("Latte", { exact: true }).click();
+    await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
     expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");

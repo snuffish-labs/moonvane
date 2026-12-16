@@ -59,6 +59,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
       rows: [
         { keys: modKey(mac, "K"), name: "Jump with the palette" },
         { keys: modKey(mac, "N"), name: "Start a session" },
+        { keys: modKey(mac, "N", true), name: "Show home: what should Claude work on?" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "P", true), name: "Show pull requests" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },

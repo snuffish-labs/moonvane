@@ -29,7 +29,7 @@ import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, shortcutGroups } from "./keys.js";
-import { HOME, useLaunchView } from "./launch-view.js";
+import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
@@ -45,7 +45,7 @@ import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
-import { HISTORY, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
+import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;

@@ -63,7 +63,7 @@ import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
-import { type DockState, dockState } from "./dock-state.js";
+import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, redact, saveFeedback } from "./feedback.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import type {
@@ -472,14 +472,15 @@ let tray: Tray | null = null;
 /** Sessions in a turn, and whether one finished while the window was out of sight. */
 const working = new Set<string>();
 let doneUnseen = false;
-let dockShown: DockState = "idle";
+let dockShown = "";
 
 /** The Dock icon for what the sessions do now (macOS; the icon never animates). */
 function applyDock(): void {
   const state = dockState(needsYou.waiting.length, doneUnseen, working.size);
-  if (!app.dock || state === dockShown) return;
-  dockShown = state;
-  app.dock.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", `dock-${state}.png`)));
+  const file = dockIconFile(state, settings.dockIcon, nativeTheme.shouldUseDarkColors);
+  if (!app.dock || file === dockShown) return;
+  dockShown = file;
+  app.dock.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", file)));
 }
 
 /** A session's turn started or ended, for the Dock icon. */
@@ -1181,6 +1182,8 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
   if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? needsYou.waiting.length : 0);
   if (change.statusRing !== undefined) applyStatusRing();
+  // The theme can change what Auto shows too.
+  applyDock();
   if (change.textSize !== undefined) {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
   }
@@ -1630,6 +1633,9 @@ app.whenReady().then(async () => {
     servePulls(PAGE_URL);
     win = createWindow(PAGE_URL);
     applyJump();
+    applyDock();
+    // Auto follows the system's appearance while the theme is System.
+    nativeTheme.on("updated", () => applyDock());
     applyStatusRing();
     // Made hidden once the window has its page, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
