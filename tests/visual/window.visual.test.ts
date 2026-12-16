@@ -40,18 +40,19 @@ const past: PastSession[] = [
   },
 ];
 
-/** Each view, opened from the home screen with its key, and what shows once it is open. */
-const VIEWS: { name: string; key: string | null; open: (page: Page) => Promise<void> }[] = [
-  { name: "home", key: null, open: (p) => p.getByText("What should Claude work on?").waitFor() },
-  { name: "needs-you", key: "Meta+0", open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor() },
+/** Each view, opened from the home screen with its keys, and what shows once it is open. */
+const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void> }[] = [
+  { name: "home", keys: [], open: (p) => p.getByText("What should Claude work on?").waitFor() },
+  { name: "needs-you", keys: ["Meta+0"], open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor() },
   {
     name: "pull-requests",
-    key: "Meta+Shift+p",
+    keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
   },
-  { name: "history", key: "Meta+y", open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
-  { name: "palette", key: "Meta+k", open: (p) => p.getByRole("dialog").waitFor() },
-  { name: "shortcuts", key: "?", open: (p) => p.getByRole("dialog").waitFor() },
+  { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
+  { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
+  // Home puts focus in its message box, where ? is typed: Esc leaves the box first (decision 0016).
+  { name: "shortcuts", keys: ["Escape", "?"], open: (p) => p.getByRole("dialog").waitFor() },
 ];
 
 beforeAll(async () => {
@@ -91,7 +92,7 @@ describe.each([
     for (const view of VIEWS) {
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
-      if (view.key) await page.keyboard.press(view.key);
+      for (const key of view.keys) await page.keyboard.press(key);
       await view.open(page);
       await page.screenshot({ path: resolve(shots, `window-${view.name}-${mode}.png`) });
       await page.addScriptTag({ content: axe.source });
