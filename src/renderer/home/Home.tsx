@@ -115,6 +115,7 @@ export function Home(props: HomeProps) {
         <div className="kd-home-box">
           <textarea
             ref={box}
+            data-view-focus
             className="kd-home-message"
             aria-label="What should Claude work on?"
             placeholder="Describe a task, or paste an issue link…"

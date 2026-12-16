@@ -84,10 +84,12 @@ describe("Composer", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it("stops the turn on Escape", () => {
+  it("stops the turn on Escape, and lets Escape through to leave the box when there was nothing to stop", () => {
     render(<Box />);
-    key("Escape");
-    expect(escaped).toHaveBeenCalledOnce();
+    escaped.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    expect(fireEvent.keyDown(box(), { key: "Escape" })).toBe(false);
+    expect(fireEvent.keyDown(box(), { key: "Escape" })).toBe(true);
+    expect(escaped).toHaveBeenCalledTimes(2);
   });
 
   it("steps back through sent messages with Arrow Up and returns to the draft with Arrow Down", async () => {

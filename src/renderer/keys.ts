@@ -68,6 +68,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
+        { keys: "Esc", name: "Leave the text field" },
       ],
     },
     {

@@ -90,8 +90,8 @@ interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
-  /** Escape in the box, which stops the turn. */
-  onEscape: () => void;
+  /** Escape in the box: true when it stopped the turn, else Escape leaves the box (decision 0016). */
+  onEscape: () => boolean;
   disabled: boolean;
   /** Slash commands and skills for the `/` menu. */
   commands: readonly SlashCommandInfo[];
@@ -157,14 +157,18 @@ export function Composer(props: ComposerProps) {
     }
   };
 
+  // An Escape that stopped nothing goes on to the window, which leaves the box (decision 0016).
+  const onEscapeKey = (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (onEscape()) e.preventDefault();
+  };
+
   const onKey = (e: KeyEvent<HTMLTextAreaElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     if (menuOpen.current && ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"].includes(e.key)) return;
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && recall.step(e)) {
       e.preventDefault();
     } else if (e.key === "Escape") {
-      e.preventDefault();
-      onEscape();
+      onEscapeKey(e);
     } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
       onEnter(e);
     }
@@ -221,6 +225,7 @@ export function Composer(props: ComposerProps) {
       <TriggerMenu triggers={triggers} onSelect={onSelect} onOpenChange={(open) => (menuOpen.current = open)}>
         <TriggerMenuInput
           ref={boxRef}
+          data-view-focus
           rows={1}
           className="kd-composer-box"
           aria-label="Message Claude"

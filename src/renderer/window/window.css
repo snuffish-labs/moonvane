@@ -252,6 +252,25 @@ body,
   min-width: 0;
   min-height: 0;
 }
+/* Focus rests on the view while it has nothing better; the mode chip says so, a ring round the whole view wouldn't. */
+.kd-window-main:focus {
+  outline: none;
+}
+
+/* The keyboard's mode at the status bar's left end (decision 0016): NORMAL quiet, INSERT in the working colour. */
+.kd-mode {
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+}
+.kd-mode[data-mode="insert"] {
+  background: var(--working-surface);
+  color: var(--working);
+}
 
 .kd-window-footer {
   grid-area: foot;

@@ -500,7 +500,7 @@ export function HistoryView({
           </p>
         )}
         <ul className="kd-history-list">
-          {rows.map((row) => (
+          {rows.map((row, i) => (
             <li
               key={rowKey(row)}
               className="kd-history-item"
@@ -513,6 +513,7 @@ export function HistoryView({
               <button
                 type="button"
                 className="kd-history-row"
+                data-view-focus={i === 0 || undefined}
                 disabled={reopening !== null}
                 onClick={() => void open(row.session.sessionId, "reopen")}
                 onFocus={() => setPicked(row.session.sessionId)}

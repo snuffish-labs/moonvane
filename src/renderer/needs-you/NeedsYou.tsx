@@ -254,7 +254,7 @@ export function NeedsYou(props: NeedsYouProps) {
       )}
       {shown.map((item) =>
         item === current ? (
-          <div key={item.card.id} className="kd-needs-open">
+          <div key={item.card.id} className="kd-needs-open" tabIndex={-1} data-view-focus>
             <p className="kd-needs-card-head">
               <StatusRing state="waiting" size={12} />
               <span className="kd-needs-kind">

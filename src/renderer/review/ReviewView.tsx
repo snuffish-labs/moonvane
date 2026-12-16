@@ -239,7 +239,7 @@ export function ReviewView(props: ReviewProps) {
           />
           <div className="kd-review-main">
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-            <section ref={diffs} className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+            <section ref={diffs} className="kd-review-diffs" aria-label="Diffs" tabIndex={0} data-view-focus>
               {files.map((f) => (
                 <FileDiffView
                   key={f.path}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { EMPTY_USAGE } from "@kladler/core/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
@@ -86,7 +87,7 @@ describe("the window", () => {
     ]);
     expect(rows[3]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
-    expect(screen.getByRole("contentinfo").textContent).toBe("Idle · now");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
   });
 
   it("selects a session with ⌘ and its number on a Mac", () => {
@@ -185,11 +186,11 @@ describe("the window", () => {
       review: null,
     });
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("all projects/Needs you");
-    expect(screen.getByRole("contentinfo").textContent).toBe("1 session");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL1 session");
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null, review: null });
     expect(screen.queryByRole("navigation", { name: "Where you are" })).toBeNull();
-    expect(screen.getByRole("contentinfo").textContent).toBe("No sessions running");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALNo sessions running");
   });
 
   it("searches with the title bar's field, jumps to Needs you from its pill, and switches light or dark", () => {
@@ -224,10 +225,10 @@ describe("the window", () => {
   it("says in the status bar what the shown session waits on, unless a notice takes its place", () => {
     const waiting: SessionEntry = { ...entry("a", "kladler"), ring: "waiting", status: "Question", age: "11m" };
     win(true, [waiting]);
-    expect(screen.getByRole("contentinfo").textContent).toBe("Waiting on you · Question · 11m");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWaiting on you · Question · 11m");
     cleanup();
     win(true, [waiting], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { notice: "Connecting…" });
-    expect(screen.getByRole("contentinfo").textContent).toBe("Connecting…");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALConnecting…");
   });
 
   it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
@@ -285,6 +286,121 @@ describe("the window", () => {
     cleanup();
     win(false, []);
     expect(document.querySelector(".kd-titlebar")?.hasAttribute("data-inset")).toBe(false);
+  });
+});
+
+describe("the window's normal mode", () => {
+  /** The window showing `selected`, with `view` as its main region's content. */
+  function shown(selected: string, view: ReactNode) {
+    return (
+      <Window
+        mac={true}
+        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+        waiting={0}
+        pulls={0}
+        review={null}
+        onReview={vi.fn()}
+        onNext={vi.fn()}
+        onNew={vi.fn()}
+        onShortcuts={vi.fn()}
+        onPalette={vi.fn()}
+        onRename={vi.fn()}
+        onArchive={vi.fn()}
+        selected={selected}
+        meters={null}
+        setup={null}
+        banner={null}
+        onSelect={vi.fn()}
+        onTheme={vi.fn()}
+        onDropFolder={vi.fn()}
+        notice={null}
+      >
+        {view}
+      </Window>
+    );
+  }
+  const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
+
+  it("puts focus in the view you pick: its target, else the view itself", () => {
+    const { rerender } = render(shown("a", <button type="button">elsewhere</button>));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    rerender(
+      shown(
+        NEEDS_YOU,
+        <button type="button" data-view-focus>
+          open card
+        </button>,
+      ),
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "open card" }));
+  });
+
+  it("skips a target in a view that steps aside, and focuses one a view draws late", async () => {
+    const late = (rows: boolean) => (
+      <>
+        <div hidden>
+          <textarea data-view-focus aria-label="hidden box" />
+        </div>
+        {rows && (
+          <button type="button" data-view-focus>
+            first row
+          </button>
+        )}
+      </>
+    );
+    const { rerender } = render(shown("a", null));
+    rerender(shown(HISTORY, late(false)));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    rerender(shown(HISTORY, late(true)));
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
+  });
+
+  it("says INSERT while you type, and Esc leaves the field for the view's target, back in NORMAL", async () => {
+    render(
+      shown(
+        HISTORY,
+        <>
+          <input aria-label="Search" />
+          <button type="button" data-view-focus>
+            first row
+          </button>
+        </>,
+      ),
+    );
+    const search = screen.getByRole("textbox", { name: "Search" });
+    act(() => search.focus());
+    await act(() => Promise.resolve());
+    expect(mode()).toBe("INSERT");
+    fireEvent.keyDown(search, { key: "Escape" });
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
+    expect(mode()).toBe("NORMAL");
+  });
+
+  it("leaves the message box for the view itself, but not when the field used Esc or sits in a sheet", () => {
+    render(
+      shown(
+        "a",
+        <>
+          <textarea data-view-focus aria-label="Message Claude" />
+          <input aria-label="Comment" onKeyDown={(e) => e.key === "Escape" && e.preventDefault()} />
+          <div role="dialog">
+            <input aria-label="Sheet field" />
+          </div>
+        </>,
+      ),
+    );
+    for (const name of ["Comment", "Sheet field"]) {
+      const field = screen.getByRole("textbox", { name });
+      act(() => field.focus());
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(document.activeElement).toBe(field);
+    }
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    act(() => box.focus());
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 });
 
