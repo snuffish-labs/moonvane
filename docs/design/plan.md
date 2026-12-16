@@ -176,9 +176,10 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
     Accent, Density and Code font (these three need DESIGN.md's tokens to grow first).
   - [ ] **MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for
     their features.
-  - [ ] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
-    bounce, sound, quiet hours; what Claude can read per account).
-  - Visual Companion's section waits for vc's options, as S5 says.
+  - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
+    bounce, sound, quiet hours; what Claude can read per account). Left for features that don't exist yet: Done unseen,
+    Work item text, Pipeline logs, Teammates' comments in Activity; Order, Sound and Quiet hours as select menus.
+  - Visual Companion's section shows vc's real options (S5f); the board's rows wait for theirs.
 - ✓ **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo (`docs/design/boards`), a
   script that shoots the build with the same example data and writes side-by-sides, uploaded by CI with each PR.
   Today it covers First, C-queue and V-PRs; boards that need a running session (C-session, C-new, V-Review) or the
@@ -335,9 +336,10 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       itself and the file that sets them, found by the search.
     - ✓ **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`; Not set leaves it
       to the project's shared settings, then your defaults.
-    - Visual Companion waits: none of its board's rows (docked or floating inspector, how many screens are kept, phone
-      preview, decisions on screens) has a vc option behind it yet, and the phone layout retires (page G). Each row
-      comes with the vc feature it sets. Projects' Accent, first message and Azure DevOps project wait the same way.
+    - ✓ **S5f.** Visual Companion: the theme screens open in and how their options sit, vc's own preferences. The
+      board's rows (docked or floating inspector, how many screens are kept, phone preview, decisions on screens)
+      have no vc option behind them yet, and the phone layout retires (page G); each comes with the vc feature it
+      sets. Projects' Accent, first message and Azure DevOps project wait the same way.
 - ✓ **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.

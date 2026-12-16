@@ -144,6 +144,24 @@
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-pulls-tag[data-new] {
+  background: var(--pick-surface);
+  color: var(--pick);
+}
+.kd-pulls-tag[data-tone="error"] {
+  background: var(--error-surface);
+  color: var(--error);
+}
+.kd-pulls-tag[data-tone="success"] {
+  background: var(--success-surface);
+  color: var(--success);
+}
+.kd-pulls-read-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+}
 .kd-pulls-tag[data-group="updated"] {
   background: var(--waiting-surface);
   color: var(--waiting);

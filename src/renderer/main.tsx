@@ -23,6 +23,7 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
+import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FeedbackView } from "./feedback/FeedbackView.js";
 import { HistoryView } from "./history/HistoryView.js";
@@ -131,6 +132,17 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
   return recent;
 }
 
+/** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
+function useDefaultModel(onError: (message: string) => void): string | null {
+  const [label, setLabel] = useState<string | null>(null);
+  useEffect(() => {
+    bridge()
+      .claudeDefaultModel()
+      .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
+  }, [onError]);
+  return label;
+}
+
 /** Home's setup checks, read each time home shows (a sign-in or a build may have changed meanwhile). */
 function useSetupChecks(home: boolean, onError: (message: string) => void): ReactNode {
   const [checks, setChecks] = useState<SetupCheck[]>([]);
@@ -153,9 +165,11 @@ function HomeView(props: {
 }) {
   const { covered, now, onStarted, onResume, onError } = props;
   const recent = useRecentFolders(onError);
+  const defaultModel = useDefaultModel(onError);
   return (
     <Home
       covered={covered}
+      defaultModel={defaultModel}
       mac={mac}
       recent={recent}
       now={now}
@@ -180,9 +194,11 @@ function NewSession(props: {
 }) {
   const { onClose, onStarted, onError } = props;
   const recent = useRecentFolders(onError);
+  const defaultModel = useDefaultModel(onError);
   return (
     <NewSessionSheet
       open
+      defaultModel={defaultModel}
       recent={recent}
       pickFolder={bridge().pickFolder}
       onStart={async (cwd, firstMessage, mode, model) => {
@@ -378,6 +394,7 @@ function App({ views }: { views: SessionViews }) {
   const jump = useRef(next);
   jump.current = next;
   useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
+  useEffect(() => bridge().needsYou.onChime(chime), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.

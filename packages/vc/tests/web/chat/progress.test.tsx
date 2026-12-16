@@ -5,6 +5,7 @@ import { App } from "../../../src/web/App";
 import { toolStatus } from "../../../src/web/chat/Progress";
 import { initialState, reduce } from "../../../src/web/state/state";
 import { chatProps, stubSocket, testChat, testSession } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();

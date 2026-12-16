@@ -15,10 +15,17 @@ const repo = join(ROOT, "..", "..");
 const boards = join(repo, "docs", "design", "boards");
 const out = join(repo, "dist", "screenshots", "compare");
 
-const HEADERS = `<h2>Three header styles</h2><div class="options">
+const HEADERS = `<div class="recommend"><b>My recommendation: B.</b> The split header keeps Save in reach on long forms.</div>
+<h2 data-editable>Three header styles</h2><div class="options">
   <div class="option" data-choice="a"><div class="letter">A</div><div class="content"><h3>Plain title</h3><p>Title and breadcrumb; actions at the bottom.</p></div></div>
   <div class="option" data-choice="b"><div class="letter">B</div><div class="content"><h3>Split header <span class="recommended">Recommended</span></h3><p>Save and Cancel on the right, sticky.</p></div></div>
   <div class="option" data-choice="c"><div class="letter">C</div><div class="content"><h3>Tabbed header</h3><p>Profile, Security, Billing tabs.</p></div></div>
+</div>`;
+
+/** An earlier screen of the board's three, answered with `pick`. */
+const EARLIER = (title: string) => `<h2>${title}</h2><div class="options">
+  <div class="option" data-choice="a"><div class="letter">A</div><div class="content"><h3>First</h3></div></div>
+  <div class="option" data-choice="b"><div class="letter">B</div><div class="content"><h3>Second</h3></div></div>
 </div>`;
 
 /** The board's render and the build's shot side by side, labelled, drawn by the browser so it needs no image tool. */
@@ -49,10 +56,18 @@ it.skipIf(!canRun)("writes C-session beside its board in Mocha and Latte", async
     },
   ] as never);
   hub.setAuth("subscription");
+  // The board's strip: two screens answered (✓ B, ✓ A), then the one waiting.
+  for (const [file, pick] of [["header-styles.html", "Second"], ["nav-layout.html", "First"]] as const) {
+    const answered = hub.screens.show(file, EARLIER(file));
+    await frame(page).getByText(pick).click();
+    await page.getByRole("button", { name: "Send to Claude" }).click();
+    await answered;
+  }
+  hub.contracts.save({ screen: "headers.html", version: 1, state: "agreed", reminded: false, file: "contract-headers-1.html", rows: [], updatedAt: Date.now() });
   void hub.screens.show("headers.html", HEADERS);
   await frame(page).getByText("Tabbed header").waitFor();
   // The board shows B picked, the recommendation, so the inspector names it.
-  await frame(page).getByText("Split header").click();
+  await frame(page).locator('[data-choice="b"] h3').click();
   await expect.poll(() => page.locator(".insp-rows").innerText()).toContain("Follows the recommendation");
   mkdirSync(out, { recursive: true });
   for (const [mode, colorScheme] of [["mocha", "dark"], ["latte", "light"]] as const) {

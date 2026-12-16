@@ -23,6 +23,7 @@ function home(
       mac={false}
       recent={recent}
       now={NOW}
+      defaultModel="Opus 5.5 · high"
       covered={covered}
       pickFolder={pickFolder}
       onStart={onStart}
@@ -63,6 +64,12 @@ describe("the home composer", () => {
     await waitFor(() =>
       expect(onStart).toHaveBeenCalledWith("/home/me/Projects/kladler", "Plan the release", "plan", "sonnet"),
     );
+  });
+
+  it("names the model a session starts on without a pick", () => {
+    home();
+    const model = screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
+    expect(model.selectedOptions[0]?.textContent).toBe("Opus 5.5 · high");
   });
 
   it("offers the user's own mode first, and leaves Claude Code's ask-for-everything mode to the sheet", () => {

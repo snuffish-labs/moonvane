@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { screenDraftKey } from "../../../src/web/state/screen-draft";
 import { chatProps, stubSocket, testChat, testSession } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();

@@ -18,6 +18,7 @@ import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport } from "./feedback.js";
 import type { Waiting } from "./needs-you.js";
+import type { InboxRepo } from "./never-read.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings } from "./settings.js";
@@ -34,8 +35,11 @@ export type NeedsYouBridge = {
   onQueue(fn: (waiting: Waiting[], sending: Waiting[]) => void): () => void;
   /** Answers a card in its session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
-  /** Puts an answer in main's outbox, to leave after OUTBOX_MS; false when the card no longer waits. */
-  hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /**
+   * Puts an answer in main's outbox for Settings' Undo window and says how long it waits, in ms (0: it left at once);
+   * null when the card no longer waits.
+   */
+  hold(sessionId: string, msg: AnswerMsg): Promise<number | null>;
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
   /**
@@ -43,6 +47,8 @@ export type NeedsYouBridge = {
    * the menu bar, or a notification that can't answer). Returns its unsubscribe.
    */
   onJump(fn: (cardId: string | null) => void): () => void;
+  /** Calls `fn` when a card starts waiting and Settings' Sound asks for a chime. Returns its unsubscribe. */
+  onChime(fn: () => void): () => void;
   /** From the menu-bar panel: brings the window forward on Needs you, open on `cardId` when given. */
   open(cardId: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
@@ -120,7 +126,11 @@ export type SettingKey =
   | Switch
   | "model"
   | "defaultMode"
-  | "usageWarning";
+  | "usageWarning"
+  | "undoWindow"
+  | "queueOrder"
+  | "sound"
+  | "quietHours";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -137,6 +147,12 @@ export type SettingsBridge = {
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
+  /** The repositories of the pull requests in the inbox, for Accounts' Per-repo opt out; none until a sync. */
+  repos(): Promise<InboxRepo[]>;
+  /** Opts a repository out: Claude no longer reads its pull requests. Rejects for one not in the inbox. */
+  neverRead(key: string): Promise<void>;
+  /** Takes a repository off the opt out again. */
+  readAgain(key: string): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
   /** Opens the system's About panel for Klådler: its name, version and icon. */
@@ -222,6 +238,11 @@ export type KladlerBridge = {
    * sets one: what the session menu's Reset goes back to.
    */
   claudeDefaultMode(cwd: string): Promise<string | null>;
+  /**
+   * The model and effort a session started without either runs on, from the user's Claude Code settings, in words
+   * (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
+   */
+  claudeDefaultModel(): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

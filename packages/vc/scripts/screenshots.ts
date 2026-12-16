@@ -562,6 +562,7 @@ const STAGES: Stage[] = [
       void hub.screens.show("headers-v2.html", HEADERS_V2);
     },
     after: async (page) => {
+      await page.getByRole("button", { name: /^View/ }).first().click();
       await page.getByRole("button", { name: "⇆ Compare" }).click();
       await page.getByRole("radio", { name: "Swipe" }).click();
       await page.getByLabel("Where the swipe line sits").fill("45");
@@ -576,6 +577,7 @@ const STAGES: Stage[] = [
       void hub.screens.show("headers-v2.html", HEADERS_V2);
     },
     after: async (page) => {
+      await page.getByRole("button", { name: /^View/ }).first().click();
       await page.getByRole("button", { name: "⇆ Compare" }).click();
       const pane = page.locator(".pane.compare");
       const after = page.frameLocator(".compare-after");

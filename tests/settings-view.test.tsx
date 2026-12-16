@@ -3,6 +3,7 @@ import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project, SettingsSnapshot } from "../src/ipc.js";
+import type { OptOut } from "../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 import { DEFAULT_SETTINGS } from "../src/settings.js";
 
@@ -16,6 +17,12 @@ const snapshot: SettingsSnapshot = {
   launchAtLogin: false,
 };
 
+const noOptOut: OptOut = {
+  repos: vi.fn(async () => []),
+  neverRead: vi.fn(async (_key: string) => undefined),
+  readAgain: vi.fn(async (_key: string) => undefined),
+};
+
 function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
@@ -26,6 +33,7 @@ function view(
   projects: Project[] | { error: string } | null = [],
   onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined),
   onAbout = vi.fn(async () => undefined),
+  optOut: OptOut = noOptOut,
 ) {
   render(
     <SettingsView
@@ -35,6 +43,7 @@ function view(
       onForgetFolder={onForgetFolder}
       onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
+      optOut={optOut}
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
@@ -60,6 +69,7 @@ describe("the Settings window", () => {
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         accounts={null}
+        optOut={noOptOut}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={onAbout}
@@ -81,6 +91,7 @@ describe("the Settings window", () => {
       "Accounts",
       "Projects",
       "Keyboard",
+      "Visual Companion",
       "Advanced",
       "Klådler · About",
     ]);
@@ -118,10 +129,38 @@ describe("the Settings window", () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
     expect(checked("80%")).toEqual([true]);
-    fireEvent.click(screen.getByText("Off"));
+    const usage = screen.getByRole("radiogroup", { name: "Warn about usage at" });
+    fireEvent.click(within(usage).getByText("Off"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
     fireEvent.click(screen.getByText("90%"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
+  });
+
+  it("says whether screens count and how the queue sorts", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Screens to review" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("countScreens", "off"));
+    fireEvent.click(screen.getByText("Oldest first"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("queueOrder", "oldest"));
+  });
+
+  it("turns on the chime and quiet hours", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Sound" })).getByText("Chime"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("sound", "chime"));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Quiet hours" })).getByText("22–08"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("quietHours", "22:00-08:00"));
+  });
+
+  it("sets how long an answer waits for Undo, Off sending at once", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("8s")).toEqual([true]);
+    const undo = screen.getByRole("radiogroup", { name: "Undo window" });
+    fireEvent.click(within(undo).getByText("Off"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("undoWindow", "off"));
   });
 
   it("shows why a change was refused", async () => {
@@ -243,6 +282,29 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBounce", "until-seen"));
   });
 
+  it("sets the theme and options layout screens open in under Visual Companion, in vc's own store", async () => {
+    localStorage.clear();
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Visual Companion" }));
+    expect(screen.getByText("Saved as you change · kept by Visual Companion in this app")).toBeTruthy();
+    expect(checked("Like the app")).toEqual([true]);
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Columns" }));
+    await waitFor(() => expect(checked("Dark")).toEqual([true]));
+    expect(localStorage.getItem("vc.screenTheme")).toBe("dark");
+    expect(localStorage.getItem("vc.optionsLayout")).toBe("columns");
+    fireEvent.click(screen.getByRole("radio", { name: "Like the app" }));
+    await waitFor(() => expect(localStorage.getItem("vc.screenTheme")).toBeNull());
+    // vc keeps these; nothing goes to Klådler's settings.json.
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("finds Visual Companion's rows in the search", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "screen theme");
+    expect(screen.getByRole("heading", { name: "Visual Companion" })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Screen theme" })).toBeTruthy();
+  });
+
   it("reveals the logs and copies diagnostics from Advanced, saying when the copy worked or why it failed", async () => {
     const onAction = vi.fn(async (_action: string) => undefined);
     view(vi.fn(), snapshot, vi.fn(), vi.fn(), onAction);
@@ -294,6 +356,37 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
     expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+  });
+
+  it("opts a repo out from the inbox's repos, and reads one again", async () => {
+    const optOut = {
+      repos: vi.fn(async () => [
+        { key: "shop/r1", name: "shop / Payments / api" },
+        { key: "shop/r2", name: "shop / Payments / web" },
+      ]),
+      neverRead: vi.fn(async (_key: string) => undefined),
+      readAgain: vi.fn(async (_key: string) => undefined),
+    };
+    const settings = { ...snapshot, neverRead: { "shop/r2": "shop / Payments / web" } };
+    view(vi.fn(), settings, vi.fn(), vi.fn(), vi.fn(), "", [], vi.fn(), vi.fn(), optOut);
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add repo" }));
+    // web is out already, so only api is offered.
+    fireEvent.click(await screen.findByRole("button", { name: "Never read shop / Payments / api" }));
+    expect(optOut.neverRead).toHaveBeenCalledWith("shop/r1");
+    expect(screen.queryByRole("button", { name: "Never read shop / Payments / web" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read shop / Payments / web again" }));
+    expect(optOut.readAgain).toHaveBeenCalledWith("shop/r2");
+  });
+
+  it("lets Claude's reading of pull request code be turned off, and links the data terms", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Code in PRs and branches" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("readCode", "off"));
+    expect(screen.getByRole("link", { name: /Read the terms/ }).getAttribute("href")).toBe(
+      "https://code.claude.com/docs/en/data-usage",
+    );
   });
 
   it("lists the projects under Projects with what each sets for itself, and finds them by name or path", () => {

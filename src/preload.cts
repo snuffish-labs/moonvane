@@ -26,6 +26,7 @@ const bridge: KladlerBridge = {
   setupChecks: () => ipcRenderer.invoke("setup:checks"),
   openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
+  claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>[0];
@@ -45,6 +46,11 @@ const bridge: KladlerBridge = {
       const listener = (_e: unknown, cardId: string | null) => fn(cardId);
       ipcRenderer.on("needs-you:jump", listener);
       return () => ipcRenderer.off("needs-you:jump", listener);
+    },
+    onChime(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("needs-you:chime", listener);
+      return () => ipcRenderer.off("needs-you:chime", listener);
     },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
@@ -153,6 +159,9 @@ const bridge: KladlerBridge = {
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
+    repos: () => ipcRenderer.invoke("settings:repos"),
+    neverRead: (key) => ipcRenderer.invoke("settings:set", "neverRead", key),
+    readAgain: (key) => ipcRenderer.invoke("settings:set", "readAgain", key),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
     about: () => ipcRenderer.invoke("settings:about"),
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),

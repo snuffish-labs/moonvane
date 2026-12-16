@@ -14,6 +14,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
 import {
+  buildSdkEnv,
+  claudeSources,
+  defaultModel,
   historyPreview,
   listHistory,
   loadToken,
@@ -80,8 +83,10 @@ import type {
 import { openLog, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
+import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { type SessionProcess, Sessions } from "./sessions.js";
 import {
@@ -178,6 +183,7 @@ const FOLDERS_RECENT = "folders:recent";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
+const CLAUDE_MODEL = "claude:default-model";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SCREENS = "history:screens";
@@ -202,6 +208,7 @@ const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_OPEN = "needs-you:open";
 /** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
 const JUMP_KEY = "Alt+CommandOrControl+J";
@@ -288,10 +295,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
         describeFrom(all, id, child);
+        turnsFrom.set(id, child);
         child.on("message", (data) => {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
-          if (msg?.type === "turn" || msg?.type === "idle") followTurn(id, msg.type === "turn");
+          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+            followTurn(id, msg.type === "turn");
           if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
           // The popover reads the same file, so a failure here shows there.
           if (msg?.type === "spent")
@@ -310,6 +320,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const s of list) void reviews.track(s.id, s.cwd);
         // A stopped session is no longer at work, whatever its last message said.
         for (const id of working) if (!list.some((s) => s.id === id && s.state === "running")) working.delete(id);
+        for (const id of turnsFrom.keys()) if (!list.some((s) => s.id === id)) turnsFrom.delete(id);
         applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
@@ -432,11 +443,7 @@ function createWindow(url: string): BrowserWindow {
     panel?.destroy();
   });
   // Showing the window answers nothing; the user answers in the card there.
-  w.on("focus", () => {
-    clearNotices();
-    doneUnseen = false;
-    applyDock();
-  });
+  w.on("focus", () => clearNotices());
   void w.loadURL(url);
   return w;
 }
@@ -471,6 +478,8 @@ let tray: Tray | null = null;
  */
 /** Sessions in a turn, and whether one finished while the window was out of sight. */
 const working = new Set<string>();
+/** Each session's newest process: only it speaks for the session's turn. */
+const turnsFrom = new Map<string, SessionProcess>();
 let doneUnseen = false;
 let dockShown = "";
 
@@ -487,7 +496,8 @@ function applyDock(): void {
 function followTurn(id: string, started: boolean): void {
   if (started) working.add(id);
   // Green until the window is looked at; a turn that ends in front of the user needs no signal.
-  else if (working.delete(id) && !win?.isFocused()) doneUnseen = true;
+  // Any of Klådler's windows counts: Settings and the answer panel are in front of the user too.
+  else if (working.delete(id) && !BrowserWindow.getFocusedWindow()) doneUnseen = true;
   applyDock();
 }
 
@@ -617,6 +627,9 @@ function clearNotices(): void {
 function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
     return;
+  // Quiet hours: the badge only.
+  if (inQuietHours(settings.quietHours, new Date())) return;
+  if (settings.sound === "chime") win.webContents.send(NEEDS_YOU_CHIME);
   // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
   // (UNErrorDomain error 1), so the bounce is what reaches the user there.
   // A critical bounce goes on until the app is activated, which is what Until seen means.
@@ -626,6 +639,8 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (!settings.notifications || !Notification.isSupported()) return;
   const notice = noticeFor(card);
   const n = new Notification({
+    // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
+    silent: settings.sound === "chime",
     title: notice.title,
     body: notice.body,
     actions: notice.actions.map((text) => ({ type: "button" as const, text })),
@@ -659,6 +674,7 @@ const needsYou = new NeedsYou(
   },
   (sessionId, data) =>
     log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+  () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
 );
 
 /** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
@@ -986,6 +1002,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
+  handle(CLAUDE_MODEL, () => {
+    const now = Date.now();
+    if (!modelLabel || now - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: now, label: readModelLabel() };
+    return modelLabel.label;
+  });
   handle(HISTORY_LIST, () => pastSessions());
   handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
     const vc = await vcHistoryModule();
@@ -1051,6 +1072,11 @@ app.on("before-quit", (e) => {
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+});
+// A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
+app.on("browser-window-focus", () => {
+  doneUnseen = false;
+  applyDock();
 });
 app.on("activate", () => showWindow());
 app.on("will-quit", () => globalShortcut.unregisterAll());
@@ -1188,6 +1214,17 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
   }
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
+  if ("readCode" in change || "neverRead" in change) followReadSettings();
+}
+
+/**
+ * After Accounts' Code in PRs and branches or Per-repo opt out changed: the queue of first reads follows, and reads of
+ * what Claude may no longer read are forgotten, a running one included once it ends.
+ */
+function followReadSettings(): void {
+  if (inbox.state === "synced") afterSync(inbox);
+  else firstReads.stop();
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
@@ -1303,6 +1340,10 @@ function serveSettings(): void {
     pendingFind = null;
     return find;
   });
+  ipcMain.handle("settings:repos", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
+    return inboxRepos(syncedPulls());
+  });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
@@ -1310,6 +1351,7 @@ function serveSettings(): void {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
       else if (key === "launchAtLogin") await setLaunchAtLogin(value);
+      else if (key === "neverRead") await saveSettings(neverReadChange(value, syncedPulls(), settings.neverRead));
       else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
@@ -1367,11 +1409,28 @@ let lastSync: DevOpsSyncNote | null = null;
 let devOpsMe: string | null = null;
 /** The PR inbox (plan M3, R3), pushed to the window on each change. */
 let inbox: Inbox = { state: "signed-out" };
+const syncedPulls = () => (inbox.state === "synced" ? inbox.pulls : []);
 const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
 
 function setInbox(next: Inbox): void {
   inbox = next;
   win?.webContents.send(PULLS_CHANGED, inbox);
+}
+
+/**
+ * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
+ * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+ */
+const MODEL_LABEL_MS = 60_000;
+let modelLabel: { at: number; label: Promise<string | null> } | null = null;
+
+async function readModelLabel(): Promise<string | null> {
+  try {
+    return await defaultModel(claudeSources(buildSdkEnv(process.env, loadToken())));
+  } catch (err) {
+    log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }
 
 /** A failed sync keeps the last good pull requests and says why beside them. */
@@ -1459,7 +1518,8 @@ const firstReads = new FirstReads(
 /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  firstReads.want(next.pulls, unread(next.failures));
+  // With Code in PRs and branches off Claude reads none, and the reads kept so far are forgotten.
+  firstReads.want(settings.readCode ? readable(next.pulls, settings.neverRead) : [], unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 

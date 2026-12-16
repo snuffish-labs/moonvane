@@ -30,7 +30,12 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   group: "waiting",
   ...extra,
 });
-const readOf = (p: Pull): FirstRead => ({ summary: `Read ${p.id} at ${p.head}`, order: [], comments: [] });
+const readOf = (p: Pull): FirstRead => ({
+  summary: `Read ${p.id} at ${p.head}`,
+  order: [],
+  comments: [],
+  signals: null,
+});
 
 /** A read that ends when the test says so, and the pull requests it was asked for, in order. */
 function reader() {
@@ -118,13 +123,31 @@ describe("Claude's first reads", () => {
   it("starts nothing new after sign-out, but keeps the read that was running", async () => {
     const at = file();
     const r = reader();
-    const reads = new FirstReads(at, r.read, () => undefined);
+    let changes = 0;
+    const reads = new FirstReads(at, r.read, () => changes++);
     reads.want([pull(1), pull(2)], []);
+    const before = changes;
     reads.stop();
+    // The inbox hears that pull request 2 is no longer queued.
+    expect(changes).toBe(before + 1);
+    expect(reads.stateOf(pull(2))).toBeNull();
     r.end();
     await settle();
     expect(r.asked.map((p) => p.id)).toEqual([1]);
     expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
+  });
+
+  it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
+    const at = file();
+    const r = reader();
+    const reads = new FirstReads(at, r.read, () => undefined);
+    reads.want([pull(1), pull(2)], []);
+    // Pull request 1's repo is opted out while Claude reads it.
+    reads.want([pull(2)], []);
+    r.end();
+    await settle();
+    expect(reads.stateOf(pull(1))).toBeNull();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
 
   it("takes only a read or a failure from the read's process", () => {
@@ -132,18 +155,32 @@ describe("Claude's first reads", () => {
     const comments = [{ path: "a", line: 3, text: "Why?" }];
     expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }], comments } })).toEqual({
       type: "read",
-      read: { summary: "s", order: [{ path: "a", why: "b" }], comments },
+      read: { summary: "s", order: [{ path: "a", why: "b" }], comments, signals: null },
     });
     expect(() => replyOf({ type: "read", read: { summary: "s", order: [{ path: 1 }] } })).toThrow(/not a read/);
     const badComment = { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] };
     expect(() => replyOf({ type: "read", read: badComment })).toThrow(/not a read/);
   });
 
-  it("reads kept before suggested comments as reads with none", async () => {
+  it("reads kept before suggested comments and tags as reads with none, and keeps the tags of newer ones", async () => {
     const at = file();
-    writeFileSync(at, JSON.stringify({ "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } } }));
+    const signals = { minutes: 25, likelyBugs: 1, testsAdded: true };
+    writeFileSync(
+      at,
+      JSON.stringify({
+        "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } },
+        "shop/r1/2": { head: "c1", read: { summary: "New", order: [], comments: [], signals } },
+      }),
+    );
     const reads = new FirstReads(at, reader().read, () => undefined);
     await reads.load();
-    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { summary: "Old", order: [], comments: [] } });
+    expect(reads.stateOf(pull(1))).toEqual({
+      state: "read",
+      read: { summary: "Old", order: [], comments: [], signals: null },
+    });
+    expect(reads.stateOf({ ...pull(2), head: "c1" })).toEqual({
+      state: "read",
+      read: { summary: "New", order: [], comments: [], signals },
+    });
   });
 });

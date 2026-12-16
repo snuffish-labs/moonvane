@@ -98,7 +98,11 @@
   gap: var(--space-3);
   align-self: stretch;
 }
+/* Board C-new gives the mode about two and a half times the model's width. */
 .kd-new-pickers > :first-child {
+  flex: 2.4;
+}
+.kd-new-pickers > :last-child {
   flex: 1;
 }
 .kd-new-modes {
