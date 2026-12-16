@@ -9,7 +9,9 @@ export const THEMES = ["system", "mocha", "latte"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const TEXT_SIZES = ["small", "default", "large"] as const;
-export type TextSize = (typeof TEXT_SIZES)[number];
+/** A named size, or a custom one as a whole percent of the default (Settings' Custom box). */
+export type TextSize = (typeof TEXT_SIZES)[number] | number;
+export const TEXT_PERCENT = { min: 75, max: 150 } as const;
 
 export const DOCK_ICONS = ["auto", "mocha", "latte"] as const;
 export type DockIcon = (typeof DOCK_ICONS)[number];
@@ -218,6 +220,7 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
 
 /** The zoom factor Electron's `webContents.setZoomFactor` takes for a text size. */
 export function zoomFactor(size: TextSize): number {
+  if (typeof size === "number") return size / 100;
   return size === "small" ? 0.9 : size === "large" ? 1.15 : 1;
 }
 
@@ -278,10 +281,17 @@ function themeOf(value: unknown): Theme {
   return known;
 }
 
+/** A named size, or a whole percent: a number from settings.json, or its digits from the Settings window. */
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
-  if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
-  return known;
+  if (known) return known;
+  const percent = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (Number.isInteger(percent) && Number(percent) >= TEXT_PERCENT.min && Number(percent) <= TEXT_PERCENT.max) {
+    return Number(percent);
+  }
+  throw new Error(
+    `The text size must be one of ${TEXT_SIZES.join(", ")}, or a whole percent from ${TEXT_PERCENT.min} to ${TEXT_PERCENT.max}`,
+  );
 }
 
 function dockIconOf(value: unknown): DockIcon {

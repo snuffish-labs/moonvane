@@ -300,6 +300,17 @@ describe("the built app", () => {
         ),
       ),
     ).toEqual(new Set([1.15]));
+    // A custom size: any whole percent, typed into the box, on every window.
+    await settings.getByText("Custom", { exact: true }).click();
+    const percent = settings.getByRole("spinbutton", { name: "Custom text size in percent" });
+    await percent.fill("120");
+    await percent.press("Enter");
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": 120');
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
+      .toBe(1.2);
+    await settings.getByText("Large", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
