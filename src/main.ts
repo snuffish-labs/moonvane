@@ -331,6 +331,20 @@ function vcPassThrough(argv: string[]): string[] {
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
+/** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
+function fromHost(id: string, child: SessionProcess, data: unknown): void {
+  const msg = hostMsgOf(data);
+  if (msg?.type === "turn") void reviews.turnStarted(id);
+  // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+  if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+    followTurn(id, msg.type === "turn");
+  if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  // Only a session that runs a plan has a phase to check.
+  if (msg?.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  // The popover reads the same file, so a failure here shows there.
+  if (msg?.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+}
+
 function sessionsFor(host: string, extra: string[]): Sessions {
   const all: Sessions = new Sessions(
     (cwd, start) => {
@@ -353,17 +367,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.watch(id, child);
         describeFrom(all, id, child);
         turnsFrom.set(id, child);
-        child.on("message", (data) => {
-          const msg = hostMsgOf(data);
-          if (msg?.type === "turn") void reviews.turnStarted(id);
-          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
-          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
-            followTurn(id, msg.type === "turn");
-          if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
-          // The popover reads the same file, so a failure here shows there.
-          if (msg?.type === "spent")
-            spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
-        });
+        child.on("message", (data) => fromHost(id, child, data));
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -1069,7 +1073,7 @@ async function checkPhase(id: string, phase: number): Promise<void> {
     phase,
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
-    ticked: true,
+    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
     tests: lastTestRun(transcript),
     uncommitted: checks.uncommitted,
     pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,

@@ -449,7 +449,15 @@ export type ToolDeps = {
   why?: (input: { path: string; line?: number }) => Promise<unknown>;
   /** show_surface and update_surface (A2UI, experimental); left out without it. */
   surfaces?: Pick<SurfaceController, "show" | "update">;
+  /** Tells Klådler's main process a phase is done; phase_done is left out without it, as outside Klådler. */
+  phaseDone?: () => void;
 };
+
+const PHASE_DONE_DESCRIPTION = [
+  "Only when your first message asked you to do a phase of a plan: call this once that phase is done and its checkboxes",
+  "are ticked in the plan file. Klådler then checks the phase itself (the plan, the last test run, uncommitted files,",
+  "the pull request) and shows the user the result with the way on. Stop after it and wait for the user.",
+].join(" ");
 
 const SHOW_SURFACE_DESCRIPTION = [
   "Experimental. Show an A2UI v1.0 surface in the user's pane: native components from vc's catalog, not HTML.",
@@ -464,7 +472,7 @@ const UPDATE_SURFACE_DESCRIPTION = [
 ].join(" ");
 
 export function showScreenServer(broker: ScreenBroker, deps: ToolDeps = {}): McpSdkServerConfigWithInstance {
-  const { contracts, files, compare, drawings, confirm, head, why, openLive, surfaces } = deps;
+  const { contracts, files, compare, drawings, confirm, head, why, openLive, surfaces, phaseDone } = deps;
   const askerOf = async (extra: unknown): Promise<Asker> => (deps.askerFor ? deps.askerFor(callToolUseId(extra)).catch(() => MAIN_ASKER) : MAIN_ASKER);
   return createSdkMcpServer({
     name: "vc",
@@ -654,6 +662,14 @@ export function showScreenServer(broker: ScreenBroker, deps: ToolDeps = {}): Mcp
               },
               { annotations: { readOnlyHint: true } },
             ),
+          ]
+        : []),
+      ...(phaseDone
+        ? [
+            tool("phase_done", PHASE_DONE_DESCRIPTION, {}, async () => {
+              phaseDone();
+              return { content: [{ type: "text" as const, text: "Klådler is checking the phase and will show the user the result." }] };
+            }),
           ]
         : []),
       ...(files && confirm

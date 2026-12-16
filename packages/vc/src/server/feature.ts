@@ -25,6 +25,8 @@ export type VcFeatureSpec = {
   cwd: string;
   /** False once the session is replaced: its hooks then do nothing. */
   live: () => boolean;
+  /** Tells Klådler a phase is done (the phase_done tool). */
+  phaseDone: () => void;
 };
 
 /**
@@ -57,6 +59,7 @@ export async function vcFeature(s: VcFeatureSpec): Promise<Feature> {
         openLive: (url) => hub.live.open(url, "claude"),
         surfaces: hub.surfaces,
         head: () => headSha(hub.context.cwd),
+        phaseDone: () => live() && s.phaseDone(),
         why: async ({ path, line }) => {
           const here = hub.context.cwd;
           const top = await repoRoot(here);
