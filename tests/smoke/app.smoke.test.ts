@@ -307,6 +307,13 @@ describe("the built app", () => {
     await settings.getByRole("radiogroup", { name: "Reduce motion" }).getByText("On", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"reduceMotion": "on"');
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
+    // Density: Compact tightens the main window's spacing; Comfortable gives it back.
+    const density = () =>
+      page.evaluate("Number(getComputedStyle(document.documentElement).getPropertyValue('--density'))");
+    await settings.getByText("Compact", { exact: true }).click();
+    await expect.poll(density).toBe(0.75);
+    await settings.getByText("Comfortable", { exact: true }).click();
+    await expect.poll(density).toBe(1);
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();

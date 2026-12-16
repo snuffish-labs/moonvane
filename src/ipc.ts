@@ -121,6 +121,7 @@ export type SettingKey =
   | "dockIcon"
   | "workingSpinner"
   | "reduceMotion"
+  | "density"
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"

@@ -119,6 +119,9 @@ describe("the Settings window", () => {
     expect(within(motion).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(motion).getByText("On"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("reduceMotion", "on"));
+    expect(checked("Comfortable")).toEqual([true]);
+    fireEvent.click(screen.getByText("Compact"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("density", "compact"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));
