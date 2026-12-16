@@ -91,6 +91,10 @@ export type SettingsBridge = {
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
+  /** Shows main's log file in the system's file manager. */
+  revealLogs(): Promise<void>;
+  /** Puts the versions, the sessions and the end of main's log on the clipboard; rejects when the log can't be read. */
+  copyDiagnostics(): Promise<void>;
   devOps: DevOpsBridge;
 };
 

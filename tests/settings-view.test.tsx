@@ -19,6 +19,7 @@ function view(
   settings = snapshot,
   onRemoveRule = vi.fn(async () => undefined),
   onForgetFolder = vi.fn(async () => undefined),
+  onAction = vi.fn(async (_action: string) => undefined),
   find = "",
 ) {
   render(
@@ -27,6 +28,7 @@ function view(
       onChange={onChange}
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
+      onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
       mac
       find={find}
@@ -77,7 +79,7 @@ describe("the Settings window", () => {
   });
 
   it("opens searching for the row the palette asked for, in whichever section it is", () => {
-    view(undefined, snapshot, undefined, undefined, "Permission mode");
+    view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
     const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
     expect(search.value).toBe("Permission mode");
     expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.textContent)).toEqual([
@@ -169,6 +171,36 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("statusRing", "off"));
     fireEvent.click(screen.getAllByText("On")[1] as HTMLElement);
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBadge", "on"));
+  });
+
+  it("reveals the logs and copies diagnostics from Advanced, saying when the copy worked or why it failed", async () => {
+    const onAction = vi.fn(async (_action: string) => undefined);
+    view(vi.fn(), snapshot, vi.fn(), vi.fn(), onAction);
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal logs" }));
+    await waitFor(() => expect(onAction).toHaveBeenCalledWith("revealLogs"));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied to the clipboard.");
+    cleanup();
+    view(
+      vi.fn(),
+      snapshot,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(async () => Promise.reject(new Error("EACCES: main.log"))),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("EACCES: main.log");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("finds Advanced's actions in the search", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bug report" } });
+    expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reveal logs" })).toBeNull();
   });
 
   it("finds a shortcut by its name in the search", () => {

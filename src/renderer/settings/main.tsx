@@ -28,6 +28,7 @@ function App() {
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
+      onAction={(action) => bridge().settings[action]()}
       accounts={<Accounts devOps={bridge().settings.devOps} />}
       mac={mac}
     />
