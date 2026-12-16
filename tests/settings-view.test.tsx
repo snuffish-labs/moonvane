@@ -18,8 +18,17 @@ function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
   onRemoveRule = vi.fn(async () => undefined),
+  onForgetFolder = vi.fn(async () => undefined),
 ) {
-  render(<SettingsView settings={settings} onChange={onChange} onRemoveRule={onRemoveRule} mac />);
+  render(
+    <SettingsView
+      settings={settings}
+      onChange={onChange}
+      onRemoveRule={onRemoveRule}
+      onForgetFolder={onForgetFolder}
+      mac
+    />,
+  );
   return onChange;
 }
 
@@ -90,6 +99,19 @@ describe("the Settings window", () => {
     expect(screen.getByText("No rule asks every time.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Bash(rm -rf:*)" }));
     await waitFor(() => expect(onRemoveRule).toHaveBeenCalledWith("deny", "Bash(rm -rf:*)"));
+  });
+
+  it("lists the folders the trust card remembered, and forgets one", async () => {
+    const onForgetFolder = vi.fn(async () => undefined);
+    view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } }, vi.fn(), onForgetFolder);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getAllByText(/^\/work\//).map((e) => e.textContent)).toEqual(["/work/api", "/work/shop"]);
+    fireEvent.click(screen.getByRole("button", { name: "Forget /work/shop" }));
+    await waitFor(() => expect(onForgetFolder).toHaveBeenCalledWith("/work/shop"));
+    cleanup();
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getByText("No folder is remembered. The trust card can remember one.")).toBeTruthy();
   });
 
   it("finds a rule by its text in the search", () => {

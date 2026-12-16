@@ -40,9 +40,19 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
   await rename(tmp, file);
 }
 
-/** One change from the Settings window, checked where it enters main. */
-export function changeOf(key: unknown, value: unknown): Partial<Settings> {
+/**
+ * One change from the Settings window, checked where it enters main against the settings now. The window can forget
+ * a trusted folder but never add one.
+ */
+export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
   if (key === "theme") return { theme: themeOf(value) };
+  if (key === "forgetFolder") {
+    if (typeof value !== "string" || !(value in now.trustedFolders)) {
+      throw new Error(`${String(value)} is not a remembered folder`);
+    }
+    const { [value]: _forgotten, ...rest } = now.trustedFolders;
+    return { trustedFolders: rest };
+  }
   throw new Error(`There is no setting "${String(key)}"`);
 }
 
