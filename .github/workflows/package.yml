@@ -20,9 +20,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a PR replaces its run; every push to main gets its own group, so each merge is packaged.
 concurrency:
-  group: package-${{ github.ref }}
-  cancel-in-progress: true
+  group: package-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   package:
