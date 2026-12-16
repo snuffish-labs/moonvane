@@ -41,6 +41,24 @@ const past: PastSession[] = [
   decisions: 0,
 }));
 
+/** The V-History board's past sessions, newest first: title, folder, minutes ago and screens shown. */
+const historyPast: PastSession[] = [
+  ["Docs screenshots", "/Users/me/Projects/visual-companion", 24, 4],
+  ["Catppuccin for tmux", "/Users/me/dotfiles", 70, 0],
+  ["Electron spike", "/Users/me/Projects/kladler", 26 * 60, 2],
+  ["Account header v1–v2", "/Users/me/work/shop-web", 28 * 60, 6],
+  ["Hotkey rebinding", "/Users/me/Projects/visual-companion", 4 * 24 * 60, 0],
+  ["CLI handoff", "/Users/me/Projects/kladler", 5 * 24 * 60, 1],
+].map(([title, cwd, minutes, screens], i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a4${i}`,
+  title: String(title),
+  cwd: String(cwd),
+  lastModified: now - Number(minutes) * 60_000,
+  gitBranch: null,
+  screens: Number(screens),
+  decisions: 0,
+}));
+
 /** The C-queue board's sessions, in its sidebar's order. */
 const sessions: SessionInfo[] = [
   { title: "Session list layout", cwd: "/Users/me/Projects/kladler" },
@@ -418,6 +436,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       waiting: [],
       inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
       diffs: [],
+    },
+  },
+  {
+    board: "V-History",
+    keys: ["Meta+y"],
+    open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),
+    data: {
+      past: historyPast,
+      sessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      preview: {
+        first: "Regenerate the docs **screenshots** for the new theme.",
+        recent: [{ role: "assistant", text: "Regenerated every image in `docs/images` with the Mocka theme." }],
+      },
     },
   },
   {
