@@ -58,12 +58,6 @@ export function paletteTabs(found: readonly PaletteItem[], query: string): { tab
   return [{ tab: "All", count: found.length }, ...groups.filter((g) => g.count > 0)];
 }
 
-/** The tab after `tab` in `tabs`, or before it with `back`, wrapping round. */
-export function nextTab(tabs: readonly PaletteTab[], tab: PaletteTab, back: boolean): PaletteTab {
-  const at = tabs.indexOf(tab) + (back ? -1 : 1);
-  return tabs[(at + tabs.length) % tabs.length] ?? "All";
-}
-
 /** How many of each group All lists before anything is typed: the newest, so the list stays short. */
 export const RECENT = 5;
 

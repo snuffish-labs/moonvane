@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { findShortcuts, type ShortcutGroup, type ShortcutScope } from "../keys.js";
+import { stepTabs } from "../tabs.js";
 import "./shortcuts.css";
 
 /**
  * The `?` sheet (plan M2 S4): the window's keys one scope at a time, opening on the scope of the view behind it, with
- * a search over every scope's names and keys. Klådler's window mounts it while open, so each open starts afresh.
+ * a search over every scope's names and keys. Tab and ⇧Tab in the search step through the scopes, as the palette's tabs.
+ * Klådler's window mounts it while open, so each open starts afresh.
  */
 export function ShortcutsSheet(props: {
   groups: readonly ShortcutGroup[];
@@ -21,6 +23,10 @@ export function ShortcutsSheet(props: {
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const shown = searching ? findShortcuts(groups, query) : groups.filter((g) => g.title === scope);
+  const pick = (next: ShortcutGroup["title"]) => {
+    setScope(next);
+    setQuery("");
+  };
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
@@ -42,25 +48,33 @@ export function ShortcutsSheet(props: {
             placeholder="Find a shortcut in every scope"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) =>
+              stepTabs(
+                e,
+                groups.map((g) => g.title),
+                scope,
+                pick,
+              )
+            }
           />
-          <RadioGroup
-            className="kd-segmented"
-            aria-label="Scope"
-            // While searching, the results come from every scope, so no tab is picked.
-            value={searching ? "" : scope}
-            onValueChange={(v) => {
-              setScope(groups.find((g) => g.title === v)?.title ?? props.scope);
-              setQuery("");
-            }}
-          >
-            {groups.map((g) => (
-              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-              <label key={g.title} className="kd-segment">
-                <Radio value={g.title} className="kd-sr-only" />
-                {g.title}
-              </label>
-            ))}
-          </RadioGroup>
+          <div className="kd-keys-scopes">
+            <RadioGroup
+              className="kd-segmented"
+              aria-label="Scope"
+              // While searching, the results come from every scope, so no tab is picked.
+              value={searching ? "" : scope}
+              onValueChange={(v) => pick(groups.find((g) => g.title === v)?.title ?? props.scope)}
+            >
+              {groups.map((g) => (
+                // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+                <label key={g.title} className="kd-segment">
+                  <Radio value={g.title} className="kd-sr-only" />
+                  {g.title}
+                </label>
+              ))}
+            </RadioGroup>
+            <Kbd keys="⇥" />
+          </div>
         </div>
         <div className="kd-keys">
           {shown.length === 0 && <p className="kd-keys-note">No shortcut matches “{query.trim()}”.</p>}

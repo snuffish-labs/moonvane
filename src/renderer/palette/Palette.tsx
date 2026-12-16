@@ -2,7 +2,8 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
-import { findItems, nextTab, type PaletteItem, type PaletteTab, paletteTabs, tabItems } from "./items.js";
+import { stepTabs } from "../tabs.js";
+import { findItems, type PaletteItem, type PaletteTab, paletteTabs, tabItems } from "./items.js";
 import "./palette.css";
 
 /**
@@ -32,20 +33,20 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     item.run();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Focus stays in the search: Tab steps through the tabs instead of leaving it.
+    if (
+      stepTabs(
+        e,
+        tabs.map((t) => t.tab),
+        tab,
+        pick,
+      )
+    )
+      return;
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (step !== 0 && shown.length > 0) {
       e.preventDefault();
       setActive((i) => (Math.min(i, shown.length - 1) + step + shown.length) % shown.length);
-    } else if (e.key === "Tab") {
-      // Focus stays in the search: Tab steps through the tabs instead of leaving it.
-      e.preventDefault();
-      pick(
-        nextTab(
-          tabs.map((t) => t.tab),
-          tab,
-          e.shiftKey,
-        ),
-      );
     } else if (e.key === "Enter" && current) {
       e.preventDefault();
       run(current);

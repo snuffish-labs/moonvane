@@ -90,6 +90,28 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Needs you")).toContain("Go to the filters /");
   });
 
+  it("steps through the scopes with Tab and ⇧Tab in the search, wrapping, and shows the ⇥ chip", () => {
+    const dialog = sheet(true, vi.fn(), "Needs you");
+    const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
+    const picked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
+    expect(within(dialog).getByText("⇥").tagName).toBe("KBD");
+    fireEvent.keyDown(find, { key: "Tab" });
+    expect(picked()).toBe(tab("Session"));
+    expect(rowsOf("Session")).toContain("Rename the session ⌘R");
+    fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
+    expect(picked()).toBe(tab("Everywhere"));
+    fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
+    expect(picked()).toBe(tab("After Space"));
+    fireEvent.keyDown(find, { key: "Tab" });
+    expect(picked()).toBe(tab("Everywhere"));
+    // From a search, Tab goes back to the scopes, as a click on one does.
+    fireEvent.change(find, { target: { value: "live" } });
+    fireEvent.keyDown(find, { key: "Tab" });
+    expect((find as HTMLInputElement).value).toBe("");
+    expect(picked()).toBe(tab("Needs you"));
+  });
+
   it("opens with the search focused, so typing finds", async () => {
     const find = within(sheet()).getByRole("searchbox", { name: "Find a shortcut" });
     await waitFor(() => expect(document.activeElement).toBe(find));
