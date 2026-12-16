@@ -38,9 +38,9 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
 /**
  * The `/` trigger: at the start of the box. It lists no items of its own, so ↑ and ↓ step through the rows the menu
  * draws (`matchCommands`), in their order; with items, they stepped through its own matches, which the menu never
- * drew past its eighth row (issue 377).
+ * drew past its eighth row (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
  */
-const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200 }];
+const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200, filter: false }];
 
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
