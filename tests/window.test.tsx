@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
-import { HISTORY, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -149,6 +149,16 @@ describe("the window", () => {
     fireEvent.click(screen.getByRole("button", { name: /New session/ }));
     expect(onNew).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
+  });
+
+  it("opens home with ⇧⌘N, and ⌘N still opens the New session sheet", () => {
+    const onNew = vi.fn();
+    const onSelect = win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
+    fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
+    expect(onSelect.mock.calls).toEqual([[HOME]]);
+    expect(onNew).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "n", metaKey: true });
+    expect(onNew).toHaveBeenCalledTimes(1);
   });
 
   it("opens the selected session's review with ⇧⌘R or the breadcrumb's Review, and its name goes back", () => {
