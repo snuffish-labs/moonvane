@@ -159,6 +159,7 @@ const bridge: KladlerBridge = {
   },
   handoff: {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),
+    save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
   },
   settings: {
     onChange(fn) {

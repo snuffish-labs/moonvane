@@ -99,6 +99,13 @@ async function exclude(root: string): Promise<void> {
   await appendFile(file, `${text && !text.endsWith("\n") ? "\n" : ""}${EXCLUDE}\n`);
 }
 
+/** Saves `outline` over the one in the handoff `file`, keeping its title, phases and checks, and reads the file back. */
+export async function editHandoff(file: string, outline: HandoffOutline): Promise<WrittenHandoff> {
+  const handoff = readHandoff(await readFile(file, "utf8"));
+  await writeFile(file, handoffMarkdown({ ...handoff, outline }));
+  return { ...readHandoff(await readFile(file, "utf8")), file };
+}
+
 /**
  * Saves a handoff in `docs/handoffs/<title as a slug>/<from>-to-<to>.md` at the root of `cwd`'s repository, the next
  * after any already there, and reads the file back. Rejects for a folder outside git: there is nowhere to keep it.

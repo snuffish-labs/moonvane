@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
+import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -90,6 +90,17 @@ describe("saveHandoff", () => {
   it("refuses a folder outside git, where there is nowhere to keep it", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "kladler-no-git-"));
     await expect(saveHandoff(cwd, "Loose", outline, checks)).rejects.toThrow("kept in a git repository");
+  });
+});
+
+describe("editHandoff", () => {
+  it("saves the edited outline over the file and keeps its title, phases and Klådler's checks", async () => {
+    const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000 };
+    const saved = await saveHandoff(repo(), "Checkout rewrite", outline, checks);
+    const edited = { ...outline, next: ["Cart summary", "Payment step"], questions: ["Apple Pay in phase 3?"] };
+    const back = await editHandoff(saved.file, edited);
+    expect(back).toEqual({ ...saved, outline: edited });
+    expect(readFileSync(saved.file, "utf8")).toContain("- Cart summary\n- Payment step");
   });
 });
 
