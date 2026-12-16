@@ -158,6 +158,16 @@ describe("Sessions", () => {
     ]);
   });
 
+  it("says which Claude Code session a session goes on with, once it has one", async () => {
+    const { sessions, last } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    expect(sessions.claudeSession("1")).toBeNull();
+    last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(sessions.claudeSession("1")).toBe("0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+  });
+
   it("starts a session that goes on with a Claude Code session", async () => {
     const { sessions, last, starts } = setup();
     const started = sessions.start("/work/a", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");

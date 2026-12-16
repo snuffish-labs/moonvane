@@ -1,7 +1,7 @@
 // Klådler: how the shell starts vc and treats the window. No Electron import here.
 
 import { statSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
@@ -41,6 +41,11 @@ export function firstReadHost(kladlerRoot: string, packagedResources: string | n
     ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
     : resolve(kladlerRoot, "packages", "core");
   return join(core, "dist", "first-read-host.js");
+}
+
+/** Claude's handoff process (plan M4, HO1a): from the same core as the first read's. */
+export function handoffHost(kladlerRoot: string, packagedResources: string | null): string {
+  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "handoff-host.js");
 }
 
 /**

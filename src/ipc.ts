@@ -17,6 +17,7 @@ import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
+import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { ReviewScope } from "./review.js";
@@ -65,6 +66,15 @@ export type ReviewBridge = {
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+};
+
+/** Handoffs between phases (plan M4). */
+export type HandoffBridge = {
+  /**
+   * Writes a handoff from a session: a read-only fork of it fills the outline, main adds its checks and saves the file
+   * in the repository's `docs/handoffs/`. Resolves with the handoff as saved; rejects with why when the fork fails.
+   */
+  write(sessionId: string): Promise<WrittenHandoff>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
@@ -256,6 +266,7 @@ export type KladlerBridge = {
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;
+  handoff: HandoffBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
