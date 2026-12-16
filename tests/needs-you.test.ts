@@ -89,6 +89,7 @@ describe("needs-you.ts", () => {
   });
 
   it("sorts oldest first, or leaves screens out of the queue and its alerts, as the settings say", () => {
+    // Screens that stop counting close their alerts; screens that count again alert as they rejoin.
     vi.useFakeTimers();
     vi.setSystemTime(5000);
     const { q, queue, log, now } = needsYou();
@@ -106,10 +107,11 @@ describe("needs-you.ts", () => {
     q.recount();
     expect(queue()).toEqual(["s1/ask"]);
     screen("later", "low", 6000);
-    expect(log).toEqual(["+s1/sure first", "+s1/ask", "+s1/unsure"]);
+    expect(log).toEqual(["+s1/sure first", "+s1/ask", "+s1/unsure", "-s1/sure", "-s1/unsure"]);
     now.screens = true;
     q.recount();
     expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask", "s1/later"]);
+    expect(log.slice(5)).toEqual(["+s1/sure", "+s1/unsure", "+s1/later"]);
     vi.useRealTimers();
   });
 

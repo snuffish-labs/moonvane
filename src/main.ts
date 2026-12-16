@@ -633,8 +633,8 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (!settings.notifications || !Notification.isSupported()) return;
   const notice = noticeFor(card);
   const n = new Notification({
-    // Sound is Settings' own chime, or none.
-    silent: true,
+    // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
+    silent: settings.sound === "chime",
     title: notice.title,
     body: notice.body,
     actions: notice.actions.map((text) => ({ type: "button" as const, text })),

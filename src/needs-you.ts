@@ -49,6 +49,8 @@ export type NeedsYouEvents = {
  */
 export class NeedsYou {
   private items: Waiting[] = [];
+  /** The queue as the window last heard it, so `recount` can tell what a setting change added or took away. */
+  private counted: readonly Waiting[] = [];
   /** Answers in the outbox, by card id, oldest first. */
   private held = new Map<string, Held>();
   private watchers = new Map<string, CardWatcher>();
@@ -87,8 +89,20 @@ export class NeedsYou {
     return inOrder(counted, order);
   }
 
-  /** Tells the window, badge and alerts again after a setting changed what counts or its order. */
+  /**
+   * After a setting changed what counts or its order: cards that stopped counting close as if they left, and cards
+   * that started counting alert as if they just arrived.
+   */
   recount(): void {
+    const before = this.counted;
+    const now = this.waiting;
+    for (const item of before) if (!now.includes(item)) this.events.closed(item);
+    let first = before.length === 0;
+    for (const item of now)
+      if (!before.includes(item)) {
+        this.events.opened(item, first);
+        first = false;
+      }
     this.changed();
   }
 
@@ -198,6 +212,7 @@ export class NeedsYou {
   }
 
   private changed(): void {
-    this.events.changed(this.waiting, this.sending);
+    this.counted = this.waiting;
+    this.events.changed(this.counted, this.sending);
   }
 }
