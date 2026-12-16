@@ -1,6 +1,7 @@
-// Klådler: an Electron window around vc. The main process runs vc's session in a utilityProcess in a
-// project folder, serves vc's page itself, and follows its cards over the process's port so that they reach the user as
-// notifications while the window is hidden, minimised or behind another app.
+// Klådler: an Electron window around vc. The main process runs each session as vc's session host in a
+// utilityProcess in a project folder (src/sessions.ts), serves vc's page itself, and follows each session's cards over
+// its process's port so that they reach the user as notifications while the window is hidden, minimised or behind
+// another app.
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -22,13 +23,13 @@ import {
   protocol,
   session,
   shell,
-  type UtilityProcess,
   utilityProcess,
 } from "electron";
-import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
+import { answerMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { Sessions } from "./sessions.js";
 import {
   onWindowClose,
   opensExternally,
@@ -69,6 +70,12 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
 const SESSION_CONNECT = "session:connect";
 const SESSION_PORT = "session:port";
+/** The window's sessions: the list, pushed on every change, and what the window can ask of them (step 2a). */
+const SESSIONS_LIST = "sessions:list";
+const SESSIONS_CHANGED = "sessions:changed";
+const SESSION_START = "session:start";
+const SESSION_STOP = "session:stop";
+const SESSION_RESTART = "session:restart";
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_QUEUE = "needs-you:queue";
@@ -87,7 +94,6 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let win: BrowserWindow | null = null;
-let vc: UtilityProcess | null = null;
 let quitting = false;
 /** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
 const notices = new Map<string, Notification>();
@@ -108,43 +114,41 @@ function vcPassThrough(argv: string[]): string[] {
 }
 
 /**
- * Starts vc's session host in a utilityProcess (plan 0d1) and resolves once it is ready for the window (plan 0d5a).
- * It runs on Electron's own Node, so a Finder launch needs no Node on PATH, and Electron reaps it when the app quits.
+ * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
+ * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
-function startVc(host: string, cwd: string, extra: string[]): Promise<void> {
-  if (!existsSync(host)) return Promise.reject(new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`));
-  const child = utilityProcess.fork(host, extra, {
-    cwd,
-    stdio: "pipe",
-    serviceName: "vc session",
-    env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
-  });
-  vc = child;
-  // Before the first message: the session posts its open cards as soon as it listens. Until sessions have ids of
-  // their own (plan step 2), the one session is named by its folder.
-  needsYou.watch(cwd, child);
-  child.once("spawn", () => log.info(`vc started in ${cwd} (pid ${child.pid})`));
+function sessionsFor(host: string, extra: string[]): Sessions {
+  // One writer for every session's lines, so two processes never rotate the same file.
   const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
-  if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
-  if (child.stderr) createInterface({ input: child.stderr }).on("line", (line) => vcLog.warn(line));
-  let err = "";
-  child.stderr?.on("data", (d: Buffer) => {
-    process.stderr.write(d);
-    err = (err + d.toString()).slice(-2000);
-  });
-  return new Promise((resolve, reject) => {
-    child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
-    child.on("message", (data) => {
-      if (hostMsgOf(data)?.type === "ready") resolve();
-    });
-    child.once("error", (type, location) => reject(new Error(`vc's process failed (${type} at ${location})`)));
-    child.once("exit", (code) => {
-      vc = null;
-      log.info(`vc exited (${code})`);
-      reject(new Error(err.trim() || `vc exited (${code}) before it was ready`));
-      if (!quitting) app.quit();
-    });
-  });
+  return new Sessions(
+    (cwd) => {
+      if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
+      return utilityProcess.fork(host, extra, {
+        cwd,
+        stdio: "pipe",
+        serviceName: "vc session",
+        env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
+      });
+    },
+    {
+      forked(id, child) {
+        // Before the first message: the session posts its open cards as soon as it listens.
+        needsYou.watch(id, child);
+        log.info(`session ${id} started (pid ${child.pid})`);
+        if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => vcLog.info(`session ${id}: ${l}`));
+        if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => vcLog.warn(`session ${id}: ${l}`));
+        child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
+        child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
+      },
+      changed(list) {
+        win?.webContents.send(SESSIONS_CHANGED, list);
+      },
+      died(info) {
+        const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
+        if (!quitting) dialog.showErrorBox("A session stopped", withErrorId(info.error ?? "", id));
+      },
+    },
+  );
 }
 
 /** vc's built page, from `webDist`, with the policy vc's own server would send. */
@@ -285,6 +289,12 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
   );
 }
 
+/** A session id the page sent, checked where it enters. */
+function idOf(arg: unknown): string {
+  if (typeof arg !== "string") throw new Error("A session id must be a string");
+  return arg;
+}
+
 /** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
 function serveNeedsYou(appUrl: string): void {
   const refuse = (e: IpcMainInvokeEvent, what: string) => {
@@ -306,13 +316,15 @@ function serveNeedsYou(appUrl: string): void {
 }
 
 /**
- * Gives vc's page a port to its session (plan 0d3): main keeps neither end. Each ask makes a new tab, so a reloaded
- * page asks again. Only the window's top frame on vc's origin may ask; vc's screens are frames on other ports.
+ * Gives vc's page a port to a session (plan 0d3), the first one when it names none: main keeps neither end. Each
+ * ask makes a new tab, so a reloaded page asks again.
  */
-function connectSession(appUrl: string): void {
-  ipcMain.on(SESSION_CONNECT, (e) => {
-    if (!fromPage(e, appUrl) || !vc) {
-      log.warn(`refused a session port to ${e.senderFrame?.url ?? "a frame that is gone"}`);
+function serveSessions(sessions: Sessions, first: string, appUrl: string): void {
+  ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
+    const target = id === undefined ? first : typeof id === "string" ? id : null;
+    const vc = target !== null && fromPage(e, appUrl) ? sessions.process(target) : undefined;
+    if (!vc) {
+      log.warn(`refused a port to session ${String(target)} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
       e.sender.postMessage(SESSION_PORT, null);
       return;
@@ -321,13 +333,26 @@ function connectSession(appUrl: string): void {
     vc.postMessage({ type: "tab" } satisfies MainMsg, [port1]);
     e.sender.postMessage(SESSION_PORT, null, [port2]);
   });
+  const handle = (channel: string, fn: (arg: unknown) => unknown) =>
+    ipcMain.handle(channel, (e, arg: unknown) => {
+      if (!fromPage(e, appUrl)) throw new Error(`${channel} is only for Klådler's page`);
+      return fn(arg);
+    });
+  handle(SESSIONS_LIST, () => sessions.list());
+  handle(SESSION_START, (cwd) => {
+    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
+    return sessions.start(projectFolder(cwd, app.getPath("home")));
+  });
+  handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
+  handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
 }
+
+let sessions: Sessions | null = null;
 
 app.on("before-quit", () => {
   quitting = true;
   clearNotices();
-  // kill() is SIGTERM on POSIX: vc denies open cards and closes Claude Code (src/server/cli/lifecycle.ts).
-  vc?.kill();
+  sessions?.stopAll();
 });
 
 app.on("activate", () => showWindow());
@@ -355,8 +380,9 @@ app.whenReady().then(async () => {
     const host = vcHost(root, process.env, app.isPackaged ? process.resourcesPath : null);
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
-    await startVc(host, projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), vcPassThrough(argv));
-    connectSession(PAGE_URL);
+    sessions = sessionsFor(host, vcPassThrough(argv));
+    const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()));
+    serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {

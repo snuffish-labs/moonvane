@@ -8,8 +8,16 @@ import type { KladlerBridge } from "./ipc.js";
 const { ipcRenderer } = electron;
 
 const bridge: KladlerBridge = {
-  /** The page asks main for a port to its session; the answer comes back as a window message with the port. */
-  connect: () => ipcRenderer.send("session:connect"),
+  connect: (id) => ipcRenderer.send("session:connect", id),
+  sessions(fn) {
+    const listener = (_e: unknown, list: Parameters<typeof fn>[0]) => fn(list);
+    ipcRenderer.on("sessions:changed", listener);
+    void ipcRenderer.invoke("sessions:list").then(fn);
+    return () => ipcRenderer.off("sessions:changed", listener);
+  },
+  start: (cwd) => ipcRenderer.invoke("session:start", cwd),
+  stop: (id) => ipcRenderer.invoke("session:stop", id),
+  restart: (id) => ipcRenderer.invoke("session:restart", id),
   needsYou: {
     onQueue(fn) {
       const listener = (_e: unknown, queue: Parameters<typeof fn>[0]) => fn(queue);
