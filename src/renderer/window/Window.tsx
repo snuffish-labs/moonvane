@@ -38,6 +38,10 @@ interface WindowProps {
   onReview: (open: boolean) => void;
   /** The footer's two ends: the app's state, and how many sessions run. */
   footer: [string, string];
+  /** The usage meters, between the footer's two ends. */
+  meters: ReactNode;
+  /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
+  banner: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -61,8 +65,22 @@ function keyAction(
  * the selected session beside it, and the footer.
  */
 export function Window(props: WindowProps) {
-  const { mac, sessions, waiting, selected, onSelect, onNext, onNew, onShortcuts, review, onReview, footer, children } =
-    props;
+  const {
+    mac,
+    sessions,
+    waiting,
+    selected,
+    onSelect,
+    onNext,
+    onNew,
+    onShortcuts,
+    review,
+    onReview,
+    footer,
+    meters,
+    banner,
+    children,
+  } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (opensShortcuts(e)) {
@@ -95,6 +113,7 @@ export function Window(props: WindowProps) {
           </fieldset>
         )}
       </header>
+      {banner}
       <nav className="kd-sidebar" aria-label="Sessions">
         <button
           type="button"
@@ -135,6 +154,7 @@ export function Window(props: WindowProps) {
       <main className="kd-window-main">{children}</main>
       <footer className="kd-window-footer">
         <span>{footer[0]}</span>
+        {meters}
         <span>{footer[1]}</span>
       </footer>
     </div>

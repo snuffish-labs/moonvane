@@ -28,6 +28,9 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (m.type === "ready") return { type: "ready" };
   if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
   if (m.type === "turn") return { type: "turn" };
+  if (m.type === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
+    return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
+  }
   return null;
 }
 

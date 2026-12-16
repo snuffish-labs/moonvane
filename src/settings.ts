@@ -9,9 +9,14 @@ export type Theme = (typeof THEMES)[number];
 export type Settings = {
   /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
   theme: Theme;
+  /**
+   * Folders whose project settings the user trusted for good, by the fingerprint of those settings then (core's
+   * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
+   */
+  trustedFolders: Record<string, string>;
 };
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system" };
+export const DEFAULT_SETTINGS: Settings = { theme: "system", trustedFolders: {} };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
 export async function readSettings(file: string): Promise<Settings> {
@@ -24,8 +29,8 @@ export async function readSettings(file: string): Promise<Settings> {
   }
   const data: unknown = JSON.parse(text);
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
-  const { theme = DEFAULT_SETTINGS.theme } = data as Record<string, unknown>;
-  return { theme: themeOf(theme) };
+  const { theme = DEFAULT_SETTINGS.theme, trustedFolders = {} } = data as Record<string, unknown>;
+  return { theme: themeOf(theme), trustedFolders: trustedFoldersOf(trustedFolders, file) };
 }
 
 /** Replaces the file in one step, so a crash mid-write leaves the old settings, not half a file. */
@@ -35,15 +40,35 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
   await rename(tmp, file);
 }
 
-/** One change from the Settings window, checked where it enters main. */
-export function changeOf(key: unknown, value: unknown): Partial<Settings> {
+/**
+ * One change from the Settings window, checked where it enters main against the settings now. The window can forget
+ * a trusted folder but never add one.
+ */
+export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
   if (key === "theme") return { theme: themeOf(value) };
+  if (key === "forgetFolder") {
+    if (typeof value !== "string" || !(value in now.trustedFolders)) {
+      throw new Error(`${String(value)} is not a remembered folder`);
+    }
+    const { [value]: _forgotten, ...rest } = now.trustedFolders;
+    return { trustedFolders: rest };
+  }
   throw new Error(`There is no setting "${String(key)}"`);
 }
 
 /** Electron's `nativeTheme.themeSource` for a theme: it sets `prefers-color-scheme` in every window and frame. */
 export function themeSource(theme: Theme): "system" | "dark" | "light" {
   return theme === "mocha" ? "dark" : theme === "latte" ? "light" : "system";
+}
+
+function trustedFoldersOf(value: unknown, file: string): Record<string, string> {
+  const ok =
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((v) => typeof v === "string");
+  if (!ok) throw new Error(`${file}: "trustedFolders" is not a map of folder to fingerprint`);
+  return value as Record<string, string>;
 }
 
 function themeOf(value: unknown): Theme {

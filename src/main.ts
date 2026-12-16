@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { release } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import type { MainMsg } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -31,6 +33,8 @@ import {
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import { diagnostics } from "./diagnostics.js";
+import { hunkOf } from "./diff.js";
 import type { SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -91,6 +95,7 @@ const SESSION_RESTART = "session:restart";
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const REVIEW_REVERT = "review:revert";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -167,7 +172,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         cwd,
         stdio: "pipe",
         serviceName: "vc session",
-        env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
+        env: {
+          ...process.env,
+          KLADLER_PAGE_ORIGIN: PAGE_ORIGIN,
+          KLADLER_LIVE_KEY: liveKey,
+          KLADLER_TRUSTED: JSON.stringify(settings.trustedFolders),
+        },
       });
     },
     {
@@ -175,7 +185,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
         child.on("message", (data) => {
-          if (hostMsgOf(data)?.type === "turn") void reviews.turnStarted(id);
+          const msg = hostMsgOf(data);
+          if (msg?.type === "turn") void reviews.turnStarted(id);
+          if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
         });
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
@@ -398,6 +410,12 @@ function serveReview(appUrl: string): void {
       throw new Error("Klådler got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
   });
+  ipcMain.handle(REVIEW_REVERT, (e, sessionId: unknown, path: unknown, hunk: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_REVERT} is only for Klådler's page`);
+    if (typeof sessionId !== "string" || typeof path !== "string")
+      throw new Error("Klådler got a revert request it can't read.");
+    return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
 }
 
 /** A session id the page sent, checked where it enters. */
@@ -479,6 +497,27 @@ app.on("before-quit", () => {
 app.on("activate", () => showWindow());
 app.on("window-all-closed", () => app.quit());
 
+/** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
+async function copyDiagnostics(): Promise<void> {
+  const versions = {
+    app: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    os: `${process.platform} ${process.arch} ${release()}`,
+  };
+  try {
+    const mainLog = await readFile(log.path, "utf8");
+    clipboard.writeText(diagnostics(versions, sessions?.list() ?? [], app.getPath("logs"), mainLog));
+  } catch (err) {
+    const id = log.error("copying diagnostics", err);
+    dialog.showErrorBox(
+      "Klådler could not copy diagnostics",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  }
+}
+
 let settings: Settings = DEFAULT_SETTINGS;
 let settingsWin: BrowserWindow | null = null;
 const settingsFile = () => join(app.getPath("userData"), "settings.json");
@@ -545,6 +584,40 @@ function fromSettings(e: IpcMainInvokeEvent): boolean {
   );
 }
 
+// One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
+let settingsQueue = Promise.resolve();
+function inTurn(work: () => Promise<void>): Promise<void> {
+  const done = settingsQueue.then(work);
+  // The caller gets the failure through `done`; the queue only needs to go on.
+  settingsQueue = done.catch(() => undefined);
+  return done;
+}
+
+/** Writes Klådler's settings with `change`, and applies the theme. Call it in `inTurn`. */
+async function saveSettings(change: Partial<Settings>): Promise<void> {
+  const next = { ...settings, ...change };
+  await writeSettings(settingsFile(), next);
+  settings = next;
+  nativeTheme.themeSource = themeSource(settings.theme);
+}
+
+/** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
+function rememberTrust(cwd: string, fingerprint: string): void {
+  inTurn(async () => {
+    await saveSettings({ trustedFolders: { ...settings.trustedFolders, [cwd]: fingerprint } });
+    await pushSettings();
+  }).catch((err: unknown) => {
+    const id = log.error(`remembering trust in ${cwd}`, err);
+    dialog.showErrorBox(
+      "Klådler could not remember this folder",
+      withErrorId(
+        `It trusts it this time, and asks again next time. ${err instanceof Error ? err.message : String(err)}`,
+        id,
+      ),
+    );
+  });
+}
+
 /** Claude Code's user settings, which its Sessions and Permissions rows read and write (plan M2, S2). */
 const claudeSettingsFile = () => join(app.getPath("home"), ".claude", "settings.json");
 
@@ -566,25 +639,15 @@ function serveSettings(): void {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
     return settingsSnapshot();
   });
-  // One change at a time: two quick picks would otherwise write the same temporary file at once.
-  let queue = Promise.resolve();
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
-    const change = claude ? null : changeOf(key, value);
-    const done = queue.then(async () => {
+    return inTurn(async () => {
+      // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
-      else {
-        const next = { ...settings, ...change };
-        await writeSettings(settingsFile(), next);
-        settings = next;
-        nativeTheme.themeSource = themeSource(settings.theme);
-      }
+      else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
-    // The window gets the failure through `done`; the queue only needs to go on.
-    queue = done.catch(() => undefined);
-    return done;
   });
 }
 
@@ -630,7 +693,13 @@ function setMenu(): void {
         ],
       },
       { role: "windowMenu" },
-      { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
+      {
+        role: "help",
+        submenu: [
+          { label: "Reveal logs", click: () => shell.showItemInFolder(log.path) },
+          { label: "Copy diagnostics", click: () => void copyDiagnostics() },
+        ],
+      },
     ]),
   );
 }

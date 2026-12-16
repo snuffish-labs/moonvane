@@ -8,14 +8,27 @@ import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 afterEach(cleanup);
 
 const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["Bash(rm -rf:*)"] };
-const snapshot: SettingsSnapshot = { theme: "system", claude: { model: null, defaultMode: "plan", rules } };
+const snapshot: SettingsSnapshot = {
+  theme: "system",
+  trustedFolders: {},
+  claude: { model: null, defaultMode: "plan", rules },
+};
 
 function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
   onRemoveRule = vi.fn(async () => undefined),
+  onForgetFolder = vi.fn(async () => undefined),
 ) {
-  render(<SettingsView settings={settings} onChange={onChange} onRemoveRule={onRemoveRule} mac />);
+  render(
+    <SettingsView
+      settings={settings}
+      onChange={onChange}
+      onRemoveRule={onRemoveRule}
+      onForgetFolder={onForgetFolder}
+      mac
+    />,
+  );
   return onChange;
 }
 
@@ -63,12 +76,16 @@ describe("the Settings window", () => {
   });
 
   it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
-    view(vi.fn(), { theme: "system", claude: { model: "claude-opus-5-5", defaultMode: null, rules } });
+    view(vi.fn(), {
+      theme: "system",
+      trustedFolders: {},
+      claude: { model: "claude-opus-5-5", defaultMode: null, rules },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
     expect(checked("Opus")).toEqual([false]);
     cleanup();
-    view(vi.fn(), { theme: "system", claude: { error: "Unexpected end of JSON input" } });
+    view(vi.fn(), { theme: "system", trustedFolders: {}, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();
@@ -82,6 +99,19 @@ describe("the Settings window", () => {
     expect(screen.getByText("No rule asks every time.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Bash(rm -rf:*)" }));
     await waitFor(() => expect(onRemoveRule).toHaveBeenCalledWith("deny", "Bash(rm -rf:*)"));
+  });
+
+  it("lists the folders the trust card remembered, and forgets one", async () => {
+    const onForgetFolder = vi.fn(async () => undefined);
+    view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } }, vi.fn(), onForgetFolder);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getAllByText(/^\/work\//).map((e) => e.textContent)).toEqual(["/work/api", "/work/shop"]);
+    fireEvent.click(screen.getByRole("button", { name: "Forget /work/shop" }));
+    await waitFor(() => expect(onForgetFolder).toHaveBeenCalledWith("/work/shop"));
+    cleanup();
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getByText("No folder is remembered. The trust card can remember one.")).toBeTruthy();
   });
 
   it("finds a rule by its text in the search", () => {
