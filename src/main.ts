@@ -10,7 +10,7 @@ import { release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -123,6 +123,7 @@ const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
+const HISTORY_PREVIEW = "history:preview";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
@@ -743,6 +744,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
       throw new Error("A history search is a query and the session ids to look in");
     }
     return searchHistory(query, ids);
+  });
+  // Core checks it is a session id before reading anything.
+  handle(HISTORY_PREVIEW, (id) => {
+    if (typeof id !== "string") throw new Error("A past session's id must be a string");
+    return historyPreview(id);
   });
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);

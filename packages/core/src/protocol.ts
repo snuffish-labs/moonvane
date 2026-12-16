@@ -199,6 +199,12 @@ export type StoredSession = {
 /** A folder Claude Code worked in: its path, its last part as the name, and when it was last used (ms). */
 export type RecentFolder = { path: string; name: string; lastUsed: number };
 
+/** One message of a past session's preview, as plain text. */
+export type PreviewLine = { role: "user" | "assistant"; text: string };
+
+/** History's preview of a past session: the message it started with, and the last ones after it. */
+export type SessionPreview = { first: string | null; recent: PreviewLine[] };
+
 /** A past session whose conversation mentions the searched words, with the words in context. */
 export type SessionMatch = { sessionId: string; snippet: string };
 

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   findInTranscript,
   historyMessages,
+  historyPreview,
   listHistory,
   recentFolders,
   searchHistory,
@@ -104,6 +105,45 @@ describe("history.ts", () => {
     const read = vi.fn(async () => []);
     await expect(historyMessages("../../etc/passwd", read)).rejects.toThrow("not a session id");
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("history.ts historyPreview", () => {
+  it("gives the message a session started with and its last few text messages after it, cut short", async () => {
+    const long = "x".repeat(500);
+    const read = vi.fn(async () => [
+      msg("user", "u1", "Fix the build"),
+      msg("assistant", "a1", [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "npm run build" } }]),
+      msg("user", "r1", [{ type: "tool_result", tool_use_id: "t1", content: [{ type: "text", text: "ok" }] }]),
+      ...["2", "3", "4", "5"].flatMap((n) => [
+        msg("user", `u${n}`, `ask ${n}`),
+        msg("assistant", `a${n}`, [{ type: "text", text: `reply ${n}` }]),
+      ]),
+      msg("assistant", "a6", [{ type: "text", text: long }]),
+    ]);
+    const preview = await historyPreview(ID, read);
+    expect(preview.first).toBe("Fix the build");
+    // Tool calls have no words, so the turn that only ran a tool is left out.
+    expect(preview.recent.map((l) => `${l.role}: ${l.text.slice(0, 7)}`)).toEqual([
+      "user: ask 3",
+      "assistant: reply 3",
+      "user: ask 4",
+      "assistant: reply 4",
+      "user: ask 5",
+      // Claude's two entries in a row are one message, as in the chat.
+      "assistant: reply 5",
+    ]);
+    expect(preview.recent.at(-1)?.text).toHaveLength(400);
+    expect(preview.recent.at(-1)?.text.endsWith("…")).toBe(true);
+  });
+
+  it("has no first message when the stored session starts with Claude's, and refuses anything but a session id", async () => {
+    const read = vi.fn(async () => [msg("assistant", "a1", [{ type: "text", text: "Summary of earlier work" }])]);
+    expect(await historyPreview(ID, read)).toEqual({
+      first: null,
+      recent: [{ role: "assistant", text: "Summary of earlier work" }],
+    });
+    await expect(historyPreview("../x", read)).rejects.toThrow("not a session id");
   });
 });
 

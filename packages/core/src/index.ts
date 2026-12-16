@@ -32,6 +32,7 @@ export { folderSettings, trustFingerprint } from "./folder-settings.js";
 export {
   findInTranscript,
   historyMessages,
+  historyPreview,
   type ListFn,
   listHistory,
   type MessagesFn,
