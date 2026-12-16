@@ -32,6 +32,8 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
       onReset={vi.fn()}
       onCompact={vi.fn()}
       onRename={vi.fn()}
+      done={false}
+      onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
       onRunPlan={vi.fn()}
@@ -108,6 +110,8 @@ describe("the session menu", () => {
       onReset,
       onCompact,
       onRename: vi.fn(),
+      done: false,
+      onMarkDone: vi.fn(),
       onArchive: vi.fn(),
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
@@ -134,6 +138,8 @@ describe("the session menu", () => {
       onReset: vi.fn(),
       onCompact: vi.fn(),
       onRename,
+      done: false,
+      onMarkDone: vi.fn(),
       onArchive,
       onHandOff,
       onRunPlan,
@@ -158,6 +164,36 @@ describe("the session menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run as phases…" }));
     expect(screen.queryByRole("button", { name: "Run as phases…" })).toBeNull();
     expect([onRename, onArchive, onHandOff, onRunPlan].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("marks the session done, or not done once it is, with its key, closing first", () => {
+    const onMarkDone = vi.fn();
+    const props = {
+      mac: true,
+      settings,
+      current: null,
+      context: null,
+      live: true,
+      change: vi.fn(),
+      onReset: vi.fn(),
+      onCompact: vi.fn(),
+      onRename: vi.fn(),
+      onMarkDone,
+      onArchive: vi.fn(),
+      onHandOff: vi.fn(),
+      onRunPlan: vi.fn(),
+    };
+    const { rerender } = render(<SessionMenu {...props} done={false} />);
+    const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
+    fireEvent.click(trigger);
+    const mark = screen.getByRole("button", { name: /^Mark done/ });
+    expect(mark.textContent).toBe("Mark done⌘D");
+    fireEvent.click(mark);
+    expect(screen.queryByRole("button", { name: /^Mark done/ })).toBeNull();
+    rerender(<SessionMenu {...props} done />);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: /^Mark not done/ }));
+    expect(onMarkDone).toHaveBeenCalledTimes(2);
   });
 
   it("can't change a session that isn't running, and says so", () => {

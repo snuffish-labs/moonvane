@@ -66,7 +66,8 @@ const sessions: SessionInfo[] = [
   { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
   { title: "Account header", cwd: "/Users/me/work/shop-web" },
   { title: "Dock icon states", cwd: "/Users/me/Projects/kladler" },
-  { title: "Docs screenshots", cwd: "/Users/me/Projects/visual-companion" },
+  // Its done ring: the board's "Done, unseen" row, the nearest a session marked done comes to it.
+  { title: "Docs screenshots", cwd: "/Users/me/Projects/visual-companion", done: true as const },
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 

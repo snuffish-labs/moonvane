@@ -498,6 +498,7 @@ function WindowSample() {
         onShortcuts={() => undefined}
         onPalette={() => undefined}
         onRename={() => undefined}
+        onMarkDone={() => undefined}
         onArchive={() => undefined}
         onHandOff={() => undefined}
         selected={selected}
@@ -662,6 +663,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onReset={() => undefined}
           onCompact={() => undefined}
           onRename={() => undefined}
+          done={false}
+          onMarkDone={() => undefined}
           onArchive={() => undefined}
           onHandOff={() => undefined}
           onRunPlan={() => undefined}

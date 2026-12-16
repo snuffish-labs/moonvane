@@ -198,6 +198,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
+const SESSION_DONE = "session:done";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
@@ -1161,6 +1162,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const { id, title } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof title !== "string") throw new Error("A session's name must be a string");
     sessions.rename(idOf(id), title);
+  });
+  handle(SESSION_DONE, (arg) => {
+    const { id, done } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof done !== "boolean") throw new Error("Mark done takes whether the session is done");
+    sessions.markDone(idOf(id), done);
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {

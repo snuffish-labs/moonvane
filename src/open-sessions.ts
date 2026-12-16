@@ -18,6 +18,8 @@ export type OpenSession = {
   title: string | null;
   /** The handoff it started from (plan M4, HO1d); null for any other start. */
   handoff: HandoffLink | null;
+  /** The user marked its work finished (Mark done). */
+  done: boolean;
 };
 
 /** The saved list; none when the file isn't there yet. Throws on a file that isn't a list of sessions. */
@@ -41,6 +43,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     model = null,
     title = null,
     handoff = null,
+    done = false,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -48,8 +51,10 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   }
   // Files written before Rename have no title.
   if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
+  // Files written before Mark done have no done.
+  if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
   // Files written before the New session sheet's model picker have no model.
-  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title, handoff: linkOf(handoff, file) };
+  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title, handoff: linkOf(handoff, file), done };
 }
 
 /** A session's handoff link; files written before handoffs (HO1d) have none. */
