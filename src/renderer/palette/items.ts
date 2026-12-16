@@ -35,13 +35,23 @@ export function findItems(items: readonly PaletteItem[], query: string): Palette
 }
 
 /** The palette's tabs: everything, or one group. Tab and ⇧Tab step through them. */
-export const PALETTE_TABS = ["All", ...PALETTE_GROUPS] as const;
+const PALETTE_TABS = ["All", ...PALETTE_GROUPS] as const;
 export type PaletteTab = (typeof PALETTE_TABS)[number];
 
-/** The tab after `tab`, or before it with `back`, wrapping round. */
-export function nextTab(tab: PaletteTab, back: boolean): PaletteTab {
-  const at = PALETTE_TABS.indexOf(tab) + (back ? -1 : 1);
-  return PALETTE_TABS[(at + PALETTE_TABS.length) % PALETTE_TABS.length] ?? "All";
+/**
+ * The tabs the palette offers for `found` (already searched): every tab until something is typed, then All and each
+ * group with a match, with how many matches each lists.
+ */
+export function paletteTabs(found: readonly PaletteItem[], query: string): { tab: PaletteTab; count: number | null }[] {
+  if (!query.trim()) return PALETTE_TABS.map((tab) => ({ tab, count: null }));
+  const groups = PALETTE_GROUPS.map((tab) => ({ tab, count: found.filter((item) => item.group === tab).length }));
+  return [{ tab: "All", count: found.length }, ...groups.filter((g) => g.count > 0)];
+}
+
+/** The tab after `tab` in `tabs`, or before it with `back`, wrapping round. */
+export function nextTab(tabs: readonly PaletteTab[], tab: PaletteTab, back: boolean): PaletteTab {
+  const at = tabs.indexOf(tab) + (back ? -1 : 1);
+  return tabs[(at + tabs.length) % tabs.length] ?? "All";
 }
 
 /** How many of each group All lists before anything is typed: the newest, so the list stays short. */

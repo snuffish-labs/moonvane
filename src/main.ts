@@ -175,6 +175,7 @@ const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
 const FEEDBACK_SEND = "feedback:send";
+const FEEDBACK_ASK = "feedback:ask";
 const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
@@ -808,6 +809,11 @@ async function versionText(): Promise<string> {
 }
 
 function serveFeedback(appUrl: string): void {
+  // Space f (decision 0016) asks from the page what Help › Send feedback… does from the menu.
+  ipcMain.on(FEEDBACK_ASK, (e) => {
+    if (fromPage(e, appUrl)) return void openFeedback();
+    log.warn(`refused ${FEEDBACK_ASK} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
   ipcMain.handle(FEEDBACK_SEND, async (e, value: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${FEEDBACK_SEND} is only for Klådler's page`);
     const report = parseReport(value);

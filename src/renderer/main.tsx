@@ -502,6 +502,8 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
+      onSettings={() => void openSettings()}
+      onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
       onArchive={onArchive}
       notice={notice ?? connection(shown)}

@@ -71,6 +71,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
+        { keys: "Space", name: "Show the keys that can follow, at the view's foot" },
       ],
     },
     {
@@ -108,6 +109,61 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "↵", true), name: "Request changes" },
       ],
     },
+    {
+      title: "After Space",
+      rows: leaderGroups(mac, true).flatMap((g) => g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name }))),
+    },
+  ];
+}
+
+/** One key the panel lists: the key after Space, what it does, and the ⌘ key that does the same, if any. */
+export interface LeaderRow {
+  key: string;
+  name: string;
+  also: string;
+  /** Acts on the shown session, so it does nothing while none is shown. */
+  off: boolean;
+}
+
+export interface LeaderGroup {
+  title: string;
+  rows: LeaderRow[];
+}
+
+/** The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. */
+export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
+  const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
+  return [
+    {
+      title: "Go to",
+      rows: [
+        row("n", "Needs you", modKey(mac, "0")),
+        row("j", "Next card that waits", modKey(mac, "J")),
+        row("p", "Pull requests", modKey(mac, "P", true)),
+        row("y", "History", modKey(mac, "Y")),
+        row("o", "Home", modKey(mac, "N", true)),
+        row("1–9", "Session 1 to 9", modKey(mac, "1–9")),
+      ],
+    },
+    {
+      title: "Session",
+      rows: [
+        row("s", "Start a session", modKey(mac, "N")),
+        row("r", "Review or the session", modKey(mac, "R", true), !session),
+        row("a", "Subagents", modKey(mac, "A", true), !session),
+        row("m", "Message box", modKey(mac, "L"), !session),
+      ],
+    },
+    {
+      title: "Window",
+      rows: [
+        row("h", "Focus the pane on the left"),
+        row("l", "Focus the pane on the right"),
+        row("t", "Light or dark"),
+        row(",", "Settings", modKey(mac, ",")),
+      ],
+    },
+    { title: "More", rows: [row("f", "Send feedback", modKey(mac, "F", true)), row("?", "Every key")] },
   ];
 }
 

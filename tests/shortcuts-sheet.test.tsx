@@ -33,6 +33,7 @@ describe("the shortcuts sheet", () => {
       "Needs you",
       "Session",
       "Screen and changes",
+      "After Space",
     ]);
     expect(rowsOf("Everywhere")).toContain("Start a session ⌘N");
     expect(rowsOf("Session")).toContain("Focus the message box ⌘L");
@@ -40,6 +41,7 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Screen and changes")).toEqual(
       expect.arrayContaining(["Show or hide the Live pane L", "Mark the file viewed V"]),
     );
+    expect(rowsOf("After Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
   });
 
   it("names Ctrl off a Mac", () => {
