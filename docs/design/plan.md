@@ -477,7 +477,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   starts as a fresh session with the handoff as its first message. A plan strip and a context meter
   (`getContextUsage()`) suggest when to hand off; the chain shows as one sidebar row and in History, and "Ask phase N"
   resumes an earlier session as a fork. Slices if planned: H1 hand off by hand, H2 plans and phases, H3 the chain,
-  H4 hands off on its own. Open: where handoffs are saved, and whether the next phase waits for you.
+  H4 hands off on its own. Snuffish decided (2026-12-16): handoffs are saved in the repo but git-ignored, and by
+  default the next phase starts on its own, showing the handoff at the top with Stop and Edit.
 
 ## Open questions
 
