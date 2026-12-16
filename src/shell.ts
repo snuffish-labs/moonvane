@@ -67,6 +67,14 @@ export const PAGE_URL = `${PAGE_ORIGIN}/`;
 const SETTINGS_PATH = "/settings.html";
 /** The Settings window's page (plan M2), a second entry of the same build. */
 export const SETTINGS_URL = `${PAGE_ORIGIN}${SETTINGS_PATH}`;
+const PANEL_PATH = "/panel.html";
+/** The menu-bar answer panel's page (plan M2, N3b2), a third entry. */
+export const PANEL_URL = `${PAGE_ORIGIN}${PANEL_PATH}`;
+const PAGES: Record<string, string> = {
+  "/": "index.html",
+  [SETTINGS_PATH]: "settings.html",
+  [PANEL_PATH]: "panel.html",
+};
 
 /**
  * The page's policy, as vc's own server sends it, but its frames are any loopback port: vc's screens and the Live
@@ -97,7 +105,7 @@ export function pageFile(webDist: string, url: string): { path: string; type: st
   }
   if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
   const [, name] = /^\/assets\/(\w[\w.-]*)$/.exec(u.pathname) ?? [];
-  const page = u.pathname === "/" ? "index.html" : u.pathname === SETTINGS_PATH ? "settings.html" : null;
+  const page = PAGES[u.pathname] ?? null;
   const path = page ? join(webDist, page) : name ? join(webDist, "assets", name) : null;
   const type = path ? PAGE_TYPES[extname(path)] : undefined;
   return path && type ? { path, type } : null;

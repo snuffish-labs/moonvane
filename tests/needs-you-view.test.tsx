@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
-import type { Card, CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
-import { NeedsYou, shownCard, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
+import {
+  type Filter,
+  fits,
+  landingCard,
+  nextCard,
+  shownCard,
+  summaryOf,
+  NeedsYou as View,
+} from "../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../src/renderer/needs-you/outbox.js";
 
 afterEach(cleanup);
@@ -22,7 +31,21 @@ const approval: Waiting = {
   sessionId: "2",
   card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
 };
+const question: Waiting = {
+  sessionId: "3",
+  card: {
+    id: "q",
+    kind: "question",
+    questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+  },
+};
 const name = (id: string) => `session ${id}`;
+
+/** Needs you with the filter held as the window holds it. */
+function NeedsYou(props: Omit<Parameters<typeof View>[0], "filter" | "onFilter">) {
+  const [filter, setFilter] = useState<Filter>("all");
+  return <View {...props} filter={filter} onFilter={setFilter} />;
+}
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
   const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
@@ -37,7 +60,7 @@ describe("Needs you", () => {
     expect(screen.queryByRole("region", { name: "Approve Bash?" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ }));
     expect(onOpen).toHaveBeenCalledWith("a");
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
     expect(onOpen).toHaveBeenLastCalledWith("a");
   });
 
@@ -65,10 +88,49 @@ describe("Needs you", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  it("narrows the cards with the filter chips, each with its count", () => {
+    const { onOpen } = view([trust, question, approval]);
+    expect(screen.getByRole("radio", { name: "All 3" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 1" }));
+    expect(screen.getByText("Which page first?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Approve Bash/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Approvals 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("a");
+  });
+
+  it("focuses the filter chips on /", () => {
+    view([approval]);
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "All 1" }));
+  });
+
+  it("says when the filter hides every card", () => {
+    view([approval]);
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 0" }));
+    expect(screen.getByText("Nothing here. 1 waiting under All.")).toBeTruthy();
+  });
+
+  it("opens the next card on J, the previous on K, and skips round on S, but not while typing", () => {
+    const onOpen = vi.fn();
+    const props = { onOpen, answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "k" });
+    fireEvent.keyDown(window, { key: "s" });
+    const field = document.body.appendChild(document.createElement("input"));
+    fireEvent.keyDown(field, { key: "k" });
+    // A focused option takes no text, so its keys are still shortcuts.
+    const option = document.body.appendChild(Object.assign(document.createElement("input"), { type: "radio" }));
+    fireEvent.keyDown(option, { key: "s" });
+    expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
+  });
+
   it("says when nothing waits", () => {
     view([]);
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
@@ -78,13 +140,32 @@ describe("Needs you", () => {
     expect(shownCard([], null)).toBeUndefined();
   });
 
+  it("⌘J walks the cards the filter shows, or every waiting card when it shows none", () => {
+    const queue = [trust, question, approval];
+    expect(nextCard(queue, "approvals", null, true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "t", true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "a", true)?.card.id).toBe("t");
+    // Outside Needs you nothing is shown there, so ⌘J opens the oldest that fits.
+    expect(nextCard(queue, "approvals", "t", false)?.card.id).toBe("t");
+    expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("t");
+    expect(nextCard([], "all", null, true)).toBeUndefined();
+  });
+
+  it("⌥⌘J lands on the card open in Needs you, else the oldest the filter shows", () => {
+    const queue = [trust, question, approval];
+    expect(landingCard(queue, "all", "a")?.card.id).toBe("a");
+    expect(landingCard(queue, "all", null)?.card.id).toBe("t");
+    expect(landingCard(queue, "questions", "a")?.card.id).toBe("q");
+    expect(landingCard([trust], "questions", null)?.card.id).toBe("t");
+  });
+
+  it("counts a trust prompt as an approval", () => {
+    expect([trust, question, approval].map((w) => fits(w.card, "approvals"))).toEqual([true, false, true]);
+    expect(fits(question.card, "all")).toBe(true);
+  });
+
   it("folds a card to what it asks", () => {
-    const question: Card = {
-      id: "q",
-      kind: "question",
-      questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
-    };
-    expect([trust.card, approval.card, question].map(summaryOf)).toEqual([
+    expect([trust.card, approval.card, question.card].map(summaryOf)).toEqual([
       "Load this folder's settings?",
       "Approve Bash?",
       "Which page first?",

@@ -38,9 +38,14 @@ export function shortPath(cwd: string): string {
   return cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
-/** The folder's own name, which names the session until sessions can be renamed. */
+/** The folder's own name, which names a session the user hasn't renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
+}
+
+/** A session's name: the one the user gave it, else its folder's. */
+export function nameOf(info: Pick<SessionInfo, "cwd" | "title">): string {
+  return info.title ?? folderName(info.cwd);
 }
 
 /** A session's row from main's view of its process and, once it runs, its own state. */

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { SubagentInfo } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +8,25 @@ import "./setup-ui-sdk.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
+
+const agent: SubagentInfo = {
+  id: "task1",
+  toolUseId: null,
+  parentId: null,
+  description: "Find auth code",
+  agentType: "Explore",
+  prompt: null,
+  status: "running",
+  background: false,
+  startedAt: Date.now(),
+  endedAt: null,
+  tokens: null,
+  toolUses: 0,
+  summary: null,
+  result: null,
+  steps: [],
+  droppedSteps: 0,
+};
 
 function column(props: Partial<ChatSlotProps> = {}) {
   const handlers = {
@@ -40,7 +61,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
           questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
         },
       ]}
-      subagents={<p>Two subagents</p>}
+      subagents={{ list: [agent], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
       {...handlers}
       {...props}
     />,
@@ -63,7 +84,7 @@ describe("ChatColumn", () => {
       "Map this folder",
       "Load this folder's settings?",
       "Which page first?",
-      "Two subagents",
+      "1 agent running",
     ]) {
       expect(screen.getByText(text)).toBeTruthy();
     }

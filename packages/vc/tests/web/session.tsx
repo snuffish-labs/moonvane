@@ -28,7 +28,7 @@ export function testSession(): Session {
 }
 
 /**
- * A stand-in for Klådler's chat column: it draws only the drawer's header and vc's subagents, and keeps the
+ * A stand-in for Klådler's chat column: it draws only the drawer's header, and keeps the
  * props vc's view last handed it, for `chatProps()`. Klådler's own tests cover the column itself.
  */
 export const testChat: ChatSlot = (props) => {
@@ -36,7 +36,6 @@ export const testChat: ChatSlot = (props) => {
   return (
     <>
       {props.header}
-      {props.subagents}
     </>
   );
 };

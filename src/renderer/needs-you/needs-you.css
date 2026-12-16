@@ -73,3 +73,7 @@
 .kd-needs-sent:hover {
   background: var(--surface-raised);
 }
+.kd-needs-count {
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}

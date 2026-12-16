@@ -152,7 +152,9 @@ describe("Sessions", () => {
     forked[0]?.emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
     expect(lists.length).toBe(seen + 1);
     await sessions.stop("2");
-    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan" }]);
+    expect(sessions.open()).toEqual([
+      { cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", title: null },
+    ]);
   });
 
   it("starts a session that goes on with a Claude Code session", async () => {
@@ -202,9 +204,62 @@ describe("Sessions", () => {
     ]);
   });
 
+  it("names a session, keeps the name across restarts and launches, and gives the folder's back for a blank one", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null, null, "Fix the login");
+    last().ready();
+    await started;
+    expect(sessions.list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
+    sessions.rename("1", "  Payments  ");
+    expect(lists.at(-1)).toMatchObject([{ title: "Payments" }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
+    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: null, mode: null, title: "Payments" }]);
+    sessions.rename("1", " ");
+    expect(sessions.list()[0]).not.toHaveProperty("title");
+    expect(sessions.open()).toMatchObject([{ title: null }]);
+  });
+
+  it("archives a session: its process ends and it leaves the list and the sessions a launch brings back", async () => {
+    const { sessions, forked, died, lists } = setup();
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
+    for (const p of forked) p.ready();
+    await Promise.all([a, b]);
+    await sessions.archive("1");
+    expect(forked[0]?.killed).toBe(true);
+    expect(died).toEqual([]);
+    expect(lists.at(-1)).toMatchObject([{ id: "2" }]);
+    expect(sessions.list()).toHaveLength(1);
+    expect(sessions.open()).toMatchObject([{ cwd: "/work/b" }]);
+  });
+
+  it("archives a session while it restarts or starts, leaving no process behind and saying why the start ended", async () => {
+    const { sessions, forked, last } = setup();
+    const a = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await a;
+    const restarted = sessions.restart("1");
+    const archived = sessions.archive("1");
+    await archived;
+    // Whichever of the two goes on first after the exit, the restart ends and its process with it.
+    await expect(restarted).rejects.toThrow(/Session 1 was (archived|stopped before it was ready)/);
+    expect(forked.every((p) => p.killed)).toBe(true);
+    const b = sessions.start("/work/b", null);
+    await sessions.archive("2");
+    await expect(b).rejects.toThrow("Session 2 was stopped before it was ready");
+    expect(last().killed).toBe(true);
+    expect(sessions.list()).toEqual([]);
+  });
+
   it("errors on a session it doesn't know", async () => {
     const { sessions } = setup();
     expect(() => sessions.stop("9")).toThrow("No session 9");
     await expect(sessions.restart("9")).rejects.toThrow("No session 9");
+    expect(() => sessions.rename("9", "x")).toThrow("No session 9");
+    await expect(sessions.archive("9")).rejects.toThrow("No session 9");
   });
 });

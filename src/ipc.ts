@@ -23,6 +23,13 @@ export type NeedsYouBridge = {
   hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
+  /**
+   * Calls `fn` once main has brought the window forward from another app: on ⌥⌘J (`null`), or to open one card (from
+   * the menu bar, or a notification that can't answer). Returns its unsubscribe.
+   */
+  onJump(fn: (cardId: string | null) => void): () => void;
+  /** From the menu-bar panel: brings the window forward on Needs you, open on `cardId` when given. */
+  open(cardId: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
 };
@@ -84,12 +91,21 @@ export type KladlerBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
+  /** Names a session (⌘R); a blank name names it after its folder again. Main keeps the name across launches. */
+  rename(id: string, title: string): Promise<void>;
+  /** Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. */
+  archive(id: string): Promise<void>;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
   /** Opens the Settings window, or brings it forward (the palette's Open Settings). */
   openSettings(): Promise<void>;
+  /**
+   * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
+   * sets one: what the session menu's Reset goes back to.
+   */
+  claudeDefaultMode(cwd: string): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

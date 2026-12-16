@@ -1,0 +1,200 @@
+// The session menu (plan M2, docs/design/README.md "Session menu"): the shown session's model, effort and mode, from
+// the title bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
+// refused change snaps back.
+
+import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { useState } from "react";
+import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
+import { Button } from "../../ui/components/Button.js";
+import { modKey } from "../keys.js";
+
+const MODE_NAMES: Record<string, string> = {
+  default: "Ask",
+  acceptEdits: "Accept edits",
+  plan: "Plan",
+  auto: "Auto",
+};
+
+/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
+const OWN_MODE = "Your default mode";
+
+/** What a mode changes about the approvals the user sees. */
+const MODE_NOTES: Record<string, string> = {
+  default: "Claude asks before each tool.",
+  acceptEdits: "File edits run without an approval. Other tools still ask.",
+  plan: "Claude plans and doesn't change files.",
+  auto: "A classifier approves most tools. Only risky ones still ask.",
+};
+
+/** RadioGroup values are strings, so "the session's default" is the empty string there. */
+const DEFAULT = "";
+
+/**
+ * The model's row in the session's list: the one picked; under Default, the list's Default row or the model running
+ * (`current`). As vc's SettingsController finds it, so the menu offers what the session takes.
+ */
+function modelRow(s: SessionSettings, current: string | null) {
+  if (s.model !== null) return s.models.find((m) => m.value === s.model);
+  return (
+    s.models.find((m) => m.value === "default") ??
+    s.models.find((m) => current !== null && (m.value === current || m.resolvedModel === current))
+  );
+}
+
+/** The efforts the session takes now: its model's, else any model's. */
+function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
+  const row = modelRow(s, current);
+  if (row) return row.efforts;
+  return EFFORT_LEVELS.filter((e) => s.models.some((m) => m.efforts.includes(e)));
+}
+
+/** The trigger's words: `Opus 5.5 · high · Ask`. */
+export function menuLabel(s: SessionSettings, current: string | null): string {
+  const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
+  const mode = s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
+  return [model, s.effort, mode].filter(Boolean).join(" · ");
+}
+
+/**
+ * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
+ * mode Klådler doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ */
+export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
+  const msgs: SettingMsg[] = [
+    { type: "set-model", model: null },
+    { type: "set-effort", effort: null },
+  ];
+  const mode = defaultMode ?? "default";
+  if (!PERMISSION_MODES.some((m) => m === mode)) return { msgs, kept: mode };
+  return { msgs: [...msgs, { type: "set-mode", mode }], kept: null };
+}
+
+/** One row of choices, segmented. */
+function Choice(props: {
+  name: string;
+  /** A column for a list whose names can be long, such as the models. */
+  column?: boolean;
+  value: string;
+  options: { value: string; label: string }[];
+  disabled: boolean;
+  onPick: (value: string) => void;
+}) {
+  const { name, value, options, disabled, onPick, column = false } = props;
+  const id = `kd-session-menu-${name.toLowerCase()}`;
+  return (
+    <div className="kd-session-menu-row">
+      <span id={id} className="kd-session-menu-name">
+        {name}
+      </span>
+      <RadioGroup
+        className="kd-segmented kd-session-menu-choices"
+        data-column={column || undefined}
+        aria-labelledby={id}
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => onPick(String(v))}
+      >
+        {options.map((o) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={o.value} className="kd-segment">
+            <Radio value={o.value} className="kd-sr-only" />
+            {o.label}
+          </label>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
+export function SessionMenu(props: {
+  /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
+  mac: boolean;
+  settings: SessionSettings;
+  /** The model the session runs, from its usage: what Default means. */
+  current: string | null;
+  /** Off while the session isn't running: it can't take a change. */
+  live: boolean;
+  change: (msg: SettingMsg) => void;
+  /** Back to the user's own Claude Code settings. */
+  onReset: () => void;
+  /** Sends /compact, which summarises the conversation so far to free context. */
+  onCompact: () => void;
+  /** Opens the Rename sheet; the window's ⌘R does the same. */
+  onRename: () => void;
+  /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
+  onArchive: () => void;
+}) {
+  const { mac, settings, current, live, change, onReset, onCompact } = props;
+  const [open, setOpen] = useState(false);
+  // Rename and Archive take the session away from under the menu, so it closes first.
+  const closing = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  const models = [
+    { value: DEFAULT, label: "Default" },
+    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
+  ];
+  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
+  // A model switch keeps the effort; one the new model doesn't take still shows, so the row says what is set.
+  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
+    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
+  const mode = settings.mode;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className="kd-session-menu-trigger">
+        <span className="kd-sr-only">Model, effort and mode:</span>
+        {menuLabel(settings, current)}
+      </PopoverTrigger>
+      <PopoverContent className="kd-session-menu" side="bottom" align="end" sideOffset={4}>
+        <PopoverTitle className="kd-session-menu-title">This session</PopoverTitle>
+        <Choice
+          name="Model"
+          column
+          value={settings.model ?? DEFAULT}
+          options={models}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-model", model: v || null })}
+        />
+        <Choice
+          name="Effort"
+          value={settings.effort ?? DEFAULT}
+          options={[{ value: DEFAULT, label: "Default" }, ...efforts]}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
+        />
+        <Choice
+          name="Mode"
+          value={mode ?? DEFAULT}
+          options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-mode", mode: v })}
+        />
+        <p className="kd-session-menu-note">
+          {mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : MODE_NOTES[mode]}
+        </p>
+        <p className="kd-session-menu-note">
+          {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
+        </p>
+        <div className="kd-session-menu-actions">
+          <Button variant="secondary" disabled={!live} onClick={onReset}>
+            Reset to my settings
+          </Button>
+          <Button variant="secondary" disabled={!live} onClick={onCompact}>
+            Compact context
+          </Button>
+        </div>
+        <div className="kd-session-menu-actions">
+          <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
+            Rename
+          </Button>
+          <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
+            Archive
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
