@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type CodeRole = "keyword" | "tag" | "component" | "attr" | "string" | "number" | "punct" | "comment";
+export type CodeRole = "keyword" | "tag" | "component" | "attr" | "string" | "number" | "punct" | "comment";
 
 /** One syntax-coloured token in a diff line. */
 export function Code({ kind, children }: { kind: CodeRole; children: string }) {
