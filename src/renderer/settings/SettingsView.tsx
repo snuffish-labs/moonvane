@@ -9,6 +9,7 @@ import { USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 
@@ -167,6 +168,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
+  { id: "accounts", title: "Accounts", accounts: true, groups: [] },
   { id: "projects", title: "Projects", projects: true, groups: [] },
   {
     id: "keyboard",
@@ -186,9 +188,41 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
-  { id: "accounts", title: "Accounts", accounts: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];
+
+/** Each section's mark in the list, a 16px line drawing as the canvas's Settings boards draw them. */
+const ICONS: Record<string, ReactNode> = {
+  appearance: (
+    <>
+      <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+    </>
+  ),
+  sessions: <path d="M8 2c.5 3.5 1.5 4.5 5 6-3.5 1.5-4.5 2.5-5 6-.5-3.5-1.5-4.5-5-6 3.5-1.5 4.5-2.5 5-6z" />,
+  "needs-you": <circle cx="8" cy="8" r="5.5" />,
+  permissions: <path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4C5.2 13 3 10.8 3 7.8v-4z" />,
+  accounts: (
+    <>
+      <circle cx="8" cy="5.5" r="2.5" />
+      <path d="M3 13.5c.8-2.6 2.7-4 5-4s4.2 1.4 5 4" />
+    </>
+  ),
+  projects: <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" />,
+  keyboard: (
+    <>
+      <rect x="1.5" y="4.5" width="13" height="7" rx="1.5" />
+      <path d="M4 7h1M7 7h1M10 7h2M5 9.5h6" />
+    </>
+  ),
+  advanced: (
+    <>
+      <circle cx="4" cy="8" r=".8" />
+      <circle cx="8" cy="8" r=".8" />
+      <circle cx="12" cy="8" r=".8" />
+    </>
+  ),
+};
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
 
@@ -246,6 +280,8 @@ type Props = {
   projects: Projects;
   /** Sets or, with null, removes a project's own model or mode. */
   onSetProject: (path: string, key: ProjectKey, value: string | null) => Promise<void>;
+  /** Opens the system's About panel for Klådler. */
+  onAbout: () => Promise<void>;
   mac: boolean;
   /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
   find: string;
@@ -277,6 +313,7 @@ export function SettingsView({
   accounts,
   projects,
   onSetProject,
+  onAbout,
   mac,
   find,
 }: Props) {
@@ -355,9 +392,16 @@ export function SettingsView({
               setShown(s.id);
             }}
           >
+            <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
+              {ICONS[s.id]}
+            </svg>
             {s.title}
           </button>
         ))}
+        <button type="button" className="kd-settings-about" onClick={() => void shownError(onAbout())}>
+          <Spark size={16} />
+          Klådler · About
+        </button>
       </nav>
       <main className="kd-settings-main">
         {error && (
@@ -372,7 +416,7 @@ export function SettingsView({
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
               {!s.advanced && !s.projects && (
                 <span className="kd-settings-saved">
-                  {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : "Saved as you change"}
+                  {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : `Saved as you change · ${settings.file}`}
                 </span>
               )}
             </header>

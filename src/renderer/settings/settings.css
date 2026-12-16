@@ -56,6 +56,9 @@ body {
   color: var(--fg-3);
 }
 .kd-settings-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   height: var(--control-md);
   padding: 0 var(--space-2);
   border: 0;
@@ -72,6 +75,34 @@ body {
   color: var(--fg);
 }
 .kd-settings-section:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-settings-icon {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+}
+/* At the foot of the list, as the boards draw it: the Spark and the About panel. */
+.kd-settings-about {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.kd-settings-about:hover {
+  color: var(--fg);
+}
+.kd-settings-about:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }

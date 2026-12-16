@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
+import "../../ui/spark.css";
 import "./settings.css";
 import type { Project, SettingsSnapshot } from "../../ipc.js";
 import { bridge } from "../bridge.js";
@@ -38,6 +39,7 @@ function App() {
       accounts={<Accounts devOps={bridge().settings.devOps} />}
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}
+      onAbout={() => bridge().settings.about()}
       mac={mac}
     />
   );

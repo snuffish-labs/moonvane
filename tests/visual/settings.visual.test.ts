@@ -21,6 +21,7 @@ let url: string;
 const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
+  file: "~/.config/kladler/settings.json",
   claude: {
     model: "opus",
     defaultMode: "plan",
