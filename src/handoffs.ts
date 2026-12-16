@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import {
   type Handoff,
   type HandoffChecks,
@@ -13,9 +13,17 @@ import {
   outlineOf,
   readHandoff,
 } from "@kladler/core";
+import type { PermissionMode } from "@kladler/core/protocol";
+import type { Sessions } from "./sessions.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
 export type WrittenHandoff = Handoff & { file: string };
+
+/**
+ * Where a session started from (plan M4, HO1d): the handoff's file, the phase that wrote it, about how many tokens it
+ * is, the Claude Code session it came from, and when the new session started from it (ms since the epoch).
+ */
+export type HandoffLink = { file: string; phase: number; tokens: number; from: string; at: number };
 
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */
 const FOLDER = join("docs", "handoffs");
@@ -128,4 +136,31 @@ export async function saveHandoff(
   await exclude(root);
   await writeFile(file, handoffMarkdown({ title, from, to: from + 1, outline, checks }), { flag: "wx" });
   return { ...readHandoff(await readFile(file, "utf8")), file };
+}
+
+/** The first message of a session started from a handoff: where the handoff is, and the files it says to read first. */
+export function handoffMessage(handoff: Handoff, file: string, cwd: string): string {
+  const intro = `Go on from the handoff the last phase wrote: read ${relative(cwd, file)} first.`;
+  const files = handoff.outline.readFirst.map((f) => `- ${f}`).join("\n");
+  return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
+}
+
+/**
+ * Start in the handoff sheet (HO1d): a fresh session in `cwd`, not a resumed one, so CLAUDE.md and the settings load
+ * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it. Resolves with its id
+ * and the first message for the page to send, as the New session sheet's start does.
+ */
+export async function startFromHandoff(
+  sessions: Pick<Sessions, "start">,
+  file: string,
+  { cwd, from }: { cwd: string; from: string },
+  mode: PermissionMode | null,
+  model: string | null,
+): Promise<{ id: string; message: string }> {
+  const text = await readFile(file, "utf8");
+  const handoff = readHandoff(text);
+  // About four characters a token, as the handoff sheet counts.
+  const link = { file, phase: handoff.from, tokens: Math.round(text.length / 4), from, at: Date.now() };
+  const id = await sessions.start(cwd, mode, null, null, model, link);
+  return { id, message: handoffMessage(handoff, file, cwd) };
 }

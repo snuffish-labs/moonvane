@@ -1,6 +1,11 @@
 import { EventEmitter } from "node:events";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { handoffMarkdown } from "@kladler/core";
+import { describe, expect, it, vi } from "vitest";
+import { startFromHandoff } from "../src/handoffs.js";
 import { type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
 
 /** A session's utilityProcess: what crosses the process boundary is faked, nothing else. */
@@ -154,7 +159,14 @@ describe("Sessions", () => {
     expect(lists.length).toBe(seen + 1);
     await sessions.stop("2");
     expect(sessions.open()).toEqual([
-      { cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, title: null },
+      {
+        cwd: "/work/a",
+        resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+        mode: "plan",
+        model: null,
+        title: null,
+        handoff: null,
+      },
     ]);
   });
 
@@ -228,7 +240,9 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
-    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments" }]);
+    expect(sessions.open()).toEqual([
+      { cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments", handoff: null },
+    ]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
     expect(sessions.open()).toMatchObject([{ title: null }]);
@@ -290,5 +304,66 @@ describe("Sessions", () => {
     await expect(sessions.restart("9")).rejects.toThrow("No session 9");
     expect(() => sessions.rename("9", "x")).toThrow("No session 9");
     await expect(sessions.archive("9")).rejects.toThrow("No session 9");
+  });
+});
+
+describe("starting from a handoff", () => {
+  const OLD = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+  /** A handoff from phase 2, written where HO1a writes it. */
+  function handoffFile(cwd: string): string {
+    const file = join(cwd, "2-to-3.md");
+    const outline = {
+      goal: "Rewrite checkout.",
+      done: "The payment service.",
+      decisions: [],
+      didntWork: [],
+      next: ["Cart summary component"],
+      readFirst: ["src/payments/gateway.ts", "src/payments/errors.ts"],
+      questions: [],
+    };
+    const checks = { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 };
+    writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
+    return file;
+  }
+
+  it("starts a fresh session in the same folder whose first message names the handoff and what to read first", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kladler-from-handoff-"));
+    const file = handoffFile(cwd);
+    const { sessions, forked, starts } = setup();
+    const old = sessions.start(cwd, null, OLD);
+    forked[0]?.ready();
+    await old;
+    const started = startFromHandoff(sessions, file, { cwd, from: OLD }, "acceptEdits", "opus");
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    forked[1]?.ready();
+    const { id, message } = await started;
+    expect(starts[1]).toEqual({ resume: null, mode: "acceptEdits", model: "opus", from: null });
+    expect(message).toBe(
+      "Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
+        "- src/payments/gateway.ts\n- src/payments/errors.ts",
+    );
+    expect(sessions.list().find((s) => s.id === id)?.handoff).toMatchObject({ file, phase: 2, from: OLD });
+    // The session that wrote it goes on as it was.
+    expect(sessions.list()[0]).toMatchObject({ id: "1", state: "running" });
+    expect(sessions.claudeSession("1")).toBe(OLD);
+  });
+
+  it("keeps the link across a restart and in what the next launch brings back", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kladler-from-handoff-"));
+    const file = handoffFile(cwd);
+    const { sessions, forked, last, starts } = setup();
+    const started = startFromHandoff(sessions, file, { cwd, from: OLD }, null, null);
+    await vi.waitFor(() => expect(forked).toHaveLength(1));
+    last().ready();
+    const { id } = await started;
+    const link = sessions.list()[0]?.handoff;
+    last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    const restarted = sessions.restart(id);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)?.resume).toBe("1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    expect(sessions.list()[0]?.handoff).toEqual(link);
+    expect(sessions.open()).toMatchObject([{ resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", handoff: link }]);
   });
 });
