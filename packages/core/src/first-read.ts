@@ -15,8 +15,14 @@ export type FirstReadAsk = {
   files: { path: string; status: string; added: number; removed: number }[];
 };
 
-/** A summary for the inbox's preview, and every changed file once, in the order to review them, with why. */
-export type FirstRead = { summary: string; order: { path: string; why: string }[] };
+/** A comment Claude suggests on a line of a changed file as the pull request has it (the new side). */
+export type SuggestedComment = { path: string; line: number; text: string };
+
+/**
+ * A summary for the inbox's preview, every changed file once in the order to review them with why, and the comments
+ * Claude would leave, which the review view offers as drafts only you see (plan M3 T4).
+ */
+export type FirstRead = { summary: string; order: { path: string; why: string }[]; comments: SuggestedComment[] };
 
 /** Main's message to the first read's process: the worktree to read in, and what to tell Claude. */
 export type FirstReadRequest = { cwd: string; ask: FirstReadAsk };
@@ -40,8 +46,21 @@ const SCHEMA = {
         required: ["path", "why"],
       },
     },
+    comments: {
+      type: "array",
+      description: "Comments worth leaving for the author, at most 10; empty when there is nothing to say.",
+      items: {
+        type: "object",
+        properties: {
+          path: { type: "string" },
+          line: { type: "integer", description: "The line in the file as the pull request has it." },
+          text: { type: "string", description: "The comment, as a reviewer would write it to the author." },
+        },
+        required: ["path", "line", "text"],
+      },
+    },
   },
-  required: ["summary", "order"],
+  required: ["summary", "order", "comments"],
 };
 
 function promptFor(ask: FirstReadAsk): string {
@@ -50,14 +69,18 @@ function promptFor(ask: FirstReadAsk): string {
     `You are giving a reviewer a first read of a teammate's pull request: "${ask.title}" by ${ask.author},`,
     `from ${ask.source} into ${ask.target}. The working folder is the PR's source branch. Read the changed files and`,
     "what they touch, then write a short summary of what the PR does and where a reviewer should look closely, and",
-    "list every changed file once in the order a reviewer should read them, with why. Changed files:",
+    "list every changed file once in the order a reviewer should read them, with why. Then suggest comments the",
+    "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Changed files:",
     files,
   ].join("\n");
 }
 
 /** A first read from the query's structured result, checked where it leaves the SDK. */
 export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
-  const { summary, order } = (typeof output === "object" && output !== null ? output : {}) as Record<string, unknown>;
+  const { summary, order, comments } = (typeof output === "object" && output !== null ? output : {}) as Record<
+    string,
+    unknown
+  >;
   if (typeof summary !== "string" || !Array.isArray(order))
     throw new Error("Claude's first read came back without a summary");
   const changed = new Set(ask.files.map((f) => f.path));
@@ -69,7 +92,24 @@ export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
   // Files Claude left out still get reviewed, after the ones it ordered.
   const seen = new Set(listed.map((o) => o.path));
   const rest = ask.files.filter((f) => !seen.has(f.path)).map((f) => ({ path: f.path, why: "" }));
-  return { summary, order: [...listed, ...rest] };
+  return { summary, order: [...listed, ...rest], comments: commentsOf(comments, ask) };
+}
+
+/** Comments on lines of files the pull request keeps; a deleted file has no line to comment on. */
+function commentsOf(comments: unknown, ask: FirstReadAsk): SuggestedComment[] {
+  const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
+  return (Array.isArray(comments) ? comments : [])
+    .map((c: unknown) => (typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {}))
+    .filter(
+      (c): c is SuggestedComment =>
+        typeof c.path === "string" &&
+        kept.has(c.path) &&
+        Number.isInteger(c.line) &&
+        (c.line as number) >= 1 &&
+        typeof c.text === "string" &&
+        c.text.trim() !== "",
+    )
+    .map(({ path, line, text }) => ({ path, line, text: text.trim() }));
 }
 
 /** Runs one first read in `cwd` and returns it; throws with why when the query fails or isn't on the subscription. */

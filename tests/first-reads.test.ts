@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
@@ -27,7 +27,7 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   group: "waiting",
   ...extra,
 });
-const readOf = (p: Pull): FirstRead => ({ summary: `Read ${p.id} at ${p.head}`, order: [] });
+const readOf = (p: Pull): FirstRead => ({ summary: `Read ${p.id} at ${p.head}`, order: [], comments: [] });
 
 /** A read that ends when the test says so, and the pull requests it was asked for, in order. */
 function reader() {
@@ -126,10 +126,21 @@ describe("Claude's first reads", () => {
 
   it("takes only a read or a failure from the read's process", () => {
     expect(replyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
-    expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }] } })).toEqual({
+    const comments = [{ path: "a", line: 3, text: "Why?" }];
+    expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }], comments } })).toEqual({
       type: "read",
-      read: { summary: "s", order: [{ path: "a", why: "b" }] },
+      read: { summary: "s", order: [{ path: "a", why: "b" }], comments },
     });
     expect(() => replyOf({ type: "read", read: { summary: "s", order: [{ path: 1 }] } })).toThrow(/not a read/);
+    const badComment = { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] };
+    expect(() => replyOf({ type: "read", read: badComment })).toThrow(/not a read/);
+  });
+
+  it("reads kept before suggested comments as reads with none", async () => {
+    const at = file();
+    writeFileSync(at, JSON.stringify({ "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } } }));
+    const reads = new FirstReads(at, reader().read, () => undefined);
+    await reads.load();
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { summary: "Old", order: [], comments: [] } });
   });
 });
