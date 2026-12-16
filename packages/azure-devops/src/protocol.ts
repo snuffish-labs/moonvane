@@ -32,6 +32,9 @@ export type Checks =
     }
   | { error: string };
 
+/** A pull request's size: its latest iteration's changed files and lines, or why Azure DevOps wouldn't say. */
+export type PullStats = { files: number; added: number; removed: number } | { error: string };
+
 /** One open pull request where you review or are the author. */
 export type Pull = {
   organization: string;
@@ -52,6 +55,7 @@ export type Pull = {
   head: string | null;
   reviewers: Reviewer[];
   checks: Checks;
+  stats: PullStats;
   /** The PR's page in Azure DevOps. */
   url: string;
 };

@@ -145,6 +145,12 @@ function Row(props: { pull: InboxPull; now: number; picked: boolean; onPick: () 
             <span className="kd-pulls-meta">
               {pull.group === "yours" ? "You" : pull.author.name} · {pull.repository} · {pull.target} ← {pull.source}
             </span>
+            {!("error" in pull.stats) && (
+              <span className="kd-pulls-size">
+                +{pull.stats.added} −{pull.stats.removed} · {pull.stats.files}{" "}
+                {pull.stats.files === 1 ? "file" : "files"}
+              </span>
+            )}
             <BuildTag checks={pull.checks} />
           </span>
         </span>
@@ -218,6 +224,7 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
       </ul>
       <h3 className="kd-pulls-caps">Policies</h3>
       <Checks checks={pull.checks} />
+      {"error" in pull.stats && <p className="kd-pulls-error">Couldn't count the changes: {pull.stats.error}</p>}
       <span className="kd-pulls-actions">
         <Button variant="primary" kbd="↵" onClick={onReview}>
           Start review
