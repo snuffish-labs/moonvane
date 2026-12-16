@@ -1,6 +1,6 @@
 import type { HostMsg } from "@kladler/core/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { connectHostPort, type HostPort, type TabPort } from "../../src/server/host-port.js";
+import { connectHostPort, type HostPort, rememberedTrustOf, type TabPort } from "../../src/server/host-port.js";
 import { Hub } from "../../src/server/session/hub.js";
 import { CAPS } from "../../src/shared/protocol.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
@@ -160,5 +160,14 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(tab.sent.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("was refused") });
     tab.fromWindow(JSON.stringify({ type: "send", text: "x".repeat(CAPS.message + 1) }));
     expect(tab.sent.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("longer than") });
+  });
+});
+
+describe("server/host-port.ts rememberedTrustOf", () => {
+  it("reads the folders Klådler's main process passes, none when it passes nothing, and refuses anything else", () => {
+    expect(rememberedTrustOf(undefined)).toEqual(new Map());
+    expect(rememberedTrustOf('{"/work/a":"abc"}')).toEqual(new Map([["/work/a", "abc"]]));
+    expect(() => rememberedTrustOf("[]")).toThrow("is not an object");
+    expect(() => rememberedTrustOf('{"/work/a":1}')).toThrow("isn't text");
   });
 });

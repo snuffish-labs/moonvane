@@ -31,7 +31,7 @@ import { screenCounts } from "../screens/screen-log.js";
 import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
 import { vcFeature } from "../feature.js";
-import { connectHostPort, type HostPort } from "../host-port.js";
+import { connectHostPort, type HostPort, rememberedTrustOf } from "../host-port.js";
 import { CompareBrowser, resolveChrome } from "../screens/browser.js";
 import { compareScreen } from "../screens/compare.js";
 import { codeSince } from "../screens/compare-code.js";
@@ -114,6 +114,9 @@ async function main(): Promise<number> {
   }
   // Claude Code and the commands it runs inherit this environment: the key stays in vc.
   delete process.env.KLADLER_LIVE_KEY;
+  // The folders the user trusted for good, by the fingerprint of their settings then (plan M2, S3).
+  const remembered = rememberedTrustOf(process.env.KLADLER_TRUSTED);
+  delete process.env.KLADLER_TRUSTED;
 
   let token: string;
   let brief: string | null = null;
@@ -233,6 +236,11 @@ async function main(): Promise<number> {
       historyMessages: (id) => historyMessages(id),
       rewindAt: async (t) => rewindPoint(await storedMessages(t.sessionId), t),
       stopping: () => stopping,
+      rememberedTrust: (c) => remembered.get(c) ?? null,
+      rememberTrust: (c, fingerprint) => {
+        remembered.set(c, fingerprint);
+        parentPort.postMessage({ type: "trust", cwd: c, fingerprint });
+      },
     },
     startLock,
   );

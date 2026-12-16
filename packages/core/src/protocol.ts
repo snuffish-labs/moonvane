@@ -28,7 +28,8 @@ export type Card = ApprovalCard | QuestionCard | TrustCard;
 
 export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
-export type TrustAnswer = { trusted: boolean };
+/** `remember` (only with `trusted`): don't ask again for this folder while its settings stay the same. */
+export type TrustAnswer = { trusted: boolean; remember?: boolean };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
 
 /**
@@ -43,7 +44,8 @@ export type HostMsg =
   | { type: "card-closed"; id: string }
   | { type: "ready" }
   | { type: "session"; id: string }
-  | { type: "turn" };
+  | { type: "turn" }
+  | { type: "trust"; cwd: string; fingerprint: string };
 /**
  * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.

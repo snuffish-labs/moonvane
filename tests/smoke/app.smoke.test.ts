@@ -233,11 +233,43 @@ describe("the built app", () => {
         ?.items.find((item) => item.role === "help")
         ?.submenu?.items.map((item) => item.label),
     );
-    expect(help).toEqual(["Reveal logs"]);
+    expect(help).toEqual(["Reveal logs", "Copy diagnostics"]);
+  });
+
+  it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
+    await app.evaluate(({ clipboard, Menu }) => {
+      clipboard.writeText("");
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.role === "help")
+        ?.submenu?.items.find((item) => item.label === "Copy diagnostics")
+        ?.click();
+    });
+    const copied = () => app.evaluate(({ clipboard }) => clipboard.readText());
+    await expect.poll(copied).toMatch(/^Klådler [\d.]+\nElectron /);
+    const text = await copied();
+    expect(text).toContain(`  1 running in ${join(home, "project")}`);
+    expect(text).toMatch(/ info Klådler [\d.]+ started /);
   });
 });
 
 describe("the built app, launched again", () => {
+  it("remembers a trusted folder when its card asks to", async () => {
+    const page = await app.firstWindow();
+    await page.evaluate(`new Promise((resolve) => {
+      const off = window.kladler.needsYou.onQueue(async (queue) => {
+        const trust = queue.find((w) => w.card.kind === "trust");
+        if (!trust) return;
+        off();
+        const answer = { type: "answer", id: trust.card.id, answer: { trusted: true, remember: true } };
+        resolve(await window.kladler.needsYou.answer(trust.sessionId, answer));
+      });
+    })`);
+    const file = join(home, ".config", "kladler", "settings.json");
+    await expect
+      .poll(() => JSON.parse(readFileSync(file, "utf8")).trustedFolders)
+      .toEqual({ [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  }, 30_000);
+
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(home, ".config", "kladler", "open-sessions.json");
     await app.close();
@@ -249,5 +281,10 @@ describe("the built app, launched again", () => {
     await expect
       .poll(list, { timeout: 30_000 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
+    // The folder was remembered as trusted: its session starts without a trust card.
+    const queue = await page.evaluate(
+      "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
+    );
+    expect(queue).toEqual([]);
   }, 90_000);
 });
