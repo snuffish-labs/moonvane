@@ -25,7 +25,7 @@ do.
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
 | Session | Claude Code working in one folder. Each session runs in a process of its own. |
-| Spark | Klådler's icon and the shape of its spinners. Twinkle is the working spinner. |
+| Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
 | vc | Visual Companion, in `packages/vc`: a feature of a session that brings screens, compare, Live and decisions. |

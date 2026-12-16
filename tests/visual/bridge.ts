@@ -93,7 +93,7 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     onWorkingSpinner: (fn) => {
-      fn("twinkle");
+      fn("turn");
       return () => {};
     },
     settings: {

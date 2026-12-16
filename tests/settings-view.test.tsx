@@ -147,9 +147,10 @@ describe("the Settings window", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
     const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
-    expect(spinner.value).toBe("twinkle");
-    fireEvent.change(spinner, { target: { value: "orbit" } });
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "orbit"));
+    expect(spinner.value).toBe("turn");
+    expect([...spinner.options].map((o) => o.text)).toEqual(["Turn", "Twinkle", "Arc", "Orbit", "Still"]);
+    fireEvent.change(spinner, { target: { value: "arc" } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "arc"));
   });
 
   it("takes a custom text size as a percent, sent on Enter", async () => {

@@ -65,7 +65,7 @@ export function Starting(props: StartingSlotProps & { name: string; retry: () =>
     c.done ? "done" : i !== current ? "todo" : failed ? "bad" : "now";
   return (
     <div className="kd-starting" data-failed={failed || undefined}>
-      <Spark size={24} spinner={counting ? "twinkle" : "none"} />
+      <Spark size={24} spinner={counting ? "working" : "none"} />
       <h2 className="kd-starting-name">{name}</h2>
       <span className="kd-starting-where" title={context}>
         {shortPath(context)}
