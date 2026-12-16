@@ -17,6 +17,8 @@ type PlanRun = { file: string; cwd: string; phases: { phase: number; session: st
  */
 export type PlanView = {
   file: string;
+  /** The plan file's full path, which names its run: every phase's session shares it, whatever folder it runs in. */
+  path: string;
   title: string | null;
   phases: { number: number; name: string; done: boolean }[];
   current: number;
@@ -143,6 +145,9 @@ export class PlanRuns {
     }
     this.#running.set(id, { run, phase });
     await this.#follow(file);
+    // The page may have asked for this session's plan as the session appeared, before it was linked.
+    const view = this.view(id);
+    if (view) this.#changed(id, view);
   }
 
   /**
@@ -236,6 +241,7 @@ export class PlanRuns {
     if (!running || !followed) return null;
     return {
       file: relative(running.run.cwd, running.run.file),
+      path: running.run.file,
       title: followed.plan?.title ?? null,
       phases: (followed.plan?.phases ?? []).map(({ number, name, done }) => ({ number, name, done })),
       current: running.phase,

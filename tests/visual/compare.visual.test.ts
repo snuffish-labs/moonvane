@@ -81,6 +81,7 @@ const phaseSessions: SessionInfo[] = [
 /** The board's plan: five phases, the first two done, phase 2 this session's. */
 const phasePlan = {
   file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
   title: "Checkout rewrite",
   phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
     number: i + 1,
@@ -134,8 +135,20 @@ const phaseHello = {
   },
 };
 
-/** The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty. */
-const nextSessions: SessionInfo[] = phaseSessions.map((s, i) =>
+/**
+ * The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty, and
+ * phase 2's session still open behind the plan's one row.
+ */
+const nextSessions: SessionInfo[] = [
+  ...phaseSessions,
+  {
+    id: "5",
+    title: "Checkout rewrite",
+    cwd: "/Users/me/work/shop-web",
+    state: "running" as const,
+    startedAt: now - 2 * HOUR,
+  },
+].map((s, i) =>
   i === 0
     ? {
         ...s,
@@ -566,6 +579,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [nextHello] },
+      plans: { "1": { ...phasePlan, current: 3 }, "5": phasePlan },
     },
   },
   {
