@@ -124,9 +124,9 @@ describe("Sessions", () => {
     expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
   });
 
-  it("restarts a session that died with its conversation where it was, in the mode it started in", async () => {
+  it("restarts a session that died with its conversation where it was, in the mode and on the model it started with", async () => {
     const { sessions, last, starts } = setup();
-    const started = sessions.start("/work/a", "plan");
+    const started = sessions.start("/work/a", "plan", null, null, "sonnet");
     last().ready();
     await started;
     last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
@@ -136,10 +136,11 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: "plan", from: null },
-      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", from: null },
+      { resume: null, mode: "plan", model: "sonnet", from: null },
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: "sonnet", from: null },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
+    expect(sessions.open()).toMatchObject([{ mode: "plan", model: "sonnet" }]);
   });
 
   it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
@@ -153,7 +154,7 @@ describe("Sessions", () => {
     expect(lists.length).toBe(seen + 1);
     await sessions.stop("2");
     expect(sessions.open()).toEqual([
-      { cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", title: null },
+      { cwd: "/work/a", resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, title: null },
     ]);
   });
 
@@ -162,7 +163,7 @@ describe("Sessions", () => {
     const started = sessions.start("/work/a", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
     last().ready();
     await started;
-    expect(starts).toEqual([{ resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, from: null }]);
+    expect(starts).toEqual([{ resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, model: null, from: null }]);
   });
 
   it("reopens a Claude Code session in the session already going on with it, starting that again if it stopped", async () => {
@@ -180,8 +181,8 @@ describe("Sessions", () => {
     last().ready();
     expect(await again).toBe("1");
     expect(starts).toEqual([
-      { resume: claude, mode: null, from: null },
-      { resume: claude, mode: null, from: null },
+      { resume: claude, mode: null, model: null, from: null },
+      { resume: claude, mode: null, model: null, from: null },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
@@ -199,8 +200,8 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: null, from: past },
-      { resume: own, mode: null, from: null },
+      { resume: null, mode: null, model: null, from: past },
+      { resume: own, mode: null, model: null, from: null },
     ]);
   });
 
@@ -217,7 +218,7 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
-    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: null, mode: null, title: "Payments" }]);
+    expect(sessions.open()).toEqual([{ cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments" }]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
     expect(sessions.open()).toMatchObject([{ title: null }]);

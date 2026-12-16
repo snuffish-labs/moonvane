@@ -163,8 +163,8 @@ function NewSession(props: {
       open
       recent={recent}
       pickFolder={bridge().pickFolder}
-      onStart={async (cwd, firstMessage, mode) => {
-        onStarted(await (mode ? bridge().start(cwd, mode) : bridge().start(cwd)), firstMessage);
+      onStart={async (cwd, firstMessage, mode, model) => {
+        onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), firstMessage);
       }}
       onClose={onClose}
     />

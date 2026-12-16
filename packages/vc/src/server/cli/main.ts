@@ -167,7 +167,7 @@ async function main(): Promise<number> {
     context: { cwd, forkOf: startFork, sessionId: startResume, returnTo, origin: startFork, ...(startResume ? { resumed: true } : {}) },
     backTo,
     originApp: args.fork && originUrl ? { sessionId: args.fork, url: originUrl } : null,
-    settings: { mode: args.permissionMode },
+    settings: { mode: args.permissionMode, model: args.model },
     screenUrl: (id) => server!.screenUrl(id),
     onClientsChanged: (n) => idle.setClients(n),
     onBusyChanged: (b) => idle.setBusy(b),

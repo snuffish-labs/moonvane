@@ -85,6 +85,7 @@ import {
 import {
   devOpsSyncPath,
   firstReadHost,
+  modelOf,
   modeOf,
   onWindowClose,
   opensExternally,
@@ -314,7 +315,7 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title)));
+  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model)));
   resumed.forEach((r, i) => {
     if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
   });
@@ -828,9 +829,9 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     });
   handle(SESSIONS_LIST, () => sessions.list());
   handle(SESSION_START, (arg) => {
-    const { cwd, mode } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
-    return sessions.start(projectFolder(cwd, app.getPath("home")), modeOf(mode));
+    return sessions.start(projectFolder(cwd, app.getPath("home")), modeOf(mode), null, null, modelOf(model));
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));

@@ -11,8 +11,8 @@ describe("open sessions", () => {
   it("reads back the list it wrote", async () => {
     const f = file();
     const list = [
-      { cwd: "/work/a", resume: ID, mode: "plan" as const, title: "Fix the login" },
-      { cwd: "/work/b", resume: null, mode: null, title: null },
+      { cwd: "/work/a", resume: ID, mode: "plan" as const, model: "sonnet", title: "Fix the login" },
+      { cwd: "/work/b", resume: null, mode: null, model: null, title: null },
     ];
     await writeOpenSessions(f, list);
     expect(await readOpenSessions(f)).toEqual(list);
@@ -24,7 +24,7 @@ describe("open sessions", () => {
 
   it("replaces the list, leaving no temporary file behind", async () => {
     const f = file();
-    await writeOpenSessions(f, [{ cwd: "/work/a", resume: null, mode: null, title: null }]);
+    await writeOpenSessions(f, [{ cwd: "/work/a", resume: null, mode: null, model: null, title: null }]);
     await writeOpenSessions(f, []);
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual([]);
     await expect(readOpenSessions(`${f}.tmp`)).resolves.toEqual([]);
@@ -33,7 +33,7 @@ describe("open sessions", () => {
   it("reads a file from before sessions had names, naming them after their folders", async () => {
     const f = file();
     writeFileSync(f, '[{"cwd":"/work/a","resume":null,"mode":null}]');
-    expect(await readOpenSessions(f)).toEqual([{ cwd: "/work/a", resume: null, mode: null, title: null }]);
+    expect(await readOpenSessions(f)).toEqual([{ cwd: "/work/a", resume: null, mode: null, model: null, title: null }]);
   });
 
   it("refuses a file that isn't a list of sessions, naming the file", async () => {

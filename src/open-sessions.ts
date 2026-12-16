@@ -4,13 +4,15 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { SESSION_ID } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
-import { modeOf } from "./shell.js";
+import { modelOf, modeOf } from "./shell.js";
 
 export type OpenSession = {
   cwd: string;
   /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
   resume: string | null;
   mode: PermissionMode | null;
+  /** The model it was started on; null is the user's own. */
+  model: string | null;
   /** The name the user gave it; null names it after what it is about, else its folder. */
   title: string | null;
 };
@@ -41,6 +43,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cwd,
     resume,
     mode,
+    model = null,
     title = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
@@ -49,5 +52,6 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   }
   // Files written before Rename have no title.
   if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
-  return { cwd, resume, mode: modeOf(mode), title };
+  // Files written before the New session sheet's model picker have no model.
+  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title };
 }
