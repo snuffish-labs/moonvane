@@ -2,9 +2,9 @@
 // No Electron import: main passes `fetch` in.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { isObject } from "./json-file.js";
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";

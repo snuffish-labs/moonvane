@@ -3,9 +3,10 @@
 // real files.
 
 import { type FSWatcher, watch } from "node:fs";
-import { access, readFile, rename, writeFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { type Plan, readPlan, SESSION_ID } from "@kladler/core";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
 type PlanRun = { file: string; cwd: string; phases: { phase: number; session: string }[] };
@@ -59,17 +60,9 @@ export async function defaultPlanFile(cwd: string): Promise<string | null> {
   return null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-
 async function readRuns(file: string): Promise<PlanRun[]> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  const data: unknown = JSON.parse(text);
+  const data = await readJsonFile(file);
+  if (data === undefined) return [];
   if (!Array.isArray(data)) throw new Error(`${file} is not a list of plan runs`);
   return data.map((run: unknown) => {
     if (!isObject(run) || typeof run.file !== "string" || typeof run.cwd !== "string" || !Array.isArray(run.phases))
@@ -309,9 +302,7 @@ export class PlanRuns {
     const runs = this.#runs.filter((r) => r.phases.length > 0);
     this.#saving = this.#saving
       .then(async () => {
-        const tmp = `${this.#file}.tmp`;
-        await writeFile(tmp, `${JSON.stringify(runs, null, 2)}\n`);
-        await rename(tmp, this.#file);
+        await writeJsonAtomic(this.#file, runs);
       })
       .catch(this.#failed);
     return this.#saving;
