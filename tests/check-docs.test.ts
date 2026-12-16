@@ -77,4 +77,13 @@ describe("docProblems", () => {
     ];
     expect(docProblems(root, files, ["package.json"])).toEqual(["docs/decisions/README.md: doesn't link 0002-b.md"]);
   });
+
+  it("reports em-dashes and filler words in prose, by line, but not in code or vc's docs", () => {
+    const text = "# Run\n\n```sh\necho simply\n```\n\nIt simply works \u2014 see `please`.\nIt just arrived.\n";
+    const root = repo({ "package.json": pkg, "docs/run.md": text, "packages/vc/docs/run.md": text });
+    expect(docProblems(root, ["docs/run.md", "packages/vc/docs/run.md"], ["package.json"])).toEqual([
+      "docs/run.md:7: an em-dash; use a full stop, comma or colon",
+      'docs/run.md:7: "simply" is filler (docs/style.md)',
+    ]);
+  });
 });

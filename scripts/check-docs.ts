@@ -1,6 +1,7 @@
 // Fails when the docs point at something that isn't there: a relative link to a missing file, a `#heading` no page
 // has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
-// an index can't fall behind (decision 0015). Prints one line per problem.
+// an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015). Prints
+// one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -17,8 +18,9 @@ function slug(heading: string): string {
     .replace(/ /g, "-");
 }
 
+/** The Markdown with each fenced block blanked, keeping its lines so line numbers still match. */
 function withoutFences(markdown: string): string {
-  return markdown.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "");
+  return markdown.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, (block) => block.replace(/[^\n]/g, ""));
 }
 
 function withoutCode(markdown: string): string {
@@ -76,6 +78,23 @@ function scriptProblems(file: string, markdown: string, scripts: Set<string>): s
     .map((name) => `${file}: names \`npm run ${name}\`, which no package.json defines`);
 }
 
+/** docs/style.md's filler, as whole words; "just" stays out, since "just arrived" is fine. */
+const FILLER = /\b(simply|easily|basically|note that|it is worth noting|please)\b/i;
+
+function proseProblems(file: string, markdown: string): string[] {
+  return withoutCode(markdown)
+    .split("\n")
+    .flatMap((line, i) => {
+      // Link targets aren't prose.
+      const text = line.replace(/\]\([^)]*\)/g, "]");
+      const filler = FILLER.exec(text)?.[1];
+      return [
+        ...(text.includes("\u2014") ? [`${file}:${i + 1}: an em-dash; use a full stop, comma or colon`] : []),
+        ...(filler ? [`${file}:${i + 1}: "${filler}" is filler (docs/style.md)`] : []),
+      ];
+    });
+}
+
 /** Under `docs/`, a folder's README.md is its index, so it links every page beside it. */
 function indexProblems(root: string, files: readonly string[]): string[] {
   const indexes = new Set(files.filter((file) => file.startsWith("docs/") && basename(file) === "README.md"));
@@ -101,7 +120,12 @@ export function docProblems(root: string, files: readonly string[], packageFiles
   };
   const pageProblems = files.flatMap((file) => {
     const markdown = readFileSync(join(root, file), "utf8");
-    return [...linkProblems(root, file, markdown, idsOf), ...scriptProblems(file, markdown, scripts)];
+    return [
+      ...linkProblems(root, file, markdown, idsOf),
+      ...scriptProblems(file, markdown, scripts),
+      // vc's docs follow vc's own style until its code moves into Klådler's core, as in .markdownlint-cli2.jsonc.
+      ...(file.startsWith("packages/vc/") ? [] : proseProblems(file, markdown)),
+    ];
   });
   return [...pageProblems, ...indexProblems(root, files)];
 }
