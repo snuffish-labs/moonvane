@@ -460,7 +460,8 @@ Snuffish on 2026-12-16. Each item is one PR.
   README.md under `docs/` links every page beside it.
 - D7b. vc's old plans in `packages/vc/docs/plans` kept as history or
   removed.
-- D8. Prose lint (Vale) with a small Klådler style taken from `docs/style.md`.
+- ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
+  outgrows a few words.
 
 ## Ideas
 
