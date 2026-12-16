@@ -23,7 +23,13 @@ export type SessionInfo = {
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
-export type SessionStart = { resume: string | null; mode: PermissionMode | null; from: string | null };
+export type SessionStart = {
+  resume: string | null;
+  mode: PermissionMode | null;
+  /** The model it starts on (a Claude Code alias); null is the user's own. */
+  model: string | null;
+  from: string | null;
+};
 
 /** The part of Electron's `UtilityProcess` a session uses. */
 export type SessionProcess = {
@@ -57,6 +63,8 @@ type Entry = {
   /** History's Continue in a new session: the Claude Code session it starts from, until it has its own. */
   from: string | null;
   mode: PermissionMode | null;
+  /** The model it starts on, until it has a Claude Code session of its own; null is the user's own. */
+  model: string | null;
 };
 
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
@@ -95,16 +103,17 @@ export class Sessions {
   }
 
   /**
-   * Starts a session in `cwd`, in `mode` or the user's default (null), going on with the Claude Code session `resume`
-   * when given; resolves with its id once it is ready, rejects if its process ends first.
+   * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
+   * session `resume` when given; resolves with its id once it is ready, rejects if its process ends first.
    */
   start(
     cwd: string,
     mode: PermissionMode | null,
     resume: string | null = null,
     title: string | null = null,
+    model: string | null = null,
   ): Promise<string> {
-    return this.begin(cwd, mode, resume, null, title);
+    return this.begin(cwd, { mode, model }, resume, null, title);
   }
 
   /**
@@ -112,12 +121,12 @@ export class Sessions {
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
   continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin(cwd, null, null, from, null);
+    return this.begin(cwd, { mode: null, model: null }, null, from, null);
   }
 
   private async begin(
     cwd: string,
-    mode: PermissionMode | null,
+    { mode, model }: Pick<SessionStart, "mode" | "model">,
     resume: string | null,
     from: string | null,
     title: string | null,
@@ -130,6 +139,7 @@ export class Sessions {
       resume,
       from,
       mode,
+      model,
     };
     this.entries.set(id, entry);
     await this.spawn(entry);
@@ -140,7 +150,7 @@ export class Sessions {
   open(): OpenSession[] {
     return [...this.entries.values()]
       .filter((e) => e.info.state !== "stopped")
-      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode, title: e.info.title ?? null }));
+      .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode, model: e.model, title: e.info.title ?? null }));
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -235,7 +245,12 @@ export class Sessions {
     let child: SessionProcess;
     try {
       // Once it has a session of its own, a restart resumes that, not the one it started from.
-      child = this.fork(cwd, { resume: entry.resume, mode: entry.mode, from: entry.resume ? null : entry.from });
+      child = this.fork(cwd, {
+        resume: entry.resume,
+        mode: entry.mode,
+        model: entry.model,
+        from: entry.resume ? null : entry.from,
+      });
     } catch (err) {
       entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
       this.changed();
@@ -255,6 +270,8 @@ export class Sessions {
         // A change too, though the list looks the same: main saves which Claude Code session to resume.
         if (msg?.type === "session" && msg.id !== entry.resume) {
           entry.resume = msg.id;
+          // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
+          entry.model = null;
           this.changed();
         }
         if (msg?.type !== "ready") return;

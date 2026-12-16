@@ -1,0 +1,262 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { InboxPull, PastSession } from "../../src/ipc.js";
+import type { SessionInfo } from "../../src/sessions.js";
+import { type BridgeData, installBridge } from "./bridge.js";
+
+/**
+ * `npm run compare` (plan MM7, decision 0013): opens the built main window with each board's example data, shoots it
+ * at 1440×900 in Mocha and Latte, and writes it beside the board's render (docs/design/boards) to
+ * dist/screenshots/compare, which CI uploads with each PR. It checks only that the views open without a page error:
+ * how close they come to the board is for the PR's author and reviewer to judge.
+ */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+const now = Date.now();
+const HOUR = 3_600_000;
+
+/** The folders the First board lists under "Folders from your Claude Code history". */
+const past: PastSession[] = [
+  { title: "kladler", cwd: "/Users/me/Projects/kladler", hours: 24 },
+  { title: "visual-companion", cwd: "/Users/me/Projects/visual-companion", hours: 72 },
+  { title: "dotfiles", cwd: "/Users/me/dotfiles", hours: 7 * 24 },
+].map(({ title, cwd, hours }, i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a3${i}`,
+  title,
+  cwd,
+  lastModified: now - hours * HOUR,
+  gitBranch: "main",
+  screens: 0,
+  decisions: 0,
+}));
+
+/** The C-queue board's sessions, in its sidebar's order. */
+const sessions: SessionInfo[] = [
+  { title: "Session list layout", cwd: "/Users/me/Projects/kladler" },
+  { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Account header", cwd: "/Users/me/work/shop-web" },
+  { title: "Dock icon states", cwd: "/Users/me/Projects/kladler" },
+  { title: "Docs screenshots", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
+].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
+
+/** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
+function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
+  return {
+    organization: "contoso",
+    project: "web",
+    projectId: "p-web",
+    repository: "web-shop",
+    repositoryId: "r-web-shop",
+    author: { id: "anna", name: "Anna L." },
+    created: new Date(now - 2 * HOUR).toISOString(),
+    draft: false,
+    source: "feature/payment-retry",
+    target: "main",
+    head: "abc123",
+    reviewers: [
+      { id: "me", name: "You", vote: 0, required: false },
+      { id: "jonas", name: "Jonas B.", vote: 5, required: false },
+    ],
+    stats: { files: 9, added: 312, removed: 48 },
+    checks: {
+      build: "passed",
+      policies: { passed: 2, required: 3 },
+      list: [
+        { name: "Build", state: "passed", blocking: true },
+        { name: "Work item linking", state: "passed", blocking: true },
+        { name: "Minimum number of reviewers", state: "failed", blocking: true },
+      ],
+    },
+    url: `https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/${over.id}`,
+    firstRead: null,
+    ...over,
+  };
+}
+
+const pulls: InboxPull[] = [
+  pull({
+    id: 1482,
+    title: "Checkout: retry failed card payments",
+    group: "waiting",
+    firstRead: {
+      state: "read",
+      read: {
+        summary:
+          "Adds a retry queue for declined-but-retryable card payments, with backoff up to 3 tries. Most of the risk is in PaymentRetryWorker.ts: it can charge twice if the webhook arrives during a retry.",
+        order: [],
+        comments: [],
+      },
+    },
+  }),
+  pull({
+    id: 1479,
+    stats: { files: 4, added: 86, removed: 12 },
+    title: "Settings API: paginate user list",
+    group: "waiting",
+    author: { id: "jonas", name: "Jonas B." },
+    repository: "platform-api",
+    source: "jb/paginate",
+    created: new Date(now - 5 * HOUR).toISOString(),
+    checks: { build: "failed", policies: { passed: 0, required: 1 }, list: [] },
+  }),
+  pull({
+    id: 1475,
+    stats: { files: 6, added: 14, removed: 14 },
+    title: "Upgrade Node to 22 in pipelines",
+    group: "updated",
+    author: { id: "sara", name: "Sara K." },
+    repository: "infra",
+    source: "chore/node22",
+    created: new Date(now - 24 * HOUR).toISOString(),
+  }),
+  pull({
+    id: 1466,
+    stats: { files: 7, added: 140, removed: 61 },
+    title: "Order history: infinite scroll",
+    group: "reviewed",
+    author: { id: "mikael", name: "Mikael R." },
+    source: "mr/order-scroll",
+    created: new Date(now - 48 * HOUR).toISOString(),
+  }),
+  pull({
+    id: 1484,
+    stats: { files: 7, added: 114, removed: 6 },
+    title: "Account header: split layout",
+    group: "yours",
+    author: { id: "me", name: "You" },
+    repository: "shop-web",
+    source: "claude/account-header",
+    created: new Date(now - HOUR).toISOString(),
+  }),
+];
+
+/** Each board the main window can show today, the key that opens its view, and the data it is drawn with. */
+const BOARDS: { board: string; key: string | null; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
+  {
+    board: "First",
+    key: null,
+    open: (p) => p.getByText("What should Claude work on?").waitFor(),
+    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" } },
+  },
+  {
+    board: "C-queue",
+    key: "Meta+0",
+    open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
+    data: {
+      past,
+      sessions,
+      waiting: [
+        {
+          sessionId: "1",
+          since: Date.now() - 2 * 60_000,
+          card: {
+            id: "q",
+            kind: "question",
+            questions: [
+              {
+                question: "Which layout should the session list use?",
+                header: "Layout",
+                multiSelect: false,
+                options: [
+                  { label: "Grouped by project", description: "Projects as headings, sessions under each." },
+                  {
+                    label: "One list, waiting first (Recommended)",
+                    description: "Sorted by state; the project is on each row.",
+                  },
+                  { label: "Pinned plus recent", description: "Pin what you care about; the rest by time." },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          sessionId: "2",
+          since: Date.now() - 60_000,
+          card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
+        },
+      ],
+      inbox: { state: "signed-out" },
+    },
+  },
+  {
+    board: "V-PRs",
+    key: "Meta+Shift+p",
+    open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
+    },
+  },
+];
+
+/** The board's render and the build's shot side by side, labelled, drawn by the browser so it needs no image tool. */
+async function sideBySide(page: Page, title: string, board: Buffer, build: Buffer, path: string) {
+  const img = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
+  await page.setViewportSize({ width: 2 * 1440 + 24, height: 900 + 56 });
+  await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
+    <div style="display:flex;gap:24px">
+      <figure style="margin:0"><figcaption style="padding:12px">MOCKUP · ${title}</figcaption>
+        <img src="${img(board)}" width="1440" height="900"></figure>
+      <figure style="margin:0"><figcaption style="padding:12px">BUILD · ${title}</figcaption>
+        <img src="${img(build)}" width="1440" height="900"></figure>
+    </div></body>`);
+  await page.screenshot({ path });
+}
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4176, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(out, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("the boards beside the build in %s", (mode, colorScheme) => {
+  it.each(BOARDS)(
+    "writes $board beside its board",
+    async ({ board, key, open, data }) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      if (key) await page.keyboard.press(key);
+      await open(page);
+      const build = await page.screenshot();
+      const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
+      await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});

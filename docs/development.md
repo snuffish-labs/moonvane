@@ -15,7 +15,8 @@ the why and the order.
 5. **Build the smallest thing that does the step.** See the rules in `AGENTS.md`.
 6. **Check it.** `npm run check` locally. For anything visible: a side-by-side of the canvas board and the build in
    Mocha and Latte at 1440×900, filled with the board's own example data so the two can be compared line by line,
-   and keyboard-only use of what you added. Every difference you see is either fixed or listed under *Follow-ups*.
+   and keyboard-only use of what you added. `npm run build && npm run compare` writes them to
+   `dist/screenshots/compare` for the views the main window shows; add your view's board there when it can. Every difference you see is either fixed or listed under *Follow-ups*.
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also `/design-review` on the
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
@@ -55,8 +56,9 @@ Visual and accessibility gates grow with the UI they check: the contrast test fr
 axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step
 2b). CI produces the build's screenshots; matching them to the board is the PR author's job (rule 13 in `AGENTS.md`),
 checked by `/design-review`. On 2026-12-16 Snuffish found the window far from the mockups because that comparison was
-left to "a person" and nobody made it; the board renders and a side-by-side script come next, so CI can upload the
-pairs with each PR.
+left to "a person" and nobody made it. The board renders now live in `docs/design/boards`, and `npm run compare`
+(part of `npm run test:visual`, so CI uploads the pairs in the `screenshots` artifact with each PR) shoots the main
+window with each board's example data beside its render.
 
 ## Agent hooks
 

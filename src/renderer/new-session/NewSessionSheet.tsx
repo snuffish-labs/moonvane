@@ -25,6 +25,14 @@ const MODES: { value: PermissionMode; label: string; note: string }[] = [
   { value: "auto", label: "Auto", note: "A classifier approves most tools without a card. Only risky ones still ask." },
 ];
 
+/** The models a session can start with, as Claude Code's aliases; null keeps the one from the user's settings. */
+const MODELS: { value: string | null; label: string }[] = [
+  { value: null, label: "Default model" },
+  { value: "opus", label: "Opus" },
+  { value: "sonnet", label: "Sonnet" },
+  { value: "haiku", label: "Haiku" },
+];
+
 const count = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 
 export type NewSessionProps = {
@@ -33,19 +41,23 @@ export type NewSessionProps = {
   recent: RecentFolder[];
   /** The system's folder picker (`kladler.pickFolder()`); null when the user cancels. */
   pickFolder: () => Promise<string | null>;
-  /** Starts the session, in `mode` or (null) the user's default; a rejection is shown in the sheet, which stays open. */
-  onStart: (cwd: string, firstMessage: string, mode: PermissionMode | null) => Promise<void>;
+  /**
+   * Starts the session, in `mode` or (null) the user's default, on `model` or (null) theirs; a rejection is shown in
+   * the sheet, which stays open.
+   */
+  onStart: (cwd: string, firstMessage: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
   onClose: () => void;
 };
 
 /**
  * The ⌘N sheet (plan step 5, board C-new): pick a project, from the recent ones (1–4) or any folder (⌘O), write the
- * first message if you like, pick a mode, and start (⌘↵). Klådler's window mounts it and owns ⌘N.
+ * first message if you like, pick a mode and a model, and start (⌘↵). Klådler's window mounts it and owns ⌘N.
  */
 export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: NewSessionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<PermissionMode | null>(null);
+  const [model, setModel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // A folder from the picker that isn't among the recent ones is listed first.
@@ -64,7 +76,7 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
     setStarting(true);
     setError(null);
     try {
-      await onStart(cwd, message.trim(), mode);
+      await onStart(cwd, message.trim(), mode, model);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -133,27 +145,43 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
               onChange={(e) => setMessage(e.target.value)}
             />
           </label>
-          <div className="kd-sheet-field">
-            <span className="kd-new-caps" id="kd-new-mode">
-              Mode
-            </span>
-            <RadioGroup
-              className="kd-segmented kd-new-modes"
-              aria-labelledby="kd-new-mode"
-              value={mode}
-              onValueChange={(value) => setMode(MODES.find((m) => m.value === value)?.value ?? mode)}
-            >
-              {MODES.map((m) => (
-                // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-                <label key={m.value} className="kd-segment" title={m.note}>
-                  <Radio value={m.value} className="kd-project-radio" />
-                  {m.label}
-                </label>
-              ))}
-            </RadioGroup>
-            {mode === null && (
-              <p className="kd-sheet-note">Starts in your Claude Code settings' mode unless you pick one.</p>
-            )}
+          <div className="kd-new-pickers">
+            <div className="kd-sheet-field">
+              <span className="kd-new-caps" id="kd-new-mode">
+                Mode
+              </span>
+              <RadioGroup
+                className="kd-segmented kd-new-modes"
+                aria-labelledby="kd-new-mode"
+                value={mode}
+                onValueChange={(value) => setMode(MODES.find((m) => m.value === value)?.value ?? mode)}
+              >
+                {MODES.map((m) => (
+                  // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+                  <label key={m.value} className="kd-segment" title={m.note}>
+                    <Radio value={m.value} className="kd-project-radio" />
+                    {m.label}
+                  </label>
+                ))}
+              </RadioGroup>
+              {mode === null && (
+                <p className="kd-sheet-note">Starts in your Claude Code settings' mode unless you pick one.</p>
+              )}
+            </div>
+            <label className="kd-sheet-field">
+              <span className="kd-new-caps">Model</span>
+              <select
+                className="kd-new-model"
+                value={model ?? ""}
+                onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+              >
+                {MODELS.map((m) => (
+                  <option key={m.label} value={m.value ?? ""}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           {error && (
             <p className="kd-sheet-note kd-sheet-error" role="alert">

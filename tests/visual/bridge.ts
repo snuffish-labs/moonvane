@@ -1,0 +1,85 @@
+import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
+import type { Waiting } from "../../src/needs-you.js";
+import type { SessionInfo } from "../../src/sessions.js";
+
+/** What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox. */
+export type BridgeData = { past: PastSession[]; sessions: SessionInfo[]; waiting: Waiting[]; inbox: Inbox };
+
+/** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
+export function installBridge(data: BridgeData): void {
+  const { past, sessions, waiting, inbox } = data;
+  const off = () => () => {};
+  const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
+  const bridge: KladlerBridge = {
+    connect: () => {},
+    sessions: (fn) => {
+      fn(sessions);
+      return () => {};
+    },
+    start: refused,
+    toggleTheme: refused,
+    pathOf: () => "",
+    stop: refused,
+    restart: refused,
+    rename: refused,
+    archive: refused,
+    pickFolder: async () => null,
+    recentFolders: async () =>
+      past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
+    openSettings: async () => {},
+    claudeDefaultMode: async () => null,
+    needsYou: {
+      onQueue: (fn) => {
+        fn(waiting, []);
+        return () => {};
+      },
+      answer: async () => false,
+      hold: async () => false,
+      undo: async () => false,
+      onJump: off,
+      open: async () => {},
+      next: async () => null,
+    },
+    history: {
+      list: async () => past,
+      screens: async () => [],
+      decisions: async () => [],
+      search: async () => [],
+      archived: async () => [],
+      archive: async () => [],
+      preview: async () => ({ first: "The export button does nothing on Safari. Can you look?", recent: [] }),
+      reopen: refused,
+      continueFrom: refused,
+    },
+    review: { diff: async () => [], reviewed: async () => {}, lines: async () => [], revert: refused },
+    spendByDay: async () => [],
+    onUsageWarning: (fn) => {
+      fn(80);
+      return () => {};
+    },
+    settings: {
+      onChange: off,
+      onFind: off,
+      set: refused,
+      about: refused,
+      removeRule: refused,
+      forgetFolder: refused,
+      revealLogs: refused,
+      copyDiagnostics: refused,
+      projects: async () => [],
+      setProject: refused,
+      devOps: { account: refused, signIn: refused, signOut: refused },
+    },
+    pulls: {
+      onChange: (fn) => {
+        fn(inbox);
+        return () => {};
+      },
+      diff: refused,
+      lines: refused,
+      threads: refused,
+      post: refused,
+    },
+  };
+  Object.assign(globalThis, { kladler: bridge });
+}

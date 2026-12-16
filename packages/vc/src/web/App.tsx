@@ -293,13 +293,7 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
   const [maximizedWish, setMaximized] = useState(false);
   const maximized = maximizedWish && !phone;
   const toggleMax = phone ? undefined : () => setMaximized((m) => !m);
-  // The drawer closes when a new screen arrives and opens when a turn ends with none waiting. A click on Chat (or the key) wins until the next one.
-  const screenId = state.screen?.id ?? null;
-  const shownScreen = useRef<string | null>(null);
-  useEffect(() => {
-    if (screenId && screenId !== shownScreen.current) setMaximized(true);
-    shownScreen.current = screenId;
-  }, [screenId]);
+  // The chat stays beside a new screen (the *Review a screen* board); it opens again when a turn ends with no screen. A click on Chat (or the key) wins.
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !state.busy && !state.screen) setMaximized(false);

@@ -92,8 +92,30 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* Mode and Model side by side, the mode taking the room. */
+.kd-new-pickers {
+  display: flex;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+.kd-new-pickers > :first-child {
+  flex: 1;
+}
 .kd-new-modes {
   align-self: stretch;
+}
+.kd-new-model {
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-new-model:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 .kd-new-modes .kd-segment {
   display: flex;

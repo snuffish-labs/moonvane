@@ -172,8 +172,10 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   - [ ] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account).
   - Visual Companion's section waits for vc's options, as S5 says.
-- [ ] **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo, a script that shoots the
-  build with the same example data and writes side-by-sides, uploaded by CI with each PR.
+- ✓ **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo (`docs/design/boards`), a
+  script that shoots the build with the same example data and writes side-by-sides, uploaded by CI with each PR.
+  Today it covers First, C-queue and V-PRs; boards that need a running session (C-session, C-new, V-Review) or the
+  Settings window join as their views can be opened with stub data.
 
 ### 2. The window and sessions
 
