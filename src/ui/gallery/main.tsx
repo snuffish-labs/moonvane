@@ -30,6 +30,7 @@ import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
@@ -247,6 +248,21 @@ function GalleryNewSession() {
   );
 }
 
+/** The Rename sheet behind a button, like the ⌘N sheet. */
+function GalleryRename() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Rename…
+      </Button>
+      {open && (
+        <RenameSheet name="Fix the login" folder="shop" rename={async () => undefined} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
+}
+
 const windowSessions: SessionEntry[] = [
   { id: "a", name: "kladler", ring: "waiting", status: "Question", age: "2m", path: "~/Projects/kladler" },
   {
@@ -296,6 +312,8 @@ function WindowSample() {
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
+        onRename={() => undefined}
+        onArchive={() => undefined}
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}
@@ -408,6 +426,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">SESSION MENU</h2>
       <div className="gallery-session-menu">
         <SessionMenu
+          mac
           settings={{
             model: null,
             effort: "high",
@@ -435,7 +454,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           change={() => undefined}
           onReset={() => undefined}
           onCompact={() => undefined}
+          onRename={() => undefined}
+          onArchive={() => undefined}
         />
+        <GalleryRename />
       </div>
       <h2 className="gallery-caps">MENU-BAR PANEL</h2>
       <div className="gallery-panel">

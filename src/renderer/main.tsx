@@ -23,17 +23,18 @@ import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
-import { shortcutGroups } from "./keys.js";
+import { modKey, shortcutGroups } from "./keys.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
+import { RenameSheet } from "./session-menu/RenameSheet.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
-import { ageOf, folderName, shortPath } from "./window/sessions.js";
+import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -140,6 +141,30 @@ function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id:
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** The Rename sheet for the session being renamed; nothing while none is. */
+function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
+  const { session, onClose } = props;
+  if (!session) return null;
+  return (
+    <RenameSheet
+      name={nameOf(session)}
+      folder={folderName(session.cwd)}
+      rename={(title) => bridge().rename(session.id, title)}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Archive (⌘⌫): main ends the session and drops it from the list; the footer says where it went. */
+function archive(session: SessionInfo, notice: (text: string) => void): void {
+  bridge()
+    .archive(session.id)
+    .then(
+      () => notice(`Archived ${nameOf(session)}. History (${modKey(mac, "Y")}) can reopen it.`),
+      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+    );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [selected, setPicked] = useSelected(sessions);
@@ -167,7 +192,7 @@ function App({ views }: { views: SessionViews }) {
   const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => {
     const s = sessions.find((x) => x.info.id === id);
-    return s ? folderName(s.info.cwd) : `Session ${id}`;
+    return s ? nameOf(s.info) : `Session ${id}`;
   };
   const outbox = useOutbox(
     {
@@ -211,7 +236,6 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
     }
   };
-  const nameOf = (info: SessionInfo) => folderName(info.cwd);
   const entries: SessionEntry[] = sessions.map((s) => ({
     id: s.info.id,
     name: nameOf(s.info),
@@ -230,6 +254,10 @@ function App({ views }: { views: SessionViews }) {
   // vc's hotkeys act on the whole page (⇧⌘↵ is also Request changes), so its view unmounts behind the Review tab.
   useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
   const shown = sessions.find((s) => s.info.id === selected);
+  const [renaming, setRenaming] = useState<SessionInfo | null>(null);
+  // ⌘R and ⌘⌫ come only while a session is shown, so `shown` is there.
+  const onRename = () => setRenaming(shown?.info ?? null);
+  const onArchive = () => shown && archive(shown.info, setNotice);
   // The session menu's changes; one the session can't take goes to the footer, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -265,11 +293,14 @@ function App({ views }: { views: SessionViews }) {
       onShortcuts={() => setShortcuts(true)}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
+      onRename={onRename}
+      onArchive={onArchive}
       footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       sessionMenu={
         shown?.settings && (
           <SessionMenu
+            mac={mac}
             settings={shown.settings}
             current={shown.usage.model}
             live={shown.info.state === "running" && shown.connected}
@@ -285,6 +316,8 @@ function App({ views }: { views: SessionViews }) {
                 setNotice(`Couldn't compact the session: ${errorText(err)}`);
               }
             }}
+            onRename={onRename}
+            onArchive={onArchive}
           />
         )
       }
@@ -332,6 +365,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
+      <Renaming session={renaming} onClose={() => setRenaming(null)} />
       {/* Read on each open, so a key rebound in the session view shows. */}
       {shortcuts && (
         <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={() => setShortcuts(false)} />

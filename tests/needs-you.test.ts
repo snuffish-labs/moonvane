@@ -196,6 +196,21 @@ describe("the outbox", () => {
     expect(done).toBe(true);
   });
 
+  it("sends one session's held answers at once for archiving it, and holds the others'", async () => {
+    const { q, port } = held();
+    const other = new FakePort();
+    q.watch("s2", other);
+    other.card("z");
+    q.hold("s1", msg("x"));
+    q.hold("s2", msg("z"));
+    const flushed = q.flush(3000, "s1");
+    expect([port.sent, other.sent]).toEqual([[msg("x")], []]);
+    port.closed("x");
+    await vi.advanceTimersByTimeAsync(100);
+    await flushed;
+    expect(q.sending.map((w) => w.card.id)).toEqual(["z"]);
+  });
+
   it("gives up waiting on a session that doesn't close the card", async () => {
     const { q } = held();
     q.hold("s1", msg("x"));

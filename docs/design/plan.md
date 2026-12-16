@@ -272,7 +272,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     from Claude's next reply, and a refused change snaps back.
   - ✓ **SM2.** Reset to my settings (Claude Code's own model and effort, and its `defaultMode` unless it is one
     Klådler doesn't set), Compact context (sends `/compact`, as the chat's slash menu does).
-  - **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main.
+  - ✓ **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main: the name lasts across launches, and an archived session
+    leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
+    since its ⌘R would win over the page's.
   - **SM4.** The subagents panel.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
