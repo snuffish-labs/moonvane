@@ -25,16 +25,13 @@ async function issues(page: Page, where: string): Promise<string[]> {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     if (!(await page.evaluate<boolean>("Boolean(window.axe)"))) await page.addScriptTag({ content: axeSource });
     // A string script: tests typecheck without the DOM lib.
-    // label-content-name-mismatch (WCAG 2.5.3) is off until vc's own pane buttons name their key chips (plan 2c).
-    const results = (await page.evaluate(
-      `axe.run({ exclude: [["iframe.screen-frame"]] }, { rules: { "label-content-name-mismatch": { enabled: false } } })`,
-    )) as {
-      violations: { id: string; impact: string | null; nodes: { target: string[]; failureSummary?: string }[] }[];
+    const results = (await page.evaluate(`axe.run({ exclude: [["iframe.screen-frame"]] })`)) as {
+      violations: { id: string; impact: string | null; nodes: { target: string[]; html: string; failureSummary?: string }[] }[];
     };
     found.push(
       ...results.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
-        .flatMap((v) => v.nodes.map((n) => `${where} (${colorScheme}): ${v.id} ${n.target.join(" ")} ${n.failureSummary ?? ""}`)),
+        .flatMap((v) => v.nodes.map((n) => `${where} (${colorScheme}): ${v.id} ${n.target.join(" ")} ${n.failureSummary ?? ""} ${n.html}`)),
     );
   }
   return found;

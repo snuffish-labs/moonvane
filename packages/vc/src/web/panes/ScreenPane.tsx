@@ -97,8 +97,9 @@ export function ScreenSteps({ nav }: { nav: ScreenNav }) {
   const phone = useMediaQuery(PHONE_QUERY);
   return (
     <span className="steps">
-      <button aria-label="Previous topic" title="Step back to the previous topic" disabled={!nav.onBack} onClick={nav.onBack}>
-        ‹
+      <button title="Step back to the previous topic" disabled={!nav.onBack} onClick={nav.onBack}>
+        <span aria-hidden="true">‹</span>
+        <span className="visually-hidden">Previous topic</span>
         <Kbd hotkey={hotkeys["screen.back.arrow"]} />
       </button>
       <span className="steps-count" title={`Topic ${nav.index} of ${nav.total}`}>
@@ -106,8 +107,10 @@ export function ScreenSteps({ nav }: { nav: ScreenNav }) {
         {phone ? "/" : " / "}
         {pad(nav.total)}
       </span>
-      <button aria-label="Next topic" title="Step forward to the next topic" disabled={!nav.onForward} onClick={nav.onForward}>
-        <Kbd hotkey={hotkeys["screen.forward.arrow"]} />›
+      <button title="Step forward to the next topic" disabled={!nav.onForward} onClick={nav.onForward}>
+        <Kbd hotkey={hotkeys["screen.forward.arrow"]} />
+        <span className="visually-hidden">Next topic</span>
+        <span aria-hidden="true">›</span>
       </button>
     </span>
   );
