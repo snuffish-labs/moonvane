@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
+import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -173,6 +174,34 @@ const handoff: WrittenHandoff = {
   },
   checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
   file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+};
+
+/** The I-History board's plan: phases 1 to 3 of five, each in its own past session, phase 3 still at work. */
+const planPast: PastSession[] = [
+  ["Checkout rewrite", 2],
+  ["Checkout rewrite", 4 * 60],
+  ["Checkout rewrite", 26 * 60],
+].map(([title, minutes], i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a5${i}`,
+  title: String(title),
+  cwd: "/Users/me/work/shop-web",
+  lastModified: now - Number(minutes) * 60_000,
+  gitBranch: "checkout-rewrite",
+  screens: 0,
+  decisions: 0,
+}));
+const pastPlan: PastPlan = {
+  file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
+  cwd: "/Users/me/work/shop-web",
+  title: "Checkout rewrite",
+  phases: 5,
+  ran: [
+    { number: 1, name: "Map the cart", session: planPast[2]?.sessionId ?? "", tokens: 318_000 },
+    { number: 2, name: "Payment service", session: planPast[1]?.sessionId ?? "", tokens: 612_000 },
+    { number: 3, name: "Checkout UI", session: planPast[0]?.sessionId ?? "", tokens: 14_000 },
+  ],
+  error: null,
 };
 
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
@@ -452,6 +481,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         first: "Regenerate the docs **screenshots** for the new theme.",
         recent: [{ role: "assistant", text: "Regenerated every image in `docs/images` with the Mocka theme." }],
       },
+    },
+  },
+  {
+    board: "I-History",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByText("Plans", { exact: true }).click();
+      await p.getByText("Tokens by phase").waitFor();
+    },
+    data: {
+      past: [...planPast, ...historyPast],
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      pastPlans: [pastPlan],
     },
   },
   {

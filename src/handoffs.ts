@@ -49,7 +49,7 @@ function git(cwd: string, args: string[]): Promise<string | null> {
 }
 
 /** How full the session's context was at its last answer, from its transcript; null when it has none yet. */
-function contextTokens(transcript: string): number | null {
+export function contextTokens(transcript: string): number | null {
   let tokens: number | null = null;
   for (const l of transcript.split("\n")) {
     if (!l.includes('"usage"')) continue;

@@ -20,7 +20,7 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
-import type { PlanView } from "./plans.js";
+import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
@@ -124,6 +124,8 @@ export type HistoryBridge = {
   /** Starts a new session in a past session's folder from a copy of its conversation, leaving that one as it was;
    * resolves with the new session's id once it runs. */
   continueFrom(sessionId: string): Promise<string>;
+  /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
+  plans(): Promise<PastPlan[]>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */

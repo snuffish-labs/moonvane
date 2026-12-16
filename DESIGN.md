@@ -237,6 +237,10 @@ A card for an `AskUserQuestion` or an approval.
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
   percent and where it compacts.
 
+### Tokens by phase
+
+- History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`.
+
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.

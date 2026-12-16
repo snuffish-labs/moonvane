@@ -66,6 +66,7 @@ const bridge: KladlerBridge = {
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
+    plans: () => ipcRenderer.invoke("history:plans"),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
   onUsageWarning(fn, onError) {

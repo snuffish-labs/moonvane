@@ -85,6 +85,7 @@ sending to the page, which listens with `on`.
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session. |
+| `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session and tokens. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |
 | `usage:warning` | ask | `onUsageWarning(fn, onError)` | Settings' usage warning level, once. |
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |

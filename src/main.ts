@@ -74,6 +74,7 @@ import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
+  contextTokens,
   editHandoff,
   handoffChecks,
   handoffReplyOf,
@@ -223,6 +224,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
+const HISTORY_PLANS = "history:plans";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
@@ -1220,6 +1222,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
     return settings.archivedSessions;
   });
+  handle(HISTORY_PLANS, () => plans.past(phaseTokens));
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1232,6 +1235,19 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const past = await pastSession(id);
     return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
+}
+
+/** How full a past session's context was at its end, for History's plans; null once its transcript is gone. */
+async function phaseTokens(sessionId: string): Promise<number | null> {
+  let file: string;
+  try {
+    file = findTranscript(sessionId);
+  } catch (err) {
+    // Claude Code deletes old transcripts; any other failure (two transcripts, no projects folder) is shown.
+    if (err instanceof Error && err.message.startsWith("No transcript")) return null;
+    throw err;
+  }
+  return contextTokens(await readFile(file, "utf8"));
 }
 
 let sessions: Sessions | null = null;
