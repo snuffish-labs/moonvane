@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FileDiff } from "../../src/diff.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
@@ -142,6 +143,50 @@ const pulls: InboxPull[] = [
   }),
 ];
 
+/** The V-Review board's change: the account header's split layout, as Claude wrote it. */
+const line = (kind: "context" | "add" | "del", text: string, old?: number, now?: number) => ({
+  kind,
+  text,
+  ...(old === undefined ? {} : { old }),
+  ...(now === undefined ? {} : { new: now }),
+});
+const file = (
+  path: string,
+  status: FileDiff["status"],
+  added: number,
+  removed: number,
+  lines = [line("add", "", undefined, 1)],
+): FileDiff => ({
+  path,
+  status,
+  binary: false,
+  added,
+  removed,
+  blob: `blob-${path}`,
+  hunks: [{ oldStart: 1, oldLines: removed, newStart: 1, newLines: added, section: "", lines }],
+});
+const diffs: FileDiff[] = [
+  file("src/settings/AccountPage.tsx", "modified", 4, 2, [
+    line("context", "  return (", 41, 41),
+    line("context", "    <Page>", 42, 42),
+    line("del", '      <Toolbar title="Account" />', 43),
+    line("add", "      <SplitHeader", undefined, 43),
+    line("add", '        title="Account"', undefined, 44),
+    line("add", "        actions={<SaveCancel sticky />}", undefined, 45),
+    line("add", "      />", undefined, 46),
+    line("context", "      <ProfileSection />", 44, 47),
+    line("context", "      <SecuritySection />", 45, 48),
+    line("del", "      <FormActions />", 46),
+    line("context", "    </Page>", 47, 49),
+  ]),
+  file("src/settings/SplitHeader.tsx", "added", 38, 0),
+  file("src/settings/SaveCancel.tsx", "modified", 6, 1),
+  file("src/settings/index.ts", "modified", 1, 0),
+  file("tests/AccountPage.test.tsx", "modified", 22, 3),
+  file("tests/SplitHeader.test.tsx", "added", 41, 0),
+  file("docs/CHANGELOG.md", "modified", 2, 0),
+];
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -149,7 +194,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: [],
     // The board draws the box being typed in.
     open: (p) => p.getByRole("textbox", { name: "What should Claude work on?" }).focus(),
-    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" } },
+    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
   },
   {
     board: "C-queue",
@@ -189,6 +234,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         },
       ],
       inbox: { state: "signed-out" },
+      diffs: [],
     },
   },
   {
@@ -229,6 +275,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         },
       ],
       inbox: { state: "signed-out" },
+      diffs: [],
     },
   },
   {
@@ -240,7 +287,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       sessions,
       waiting: [],
       inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
+      diffs: [],
     },
+  },
+  {
+    board: "V-Review",
+    // Account header, the board's session, then its Review tab.
+    keys: ["Meta+3", "Meta+Shift+r"],
+    open: (p) => p.getByText("src/settings/AccountPage.tsx").first().waitFor(),
+    data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
 ];
 
@@ -259,7 +314,10 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
 }
 
 /** The Settings boards, drawn in Mocha only on the canvas: each opens its section of the Settings page. */
-const SETTINGS_BOARDS = [{ board: "F-Set-General", section: "General" }];
+const SETTINGS_BOARDS = [
+  { board: "F-Set-General", section: "General" },
+  { board: "Settings", section: "Appearance" },
+];
 
 beforeAll(async () => {
   server = await preview({
