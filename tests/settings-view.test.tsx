@@ -206,6 +206,8 @@ describe("the Settings window", () => {
     const search = screen.getByRole("searchbox", { name: "Search settings" });
     fireEvent.change(search, { target: { value: "dark" } });
     expect(screen.getByText("Theme", { selector: ".kd-settings-label" })).toBeTruthy();
+    fireEvent.change(search, { target: { value: "permmode" } });
+    expect(screen.getByText("Permission mode", { selector: ".kd-settings-label" })).toBeTruthy();
     fireEvent.change(search, { target: { value: "telemetry" } });
     expect(screen.getByText("No setting matches “telemetry”.")).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();

@@ -73,6 +73,8 @@ describe("the shortcuts sheet", () => {
     expect(screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
     fireEvent.change(find, { target: { value: "⇧⌘N" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home: what should Claude work on?"]);
+    fireEvent.change(find, { target: { value: "livepa" } });
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
     fireEvent.change(find, { target: { value: "zebra" } });
     expect(screen.queryAllByRole("term")).toEqual([]);
     expect(dialog.textContent).toContain("No shortcut matches “zebra”.");
