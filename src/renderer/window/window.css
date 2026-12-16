@@ -205,6 +205,34 @@ body,
   flex-direction: column;
   overflow-y: auto;
 }
+/* SESSIONS while there are none: a dashed place to drop a folder. */
+.kd-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--space-3);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: center;
+}
+.kd-sidebar-empty[data-over] {
+  border-color: var(--focus);
+  background: var(--surface-raised);
+}
+.kd-sidebar-empty svg {
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: 1.4;
+}
+.kd-sidebar-empty-title {
+  color: var(--fg);
+  font-weight: 600;
+}
+
 /* History sits at the sidebar's foot, under the sessions, and the usage under it. */
 .kd-sidebar-history {
   margin-top: var(--space-2);
@@ -254,7 +282,8 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-caps {
+  .kd-sidebar-caps,
+  .kd-sidebar-empty {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */

@@ -61,6 +61,7 @@ function win(
       banner={null}
       onSelect={onSelect}
       onTheme={vi.fn()}
+      onDropFolder={vi.fn()}
       notice={null}
       {...over}
     >
@@ -177,6 +178,7 @@ describe("the window", () => {
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null, review: null });
     expect(screen.queryByRole("navigation", { name: "Where you are" })).toBeNull();
+    expect(screen.getByRole("contentinfo").textContent).toBe("No sessions running");
   });
 
   it("searches with the title bar's field, jumps to Needs you from its pill, and switches light or dark", () => {
@@ -249,6 +251,21 @@ describe("the window", () => {
     const onSelect = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.click(screen.getByText("dotfiles"));
     expect(onSelect).toHaveBeenCalledWith("b");
+  });
+
+  it("says there are no sessions yet, and starts one in a folder dropped there", () => {
+    const onDropFolder = vi.fn();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onDropFolder, selected: null });
+    const empty = screen.getByRole("region", { name: "No sessions yet" });
+    const folder = new File([], "kladler");
+    fireEvent.dragOver(empty, { dataTransfer: { files: [folder] } });
+    expect(empty.hasAttribute("data-over")).toBe(true);
+    fireEvent.drop(empty, { dataTransfer: { files: [folder] } });
+    expect(empty.hasAttribute("data-over")).toBe(false);
+    expect(onDropFolder).toHaveBeenCalledWith(folder);
+    cleanup();
+    win(true, [entry("a", "kladler")]);
+    expect(screen.queryByRole("region", { name: "No sessions yet" })).toBeNull();
   });
 
   it("leaves room for the traffic lights only on a Mac", () => {

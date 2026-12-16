@@ -168,6 +168,8 @@ export type KladlerBridge = {
   sessions(fn: (list: SessionInfo[]) => void): () => void;
   /** Starts a session in a folder, in `mode` or the user's default; resolves with its id once it is ready. */
   start(cwd: string, mode?: PermissionMode): Promise<string>;
+  /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
+  pathOf(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
