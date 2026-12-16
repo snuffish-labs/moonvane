@@ -79,11 +79,23 @@ export function recentFolders(
 ): RecentFolder[] {
   const seen = new Map<string, RecentFolder>();
   for (const s of [...sessions].sort((a, b) => b.lastModified - a.lastModified)) {
-    if (seen.size >= limit) break;
-    if (seen.has(s.cwd) || !exists(s.cwd)) continue;
-    seen.set(s.cwd, { path: s.cwd, name: basename(s.cwd) || s.cwd, lastUsed: s.lastModified });
+    const known = seen.get(s.cwd);
+    if (known) known.sessions += 1;
+    else if (seen.size < limit && exists(s.cwd) && !toolFolder(s.cwd)) {
+      seen.set(s.cwd, { path: s.cwd, name: basename(s.cwd) || s.cwd, lastUsed: s.lastModified, sessions: 1 });
+    }
   }
   return [...seen.values()];
+}
+
+/**
+ * A folder another tool runs Claude Code in for itself, not a project of the user's: one inside a hidden folder (a
+ * tool's own data, like ~/.claude-mem), or named only by a number after a dash, as memory plugins' observer sessions
+ * are ("-2233").
+ */
+function toolFolder(path: string): boolean {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.some((p) => p.startsWith(".")) || /^-\d+$/.test(parts.at(-1) ?? "");
 }
 
 /** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */

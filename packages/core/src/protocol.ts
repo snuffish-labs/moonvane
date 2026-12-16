@@ -196,8 +196,11 @@ export type StoredSession = {
   gitBranch: string | null;
 };
 
-/** A folder Claude Code worked in: its path, its last part as the name, and when it was last used (ms). */
-export type RecentFolder = { path: string; name: string; lastUsed: number };
+/**
+ * A folder Claude Code worked in: its path, its last part as the name, when it was last used (ms), and how many of
+ * Claude Code's sessions it has.
+ */
+export type RecentFolder = { path: string; name: string; lastUsed: number; sessions: number };
 
 /** One message of a past session's preview, as plain text. */
 export type PreviewLine = { role: "user" | "assistant"; text: string };

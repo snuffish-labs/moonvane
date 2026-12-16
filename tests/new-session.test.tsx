@@ -8,8 +8,8 @@ import { NewSessionSheet } from "../src/renderer/new-session/NewSessionSheet.js"
 afterEach(cleanup);
 
 const recent: RecentFolder[] = [
-  { path: "/work/shop", name: "shop", lastUsed: 3 },
-  { path: "/work/api", name: "api", lastUsed: 2 },
+  { path: "/work/shop", name: "shop", lastUsed: 3, sessions: 2 },
+  { path: "/work/api", name: "api", lastUsed: 2, sessions: 1 },
 ];
 
 function sheet(over: Partial<Parameters<typeof NewSessionSheet>[0]> = {}) {
@@ -32,6 +32,10 @@ describe("NewSessionSheet", () => {
   it("starts in the newest project with the first message", async () => {
     const { onStart } = sheet();
     expect(radio(/shop/).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByRole("radio", { name: /work/ }).map((r) => r.closest("label")?.textContent)).toEqual([
+      "1shop/work/shop2 sessions",
+      "2api/work/api1 session",
+    ]);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  Fix the cart  " } });
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "Fix the cart", null));
@@ -47,21 +51,26 @@ describe("NewSessionSheet", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/api", "", null));
   });
 
-  it("lists and picks a folder from the system picker", async () => {
-    const { onStart } = sheet({ pickFolder: vi.fn(async () => "/elsewhere/tool") });
-    fireEvent.click(screen.getByRole("button", { name: "Other folder…" }));
+  it("lists and picks a folder from the system picker, by its button or ⌘O", async () => {
+    const pickFolder = vi.fn(async () => "/elsewhere/tool");
+    const { onStart } = sheet({ pickFolder });
+    expect(screen.getByRole("button", { name: /^Choose another folder/ }).textContent).toBe("Choose another folder…⌘O");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "o", metaKey: true });
     await waitFor(() => expect(radio(/tool/).getAttribute("aria-checked")).toBe("true"));
+    expect(pickFolder).toHaveBeenCalledOnce();
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", "", null));
   });
 
-  it("starts in the mode picked, and says what it changes", async () => {
-    const { onStart } = sheet();
-    expect(screen.getByText("The mode from your Claude Code settings.")).toBeTruthy();
-    fireEvent.click(radio(/^Plan only$/));
-    expect(screen.getByText("Claude plans and does not change files.")).toBeTruthy();
+  it("starts in the mode picked, each saying what it changes, and Cancel closes", async () => {
+    const { onStart, onClose } = sheet();
+    expect(screen.getAllByRole("radio", { name: /^(Default|Accept edits|Plan|Auto)$/ })).toHaveLength(4);
+    expect(radio(/^Default$/).closest("label")?.title).toBe("The mode from your Claude Code settings.");
+    fireEvent.click(radio(/^Plan$/));
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("shows why a session didn't start, and can't start without a folder", async () => {

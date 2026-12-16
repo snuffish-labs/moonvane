@@ -36,7 +36,7 @@ function installBridge(past: PastSession[]): void {
     archive: refused,
     pickFolder: async () => null,
     recentFolders: async () =>
-      past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified })),
+      past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
     openSettings: async () => {},
     claudeDefaultMode: async () => null,
     needsYou: {
