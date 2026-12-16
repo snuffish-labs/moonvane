@@ -131,7 +131,7 @@ every test green. M1 builds on it.
         - [x] **0d5c3a. The launcher.** `bin/vc`, `install.sh`, `--open`, `--dev` and its reloads, and the old
           `desktop/` shell (it ran `bin/vc`), with the launcher in Klådler's packaging.
         - **0d5c3b. The page.** Three PRs, server first, so the page never loses its only way to a session:
-          - **0d5c3b1. The app port.** The app port, its page, assets and `/ws` go, and the host runs only with
+          - [x] **0d5c3b1. The app port.** The app port, its page, assets and `/ws` go, and the host runs only with
             Klådler's port; the e2e harness and `docs:screenshots` serve `dist/renderer` themselves. Screen frames
             and Live keep their listeners.
           - **0d5c3b2. The page's entry.** vc's `main.tsx`, `index.html` and app build, and the page's WebSocket

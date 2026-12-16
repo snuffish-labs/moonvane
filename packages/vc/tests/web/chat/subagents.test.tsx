@@ -5,6 +5,7 @@ import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";
 import type { SubagentInfo } from "../../../src/shared/protocol";
 import { initialState, reduce } from "../../../src/web/state/state";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -23,7 +24,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -79,7 +80,7 @@ describe("subagents state", () => {
 describe("subagent indicator and viewer", () => {
   it("the bar shows running subagents and opens the viewer; Escape closes it", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ subagents: [agent()] }));
     await tick();
@@ -103,7 +104,7 @@ describe("subagent indicator and viewer", () => {
 
   it("the Agent tool line names the subagent and opens the viewer on it, with its result", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ subagents: [agent({ status: "completed", endedAt: Date.now(), result: "Auth is in src/auth.ts" })] }));
     await tick();
@@ -120,7 +121,7 @@ describe("subagent indicator and viewer", () => {
 
   it("Stop in the bar and the viewer stops that subagent; pinned steps go with a note, and clear once it reached Claude", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ subagents: [agent({ droppedSteps: 2 })] }));
     await tick();

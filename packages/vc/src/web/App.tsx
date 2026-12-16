@@ -30,7 +30,7 @@ import { ChatConnection } from "./state/chat-connection";
 import { HistoryPanel } from "./panes/HistoryPanel";
 import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
-import { Session } from "./state/session";
+import type { Session } from "./state/session";
 import type { ChatSlot } from "./chat-slot";
 import { QuestionPrompt } from "./panes/QuestionPane";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
@@ -267,17 +267,11 @@ function Rail(props: {
   );
 }
 
-/** vc's session view. Klådler's renderer hands it the window's `session`; vc's own page lets it make one. */
-export function App({ session, chat }: { session?: Session; chat?: ChatSlot }) {
-  const [own] = useState(() => session ?? new Session());
-  useEffect(() => {
-    if (session) return;
-    own.open();
-    return () => own.close();
-  }, [own, session]);
+/** vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. */
+export function App({ session, chat }: { session: Session; chat?: ChatSlot }) {
   return (
     <AppHotkeysRoot>
-      <AppBody session={own} chat={chat} />
+      <AppBody session={session} chat={chat} />
     </AppHotkeysRoot>
   );
 }

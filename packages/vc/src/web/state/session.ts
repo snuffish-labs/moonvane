@@ -3,6 +3,7 @@ import { LazySurfaces } from "../surfaces/lazy";
 import type { SurfaceStore } from "../surfaces/surface-store";
 import { ChatConnection } from "./chat-connection";
 import { Connection, type Dropped } from "./connection";
+import { dialSession, type Socket } from "./socket";
 import { type Action, initialState, reduce, type State } from "./state";
 
 /** What the session view renders from; a new object on every change, for useSyncExternalStore. */
@@ -44,7 +45,7 @@ export class Session {
   private conn: Connection | null = null;
   private lazySurfaces: LazySurfaces | null = null;
 
-  constructor() {
+  constructor(private dial: () => Socket = dialSession) {
     this.snap = { state: initialState, chat: this.newChat(), surfaceStore: null };
   }
 
@@ -54,6 +55,8 @@ export class Session {
       (m) => this.onMessage(m),
       (connected, failures) => this.dispatch({ type: "connected", connected, failures }),
       (d) => this.dispatch({ type: "error", message: droppedNotice(d) }),
+      Math.random,
+      this.dial,
     );
     this.conn = conn;
     conn.open();

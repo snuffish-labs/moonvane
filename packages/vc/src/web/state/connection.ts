@@ -1,5 +1,5 @@
 import type { ClientMsg, ServerMsg } from "../../shared/protocol";
-import { dialSession, type Socket } from "./socket";
+import { dialSession, OPEN, type Socket } from "./socket";
 
 const MIN_RECONNECT_MS = 500;
 const MAX_RECONNECT_MS = 30_000;
@@ -12,7 +12,7 @@ export type Dropped = { reason: "session-changed" | "outbox-full"; count: number
 type Queued = { msg: ClientMsg; thread: string | null };
 
 /**
- * WebSocket to the app server (or, in Klådler's window, the session's port) with backoff reconnect (helper.js:77-119). The cookie carries the key.
+ * The session's port in Klådler's window, with backoff reconnect.
  * Messages sent while offline wait for the next hello, and go out only if the session is still the one
  * they were typed in: another tab may have switched sessions in the meantime.
  */
@@ -37,11 +37,13 @@ export class Connection {
     private onState: (connected: boolean, failures: number) => void,
     private onDropped: (d: Dropped) => void = () => {},
     private random: () => number = Math.random,
+    /** How a socket to the session is made: the window's session port, or a test's fake. */
+    private dial: () => Socket = dialSession,
   ) {}
 
   open(): void {
     if (this.stopped) return;
-    const ws = dialSession();
+    const ws = this.dial();
     this.ws = ws;
     let opened = false;
     ws.onopen = () => {
@@ -78,7 +80,7 @@ export class Connection {
   }
 
   send(m: ClientMsg): void {
-    if (this.ready && this.ws?.readyState === WebSocket.OPEN) {
+    if (this.ready && this.ws?.readyState === OPEN) {
       this.ws.send(JSON.stringify(m));
       return;
     }
