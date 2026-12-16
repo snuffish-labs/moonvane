@@ -889,6 +889,24 @@ describe("the command line", () => {
     expect([line(), props.onSelect.mock.calls]).toEqual([null, []]);
   });
 
+  it("opens on : from a view that keeps its keys from bubbling, and on a : a screen passes up to the window", () => {
+    // Space : opened the line where a plain : didn't (issue 311): a listener on the way that stops the key must not
+    // keep it from the line, as it can't keep it from the leader.
+    lineWin(
+      // biome-ignore lint/a11y/noStaticElementInteractions: a stand-in for a view that handles its own keys.
+      <div onKeyDown={(e) => e.stopPropagation()}>
+        <button type="button">row</button>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "row" }), { key: ":", code: "Period", shiftKey: true });
+    expect(line()).not.toBeNull();
+    key("Escape");
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: ":", shiftKey: true }));
+    });
+    expect(line()).not.toBeNull();
+  });
+
   it("leaves : to a text field, and Space : opens it", () => {
     const props = lineWin(<textarea aria-label="box" />);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "box" }), { key: ":" });
