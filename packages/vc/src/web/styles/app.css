@@ -777,7 +777,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .phone-bar .bar-usage { height: auto; padding: 0; border: 0; background: transparent; font: var(--text-xs)/1 var(--font-mono); color: var(--fg-2); }
 .bar-more { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; background: transparent; border: var(--rule) solid var(--line-control); border-radius: var(--radius-1); color: var(--fg); font-size: var(--text-lg); line-height: 1; }
 .bar-more:hover, .bar-more[data-open] { background: var(--surface-raised); }
-.bar-more-scrim { position: fixed; inset: var(--top-h) 0 0 0; z-index: 40; background: var(--scrim); }
+.bar-more-scrim { position: absolute; inset: var(--top-h) 0 0 0; z-index: 40; background: var(--scrim); }
 .bar-more-menu { width: 250px; min-width: 0; padding: 0; background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); box-shadow: none; }
 .bar-more-menu .bar-more-info { display: block; margin: 0; padding: 0; }
 .bar-more-menu .bar-more-row { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin: 0; padding: 0 var(--space-3); border-bottom: var(--rule) solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font: 400 var(--text-base)/var(--leading-base) var(--font-ui); text-transform: none; letter-spacing: 0; }
