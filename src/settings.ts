@@ -10,6 +10,9 @@ export type Theme = (typeof THEMES)[number];
 export const TEXT_SIZES = ["small", "default", "large"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 
+export const DOCK_ICONS = ["auto", "mocha", "latte"] as const;
+export type DockIcon = (typeof DOCK_ICONS)[number];
+
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
 
@@ -25,6 +28,8 @@ export type Settings = {
   theme: Theme;
   /** Scales every window, its chat, panes and vc's screens with it (Settings › Appearance). */
   textSize: TextSize;
+  /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
+  dockIcon: DockIcon;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -43,6 +48,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
+  dockIcon: "auto",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -69,6 +75,7 @@ export async function readSettings(file: string): Promise<Settings> {
   const {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
+    dockIcon = DEFAULT_SETTINGS.dockIcon,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     trustedFolders = {},
@@ -85,6 +92,7 @@ export async function readSettings(file: string): Promise<Settings> {
     ...switches,
     theme: themeOf(theme),
     textSize: textSizeOf(textSize),
+    dockIcon: dockIconOf(dockIcon),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
@@ -111,10 +119,8 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
  * a trusted folder but never add one.
  */
 export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
-  if (key === "theme") return { theme: themeOf(value) };
-  if (key === "textSize") return { textSize: textSizeOf(value) };
-  if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
-  if (key === "openAt") return { openAt: openAtOf(value) };
+  const picked = pickOf(key, value);
+  if (picked) return picked;
   // The window's rows pick strings; the file keeps a boolean.
   const on = SWITCHES.find((s) => s === key);
   if (on) {
@@ -131,6 +137,16 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
     return { trustedFolders: rest };
   }
   throw new Error(`There is no setting "${String(key)}"`);
+}
+
+/** A change to one of the rows that pick from a list, or null for any other key. */
+function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
+  if (key === "theme") return { theme: themeOf(value) };
+  if (key === "textSize") return { textSize: textSizeOf(value) };
+  if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
+  if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
+  if (key === "openAt") return { openAt: openAtOf(value) };
+  return null;
 }
 
 /** The title bar's switch: the theme that isn't showing, whether the one showing was picked or the system's. */
@@ -172,6 +188,12 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function dockIconOf(value: unknown): DockIcon {
+  const known = DOCK_ICONS.find((i) => i === value);
+  if (!known) throw new Error(`The Dock icon must be one of ${DOCK_ICONS.join(", ")}`);
   return known;
 }
 

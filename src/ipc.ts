@@ -110,7 +110,16 @@ export type SettingsSnapshot = Settings & {
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
 export type SettingKey =
-  "theme" | "textSize" | "openAt" | "dockBounce" | "launchAtLogin" | Switch | "model" | "defaultMode" | "usageWarning";
+  | "theme"
+  | "textSize"
+  | "dockIcon"
+  | "openAt"
+  | "dockBounce"
+  | "launchAtLogin"
+  | Switch
+  | "model"
+  | "defaultMode"
+  | "usageWarning";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
