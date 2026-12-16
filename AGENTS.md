@@ -114,6 +114,25 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
   merge a PR or change `plan.md`. Without one, skip this.
 
+## Issues are the shared memory
+
+Sessions don't remember each other, and what a conversation knew is gone when it ends. GitHub issues on
+`snuffish/kladler` are where work lives between sessions: plans, progress, choices and what's left.
+
+- **Plan into issues.** Work bigger than one PR (a canvas page, a feature, a batch of feedback) becomes a tracking
+  issue with one sub-issue per step, not notes in a chat or a local file. Each step names its board, what to build,
+  the tests that show it's done, the docs it updates and what it depends on. Link sub-issues with
+  `gh api -X POST repos/snuffish/kladler/issues/<tracking>/sub_issues -F sub_issue_id=<id>` (the issue's `id`, not
+  its number). `plan.md` lists the steps and links their issues; the issues hold the detail and the progress.
+- **Read them first.** Before you start, read the open tracking issue for your work, its sub-issues
+  (`gh api repos/snuffish/kladler/issues/<tracking>/sub_issues`) and their comments. They say what's done, what's
+  claimed and what the last session left.
+- **Write down what the next session needs.** Comment on the tracking issue when a lane starts, stops or hits a
+  blocker, and on a step's issue when you leave it half done: what's done, what's next, the branch. Tick a step in
+  the tracking issue when its PR merges.
+- **Keep them current.** When a step's scope changes, edit its body rather than adding a comment that contradicts
+  it. Work you find on the way becomes a new issue under the tracking issue, not a line in a chat.
+
 ## Working through several issues
 
 When there are more issues or plan steps than one agent should do in a row, one session plans the lanes and agents
