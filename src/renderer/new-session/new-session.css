@@ -1,4 +1,22 @@
-/* The New session sheet (⌘N): the dialog (.kd-sheet in components.css) with a project list, a message box and Start. */
+/* The New session sheet (⌘N, board C-new): the dialog (.kd-sheet in components.css) with a project list, a message
+   box, the mode and Start. */
+.kd-new-caps {
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-new-close {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.kd-new-close:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 .kd-projects {
   display: flex;
   flex-direction: column;
@@ -8,8 +26,9 @@
 .kd-project {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  gap: var(--space-3);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
   cursor: pointer;
@@ -30,24 +49,62 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.kd-project-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
+/* A row past the fourth has no number key; this keeps its name in line with the keyed rows'. */
+.kd-project-unkeyed {
+  width: var(--control-sm);
 }
 .kd-project-name {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  font-weight: 600;
+  flex: none;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
 .kd-project-path {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-project-count {
+  flex: none;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-project .kd-kbd {
   color: var(--fg-2);
+}
+.kd-new-browse {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-new-browse:hover {
+  text-decoration: underline;
+}
+.kd-new-browse:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-new-modes {
+  align-self: stretch;
+}
+.kd-new-modes .kd-segment {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+.kd-new-foot {
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-new-foot .kd-sheet-note {
+  flex: 1;
+  margin: 0;
 }

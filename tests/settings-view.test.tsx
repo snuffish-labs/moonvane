@@ -281,6 +281,7 @@ describe("the Settings window", () => {
         path: "/home/me/shop-api",
         name: "shop-api",
         lastUsed: now,
+        sessions: 1,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },
@@ -290,12 +291,14 @@ describe("the Settings window", () => {
         path: "/home/me/web",
         name: "web",
         lastUsed: now - 3 * 3_600_000,
+        sessions: 1,
         overrides: { model: null, defaultMode: null },
       },
       {
         path: "/home/me/broken",
         name: "broken",
         lastUsed: now,
+        sessions: 1,
         overrides: { error: "settings.json is not an object" },
       },
     ];
@@ -328,6 +331,7 @@ describe("the Settings window", () => {
         path: "/home/me/shop-api",
         name: "shop-api",
         lastUsed: Date.now(),
+        sessions: 1,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },
