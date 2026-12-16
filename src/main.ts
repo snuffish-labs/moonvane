@@ -91,6 +91,7 @@ import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
+  densityCss,
   otherTheme,
   readSettings,
   type Settings,
@@ -1019,9 +1020,29 @@ app.on("before-quit", (e) => {
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
-  w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+  w.webContents.on("did-finish-load", () => {
+    w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+    // A load drops inserted styles, so each page takes the density again.
+    densityStyles.delete(w.webContents);
+    applyDensity(w.webContents);
+  });
   reduceMotion(w.webContents);
 });
+
+/** The style each window got for Settings' Density, to take it out again when the density changes. */
+const densityStyles = new WeakMap<Electron.WebContents, string>();
+
+function applyDensity(contents: Electron.WebContents): void {
+  const old = densityStyles.get(contents);
+  densityStyles.delete(contents);
+  if (old) contents.removeInsertedCSS(old).catch((err: unknown) => log.error("removing the density", err));
+  const css = densityCss(settings.density);
+  if (!css) return;
+  contents
+    .insertCSS(css)
+    .then((key) => densityStyles.set(contents, key))
+    .catch((err: unknown) => log.error("setting the density", err));
+}
 
 /**
  * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window, so every rule that already
@@ -1193,11 +1214,12 @@ function followReadSettings(): void {
   else firstReads.stop();
 }
 
-/** The settings every window shows alike: text size and reduced motion. */
+/** The settings every window shows alike: text size, reduced motion and density. */
 function applyToWindows(change: Partial<Settings>): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
     if (change.reduceMotion) reduceMotion(w.webContents);
+    if (change.density) applyDensity(w.webContents);
   }
 }
 

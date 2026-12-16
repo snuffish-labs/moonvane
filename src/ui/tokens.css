@@ -97,6 +97,8 @@
 
   /* Space: 4px × density */
   --density: 1;
+  /* Settings' Density › Compact: main sets --density to it in every window (fine pointers only). */
+  --density-compact: 0.75;
   --space-half: calc(2px * var(--density));
   --space-1: calc(4px * var(--density));
   --space-2: calc(8px * var(--density));

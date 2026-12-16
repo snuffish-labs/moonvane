@@ -16,6 +16,8 @@ export type DockIcon = (typeof DOCK_ICONS)[number];
 /** System follows the OS; On reduces motion in every window, whatever the OS says. Chromium has no way to force it off. */
 export const REDUCE_MOTIONS = ["system", "on"] as const;
 export type ReduceMotion = (typeof REDUCE_MOTIONS)[number];
+export const DENSITIES = ["comfortable", "compact"] as const;
+export type Density = (typeof DENSITIES)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
@@ -47,6 +49,7 @@ export type Settings = {
   /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
   dockIcon: DockIcon;
   reduceMotion: ReduceMotion;
+  density: Density;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -80,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textSize: "default",
   dockIcon: "auto",
   reduceMotion: "system",
+  density: "comfortable",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -115,6 +119,7 @@ export async function readSettings(file: string): Promise<Settings> {
     textSize = DEFAULT_SETTINGS.textSize,
     dockIcon = DEFAULT_SETTINGS.dockIcon,
     reduceMotion = DEFAULT_SETTINGS.reduceMotion,
+    density = DEFAULT_SETTINGS.density,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -138,6 +143,7 @@ export async function readSettings(file: string): Promise<Settings> {
     textSize: textSizeOf(textSize),
     dockIcon: dockIconOf(dockIcon),
     reduceMotion: reduceMotionOf(reduceMotion),
+    density: densityOf(density),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -208,6 +214,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "textSize") return { textSize: textSizeOf(value) };
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
   if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
+  if (key === "density") return { density: densityOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
@@ -222,6 +229,14 @@ export const otherTheme = (dark: boolean): Theme => (dark ? "latte" : "mocha");
 /** Electron's `nativeTheme.themeSource` for a theme: it sets `prefers-color-scheme` in every window and frame. */
 export function themeSource(theme: Theme): "system" | "dark" | "light" {
   return theme === "mocha" ? "dark" : theme === "latte" ? "light" : "system";
+}
+
+/**
+ * The style main puts into every window for a density, or null for the stylesheet's own. Compact takes the tokens'
+ * `--density-compact`; a coarse pointer keeps its larger spacing, so touch targets don't shrink.
+ */
+export function densityCss(density: Density): string | null {
+  return density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : null;
 }
 
 /** The zoom factor Electron's `webContents.setZoomFactor` takes for a text size. */
@@ -289,6 +304,12 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function densityOf(value: unknown): Density {
+  const known = DENSITIES.find((d) => d === value);
+  if (!known) throw new Error(`Density must be one of ${DENSITIES.join(", ")}`);
   return known;
 }
 
