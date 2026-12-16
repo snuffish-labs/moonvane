@@ -12,6 +12,7 @@ const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["B
 const snapshot: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   claude: { model: null, defaultMode: "plan", rules },
+  file: "~/.config/kladler/settings.json",
 };
 
 function view(
@@ -23,6 +24,7 @@ function view(
   find = "",
   projects: Project[] | { error: string } | null = [],
   onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined),
+  onAbout = vi.fn(async () => undefined),
 ) {
   render(
     <SettingsView
@@ -34,6 +36,7 @@ function view(
       accounts={<p>The Azure DevOps sign-in</p>}
       projects={projects}
       onSetProject={onSetProject}
+      onAbout={onAbout}
       mac
       find={find}
     />,
@@ -45,6 +48,44 @@ const checked = (name: string) =>
   screen.getAllByRole("radio", { name }).map((r) => r.getAttribute("aria-checked") === "true");
 
 describe("the Settings window", () => {
+  it("lists the sections in the boards' order, says where a change is saved, and opens About", async () => {
+    const onAbout = vi.fn(async () => undefined);
+    render(
+      <SettingsView
+        settings={snapshot}
+        onChange={vi.fn(async () => undefined)}
+        onRemoveRule={vi.fn(async () => undefined)}
+        onForgetFolder={vi.fn(async () => undefined)}
+        onAction={vi.fn(async () => undefined)}
+        accounts={null}
+        projects={[]}
+        onSetProject={vi.fn(async () => undefined)}
+        onAbout={onAbout}
+        mac
+        find=""
+      />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(
+      within(nav)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([
+      "Appearance",
+      "Sessions",
+      "Needs you & alerts",
+      "Permissions",
+      "Accounts",
+      "Projects",
+      "Keyboard",
+      "Advanced",
+      "Klådler · About",
+    ]);
+    expect(screen.getByText("Saved as you change · ~/.config/kladler/settings.json")).toBeTruthy();
+    fireEvent.click(within(nav).getByRole("button", { name: "Klådler · About" }));
+    expect(onAbout).toHaveBeenCalledOnce();
+  });
+
   it("shows the theme in Appearance and saves a pick as it is made", async () => {
     const onChange = view();
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();

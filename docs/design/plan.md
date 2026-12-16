@@ -163,6 +163,15 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
   requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
 - [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
+  - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
+    change" with the file's path, and Klådler · About at the list's foot.
+  - [ ] **MM6b. Appearance:** Text size, Reduce motion, Working spinner, Dock icon, then Accent, Density and Code font
+    (these three need DESIGN.md's tokens to grow first).
+  - [ ] **MM6c. General:** Open at launch and Launch at login; the `kladler` command, updates and language wait for
+    their features.
+  - [ ] **MM6d. Needs you & alerts and Accounts** as their boards: the rows whose features exist (what counts, the
+    bounce, sound, quiet hours; what Claude can read per account).
+  - Visual Companion's section waits for vc's options, as S5 says.
 - [ ] **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo, a script that shoots the
   build with the same example data and writes side-by-sides, uploaded by CI with each PR.
 

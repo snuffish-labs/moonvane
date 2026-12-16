@@ -142,6 +142,7 @@ const bridge: KladlerBridge = {
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
+    about: () => ipcRenderer.invoke("settings:about"),
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
