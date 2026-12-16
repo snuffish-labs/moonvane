@@ -165,3 +165,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.kd-history-scope {
+  flex: none;
+  align-self: flex-start;
+}
