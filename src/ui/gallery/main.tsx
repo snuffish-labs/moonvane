@@ -418,6 +418,7 @@ const pullSample = (
     { id: "me", name: "Sam K", vote, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
+  stats: { files: 9, added: 312, removed: 48 },
   checks: {
     build: "passed",
     policies: { passed: 1, required: 2 },

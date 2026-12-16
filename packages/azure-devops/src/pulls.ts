@@ -1,7 +1,8 @@
 // The open pull requests where you review or are the author, across organizations (plan M3, R2). Azure DevOps lists
 // pull requests per project, so this lists each organization's projects first.
 
-import type { Checks, Policy, Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import type { Checks, Policy, Pull, PullStats, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import { pullStats } from "./stats.js";
 
 const API = "api-version=7.1";
 const TIMEOUT_MS = 60_000;
@@ -96,7 +97,7 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
 }
 
 /** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
-export function pullOf(organization: string, p: Json): Omit<Pull, "checks"> {
+export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -129,7 +130,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks"> {
 async function organizationPulls(org: string, req: SyncRequest, get: typeof fetch): Promise<Pull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
-  const found = new Map<string, { pull: Omit<Pull, "checks">; projectId: string }>();
+  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats">; projectId: string }>();
   for (const project of projects) {
     const projectId = text(project.id, "a project");
     const at = `${base}/${encodeURIComponent(projectId)}/_apis/git/pullrequests`;
@@ -143,9 +144,26 @@ async function organizationPulls(org: string, req: SyncRequest, get: typeof fetc
   }
   const pulls: Pull[] = [];
   for (const { pull, projectId } of found.values()) {
-    pulls.push({ ...pull, checks: await pullChecks(base, projectId, pull.id, req.auth, get) });
+    const checks = await pullChecks(base, projectId, pull.id, req.auth, get);
+    const repoUrl = `${base}/${encodeURIComponent(projectId)}/_apis/git/repositories/${encodeURIComponent(pull.repositoryId)}`;
+    pulls.push({ ...pull, checks, stats: await statsOf(repoUrl, pull, req.auth, get) });
   }
   return pulls;
+}
+
+/**
+ * Sizes by pull request and push, kept for the process's life: a push's size never changes, and counting it takes a
+ * request per hundred files, so each push is counted once. Failures aren't kept, so the next sync tries again.
+ */
+const sizes = new Map<string, PullStats>();
+
+async function statsOf(repoUrl: string, pull: Omit<Pull, "checks" | "stats">, auth: string, get: typeof fetch) {
+  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head}`;
+  const kept = pull.head ? sizes.get(key) : undefined;
+  if (kept) return kept;
+  const stats = await pullStats(repoUrl, pull.id, auth, get);
+  if (pull.head && !("error" in stats)) sizes.set(key, stats);
+  return stats;
 }
 
 /** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */

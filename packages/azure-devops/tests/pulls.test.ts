@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checksOf, pullOf, requestOf, syncPulls } from "../src/pulls.js";
+import { linesOf, pullStats } from "../src/stats.js";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
@@ -124,5 +125,56 @@ describe("a pull request's checks", () => {
       { name: "Minimum number of reviewers", state: "failed", blocking: true },
       { name: "Work item linking", state: "passed", blocking: false },
     ]);
+  });
+});
+
+describe("a pull request's size", () => {
+  const repo = "https://dev.azure.com/shop/p1/_apis/git/repositories/r1";
+  const file = (path: string) => ({ item: { gitObjectType: "blob", path } });
+
+  it("counts an added block's new lines, a deleted block's old lines and an edited block's both", () => {
+    const blocks = [
+      { changeType: "add", modifiedLinesCount: 4, originalLinesCount: 0 },
+      { changeType: "delete", modifiedLinesCount: 0, originalLinesCount: 2 },
+      { changeType: "edit", modifiedLinesCount: 3, originalLinesCount: 1 },
+      { changeType: "none", modifiedLinesCount: 9, originalLinesCount: 9 },
+    ];
+    expect(linesOf([{ lineDiffBlocks: blocks }, { lineDiffBlocks: [] }])).toEqual({ added: 7, removed: 3 });
+  });
+
+  it("counts the latest iteration's files over every page, and their lines from the line diff", async () => {
+    const bodies: unknown[] = [];
+    const get = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/FileDiffs")) {
+        bodies.push(JSON.parse(String(init?.body)));
+        return json([{ lineDiffBlocks: [{ changeType: "edit", modifiedLinesCount: 5, originalLinesCount: 2 }] }]);
+      }
+      if (url.includes("$skip=0"))
+        return json({ changeEntries: [file("/a.ts"), { item: { gitObjectType: "tree", path: "/src" } }], nextSkip: 2 });
+      if (url.includes("$skip=2")) return json({ changeEntries: [{ ...file("/b.ts"), originalPath: "/old.ts" }] });
+      return json({
+        value: [
+          { id: 1, commonRefCommit: { commitId: "old" }, sourceRefCommit: { commitId: "x" } },
+          { id: 2, commonRefCommit: { commitId: "base" }, sourceRefCommit: { commitId: "head" } },
+        ],
+      });
+    }) as typeof fetch;
+    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({ files: 2, added: 5, removed: 2 });
+    expect(bodies).toEqual([
+      {
+        baseVersionCommit: "base",
+        targetVersionCommit: "head",
+        fileDiffParams: [
+          { path: "/a.ts", originalPath: "/a.ts" },
+          { path: "/b.ts", originalPath: "/old.ts" },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps a failure as the pull request's size", async () => {
+    const get = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
+    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
   });
 });
