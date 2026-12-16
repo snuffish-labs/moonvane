@@ -50,11 +50,15 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task">): strin
   return info.title ?? info.task ?? folderName(info.cwd);
 }
 
-/** A session's row from main's view of its process and, once it runs, its own state. */
-export function rowStatus(process: SessionInfo["state"], state: SessionState): SessionStatus {
-  if (process === "stopped") return { ring: "idle", status: "Stopped" };
-  if (process === "starting") return { ring: "idle", status: "Starting" };
-  return statusOf(state);
+/**
+ * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
+ * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it.
+ */
+export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: SessionState): SessionStatus {
+  if (info.state === "stopped") return { ring: "idle", status: "Stopped" };
+  if (info.state === "starting") return { ring: "idle", status: "Starting" };
+  const status = statusOf(state);
+  return info.done && status.status === "Idle" ? { ring: "done", status: "Done" } : status;
 }
 
 /**

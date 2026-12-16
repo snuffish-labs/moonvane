@@ -70,6 +70,7 @@ function win(
       onShortcuts={onShortcuts}
       onPalette={onPalette}
       onRename={onRename}
+      onMarkDone={vi.fn()}
       onArchive={onArchive}
       onHandOff={vi.fn()}
       selected="a"
@@ -107,6 +108,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
       onRename={vi.fn()}
+      onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
       selected={selected}
@@ -299,6 +301,20 @@ describe("the window", () => {
     fireEvent.keyDown(sheet.appendChild(document.createElement("button")), { key: "Backspace", metaKey: true });
     sheet.remove();
     expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("marks the selected session done with ⌘D, Ctrl+D off a Mac, and not with no session shown", () => {
+    const onMarkDone = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone });
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
+    cleanup();
+    win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone });
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
+    cleanup();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone, review: null });
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
+    expect(onMarkDone).toHaveBeenCalledTimes(2);
   });
 
   it("opens the handoff sheet for the selected session with ⇧⌘H", () => {
@@ -520,6 +536,7 @@ describe("the Space leader", () => {
         onNew={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
+        onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         selected="a"
@@ -719,6 +736,7 @@ describe("hints", () => {
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
+        onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         selected="a"
@@ -853,6 +871,7 @@ describe("the command line", () => {
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
+        onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         selected="a"
@@ -1222,9 +1241,20 @@ describe("a session row's status", () => {
 describe("a row from main's process state", () => {
   it("says Starting or Stopped from the process before the session's own state", () => {
     const busy = { ...idle, busy: true };
-    expect(rowStatus("starting", busy)).toEqual({ ring: "idle", status: "Starting" });
-    expect(rowStatus("stopped", busy)).toEqual({ ring: "idle", status: "Stopped" });
-    expect(rowStatus("running", busy)).toEqual({ ring: "working", status: "Working" });
+    expect(rowStatus({ state: "starting" }, busy)).toEqual({ ring: "idle", status: "Starting" });
+    expect(rowStatus({ state: "stopped" }, busy)).toEqual({ ring: "idle", status: "Stopped" });
+    expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
+  });
+
+  it("says Done for a session marked done, until a card, a screen or a turn shows instead", () => {
+    const done = { state: "running" as const, done: true as const };
+    const question = { id: "q", kind: "question" as const, questions: [] };
+    expect(rowStatus({ state: "running" }, idle)).toEqual({ ring: "idle", status: "Idle" });
+    expect(rowStatus(done, idle)).toEqual({ ring: "done", status: "Done" });
+    expect(rowStatus(done, { ...idle, cards: [question] })).toEqual({ ring: "waiting", status: "Question" });
+    expect(rowStatus(done, { ...idle, inbox: [{}] })).toEqual({ ring: "waiting", status: "Screen" });
+    expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
+    expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
 });
 

@@ -497,6 +497,13 @@ function archive(session: SessionInfo, notice: (text: string) => void): void {
     );
 }
 
+/** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */
+function markDone(session: SessionInfo, notice: (text: string) => void): void {
+  bridge()
+    .markDone(session.id, !session.done)
+    .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
+}
+
 /** Where the window is, for feedback: the view's name, and the session's when one is shown. */
 function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
   if (selected === null) return "Home";
@@ -629,9 +636,10 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
   const shown = sessions.find((s) => s.info.id === selected);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
-  // ⌘R and ⌘⌫ come only while a session is shown, so `shown` is there.
+  // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => setRenaming(shown?.info ?? null);
   const onArchive = () => shown && archive(shown.info, setNotice);
+  const onMarkDone = () => shown && markDone(shown.info, setNotice);
   const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
   // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
@@ -687,6 +695,7 @@ function App({ views }: { views: SessionViews }) {
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
+      onMarkDone={onMarkDone}
       onArchive={onArchive}
       onHandOff={onHandOff}
       notice={notice ?? connection(shown)}
@@ -713,6 +722,8 @@ function App({ views }: { views: SessionViews }) {
               }
             }}
             onRename={onRename}
+            done={shown.info.done === true}
+            onMarkDone={onMarkDone}
             onArchive={onArchive}
             onHandOff={onHandOff}
             onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}

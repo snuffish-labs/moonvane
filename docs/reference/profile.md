@@ -17,7 +17,7 @@ doesn't list, or one listed here is gone from it.
 | Name | Holds | Written by |
 | --- | --- | --- |
 | `settings.json` | Klådler's [settings](settings.md). | `src/settings.ts`, in one rename on every change. |
-| `open-sessions.json` | The sessions open at the last quit or crash: folder, Claude Code session, mode, model, the name the user gave, and the handoff a session started from (its file, phase, size, the session that wrote it, and when). Launch brings them back. | `src/open-sessions.ts`, on every change but not while quitting. |
+| `open-sessions.json` | The sessions open at the last quit or crash: folder, Claude Code session, mode, model, the name the user gave, whether it is marked done, and the handoff a session started from (its file, phase, size, the session that wrote it, and when). Launch brings them back. | `src/open-sessions.ts`, on every change but not while quitting. |
 | `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/spend.ts`, one write at a time. |
 | `devops.json` | The Azure DevOps sign-in, mode 600. A token is encrypted with Electron's `safeStorage`; without a keychain it is refused, not kept in the clear. | `src/devops-account.ts`. |
 | `pull-reviews.json` | Your vote and the source head on each pull request when the vote changed, so the inbox can say *updated*. | `src/devops-inbox.ts`. |

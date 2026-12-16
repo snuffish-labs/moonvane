@@ -23,6 +23,8 @@ export type SessionInfo = {
   error?: string;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
+  /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
+  done?: true;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -76,6 +78,11 @@ function titled(title: string | null): { title?: string } {
   return t ? { title: t } : {};
 }
 
+/** A session's `done` field: none while it isn't. */
+function marked(done: boolean): { done?: true } {
+  return done ? { done } : {};
+}
+
 /** Why a session's start failed: it was stopped (archived) on purpose, or its process ended with `stderr`. */
 function notReady(id: string, stopped: boolean, stderr: string, code: number): Error {
   if (stopped) return new Error(`Session ${id} was stopped before it was ready`);
@@ -121,7 +128,7 @@ export class Sessions {
     model: string | null = null,
     handoff: HandoffLink | null = null,
   ): Promise<string> {
-    return this.begin(cwd, { mode, model }, resume, null, title, handoff).ready;
+    return this.begin(cwd, { mode, model }, resume, null, title, handoff, false).ready;
   }
 
   /**
@@ -130,7 +137,7 @@ export class Sessions {
    * and rejects as `start` does.
    */
   bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
-    return saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff) }));
+    return saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff, s.done) }));
   }
 
   /**
@@ -138,7 +145,7 @@ export class Sessions {
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
   continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin(cwd, { mode: null, model: null }, null, from, null, null).ready;
+    return this.begin(cwd, { mode: null, model: null }, null, from, null, null, false).ready;
   }
 
   private begin(
@@ -148,10 +155,19 @@ export class Sessions {
     from: string | null,
     title: string | null,
     handoff: HandoffLink | null,
+    done: boolean,
   ): { id: string; ready: Promise<string> } {
     const id = String(this.nextId++);
     const entry: Entry = {
-      info: { id, cwd, state: "starting", startedAt: 0, ...titled(title), ...(handoff ? { handoff } : {}) },
+      info: {
+        id,
+        cwd,
+        state: "starting",
+        startedAt: 0,
+        ...titled(title),
+        ...(handoff ? { handoff } : {}),
+        ...marked(done),
+      },
       child: null,
       stopping: false,
       resume,
@@ -174,6 +190,7 @@ export class Sessions {
         model: e.model,
         title: e.info.title ?? null,
         handoff: e.info.handoff ?? null,
+        done: e.info.done === true,
       }));
   }
 
@@ -187,6 +204,14 @@ export class Sessions {
     const entry = this.entry(id);
     const { title: _old, ...info } = entry.info;
     entry.info = { ...info, ...titled(title) };
+    this.changed();
+  }
+
+  /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
+  markDone(id: string, done: boolean): void {
+    const entry = this.entry(id);
+    const { done: _old, ...info } = entry.info;
+    entry.info = { ...info, ...marked(done) };
     this.changed();
   }
 
@@ -261,7 +286,7 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd, title, task, handoff } = entry.info;
+    const { id, cwd, title, task, handoff, done } = entry.info;
     entry.stopping = false;
     entry.info = {
       id,
@@ -271,6 +296,7 @@ export class Sessions {
       ...titled(title ?? null),
       ...(task === undefined ? {} : { task }),
       ...(handoff === undefined ? {} : { handoff }),
+      ...marked(done === true),
     };
     let child: SessionProcess;
     try {

@@ -36,6 +36,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
       onRename={vi.fn()}
+      onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
       selected={null}
