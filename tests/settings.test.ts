@@ -65,7 +65,7 @@ describe("Klådler's settings", () => {
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"dockBounce":"twice"}', /Dock bounce must be one of never, once, until-seen/],
-      ['{"workingSpinner":"spin"}', /working spinner must be one of twinkle, orbit, still/],
+      ['{"workingSpinner":"spin"}', /working spinner must be one of turn, twinkle, arc, orbit, still/],
       ['{"accent":"yellow"}', /Accent must be one of mauve, pink, blue, teal, green, peach, red/],
       ['{"codeFont":"fira"}', /Code font must be one of jetbrains-mono, system/],
       ['{"density":"cosy"}', /Density must be one of comfortable, compact/],

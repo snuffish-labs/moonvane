@@ -155,7 +155,7 @@ The one "needs me" mark. It appears at 12px in pills, 14px in session rows and q
 | --- | --- | --- |
 | Idle | Hollow ring, 1.5px stroke | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
-| Working | The Spark, running the Twinkle spinner (below) | `--accent` |
+| Working | The Spark, running the working spinner (below) | `--accent` |
 | Done | Hollow ring with a tick inside | `--done` |
 
 Errors are not a ring: they are `✗` plus text. Waiting never animates, so anything moving can be ignored. A one-shot 200ms fade when a state changes is allowed.
@@ -164,14 +164,18 @@ Errors are not a ring: they are `✗` plus text. Waiting never animates, so anyt
 
 The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
+At 16px and below the Spark is drawn on a 16 grid instead, with fuller points and a bigger moon: scaled down, the 100-grid points are under a pixel wide and blur into a faint "+". Path `M8 1.5 Q9 7 14.5 8 Q9 9 8 14.5 Q7 9 1.5 8 Q7 7 8 1.5 Z`, about 2px across at the waist; moon at (12.5, 3.5), r 1.5, so Orbit stays inside the box.
+
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar, the handoff sheet while Claude writes |
-| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
+| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state, the handoff sheet while Claude writes |
+| Twinkle | A point at a time lights to full over the star at .35, the moon circles once per two cycles. 1.6s cycle. | Working, when picked |
+| Arc | The star shrinks to .55 and holds; a quarter arc in `--accent` turns around it in place of the moon. 1.6s cycle. | Working, when picked |
+| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | Working, when picked; the menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
 | Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |
 
-Settings › Appearance › Working spinner can swap Twinkle for Orbit everywhere, or for the still Spark. Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark. The Dock icon never animates.
+Settings › Appearance › Working spinner picks Turn, Twinkle, Arc, Orbit or the still Spark; every working mark follows it (`spinner="working"`). Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark, which still reads as working: the star in `--accent` is a different shape from every other state's ring. The Dock icon never animates.
 
 ## Base components
 
@@ -309,14 +313,14 @@ A card for an `AskUserQuestion` or an approval.
 - The conversation, oldest first, `--space-3` between messages and around them, then the session's cards, then the Working line. It follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
-- The Working line: the 14px Twinkle Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
 
 ### Message box
 
 - On `--surface` under a `--line` rule, inset `--space-2` `--space-3` `--space-3`. The box: `--surface-raised`, 1px `--line-control` edge, `--radius-1`, at least two control heights tall, growing to `--composer-h`; focus is the 2px `--focus` outline inside the edge. Placeholder "Message Claude…" in `--fg-3`.
 - A hint line under it in `--text-xs` `--fg-2`: `/ commands · ! shell · ↑ earlier messages`. In shell mode (`!` first) the box is mono with a `--warning` edge and outline, and the hint says what shell mode does, in `--warning`.
 - Pasted or dropped images wait above the box as square thumbnails two control heights wide (`object-fit: cover`, `--line` edge, `--radius-1`), each with a round `×` of `--control-sm` at its top right to remove it. One opens in the image viewer with Pen and Arrow (a segmented pick), Undo, Cancel and Done in its bar; its lines are Send feedback's: `--pick`, two rules wide. A problem (wrong type, too many, too large) is said in words, never dropped silently.
-- The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row fills `--surface-high`.
+- The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row is marked as in every [list the keys move through](#dialog).
 
 ### Dialog
 
@@ -326,6 +330,7 @@ A card for an `AskUserQuestion` or an approval.
   `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
   mark's note is a popover `--inspector` wide.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
+- A list the keys move through while focus stays in a field (the palette, the `:` line, the slash command menu) marks the highlighted row with a `--surface-high` fill and a two-rule `--pick` edge on its left, so it shows in Latte too, and scrolls the least way that keeps that row in sight.
 - A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
 
 ## App icon and Dock

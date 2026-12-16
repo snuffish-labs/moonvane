@@ -9,7 +9,7 @@ import { UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
 import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { Spark } from "../../ui/components/Spark.js";
+import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
@@ -170,9 +170,11 @@ export const SECTIONS: Section[] = [
           {
             key: "workingSpinner",
             label: "Working spinner",
-            note: "Twinkle everywhere; Orbit below 16px.",
+            note: "How the Spark moves while a session works.",
             options: [
+              { value: "turn", label: "Turn" },
               { value: "twinkle", label: "Twinkle" },
+              { value: "arc", label: "Arc" },
               { value: "orbit", label: "Orbit" },
               { value: "still", label: "Still" },
             ],
@@ -411,7 +413,7 @@ export const SECTIONS: Section[] = [
           {
             key: "listWrap",
             label: "Wrap at the ends",
-            note: "j on the last row of the sidebar, History or Pull requests goes to the first.",
+            note: "j on the last row of the sidebar, History or Pull requests goes to the first, as ↓ does in the command line.",
             options: ON_OFF,
           },
         ],
@@ -829,7 +831,7 @@ function RowControl({
     return (
       <span className="kd-settings-spinner">
         {/* The pick, running beside its menu. */}
-        <Spark size={16} spinner={value === "orbit" ? "orbit" : value === "still" ? "none" : "twinkle"} />
+        <Spark size={16} spinner={spinnerOf(value)} />
         <select
           className="kd-settings-pick"
           aria-labelledby={labelId}
@@ -1109,4 +1111,10 @@ function Actions({ actions, run }: { actions: typeof ACTIONS; run: (action: Acti
       </div>
     </div>
   );
+}
+
+/** The pick's own spinner for its preview, so it shows the one picked whatever the root says. */
+function spinnerOf(value: string | null): Spinner {
+  const known = (["turn", "twinkle", "arc", "orbit"] as const).find((s) => s === value);
+  return known ?? "none";
 }

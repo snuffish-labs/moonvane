@@ -15,11 +15,10 @@ import {
   type KeyboardEvent as KeyEvent,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { fuzzyMatches, ranked } from "../fuzzy.js";
+import { ranked } from "../fuzzy.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
 import { PastedImage } from "./PastedImage.js";
@@ -36,19 +35,12 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
   return ranked(commands, query, (c) => c.name).slice(0, MENU_MAX);
 }
 
-/** The `/` trigger: at the start of the box, matching the names `matchCommands` lists. */
-export function slashTrigger(commands: readonly SlashCommandInfo[]): TriggerDefinition[] {
-  return [
-    {
-      char: "/",
-      boundary: "start",
-      pattern: /\S/,
-      maxLength: 200,
-      items: commands.map((c) => ({ value: c.name, label: c.name })),
-      filter: (item, query) => fuzzyMatches(query, item.label),
-    },
-  ];
-}
+/**
+ * The `/` trigger: at the start of the box. It lists no items of its own, so ↑ and ↓ step through the rows the menu
+ * draws (`matchCommands`), in their order; with items, they stepped through its own matches, which the menu never
+ * drew past its eighth row (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
+ */
+const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200, filter: false }];
 
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
@@ -124,7 +116,6 @@ export function Composer(props: ComposerProps) {
   }, []);
   // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const menuOpen = useRef(false);
-  const triggers = useMemo(() => slashTrigger(commands), [commands]);
   const recall = useRecall(history, value, (text) => {
     onChange(text);
     // Once React has written the value: the caret at the end, like a shell.
@@ -230,7 +221,7 @@ export function Composer(props: ComposerProps) {
           ))}
         </div>
       )}
-      <TriggerMenu triggers={triggers} onSelect={onSelect} onOpenChange={(open) => (menuOpen.current = open)}>
+      <TriggerMenu triggers={SLASH} onSelect={onSelect} onOpenChange={(open) => (menuOpen.current = open)}>
         <TriggerMenuInput
           ref={boxRef}
           data-view-focus

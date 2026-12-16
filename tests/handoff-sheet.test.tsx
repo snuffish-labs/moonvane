@@ -56,7 +56,7 @@ describe("HandoffSheet", () => {
     let done: (h: WrittenHandoff) => void = () => undefined;
     sheet(new Promise((resolve) => (done = resolve)));
     expect(screen.getByRole("status").textContent).toBe("Writing the handoff…");
-    expect(document.querySelector('.kd-working .kd-spark[data-spinner="twinkle"]')).toBeTruthy();
+    expect(document.querySelector('.kd-working .kd-spark[data-spinner="working"]')).toBeTruthy();
     act(() => vi.advanceTimersByTime(65_000));
     expect(document.querySelector(".kd-working-time")?.textContent).toBe("1m 05s");
     vi.useRealTimers();

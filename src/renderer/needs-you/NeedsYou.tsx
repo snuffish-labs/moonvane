@@ -8,6 +8,7 @@ import { Card } from "../../ui/components/Card.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
+import { useActiveInView } from "../in-view.js";
 import { typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
@@ -172,6 +173,8 @@ export function NeedsYou(props: NeedsYouProps) {
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
+  // J, K and S open a card in place without moving focus, so nothing else would bring it into sight.
+  useActiveInView(current && `kd-needs-${current.card.id}`);
   const newest = sending.at(-1)?.card.id;
   // Skip's card: the next one, wrapping to the first.
   const after = step(shown, current, 1, true);
@@ -255,7 +258,13 @@ export function NeedsYou(props: NeedsYouProps) {
       )}
       {shown.map((item) =>
         item === current ? (
-          <div key={item.card.id} className="kd-needs-open" tabIndex={-1} data-view-focus>
+          <div
+            key={item.card.id}
+            id={`kd-needs-${item.card.id}`}
+            className="kd-needs-open"
+            tabIndex={-1}
+            data-view-focus
+          >
             <p className="kd-needs-card-head">
               <StatusRing state="waiting" size={12} />
               <span className="kd-needs-kind">

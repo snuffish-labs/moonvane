@@ -17,6 +17,7 @@ import {
 } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
+import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
@@ -836,12 +837,13 @@ describe("hints", () => {
 });
 
 describe("the command line", () => {
-  function lineWin(view: ReactNode = <button type="button">elsewhere</button>) {
+  const SESSIONS = [entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")];
+  function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
     const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
-    render(
+    const win = (sessions: SessionEntry[]) => (
       <Window
         mac={true}
-        sessions={[entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")]}
+        sessions={sessions}
         waiting={0}
         pulls={0}
         review={null}
@@ -860,14 +862,15 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
-        vim={VIM}
+        vim={vim}
         messages={[]}
         {...props}
       >
         {view}
-      </Window>,
+      </Window>
     );
-    return props;
+    const { rerender } = render(win(SESSIONS));
+    return { ...props, sessionsNow: (sessions: SessionEntry[]) => rerender(win(sessions)) };
   }
   const line = () => screen.queryByRole("combobox", { name: "Command" });
   const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
@@ -896,6 +899,53 @@ describe("the command line", () => {
       "NORMAL",
       from,
     ]);
+  });
+
+  it("keeps the picked row in sight, and picked while the list changes under it, and wraps with Wrap at the ends", () => {
+    const seen: string[] = [];
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.id);
+    });
+    const win = lineWin(undefined, { ...VIM, listWrap: true });
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    const picked = () => screen.getByRole("option", { selected: true });
+    const shown = () => [
+      picked().querySelector(".kd-cmd-name")?.textContent,
+      line()?.getAttribute("aria-activedescendant"),
+    ];
+    // The list opens with its first row picked and in sight.
+    expect([seen.at(-1), scrolled.mock.lastCall]).toEqual([picked().id, [{ block: "nearest" }]]);
+    for (let i = 1; i < rows().length; i++) key("ArrowDown");
+    const last = screen.getAllByRole("option").at(-1);
+    expect([picked(), seen.at(-1), line()?.getAttribute("aria-activedescendant")]).toEqual([last, last?.id, last?.id]);
+    key("ArrowDown");
+    expect(picked()).toBe(screen.getAllByRole("option")[0]);
+    key("ArrowUp");
+    expect(picked()).toBe(screen.getAllByRole("option").at(-1));
+    // Typing picks the best match, so ↵ runs what the text narrowed to.
+    typeLine("session ");
+    key("ArrowDown");
+    expect(shown()).toEqual([":session kladler", picked().id]);
+    typeLine("session k");
+    expect(shown()[0]).toBe(":session kladler-old");
+    key("ArrowDown");
+    // A session that comes along moves the picked row down; it stays picked, and in sight.
+    win.sessionsNow([entry("d", "kladler-new"), ...SESSIONS]);
+    expect([shown(), seen.at(-1)]).toEqual([[":session kladler", picked().id], picked().id]);
+    // Gone: the best match is picked.
+    win.sessionsNow(SESSIONS.filter((s) => s.id !== "a"));
+    expect(shown()[0]).toBe(":session kladler-old");
+    scrolled.mockRestore();
+  });
+
+  it("stops at the ends with Wrap at the ends off", () => {
+    lineWin();
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    typeLine("se");
+    key("ArrowUp");
+    expect(screen.getByRole("option", { selected: true })).toBe(screen.getAllByRole("option")[0]);
+    for (let i = 0; i < 10; i++) key("ArrowDown");
+    expect(screen.getByRole("option", { selected: true })).toBe(screen.getAllByRole("option").at(-1));
   });
 
   it("completes with Tab, and :session goes to the session whose name holds what follows", () => {

@@ -266,6 +266,31 @@ describe("the palette", () => {
     expect(c.shortcuts).toHaveBeenCalledOnce();
   });
 
+  it("keeps the highlighted item in sight, and a pointer that didn't move doesn't take the highlight", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.id);
+    });
+    const seen: string[] = [];
+    render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    await waitFor(() => expect(document.activeElement).toBe(find()));
+    fireEvent.change(find(), { target: { value: "show" } });
+    fireEvent.keyDown(find(), { key: "ArrowDown" });
+    const selected = () => screen.getByRole("option", { selected: true });
+    expect([selected().textContent, seen.at(-1), scrolled.mock.lastCall]).toEqual([
+      expect.stringContaining("Show History"),
+      selected().id,
+      [{ block: "nearest" }],
+    ]);
+    // Chromium sends a mouse move when the list scrolls under a still pointer: the same place, or the first one.
+    const row = screen.getAllByRole("option")[3] as HTMLElement;
+    fireEvent.mouseMove(row, { screenX: 10, screenY: 20 });
+    fireEvent.mouseMove(row, { screenX: 10, screenY: 20 });
+    expect(selected().textContent).toContain("Show History");
+    fireEvent.mouseMove(row, { screenX: 10, screenY: 24 });
+    expect(selected()).toBe(row);
+    scrolled.mockRestore();
+  });
+
   it("says when nothing matches, and a click runs an item", () => {
     const c = context();
     render(<Palette items={paletteItems(c)} onClose={vi.fn()} />);

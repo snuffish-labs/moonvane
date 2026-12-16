@@ -141,9 +141,10 @@ describe("status marks", () => {
     expect(new Set(shapes).size).toBe(4);
   });
 
-  it("uses Orbit at 12px and Twinkle at 14px for working", () => {
-    expect(renderToStaticMarkup(<StatusRing state="working" size={12} />)).toContain('data-spinner="orbit"');
-    expect(renderToStaticMarkup(<StatusRing state="working" size={14} />)).toContain('data-spinner="twinkle"');
+  it("runs the picked working spinner at every size", () => {
+    for (const size of [12, 14, 16] as const) {
+      expect(renderToStaticMarkup(<StatusRing state="working" size={size} />)).toContain('data-spinner="working"');
+    }
   });
 
   it("gives an error pill ✗ and a word instead of a ring", () => {
