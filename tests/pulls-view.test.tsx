@@ -571,6 +571,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     const file = await open();
@@ -608,6 +609,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
