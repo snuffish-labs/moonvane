@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handoffMarkdown } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import { defaultPlanFile, PlanRuns, type PlanView } from "../src/plans.js";
+import { defaultPlanFile, PhasesDone, PlanRuns, type PlanView, runPlan } from "../src/plans.js";
 
 const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
 const OTHER = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2c";
@@ -365,5 +365,77 @@ describe("plan runs", () => {
     expect(runs.handoffSource(file)).toEqual({ cwd, from: CLAUDE });
     expect(runs.handoffSource(join(cwd, "other.md"))).toBeNull();
     await runs.sync([]);
+  });
+});
+
+describe("runPlan", () => {
+  const setup = (pick: string | null) => {
+    const { cwd, profile } = folders();
+    const plans = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    const started: { cwd: string; mode: string | null; model: string | null }[] = [];
+    const picked: string[] = [];
+    const deps = {
+      sessions: {
+        start: async (folder: string, mode: string | null, _resume: unknown, _title: unknown, model: string | null) => {
+          started.push({ cwd: folder, mode, model });
+          return "7";
+        },
+      },
+      plans,
+      pick: async (folder: string) => {
+        picked.push(folder);
+        return pick;
+      },
+      home: cwd,
+    };
+    return { cwd, plans, deps, started, picked };
+  };
+
+  it("starts a session in the folder on its default plan's next phase, and links it to the run", async () => {
+    const { cwd, plans, deps, started, picked } = setup(null);
+    const run = await runPlan({ cwd, mode: "plan", model: "opus" }, deps);
+    expect(run).toEqual({ id: "7", message: expect.stringContaining("Do phase 2 of docs/plan.md") });
+    expect(started).toEqual([{ cwd, mode: "plan", model: "opus" }]);
+    expect(picked).toEqual([]);
+    expect(plans.view("7")).toMatchObject({ file: "docs/plan.md", current: 2 });
+  });
+
+  it("asks for a plan file in a folder without one, and starts nothing when the user cancels", async () => {
+    const { deps, started, picked } = setup(null);
+    const bare = mkdtempSync(join(tmpdir(), "plans-bare-"));
+    expect(await runPlan({ cwd: bare }, deps)).toBeNull();
+    expect(picked).toEqual([bare]);
+    expect(started).toEqual([]);
+    await expect(runPlan({ cwd: 42 }, deps)).rejects.toThrow("A plan run's folder must be a string");
+  });
+});
+
+describe("PhasesDone", () => {
+  it("has no checks for a session until one of its phases ends, and refuses an id that isn't text", () => {
+    const phases = new PhasesDone({
+      session: () => null,
+      plans: { view: () => null },
+      yourPulls: () => null,
+      send: () => {},
+    });
+    expect(phases.get("1")).toBeNull();
+    expect(() => phases.get(1)).toThrow("Klådler got a phase request it can't read.");
+  });
+
+  it("refuses to check a session with no conversation", async () => {
+    const sent: unknown[] = [];
+    const phases = new PhasesDone({
+      session: () => null,
+      plans: { view: () => null },
+      yourPulls: () => null,
+      send: (id, done) => sent.push([id, done]),
+    });
+    await expect(phases.check("1", 2)).rejects.toThrow("Session 1 has no conversation to check");
+    expect(sent).toEqual([]);
   });
 });

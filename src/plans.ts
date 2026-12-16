@@ -5,8 +5,13 @@
 import { type FSWatcher, watch } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { type HandoffOutline, type Plan, readHandoff, readPlan, SESSION_ID } from "@kladler/core";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import { findTranscript, type HandoffOutline, type Plan, readHandoff, readPlan, SESSION_ID } from "@kladler/core";
+import { handoffChecks } from "./handoffs.js";
 import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
+import type { PhaseDone } from "./phase-checks.js";
+import type { Sessions } from "./sessions.js";
+import { modelOf, modeOf, projectFolder } from "./shell.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
 type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
@@ -412,5 +417,75 @@ export class PlanRuns {
       })
       .catch(this.#failed);
     return this.#saving;
+  }
+}
+
+/**
+ * Run as phases (`plan:run`): a new session in the page's folder runs the plan's first phase not done. The plan file
+ * is the folder's default one, else the one `pick` asks the user for. Resolves with the session and the first message
+ * the page sends it, or null when the user cancels picking a plan file.
+ */
+export async function runPlan(
+  arg: unknown,
+  deps: {
+    sessions: Pick<Sessions, "start">;
+    plans: Pick<PlanRuns, "next" | "link">;
+    pick(folder: string): Promise<string | null>;
+    home: string;
+  },
+): Promise<{ id: string; message: string } | null> {
+  const { cwd, mode, model } = isObject(arg) ? arg : {};
+  if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
+  const folder = projectFolder(cwd, deps.home);
+  const file = (await defaultPlanFile(folder)) ?? (await deps.pick(folder));
+  if (!file) return null;
+  const { phase, message } = await deps.plans.next(file, folder);
+  const id = await deps.sessions.start(folder, modeOf(mode), null, null, modelOf(model));
+  await deps.plans.link(id, file, folder, phase);
+  return { id, message };
+}
+
+/** Klådler's checks of each session's phase that ended, kept for its Phase done card (`phase:get`). */
+export class PhasesDone {
+  private done = new Map<string, PhaseDone>();
+
+  constructor(
+    private deps: {
+      /** A session's folder and Claude Code session; null for one that is gone or has no conversation. */
+      session(id: string): { cwd: string; claude: string } | null;
+      plans: Pick<PlanRuns, "view">;
+      /** The user's own pull requests in Azure DevOps; null while signed out. */
+      yourPulls(): readonly Pull[] | null;
+      /** Pushes a phase's checks to the page (`phase:done`). */
+      send(id: string, done: PhaseDone): void;
+    },
+  ) {}
+
+  /** Checks the phase `phase` that session `id` ended, keeps it, and pushes it to the page. */
+  async check(id: string, phase: number): Promise<void> {
+    const session = this.deps.session(id);
+    if (!session) throw new Error(`Session ${id} has no conversation to check`);
+    const transcript = await readFile(findTranscript(session.claude), "utf8");
+    const checks = await handoffChecks(session.cwd, transcript, this.deps.yourPulls());
+    const view = this.deps.plans.view(id);
+    if (!view) throw new Error(`Session ${id} runs no plan`);
+    const done: PhaseDone = {
+      phase,
+      name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+      file: basename(view.file),
+      ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
+      tests: checks.tests,
+      uncommitted: checks.uncommitted,
+      pull: checks.pull,
+      tokens: checks.tokens,
+    };
+    this.done.set(id, done);
+    this.deps.send(id, done);
+  }
+
+  /** The checks of the phase session `id` last ended, for the page; null when none ended yet. */
+  get(id: unknown): PhaseDone | null {
+    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    return this.done.get(id) ?? null;
   }
 }
