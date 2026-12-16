@@ -13,6 +13,8 @@ import {
   app,
   BrowserWindow,
   dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   MessageChannelMain,
@@ -23,7 +25,7 @@ import {
   type UtilityProcess,
   utilityProcess,
 } from "electron";
-import { hostMsgOf } from "./card-watcher.js";
+import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -67,6 +69,11 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
 const SESSION_CONNECT = "session:connect";
 const SESSION_PORT = "session:port";
+/** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
+const NEEDS_YOU_GET = "needs-you:get";
+const NEEDS_YOU_QUEUE = "needs-you:queue";
+const NEEDS_YOU_ANSWER = "needs-you:answer";
+const NEEDS_YOU_NEXT = "needs-you:next";
 
 /**
  * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
@@ -259,11 +266,44 @@ const needsYou = new NeedsYou(
     },
     changed(queue) {
       app.setBadgeCount(queue.length);
+      win?.webContents.send(NEEDS_YOU_QUEUE, queue);
     },
   },
   (sessionId, data) =>
     log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
 );
+
+/** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
+function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean {
+  const frame = e.senderFrame;
+  return (
+    win !== null &&
+    frame !== null &&
+    e.sender === win.webContents &&
+    frame === win.webContents.mainFrame &&
+    staysInWindow(frame.url, appUrl)
+  );
+}
+
+/** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
+function serveNeedsYou(appUrl: string): void {
+  const refuse = (e: IpcMainInvokeEvent, what: string) => {
+    log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
+    throw new Error(`Klådler refused ${what}: it may come only from its window.`);
+  };
+  ipcMain.handle(NEEDS_YOU_GET, (e) => (fromPage(e, appUrl) ? needsYou.queue : refuse(e, "the Needs you queue")));
+  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    const answer = answerMsgOf(msg);
+    if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
+    return needsYou.answer(sessionId, answer);
+  });
+  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "the next card");
+    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
+    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
+  });
+}
 
 /**
  * Gives vc's page a port to its session (plan 0d3): main keeps neither end. Each ask makes a new tab, so a reloaded
@@ -271,10 +311,8 @@ const needsYou = new NeedsYou(
  */
 function connectSession(appUrl: string): void {
   ipcMain.on(SESSION_CONNECT, (e) => {
-    const frame = e.senderFrame;
-    const fromPage = win !== null && e.sender === win.webContents && frame === win.webContents.mainFrame;
-    if (!fromPage || !frame || !staysInWindow(frame.url, appUrl) || !vc) {
-      log.warn(`refused a session port to ${frame?.url ?? "a frame that is gone"}`);
+    if (!fromPage(e, appUrl) || !vc) {
+      log.warn(`refused a session port to ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
       e.sender.postMessage(SESSION_PORT, null);
       return;
@@ -319,6 +357,7 @@ app.whenReady().then(async () => {
     // The window loads the page from Klådler itself once the session takes its tabs.
     await startVc(host, projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), vcPassThrough(argv));
     connectSession(PAGE_URL);
+    serveNeedsYou(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);

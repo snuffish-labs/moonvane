@@ -43,6 +43,10 @@ export class NeedsYou {
     this.watchers.set(sessionId, watcher);
   }
 
+  get queue(): readonly Waiting[] {
+    return this.items;
+  }
+
   card(sessionId: string, cardId: string): Card | undefined {
     return this.watchers.get(sessionId)?.card(cardId);
   }
