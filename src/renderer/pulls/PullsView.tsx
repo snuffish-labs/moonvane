@@ -109,6 +109,34 @@ function Row({ pull, now, picked, onPick }: { pull: InboxPull; now: number; pick
   );
 }
 
+/** Claude's first read of this push (plan M3 F2/F3): where it is, or its summary and the order to read the files in. */
+function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
+  if (!firstRead) return null;
+  return (
+    <>
+      <h3 className="kd-pulls-preview-head">Claude's first read</h3>
+      {firstRead.state === "queued" && <p className="kd-pulls-note">Claude reads this after the ones before it.</p>}
+      {firstRead.state === "reading" && <p className="kd-pulls-note">Claude is reading this pull request.</p>}
+      {firstRead.state === "failed" && (
+        <p className="kd-pulls-error">Claude couldn't read this push: {firstRead.error}</p>
+      )}
+      {firstRead.state === "read" && (
+        <>
+          <p className="kd-pulls-summary">{firstRead.read.summary}</p>
+          <ol className="kd-pulls-order" aria-label="Suggested order">
+            {firstRead.read.order.map((o) => (
+              <li key={o.path}>
+                <span className="kd-pulls-order-path">{o.path}</span>
+                <span className="kd-pulls-note">{o.why}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </>
+  );
+}
+
 function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onReview: () => void }) {
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
@@ -120,6 +148,7 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
         {pull.author.name} wants to merge {pull.source} into {pull.target} · {ageSince(pull.created, now)}
         {pull.draft && " · draft"}
       </p>
+      <FirstReadPart firstRead={pull.firstRead} />
       <h3 className="kd-pulls-preview-head">Checks</h3>
       <Checks checks={pull.checks} />
       <h3 className="kd-pulls-preview-head">Reviewers</h3>

@@ -363,7 +363,7 @@ Post.
      (Snuffish, 2026-12-16).
      - ✓ **F2a.** The read itself (`@kladler/core` `firstRead`) and its process (`first-read-host`).
      - ✓ **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
-   - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
+   - ✓ **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
    - ✓ **T1.** Teammates' threads in the review view: each under the line it is on, the rest (the whole pull
      request, a file, a line the diff doesn't show) above the files, with its state.

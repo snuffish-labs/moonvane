@@ -11,6 +11,7 @@ import { FileDiffView, isChanged, isViewed, type Spot, STATUS, type Viewed } fro
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { PostSheet } from "./PostSheet.js";
+import { inReadOrder } from "./read-order.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -174,7 +175,7 @@ export function PullReview({
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
-  const files = loaded.state === "ready" ? loaded.value : [];
+  const files = loaded.state === "ready" ? inReadOrder(loaded.value, pull.firstRead) : [];
   const shown = shownSpots(files, (f) => isViewed(viewed, f));
   const underOf = (t: PullThread) => {
     const at = threadSpot(t);
