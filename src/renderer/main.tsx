@@ -26,6 +26,7 @@ import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
+import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
@@ -342,6 +343,19 @@ function runPlan(cwd: string, started: (id: string, message: string) => void, no
     );
 }
 
+/** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
+function PlanSide(props: {
+  plan: PlanView | null;
+  open: boolean;
+  /** The session's context, from its usage; unknown until it has read it. */
+  context: { tokens: number } | null | undefined;
+  onScreens: () => void;
+  onReview: () => void;
+}) {
+  const { plan, open, context, ...rest } = props;
+  return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
+}
+
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
 function usePlan(id: string | undefined): PlanView | null {
   const [plan, setPlan] = useState<{ id: string; view: PlanView | null } | null>(null);
@@ -578,6 +592,7 @@ function App({ views }: { views: SessionViews }) {
   viewHandoff.current = handOff.view;
   useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
   const plan = usePlan(shown?.info.id);
+  const [planPane, setPlanPane] = useState(true);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -754,8 +769,24 @@ function App({ views }: { views: SessionViews }) {
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || reviewing}>
-        <PlanStrip mac={mac} plan={plan} context={shown?.usage.context} onHandOff={onHandOff} />
-        <div ref={host} className="kd-window-stage" />
+        <PlanStrip
+          mac={mac}
+          plan={plan}
+          context={shown?.usage.context}
+          onHandOff={onHandOff}
+          pane={planPane}
+          onPane={() => setPlanPane(!planPane)}
+        />
+        <div className="kd-window-body">
+          <div ref={host} className="kd-window-stage" />
+          <PlanSide
+            plan={plan}
+            open={planPane}
+            context={shown?.usage.context}
+            onScreens={() => setPlanPane(false)}
+            onReview={() => setReviewing(true)}
+          />
+        </div>
       </div>
     </Window>
   );

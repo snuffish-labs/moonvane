@@ -719,7 +719,19 @@
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
   color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-plan-file:hover {
+  color: var(--fg);
+}
+.kd-plan-file:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 .kd-plan-icon {
   flex: none;
@@ -806,4 +818,95 @@
   inset-block: 0;
   width: var(--space-half);
   background: var(--fg-3);
+}
+
+/* The Plan pane beside the chat (board I · 1): a header, a note, then a bordered list with a row per phase. */
+.kd-plan-pane {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--plan-pane);
+  min-height: 0;
+  border-left: var(--rule) solid var(--line);
+}
+.kd-plan-pane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--space-8);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-plan-pane-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-plan-pane-sub {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-plan-pane-gap {
+  flex: 1;
+}
+.kd-plan-pane-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.kd-plan-pane-note {
+  margin: 0 0 var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+/* Plain mono, as the board writes the file: not the chat's code chip vc styles every <code> as. */
+.kd-plan-pane-note code {
+  padding: 0;
+  background: none;
+  font-family: var(--font-mono);
+}
+.kd-plan-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  list-style: none;
+}
+.kd-plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.kd-plan-row + .kd-plan-row {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-plan-row[aria-current="step"] {
+  background: var(--pick-surface);
+}
+.kd-plan-row > .kd-ring {
+  flex: none;
+  margin-top: var(--space-half);
+}
+.kd-plan-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+.kd-plan-row-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.kd-plan-row-number {
+  margin-right: var(--space-1);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+}
+.kd-plan-row-state {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }

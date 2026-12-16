@@ -20,10 +20,13 @@ export function PlanStrip(props: {
   plan: PlanView | null;
   context: UsageInfo["context"] | undefined;
   onHandOff: () => void;
+  /** Whether the Plan pane shows, which the plan file's button toggles. */
+  pane: boolean;
+  onPane: () => void;
 }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip">
-      {props.plan && <Phases plan={props.plan} />}
+      {props.plan && <Phases plan={props.plan} pane={props.pane} onPane={props.onPane} />}
       {props.context && <ContextMeter context={props.context} />}
       <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
         Hand off
@@ -40,15 +43,20 @@ const LinkIcon = () => (
   </svg>
 );
 
-/** "PLAN docs/plan.md" and a chip per phase: done ones ticked, this session's outlined. */
-function Phases({ plan }: { plan: PlanView }) {
+/** "PLAN docs/plan.md", which shows or hides the Plan pane, and a chip per phase: done ones ticked, this session's outlined. */
+function Phases({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: () => void }) {
   return (
     <>
-      <span className="kd-plan-file" title={plan.title ?? undefined}>
+      <button
+        type="button"
+        className="kd-plan-file"
+        aria-pressed={pane}
+        title={pane ? "Hide the Plan pane" : "Show the Plan pane"}
+        onClick={onPane}
+      >
         <LinkIcon />
-        <span className="kd-plan-caps">Plan</span>
-        <span className="kd-plan-path">{plan.file}</span>
-      </span>
+        <span className="kd-plan-caps">Plan</span> <span className="kd-plan-path">{plan.file}</span>
+      </button>
       {plan.error && (
         <span className="kd-plan-error" title={plan.error}>
           Can't read the plan: {plan.error}
