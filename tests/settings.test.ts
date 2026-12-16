@@ -2,7 +2,14 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changeOf, DEFAULT_SETTINGS, readSettings, themeSource, writeSettings } from "../src/settings.js";
+import {
+  archiveChange,
+  changeOf,
+  DEFAULT_SETTINGS,
+  readSettings,
+  themeSource,
+  writeSettings,
+} from "../src/settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json");
 
@@ -19,10 +26,11 @@ describe("Klådler's settings", () => {
       trustedFolders: { "/work/a": "ab12" },
       systemJump: false,
       usageWarning: null,
+      archivedSessions: ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"],
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null\n}\n',
+      '{\n  "theme": "latte",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -43,6 +51,7 @@ describe("Klådler's settings", () => {
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
       ['{"statusRing":0}', /"statusRing" is not true or false/],
+      ['{"archivedSessions":"abc"}', /"archivedSessions" is not a list of session ids/],
     ] as const) {
       writeFileSync(f, content);
       await expect(readSettings(f)).rejects.toThrow(error);
@@ -67,6 +76,15 @@ describe("Klådler's settings", () => {
     expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');
     expect(changeOf("forgetFolder", "/work/a", now)).toEqual({ trustedFolders: { "/work/b": "cd" } });
     expect(() => changeOf("forgetFolder", "/work/c", now)).toThrow("/work/c is not a remembered folder");
+  });
+
+  it("archive a past session once, and restore it", () => {
+    const now = { ...DEFAULT_SETTINGS, archivedSessions: ["a"] };
+    expect(archiveChange("b", true, now)).toEqual({ archivedSessions: ["a", "b"] });
+    expect(archiveChange("a", true, now)).toEqual({ archivedSessions: ["a"] });
+    expect(archiveChange("a", false, now)).toEqual({ archivedSessions: [] });
+    // The Settings window can't touch the list; only History archives.
+    expect(() => changeOf("archivedSessions", [], now)).toThrow('There is no setting "archivedSessions"');
   });
 
   it("pin Electron's colour scheme for Mocha and Latte, and follow the system otherwise", () => {

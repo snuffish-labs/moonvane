@@ -62,6 +62,10 @@ export type HistoryBridge = {
   list(): Promise<StoredSession[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** The past sessions archived in History, by id; History hides them until restored. */
+  archived(): Promise<string[]>;
+  /** Archives a past session in History, or restores it; resolves with the archived ids after the change. */
+  archive(sessionId: string, archived: boolean): Promise<string[]>;
   /** A past session's preview: the message it started with and its last few, as plain text. */
   preview(sessionId: string): Promise<SessionPreview>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves

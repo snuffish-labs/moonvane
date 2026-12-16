@@ -170,6 +170,75 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
   );
 }
 
+/** Which past sessions History lists: every one, the last shown session's folder's, or the archived ones. */
+type Scope = "all" | "project" | "archived";
+
+/** All, and This project and Archived when there is something to show under them; nothing with All alone. */
+function ScopePicker(props: {
+  scope: Scope;
+  project: string | null;
+  anyArchived: boolean;
+  onScope: (s: Scope) => void;
+}) {
+  const { scope, project, anyArchived, onScope } = props;
+  const options: { value: Scope; label: string; title?: string }[] = [
+    { value: "all", label: "All" },
+    ...(project === null ? [] : [{ value: "project" as const, label: "This project", title: shortPath(project) }]),
+    ...(anyArchived ? [{ value: "archived" as const, label: "Archived" }] : []),
+  ];
+  if (options.length === 1) return null;
+  return (
+    <RadioGroup
+      className="kd-segmented kd-history-scope"
+      aria-label="Show"
+      value={scope}
+      onValueChange={(v) => onScope(options.find((o) => o.value === v)?.value ?? "all")}
+    >
+      {options.map((o) => (
+        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+        <label key={o.value} className="kd-segment" title={o.title}>
+          <Radio value={o.value} className="kd-sr-only" />
+          {o.label}
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** The archived past sessions' ids (null while they load), and archiving or restoring one. */
+function useArchived(
+  history: HistoryBridge,
+  onError: (message: string) => void,
+): [ReadonlySet<string> | null, (id: string, archived: boolean) => void] {
+  const [ids, setIds] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    history.archived().then(
+      (list) => setIds(new Set(list)),
+      (err: unknown) => onError(`Couldn't read the archived sessions: ${errorText(err)}`),
+    );
+  }, [history, onError]);
+  const change = (id: string, archived: boolean) => {
+    history.archive(id, archived).then(
+      (list) => setIds(new Set(list)),
+      (err: unknown) => onError(`Couldn't ${archived ? "archive" : "restore"} the session: ${errorText(err)}`),
+    );
+  };
+  return [ids, change];
+}
+
+/** The scope History shows, with nothing left under it showing all, and the rows it lists there. */
+function listed(
+  sessions: readonly StoredSession[] | null,
+  archived: ReadonlySet<string> | null,
+  by: { chosen: Scope; project: string | null; query: string; matches: readonly SessionMatch[] },
+): { scope: Scope; rows: HistoryRow[] } {
+  const empty = (by.chosen === "project" && by.project === null) || (by.chosen === "archived" && !archived?.size);
+  const scope = empty ? "all" : by.chosen;
+  if (!sessions) return { scope, rows: [] };
+  const pool = sessions.filter((s) => (archived?.has(s.sessionId) ?? false) === (scope === "archived"));
+  return { scope, rows: historyRows(pool, by.query, by.matches, scope === "project" ? by.project : null) };
+}
+
 /**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
  * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation.
@@ -200,9 +269,9 @@ export function HistoryView({
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
   }, [history]);
   const matches = useMatches(history, sessions, query, setError);
-  const [scope, setScope] = useState<"all" | "project">("all");
-  const folder = scope === "project" ? project : null;
-  const rows = sessions ? historyRows(sessions, query, matches, folder) : [];
+  const [archived, archive] = useArchived(history, setError);
+  const [chosen, setScope] = useState<Scope>("all");
+  const { scope, rows } = listed(sessions, archived, { chosen, project, query, matches });
   const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -231,25 +300,7 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {project !== null && (
-          <RadioGroup
-            className="kd-segmented kd-history-scope"
-            aria-label="Show"
-            value={folder === null ? "all" : "project"}
-            onValueChange={(v) => setScope(v === "project" ? "project" : "all")}
-          >
-            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
-            <label className="kd-segment">
-              <Radio value="all" className="kd-sr-only" />
-              All
-            </label>
-            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
-            <label className="kd-segment" title={shortPath(project)}>
-              <Radio value="project" className="kd-sr-only" />
-              This project
-            </label>
-          </RadioGroup>
-        )}
+        <ScopePicker scope={scope} project={project} anyArchived={(archived?.size ?? 0) > 0} onScope={setScope} />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -295,6 +346,9 @@ export function HistoryView({
                 onClick={() => void open(session.sessionId, "continueFrom")}
               >
                 Continue in a new session
+              </Button>
+              <Button variant="quiet" onClick={() => archive(session.sessionId, scope !== "archived")}>
+                {scope === "archived" ? "Restore" : "Archive"}
               </Button>
             </li>
           ))}

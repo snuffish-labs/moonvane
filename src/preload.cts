@@ -50,6 +50,8 @@ const bridge: KladlerBridge = {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
     preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
+    archived: () => ipcRenderer.invoke("history:archived"),
+    archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },

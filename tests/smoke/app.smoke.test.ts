@@ -181,6 +181,17 @@ describe("the built app", () => {
     await expect(page.evaluate("kladler.history.preview(42)")).rejects.toThrow(/must be a string/);
   });
 
+  it("archives a past session in Klådler's settings, by its id only", async () => {
+    const page = await app.firstWindow();
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+    await expect(page.evaluate(`kladler.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
+    expect(await page.evaluate(`kladler.history.archive("${id}", true)`)).toEqual([id]);
+    const file = join(home, ".config", "kladler", "settings.json");
+    expect(JSON.parse(readFileSync(file, "utf8")).archivedSessions).toEqual([id]);
+    expect(await page.evaluate(`kladler.history.archive("${id}", false)`)).toEqual([]);
+    expect(await page.evaluate("kladler.history.archived()")).toEqual([]);
+  });
+
   it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
     const page = await app.firstWindow();
     await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
