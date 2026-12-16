@@ -61,7 +61,14 @@ export async function checkoutPull(root: string, p: PullCheckout, auth: string, 
   const ref = `refs/kladler/pulls/${p.id}`;
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
   await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${p.source}:${ref}`], signedIn(auth));
-  const commit = p.head ?? (await git(repo, ["rev-parse", ref])).trim();
+  // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.
+  const seen =
+    p.head &&
+    (await git(repo, ["cat-file", "-e", `${p.head}^{commit}`]).then(
+      () => true,
+      () => false,
+    ));
+  const commit = seen && p.head ? p.head : (await git(repo, ["rev-parse", ref])).trim();
   const tree = worktreeDir(root, p);
   if (existsSync(tree)) await git(tree, ["checkout", "--quiet", "--detach", "--force", commit]);
   else await git(repo, ["worktree", "add", "--quiet", "--detach", "--force", tree, commit]);
@@ -72,8 +79,11 @@ export async function checkoutPull(root: string, p: PullCheckout, auth: string, 
 export async function pruneCheckouts(root: string, open: PullCheckout[]): Promise<void> {
   const keep = new Set(open.map((p) => worktreeDir(root, p)));
   if (!existsSync(root)) return;
-  for (const org of await readdir(root)) {
-    for (const name of await readdir(join(root, org))) {
+  // Folders only: Finder leaves .DS_Store files beside them.
+  const folders = async (dir: string) =>
+    (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+  for (const org of await folders(root)) {
+    for (const name of await folders(join(root, org))) {
       const match = /^(.+)-pr-\d+$/.exec(name);
       const tree = join(root, org, name);
       if (match?.[1] && !keep.has(tree)) {
