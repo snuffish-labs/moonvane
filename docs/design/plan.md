@@ -341,10 +341,10 @@ Post.
      - ✓ **R3b.** The inbox view (⇧⌘P), the sidebar's Pull requests entry and its count (waiting on you and updated
        since your review), the picked pull request's reviewers and votes, and Open in Azure DevOps.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
-   - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
+   - ✓ **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
      - ✓ **R4a.** The diff for the window (`kladler.pulls.diff`, `kladler.pulls.lines`): the latest iteration's
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
-     - **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
+     - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
    - **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the

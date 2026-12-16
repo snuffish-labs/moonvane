@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import { PullsView, pullsCount } from "../src/renderer/pulls/PullsView.js";
 
@@ -41,9 +42,34 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
   ...more,
 });
 
+const noDiff = () => Promise.resolve([]);
+const noLines = () => Promise.resolve([]);
+
 const view = (inbox: Inbox, onSignIn = vi.fn()) => {
-  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} />);
+  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} diff={noDiff} lines={noLines} />);
   return onSignIn;
+};
+
+const changed: FileDiff = {
+  path: "src/pay.ts",
+  status: "modified",
+  binary: false,
+  added: 1,
+  removed: 1,
+  blob: "b2",
+  hunks: [
+    {
+      oldStart: 3,
+      oldLines: 1,
+      newStart: 3,
+      newLines: 1,
+      section: "",
+      lines: [
+        { kind: "del", old: 3, text: "pay(card)" },
+        { kind: "add", new: 3, text: "retry(() => pay(card))" },
+      ],
+    },
+  ],
 };
 
 describe("the pull request inbox", () => {
@@ -139,5 +165,85 @@ describe("the pull request inbox", () => {
       "Couldn't read fabrikam: 404",
     ]);
     expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
+  });
+
+  it("opens the picked pull request's changes read-only, and goes back to the inbox", async () => {
+    const diff = vi.fn((_: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise.resolve([changed]));
+    const lines = vi.fn((_: string) => Promise.resolve(["one", "two", "pay(card)", "four", "five"]));
+    const inbox = synced([pull(1, "waiting"), pull(2, "waiting")]);
+    const { rerender } = render(<PullsView inbox={inbox} now={NOW} onSignIn={vi.fn()} diff={diff} lines={lines} />);
+    fireEvent.click(screen.getByRole("button", { name: /!2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+
+    const review = screen.getByRole("region", { name: "Review !2" });
+    expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
+    const file = await within(review).findByRole("article", { name: "src/pay.ts" });
+    expect(file.textContent).toContain("retry(() => pay(card))");
+    // Read-only: nothing to comment on, revert or vote with; Azure DevOps is a link away.
+    expect(within(review).queryByRole("button", { name: /Comment on line/ })).toBeNull();
+    expect(within(review).queryByRole("button", { name: "Revert" })).toBeNull();
+    expect(within(review).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(review).getByRole("link", { name: "Open in Azure DevOps ↗" }).getAttribute("href")).toBe(
+      pull(2, "waiting").url,
+    );
+
+    fireEvent.click(within(review).getByRole("button", { name: "Show 2 unchanged lines" }));
+    expect(lines).toHaveBeenCalledWith("b2");
+    await vi.waitFor(() => expect(file.textContent).toContain("two"));
+
+    // A sync hands over new copies of the same pull request: the review stays, and reads again only after a push.
+    rerender(
+      <PullsView
+        inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={lines}
+      />,
+    );
+    expect(diff).toHaveBeenCalledTimes(1);
+    rerender(
+      <PullsView
+        inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={lines}
+      />,
+    );
+    expect(diff).toHaveBeenCalledTimes(2);
+
+    // The review takes the focus, so its Esc works without a click into it first.
+    expect(document.activeElement).toBe(review);
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
+  });
+
+  it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
+    const diff = () => Promise.reject(new Error("TF401019: no access to web-shop"));
+    const { rerender } = render(
+      <PullsView inbox={synced([pull(1, "waiting")])} now={NOW} onSignIn={vi.fn()} diff={diff} lines={noLines} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read the changes: TF401019: no access to web-shop",
+    );
+    rerender(
+      <PullsView inbox={synced([pull(3, "waiting")])} now={NOW} onSignIn={vi.fn()} diff={diff} lines={noLines} />,
+    );
+    expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
+    // Picking another row only previews it, and the dropped one coming back doesn't reopen its review.
+    rerender(
+      <PullsView
+        inbox={synced([pull(3, "waiting"), pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={noLines}
+      />,
+    );
+    expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /!3/ }));
+    expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
   });
 });

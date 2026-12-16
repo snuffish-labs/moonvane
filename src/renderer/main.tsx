@@ -403,7 +403,15 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      {selected === PULLS && <PullsView inbox={inbox} now={now} onSignIn={openSettings} />}
+      {selected === PULLS && (
+        <PullsView
+          inbox={inbox}
+          now={now}
+          onSignIn={openSettings}
+          diff={bridge().pulls.diff}
+          lines={bridge().pulls.lines}
+        />
+      )}
       {selected === HISTORY && (
         <HistoryView history={bridge().history} mac={mac} now={now} project={project} onReopened={setPicked} />
       )}

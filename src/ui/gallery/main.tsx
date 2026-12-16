@@ -31,6 +31,7 @@ import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
+import { PullReview } from "../../renderer/pulls/PullReview.js";
 import { PullsView, pullsCount } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
@@ -427,7 +428,13 @@ function WindowSample() {
         banner={null}
       >
         {selected === PULLS ? (
-          <PullsView inbox={inboxSample} now={HOME_NOW} onSignIn={() => undefined} />
+          <PullsView
+            inbox={inboxSample}
+            now={HOME_NOW}
+            onSignIn={() => undefined}
+            diff={() => Promise.resolve(changes)}
+            lines={() => Promise.resolve([])}
+          />
         ) : (
           <p className="gallery-window-stage">The selected session's view</p>
         )}
@@ -737,6 +744,15 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           send={() => undefined}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           revert={() => Promise.resolve()}
+        />
+      </div>
+      <h2 className="gallery-caps">A TEAMMATE'S PULL REQUEST</h2>
+      <div className="gallery-review">
+        <PullReview
+          pull={pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0)}
+          diff={() => Promise.resolve(changes)}
+          lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
+          onBack={() => undefined}
         />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>

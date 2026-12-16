@@ -196,7 +196,12 @@
 .kd-pulls-vote[data-vote="-10"] {
   color: var(--error);
 }
-.kd-pulls-open {
+.kd-pulls-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-2);
+}
+.kd-pulls-actions > a {
   text-decoration: none;
 }
