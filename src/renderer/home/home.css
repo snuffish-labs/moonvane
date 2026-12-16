@@ -1,0 +1,135 @@
+/* The home composer (plan 2b3): docs/design/README.md "First run and home", drawn on the canvas's First run. */
+.kd-home {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-16) var(--space-6) var(--space-6);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--fg);
+}
+.kd-home-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(var(--composer), 100%);
+}
+.kd-home-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.kd-home-title {
+  margin: 0;
+  font: 700 var(--text-3xl) / var(--leading-3xl) var(--font-ui);
+}
+.kd-home-lede {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-home-box {
+  display: flex;
+  flex-direction: column;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-home-box:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-home-message {
+  min-height: calc(3 * var(--control-md));
+  max-height: var(--composer-h);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-md) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-home-message:focus {
+  outline: none;
+}
+.kd-home-message::placeholder {
+  color: var(--fg-3);
+}
+.kd-home-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-home-gap {
+  flex: 1;
+}
+.kd-home-folder-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.kd-home-error {
+  margin: 0;
+  color: var(--error);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-home-folders {
+  display: flex;
+  flex-direction: column;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-home-caps {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--fg-3);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-home-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  background: transparent;
+  color: var(--fg-2);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-home-folder:hover,
+.kd-home-folder[aria-pressed="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-home-folder[aria-pressed="true"] {
+  background: var(--pick-surface);
+}
+.kd-home-folder:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-home-folder-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-home-folder-path {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* fg-3 never sits on surface-high (DESIGN.md contrast). */
+.kd-home-folder:hover .kd-home-folder-path,
+.kd-home-folder[aria-pressed="true"] .kd-home-folder-path {
+  color: var(--fg-2);
+}

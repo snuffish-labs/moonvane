@@ -13,9 +13,11 @@ import "./chat/chat.css";
 import "./window/window.css";
 import "./needs-you/needs-you.css";
 import "./review/review.css";
+import "./home/home.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import { Home } from "./home/Home.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
@@ -52,6 +54,36 @@ function useQueue(): readonly Waiting[] {
   return queue;
 }
 
+/** Folders from the Claude Code history, read when the caller mounts (the ⌘N sheet opens, or home shows). */
+function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
+  const [recent, setRecent] = useState<RecentFolder[]>([]);
+  useEffect(() => {
+    bridge()
+      .recentFolders()
+      .then(setRecent, (err: unknown) => onError(`Couldn't read recent folders: ${errorText(err)}`));
+  }, [onError]);
+  return recent;
+}
+
+/** The home composer, shown whenever no session is open. */
+function HomeView(props: {
+  now: number;
+  onStarted: (id: string, message: string) => void;
+  onError: (m: string) => void;
+}) {
+  const { now, onStarted, onError } = props;
+  const recent = useRecentFolders(onError);
+  return (
+    <Home
+      mac={mac}
+      recent={recent}
+      now={now}
+      pickFolder={bridge().pickFolder}
+      onStart={async (cwd, message) => onStarted(await bridge().start(cwd), message)}
+    />
+  );
+}
+
 /**
  * The ⌘N sheet, mounted only while open so each open starts blank, with the recent folders read when it opens. Its
  * start resolves once the session runs; the window then shows it and sends the first message.
@@ -62,12 +94,7 @@ function NewSession(props: {
   onError: (message: string) => void;
 }) {
   const { onClose, onStarted, onError } = props;
-  const [recent, setRecent] = useState<RecentFolder[]>([]);
-  useEffect(() => {
-    bridge()
-      .recentFolders()
-      .then(setRecent, (err: unknown) => onError(`Couldn't read recent folders: ${errorText(err)}`));
-  }, [onError]);
+  const recent = useRecentFolders(onError);
   return (
     <NewSessionSheet
       open
@@ -110,6 +137,17 @@ function App({ views }: { views: SessionViews }) {
       });
   }, [showing]);
   const now = useNow();
+  // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
+  // says so, since the sheet has closed and a second Start would fork another session.
+  const started = (id: string, firstMessage: string) => {
+    setStarting(false);
+    setPicked(id);
+    try {
+      if (firstMessage) views.send(id, firstMessage);
+    } catch (err) {
+      setNotice(`The first message wasn't sent: ${errorText(err)}`);
+    }
+  };
   const nameOf = (info: SessionInfo) => folderName(info.cwd);
   const entries: SessionEntry[] = sessions.map((s) => ({
     id: s.info.id,
@@ -169,22 +207,8 @@ function App({ views }: { views: SessionViews }) {
           />
         </div>
       )}
-      {starting && (
-        <NewSession
-          onClose={() => setStarting(false)}
-          onError={setNotice}
-          onStarted={(id, firstMessage) => {
-            setStarting(false);
-            setPicked(id);
-            // The session runs, so a failure here is the message's, not the start's: it goes to the footer.
-            try {
-              if (firstMessage) views.send(id, firstMessage);
-            } catch (err) {
-              setNotice(`The first message wasn't sent: ${errorText(err)}`);
-            }
-          }}
-        />
-      )}
+      {selected === null && <HomeView now={now} onStarted={started} onError={setNotice} />}
+      {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>

@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
+import "../../renderer/home/home.css";
 import "../../renderer/needs-you/needs-you.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
@@ -20,6 +21,7 @@ import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { Home } from "../../renderer/home/Home.js";
 import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
@@ -250,6 +252,9 @@ const windowSessions: SessionEntry[] = [
   { id: "c", name: "dotfiles", ring: "idle", status: "Idle", age: "3h", path: "~/dotfiles" },
 ];
 
+/** A fixed clock, so the home view's ages are the same on every screenshot. */
+const HOME_NOW = Date.UTC(2026, 11, 16);
+
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   return (
@@ -342,6 +347,19 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">WINDOW</h2>
       <WindowSample />
+      <h2 className="gallery-caps">HOME</h2>
+      <div className="gallery-home">
+        <Home
+          mac
+          now={HOME_NOW}
+          recent={[
+            { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000 },
+            { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000 },
+          ]}
+          pickFolder={async () => null}
+          onStart={async () => undefined}
+        />
+      </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
         queue={[
