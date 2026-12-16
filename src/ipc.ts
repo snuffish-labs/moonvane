@@ -83,6 +83,8 @@ export type HandoffBridge = {
    * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
    */
   start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
+  /** A session's banner's Open (HO1d): a handoff main wrote or a session started from, read back from its file. */
+  read(file: string): Promise<WrittenHandoff>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import type { HandoffLink } from "../src/handoffs.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
@@ -28,7 +29,7 @@ const agent: SubagentInfo = {
   droppedSteps: 0,
 };
 
-function column(props: Partial<ChatSlotProps> = {}) {
+function column(props: Partial<ChatSlotProps & { handoff: HandoffLink }> = {}) {
   const handlers = {
     setDraft: vi.fn(),
     send: vi.fn(),
@@ -38,6 +39,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
     replaceAttachment: vi.fn(),
     answer: vi.fn(),
     onReview: vi.fn(),
+    onOpenHandoff: vi.fn(),
   };
   render(
     <ChatColumn
@@ -63,6 +65,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
         },
       ]}
       subagents={{ list: [agent], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      handoff={undefined}
       {...handlers}
       {...props}
     />,
@@ -107,5 +110,20 @@ describe("ChatColumn", () => {
   it("takes no input while the session isn't live", () => {
     column({ live: false });
     expect(box().disabled).toBe(true);
+  });
+
+  it("says which handoff a session started from, and opens it", () => {
+    const at = Date.now() - 3 * 60_000;
+    const handoff = { file: "/w/docs/handoffs/checkout-rewrite/2-to-3.md", phase: 2, tokens: 2100, from: "s", at };
+    const { onOpenHandoff } = column({ handoff });
+    expect(screen.getByText("Started from the phase 2 handoff")).toBeTruthy();
+    expect(screen.getByText("2-to-3.md · 2.1k tokens · from session 2, 3m ago")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(onOpenHandoff).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no banner for a session that didn't start from a handoff", () => {
+    column();
+    expect(screen.queryByText(/Started from the phase/)).toBeNull();
   });
 });

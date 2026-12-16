@@ -142,14 +142,54 @@ function Checks({ handoff, children }: { handoff: WrittenHandoff; children: Reac
   );
 }
 
+/** The sheet's buttons: Close for a handoff to read, Try again after a failed write, else Save only and Start. */
+function Foot(props: {
+  mac: boolean;
+  readOnly: boolean;
+  failed: boolean;
+  ready: boolean;
+  retry: () => void;
+  saveOnly: () => void;
+  startNext: () => void;
+  onClose: () => void;
+}) {
+  const { mac, readOnly, failed, ready } = props;
+  return (
+    <footer className="kd-handoff-foot">
+      <p className="kd-sheet-note">
+        {readOnly ? "The session that wrote it is in History." : "This session stays open and in History."}
+      </p>
+      <Button variant="quiet" onClick={props.onClose}>
+        {readOnly ? "Close" : "Cancel"}
+      </Button>
+      {readOnly ? null : failed ? (
+        <Button variant="secondary" onClick={props.retry}>
+          Try again
+        </Button>
+      ) : (
+        <>
+          <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!ready} onClick={props.saveOnly}>
+            Save only
+          </Button>
+          <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!ready} onClick={props.startNext}>
+            Start
+          </Button>
+        </>
+      )}
+    </footer>
+  );
+}
+
 /**
  * Mounted while open. `pending` is the handoff main is writing; `retry` asks for it again after a failure. Cancel (Esc)
  * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
  * the next session from the file and hands `onStarted` its id and first message, as the New session sheet does.
+ * `readOnly` shows a handoff a session started from, opened from its banner: the sections to read, and Close.
  */
 export function HandoffSheet(props: {
   mac: boolean;
   pending: Promise<WrittenHandoff>;
+  readOnly: boolean;
   retry: () => void;
   save: (file: string, outline: HandoffOutline) => Promise<WrittenHandoff>;
   /** Says where the edits went, once they are saved. */
@@ -160,7 +200,7 @@ export function HandoffSheet(props: {
   onStarted: (id: string, message: string) => void;
   onClose: () => void;
 }) {
-  const { mac, pending, retry, save, onSaved, defaultModel, start, onStarted, onClose } = props;
+  const { mac, pending, readOnly, retry, save, onSaved, defaultModel, start, onStarted, onClose } = props;
   const [handoff, setHandoff] = useState<WrittenHandoff | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +223,7 @@ export function HandoffSheet(props: {
     };
   }, [pending]);
   const saveOnly = () => {
-    if (!handoff || !draft) return;
+    if (!handoff || !draft || readOnly) return;
     save(handoff.file, outlineOfDraft(draft)).then(
       (saved) => {
         onSaved(`Saved the handoff to ${inRepo(saved.file)}`);
@@ -193,7 +233,7 @@ export function HandoffSheet(props: {
     );
   };
   const startNext = () => {
-    if (!handoff || !draft || starting) return;
+    if (!handoff || !draft || starting || readOnly) return;
     setStarting(true);
     save(handoff.file, outlineOfDraft(draft))
       .then(() => start(handoff.file, next.mode, next.model))
@@ -228,9 +268,13 @@ export function HandoffSheet(props: {
       >
         <header className="kd-handoff-head">
           <div className="kd-handoff-heading">
-            <h2 className="kd-handoff-title">Hand off to a new session</h2>
+            <h2 className="kd-handoff-title">
+              {readOnly ? "The handoff this session started from" : "Hand off to a new session"}
+            </h2>
             <p className="kd-sheet-note">
-              Claude wrote this from this session. Edit anything; the new session reads it as its first message.
+              {readOnly
+                ? "This session read it as its first message."
+                : "Claude wrote this from this session. Edit anything; the new session reads it as its first message."}
             </p>
           </div>
           <button type="button" className="kd-handoff-close" aria-label="Close" onClick={onClose}>
@@ -251,6 +295,7 @@ export function HandoffSheet(props: {
                       <span className="kd-handoff-caps">{heading}</span>
                       <textarea
                         className="kd-handoff-text"
+                        readOnly={readOnly}
                         value={draft[key]}
                         onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
                       />
@@ -274,30 +319,22 @@ export function HandoffSheet(props: {
           </div>
           {handoff && draft && (
             <Checks handoff={handoff}>
-              <NextSession next={next} defaultModel={defaultModel} tokens={tokensAbout(draft)} set={setNext} />
+              {!readOnly && (
+                <NextSession next={next} defaultModel={defaultModel} tokens={tokensAbout(draft)} set={setNext} />
+              )}
             </Checks>
           )}
         </div>
-        <footer className="kd-handoff-foot">
-          <p className="kd-sheet-note">This session stays open and in History.</p>
-          <Button variant="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          {error && !handoff ? (
-            <Button variant="secondary" onClick={retry}>
-              Try again
-            </Button>
-          ) : (
-            <>
-              <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!draft || starting} onClick={saveOnly}>
-                Save only
-              </Button>
-              <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!draft || starting} onClick={startNext}>
-                Start
-              </Button>
-            </>
-          )}
-        </footer>
+        <Foot
+          mac={mac}
+          readOnly={readOnly}
+          failed={error !== null && !handoff}
+          ready={draft !== null && !starting}
+          retry={retry}
+          saveOnly={saveOnly}
+          startNext={startNext}
+          onClose={onClose}
+        />
       </DialogContent>
     </Dialog>
   );

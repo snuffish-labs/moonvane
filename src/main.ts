@@ -22,6 +22,7 @@ import {
   listHistory,
   loadToken,
   outlineOf,
+  readHandoff,
   recentFolders,
   SESSION_ID,
   searchHistory,
@@ -189,6 +190,8 @@ const HANDOFF_WRITE = "handoff:write";
 const HANDOFF_SAVE = "handoff:save";
 /** The handoff sheet's Start: a fresh session from a handoff main wrote (HO1d). */
 const HANDOFF_START = "handoff:start";
+/** A session's banner's Open: the handoff it started from, to read (HO1d). */
+const HANDOFF_READ = "handoff:read";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
@@ -974,6 +977,14 @@ function serveHandoffs(appUrl: string): void {
     if (typeof file !== "string" || !source || !sessions)
       throw new Error("Klådler starts only from handoffs it wrote.");
     return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+  });
+  ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
+    // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
+    const known =
+      typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
+    if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
+    return { ...readHandoff(await readFile(file, "utf8")), file };
   });
 }
 
