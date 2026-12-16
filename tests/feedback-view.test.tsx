@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FeedbackReport, FeedbackSent } from "../src/feedback.js";
 import { FeedbackView } from "../src/renderer/feedback/FeedbackView.js";
@@ -65,6 +65,7 @@ describe("the feedback view", () => {
       marks: [],
       marked: MARKED,
       original: null,
+      more: [],
       version: true,
       logs: true,
     });
@@ -179,6 +180,49 @@ describe("the feedback view", () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(send).toHaveBeenCalled());
     expect(send.mock.calls[0]?.[0]).toMatchObject({ view: null, logs: false, version: true, original: SHOT });
+  });
+
+  it("adds more screenshots pasted or picked, as they are, and Remove takes one out", async () => {
+    const { send } = open();
+    const png = (name: string) => new File([name], `${name}.png`, { type: "image/png" });
+    fireEvent.paste(summary(), { clipboardData: { files: [png("first")] } });
+    await screen.findByRole("img", { name: "Screenshot 2" });
+    const picker = screen.getByLabelText("Screenshots to add");
+    fireEvent.change(picker, { target: { files: [png("second"), png("third")] } });
+    await screen.findByRole("img", { name: "Screenshot 4" });
+    expect(screen.getByRole("heading", { name: /More screenshots/ }).textContent).toBe("More screenshots · 3");
+    const second = screen.getByText("screenshot-3.png").parentElement as HTMLElement;
+    fireEvent.click(within(second).getByRole("button", { name: "Remove" }));
+    fireEvent.change(summary(), { target: { value: "Three steps" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const as = (text: string) => `data:image/png;base64,${btoa(text)}`;
+    expect(send.mock.calls[0]?.[0].more).toEqual([as("first"), as("third")]);
+  });
+
+  it("adds the PNGs of a pick and says why for a file that isn't one, and leaves a pasted file that isn't alone", async () => {
+    open();
+    const png = new File(["p"], "step.png", { type: "image/png" });
+    const jpeg = new File(["j"], "photo.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Screenshots to add"), { target: { files: [png, jpeg] } });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "photo.jpg isn't a PNG. Only PNG screenshots can be added.",
+    );
+    expect(screen.getByRole("img", { name: "Screenshot 2" })).toBeTruthy();
+    const notes = new File(["n"], "notes.txt", { type: "text/plain" });
+    expect(fireEvent.paste(summary(), { clipboardData: { files: [notes] } })).toBe(true);
+    expect(screen.queryByRole("img", { name: "Screenshot 3" })).toBeNull();
+  });
+
+  it("waits to send until a pasted screenshot is read, so it isn't left out", async () => {
+    const { send } = open();
+    fireEvent.change(summary(), { target: { value: "Two steps" } });
+    fireEvent.paste(summary(), { clipboardData: { files: [new File(["p"], "a.png", { type: "image/png" })] } });
+    expect(sendButton()).toHaveProperty("disabled", true);
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    await screen.findByRole("img", { name: "Screenshot 2" });
+    expect(send).not.toHaveBeenCalled();
+    expect(sendButton()).toHaveProperty("disabled", false);
   });
 
   it("says why when saving fails, and keeps what you wrote", async () => {
