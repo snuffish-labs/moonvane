@@ -202,6 +202,13 @@ const reviewerIds = (p: Json): string[] =>
     ? p.reviewers.filter(isObject).flatMap((r) => (typeof r.id === "string" ? [r.id] : []))
     : [];
 
+/** Null for a pull request you wrote, the reviewer that asks you (you, else a team of yours), or undefined: not yours. */
+function askOf(p: Json, me: string, groups: Set<string>): string | null | undefined {
+  if (isObject(p.createdBy) && p.createdBy.id === me) return null;
+  const ids = reviewerIds(p);
+  return ids.includes(me) ? me : ids.find((r) => groups.has(r));
+}
+
 /**
  * The open pull requests in one organization that you wrote or that ask you, or a team you're in, for a review, each
  * once. `trace` gets what was found on the way, for main's log.
@@ -232,11 +239,9 @@ async function organizationPulls(
     const open = await activePulls(`${base}/${encodeURIComponent(projectId)}/_apis/git/pullrequests`, req.auth, get);
     read += open.length;
     for (const p of open) {
-      const author = isObject(p.createdBy) ? p.createdBy.id : null;
-      const ids = reviewerIds(p);
-      const askedAs = ids.includes(me.id) ? me.id : (ids.find((r) => groups.has(r)) ?? null);
-      if (author !== me.id && askedAs === null) continue;
-      const pull = { ...pullOf(org, p), me: me.id, askedAs: author === me.id ? null : askedAs };
+      const askedAs = askOf(p, me.id, groups);
+      if (askedAs === undefined) continue;
+      const pull = { ...pullOf(org, p), me: me.id, askedAs };
       found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
     }
   }
