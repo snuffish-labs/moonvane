@@ -18,7 +18,7 @@ function targetIn(main: HTMLElement): HTMLElement | null {
 }
 
 /** Whether a sheet or popover is open over the window; a view's own overlay (vc's "Starting") sits inside `main`. */
-const sheetOver = (main: HTMLElement) =>
+export const sheetOver = (main: HTMLElement) =>
   [...document.querySelectorAll('[role="dialog"]')].some((d) => !main.contains(d));
 
 /** Whether focus is nowhere in particular: on the page, or on the main region itself. */

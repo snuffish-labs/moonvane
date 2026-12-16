@@ -1,12 +1,17 @@
 // The Space leader (plan M2 K3, decision 0016, board *Space leader* on canvas page J): Space in normal mode opens a
 // which-key panel at the foot of the view with the keys that can follow, and the next key acts and closes it.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type LeaderGroup, typing } from "../keys.js";
+import { sheetOver } from "./focus.js";
 
-/** Space with no modifier in normal mode, outside a sheet, and not on a checkbox, radio or switch, which Space toggles. */
-function opensLeader(e: KeyboardEvent): boolean {
+/**
+ * Space with no modifier in normal mode, with no sheet open, and not on a checkbox, radio or switch, which Space
+ * toggles. An open sheet keeps Space even when focus has slipped out of it onto the page.
+ */
+function opensLeader(e: KeyboardEvent, main: HTMLElement | null): boolean {
   if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return false;
+  if (main && sheetOver(main)) return false;
   if (!(e.target instanceof Element)) return true;
   return (
     e.target.closest('[role="dialog"]') === null &&
@@ -29,10 +34,11 @@ function nextKey(e: KeyboardEvent): string | null | undefined {
 
 /**
  * Space opens the panel. While it is open, the next key is the leader's alone: it is taken ahead of every other
- * listener (the view's own single keys among them), acts, and closes the panel. Esc, another key or a click outside
- * only close it. Returns whether the panel is open, and how to close it.
+ * listener (the view's own single keys among them), acts, and closes the panel. Esc, another key, a click outside or
+ * leaving the window only close it. `main` is the window's main region, to tell a sheet over it from its own overlays.
+ * Returns whether the panel is open, and how to close it.
  */
-export function useLeader(act: (key: string) => void): [boolean, () => void] {
+export function useLeader(main: RefObject<HTMLElement | null>, act: (key: string) => void): [boolean, () => void] {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   // The latest act, so the listeners don't come and go with each render.
@@ -40,7 +46,7 @@ export function useLeader(act: (key: string) => void): [boolean, () => void] {
   acts.current = act;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!open && !opensLeader(e)) return;
+      if (!open && !opensLeader(e, main.current)) return;
       const key = nextKey(e);
       if (key === undefined) return;
       e.preventDefault();
@@ -55,11 +61,14 @@ export function useLeader(act: (key: string) => void): [boolean, () => void] {
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
+    // Back from another app, the first key would otherwise go to a panel left open behind it.
+    window.addEventListener("blur", close);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("blur", close);
     };
-  }, [open, close]);
+  }, [open, close, main]);
   return [open, close];
 }
 

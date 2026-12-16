@@ -9,8 +9,10 @@ type in a text field: the status bar's left end says INSERT then, and NORMAL whe
 in it: the open card, the first or picked row, or the message box.
 
 Space, where keys act, opens a panel at the foot of the view with the keys that can follow, and the status bar says
-SPACE. The next key does what the panel says and closes it; Esc, any other key or a click outside only closes it.
-Space still toggles a focused checkbox, and in a text field it types a space.
+SPACE. The next key does what the panel says and closes it; Esc, any other key, a click outside or switching to
+another app only closes it. Space still toggles a focused checkbox, and in a text field it types a space. It no longer
+presses a focused button or pages a view down: ↵ presses the button, and Page Down pages. While a sheet is open, and
+inside a screen, where holding Space and dragging pans, Space is theirs.
 
 F, where keys act, puts a short label on everything you can click in the window, or in the open sheet only, and the
 status bar says HINTS. Type a label to click it; Backspace takes a letter back, and Esc or any other key closes them.

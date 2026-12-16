@@ -335,7 +335,7 @@ export function Window(props: WindowProps) {
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints();
-  const [leader, closeLeader] = useLeader((key) => leaderAction(key, acts, main.current)?.());
+  const [leader, closeLeader] = useLeader(main, (key) => leaderAction(key, acts, main.current)?.());
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
