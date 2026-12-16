@@ -76,6 +76,18 @@ export const SUBAGENT_STEPS = 300;
 /** A pasted image: base64 bytes, no data: prefix. */
 export type ImageInput = { mimeType: string; data: string };
 
+/** The image types Claude takes. */
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** What one message may carry in pasted images; the page checks before sending, the session again on arrival. */
+export const IMAGE_CAPS = {
+  /** Pasted images per message. */
+  images: 4,
+  /** Base64 characters per image: about 3.75 MB of bytes, under the API's 5 MB image limit. */
+  imageChars: 5_000_000,
+  /** Base64 characters of all images in one message, so the frame stays under the socket's 10 MB payload. */
+  imagesTotalChars: 9_000_000,
+} as const;
+
 /** Metadata flag on the system messages that carry a notice ("Stopped.", token rejected, ...). */
 export const NOTICE_FLAG = "vcNotice";
 /** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */

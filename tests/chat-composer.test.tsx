@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import type { SlashCommandInfo } from "@kladler/core/protocol";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { Composer, matchCommands } from "../src/renderer/chat/Composer.js";
 import { insideOpenFence } from "../src/renderer/chat/fences.js";
+import { attachmentProblem, useAttachments } from "../src/renderer/chat/images.js";
 
 afterEach(cleanup);
 
@@ -14,8 +15,12 @@ const commands = [command("review", "Review the diff"), command("compact"), comm
 
 function Box({ history = [], start = "" }: { history?: string[]; start?: string }) {
   const [value, setValue] = useState(start);
+  const images = useAttachments(problem);
   return (
     <Composer
+      attachments={images.attachments}
+      onAttach={(files) => void images.attach(files)}
+      onRemoveAttachment={images.remove}
       value={value}
       onChange={setValue}
       onSend={sent}
@@ -28,9 +33,11 @@ function Box({ history = [], start = "" }: { history?: string[]; start?: string 
 }
 const sent = vi.fn();
 const escaped = vi.fn();
+const problem = vi.fn();
 afterEach(() => {
   sent.mockReset();
   escaped.mockReset();
+  problem.mockReset();
 });
 
 const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
@@ -101,4 +108,44 @@ describe("Composer", () => {
     expect(screen.getByText(/Shell mode/)).toBeTruthy();
   });
   // The slash menu's keys need a real browser: tests/visual/gallery.visual.test.ts types in the gallery's box.
+});
+
+const png = (name = "shot.png", type = "image/png") => new File([new Uint8Array([137, 80, 78, 71])], name, { type });
+const paste = (files: File[], text = "") => fireEvent.paste(box(), { clipboardData: { files, getData: () => text } });
+
+describe("pasted images", () => {
+  it("attaches a pasted image as a thumbnail, sends it without text, and can remove it", async () => {
+    render(<Box />);
+    paste([png()]);
+    await screen.findByRole("button", { name: "View Pasted image 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove pasted image 1" }));
+    expect(screen.queryByRole("button", { name: "View Pasted image 1" })).toBeNull();
+    paste([png()]);
+    await screen.findByRole("button", { name: "View Pasted image 1" });
+    key("Enter");
+    expect(sent).toHaveBeenCalledWith("");
+  });
+
+  it("attaches dropped images", async () => {
+    const { container } = render(<Box />);
+    const frame = container.querySelector(".kd-composer");
+    if (!frame) throw new Error("no message box");
+    fireEvent.drop(frame, { dataTransfer: { files: [png()] } });
+    await screen.findByRole("button", { name: "View Pasted image 1" });
+  });
+
+  it("says why an image can't be sent", async () => {
+    render(<Box />);
+    paste([png("a.bmp", "image/bmp")]);
+    await waitFor(() => expect(problem).toHaveBeenCalledWith("Only PNG, JPEG, GIF and WebP images can be sent."));
+    paste([png(), png(), png(), png(), png()]);
+    await waitFor(() => expect(problem).toHaveBeenCalledWith("At most 4 images per message."));
+    expect(screen.queryByRole("button", { name: /View Pasted image/ })).toBeNull();
+  });
+
+  it("caps the images' total size", () => {
+    const big = { mimeType: "image/png", data: "x".repeat(4_600_000) };
+    expect(attachmentProblem([big])).toBeNull();
+    expect(attachmentProblem([big, big])).toBe("These images are too large together. Remove one.");
+  });
 });

@@ -1,5 +1,7 @@
-// Wire types shared by the server and the web client. Type-only imports: the web build reads this file too.
+// Wire types shared by the server and the web client. The web build reads this file too, so values come only from
+// page-safe modules such as `@kladler/core/protocol`.
 
+import { IMAGE_CAPS } from "@kladler/core/protocol";
 import { MAX_ENTRIES, MAX_LABEL, MAX_VALUE } from "./limits.js";
 import type { CarriedFieldName, Confidence, ResultFieldValues } from "./result-fields.js";
 
@@ -339,7 +341,7 @@ export type ScreenStatus = "sent" | "superseded" | "cancelled";
 export type { ApprovalAnswer, QuestionAnswer, TrustAnswer } from "@kladler/core/protocol";
 
 
-export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+export { IMAGE_TYPES } from "@kladler/core/protocol";
 
 export type ClientMsg =
   /** `runId` is the id useChat made for this turn; the server puts it on the turn's chunks. */
@@ -425,12 +427,7 @@ export const CAPS = {
   value: MAX_VALUE,
   message: 20_000,
   wsPayload: 10 * 1024 * 1024,
-  /** Pasted images per message. */
-  images: 4,
-  /** Base64 characters per image: about 3.75 MB of bytes, under the API's 5 MB image limit. */
-  imageChars: 5_000_000,
-  /** Base64 characters of all images in one message, so the frame stays under wsPayload. */
-  imagesTotalChars: 9_000_000,
+  ...IMAGE_CAPS,
   /** Characters of the combined markup a screen-submit may carry (a screen's HTML with parts swapped). */
   combinedHtml: 2_000_000,
   /** Images a `vc show` screen may link to (each under imageChars, all under imagesTotalChars). */
