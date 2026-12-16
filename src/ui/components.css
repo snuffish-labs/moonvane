@@ -604,3 +604,24 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* A select drawn as the boards draw one: the system's arrow gives way to a ▾ at the right edge. */
+.kd-select {
+  position: relative;
+  display: inline-flex;
+}
+.kd-select > select {
+  flex: 1;
+  appearance: none;
+  padding-right: calc(var(--space-2) + var(--space-3));
+}
+.kd-select::after {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  content: "▾";
+  pointer-events: none;
+  translate: 0 -50%;
+}
