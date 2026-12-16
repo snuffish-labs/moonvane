@@ -1,5 +1,6 @@
 /* The home composer (plan 2b3): docs/design/README.md "First run and home", drawn on the canvas's First run. */
 .kd-home {
+  box-sizing: border-box;
   display: flex;
   justify-content: center;
   height: 100%;

@@ -11,8 +11,12 @@ const recent = [
   { path: "/home/me/dotfiles", name: "dotfiles", lastUsed: NOW - 2 * 86_400_000 },
 ];
 
-function home(onStart = vi.fn(async () => undefined), pickFolder = vi.fn(async () => "/home/me/elsewhere")) {
-  render(<Home mac={false} recent={recent} now={NOW} pickFolder={pickFolder} onStart={onStart} />);
+function home(
+  onStart = vi.fn(async () => undefined),
+  pickFolder = vi.fn(async () => "/home/me/elsewhere"),
+  covered = false,
+) {
+  render(<Home mac={false} recent={recent} now={NOW} covered={covered} pickFolder={pickFolder} onStart={onStart} />);
   return { onStart, pickFolder };
 }
 
@@ -42,6 +46,12 @@ describe("the home composer", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /elsewhere/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /elsewhere/ }));
     expect(pickFolder).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves Ctrl+O to the New session sheet while it covers home", () => {
+    const { pickFolder } = home(undefined, undefined, true);
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    expect(pickFolder).not.toHaveBeenCalled();
   });
 
   it("shows why a session didn't start", async () => {

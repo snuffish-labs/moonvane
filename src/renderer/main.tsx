@@ -67,14 +67,16 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 
 /** The home composer, shown whenever no session is open. */
 function HomeView(props: {
+  covered: boolean;
   now: number;
   onStarted: (id: string, message: string) => void;
   onError: (m: string) => void;
 }) {
-  const { now, onStarted, onError } = props;
+  const { covered, now, onStarted, onError } = props;
   const recent = useRecentFolders(onError);
   return (
     <Home
+      covered={covered}
       mac={mac}
       recent={recent}
       now={now}
@@ -207,7 +209,7 @@ function App({ views }: { views: SessionViews }) {
           />
         </div>
       )}
-      {selected === null && <HomeView now={now} onStarted={started} onError={setNotice} />}
+      {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />

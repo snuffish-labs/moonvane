@@ -351,6 +351,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-home">
         <Home
           mac
+          covered={false}
           now={HOME_NOW}
           recent={[
             { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000 },

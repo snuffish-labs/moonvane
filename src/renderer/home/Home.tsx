@@ -10,6 +10,8 @@ export type HomeProps = {
   /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
   recent: RecentFolder[];
   now: number;
+  /** The ⌘N sheet is open over home, so ⌘O is the sheet's. */
+  covered: boolean;
   /** The system's folder picker; null when the user cancels. */
   pickFolder: () => Promise<string | null>;
   /** Starts a session in `cwd` with the first message; a rejection is shown under the box. */
@@ -26,7 +28,7 @@ const FolderIcon = () => (
  * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
-export function Home({ mac, recent, now, pickFolder, onStart }: HomeProps) {
+export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomeProps) {
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -55,7 +57,7 @@ export function Home({ mac, recent, now, pickFolder, onStart }: HomeProps) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const modKey = mac ? e.metaKey : e.ctrlKey;
-      if (!modKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "o") return;
+      if (covered || !modKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "o") return;
       e.preventDefault();
       void choose();
     };
