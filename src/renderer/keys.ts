@@ -1,5 +1,6 @@
 // Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
+import type { KeyMap } from "../key-map.js";
 import { fuzzyScore } from "./fuzzy.js";
 
 /** One row of the shortcuts sheet. */
@@ -27,6 +28,14 @@ export function windowKey(e: KeyboardEvent, mac: boolean): string | null {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
 }
+
+/** Whether a key press is `key` from the key map: Space, or that character, a letter in either case. */
+export function pressed(e: KeyboardEvent, key: string): boolean {
+  return key === "Space" ? e.key === " " : e.key.toLowerCase() === key.toLowerCase();
+}
+
+/** A key map key as the window's key chips write it: Space, or a letter in capitals as on the keycap. */
+export const keyLabel = (key: string) => (key === "Space" ? "Space" : key.toUpperCase());
 
 /** Inputs that take no text: a key pressed on one is still a shortcut. */
 const PICKS = /^(radio|checkbox|button|submit|reset)$/;
@@ -57,8 +66,11 @@ export function modKey(mac: boolean, key: string, shift = false): string {
 const SESSION_GROUPS = ["Chat", "Layout", "App"];
 const SCREEN_GROUPS = ["Screen", "Pane"];
 
-/** Every key the window has, by where it works, with the session view's keys (vc's, as the user bound them). */
-export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): ShortcutGroup[] {
+/**
+ * Every key the window has, by where it works, with the session view's keys (vc's, as the user bound them) and the
+ * leader, hint and command line keys as the key map binds them.
+ */
+export function shortcutGroups(mac: boolean, session: readonly SessionKey[], keys: KeyMap): ShortcutGroup[] {
   const of = (groups: string[]) =>
     session.filter((k) => groups.includes(k.group)).map(({ keys, name }) => ({ keys, name }));
   return [
@@ -80,9 +92,9 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
-        { keys: "Space", name: "Show the keys that can follow, at the view's foot" },
-        { keys: "F", name: "Label what you can click; type a label to click it" },
-        { keys: ":", name: "Open the command line at the status bar" },
+        { keys: keyLabel(keys.leader), name: "Show the keys that can follow, at the view's foot" },
+        { keys: keyLabel(keys.hints), name: "Label what you can click; type a label to click it" },
+        { keys: keyLabel(keys.command), name: "Open the command line at the status bar" },
       ],
     },
     {

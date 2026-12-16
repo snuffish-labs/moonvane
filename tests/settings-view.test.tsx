@@ -338,11 +338,11 @@ describe("the Settings window", () => {
     expect(everywhere.textContent).toContain("⌘Y");
   });
 
-  it("turns the Vim keys and the mode chip off, picks the way out of a field, the leader's pause and the hint letters, and turns wrapping on, under Vim", async () => {
+  it("turns the Vim keys and the mode chip off, picks the way out of a field, the leader's pause and the hint letters, turns wrapping on and lets h and l always move between panes, under Vim", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
     expect(["Vim keys", "Mode chip", "Wrap at the ends"].map(on)).toEqual([true, true, false]);
-    expect([checked("Esc only"), checked("Home row")]).toEqual([[true], [true]]);
+    expect([checked("Esc only"), checked("Home row"), checked("After Space")]).toEqual([[true], [true], [true]]);
     fireEvent.click(screen.getByRole("switch", { name: "Vim keys" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("vimKeys", "off"));
     fireEvent.click(screen.getByRole("switch", { name: "Mode chip" }));
@@ -357,6 +357,8 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintLetters", "alphabet"));
     fireEvent.click(screen.getByRole("switch", { name: "Wrap at the ends" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
+    fireEvent.click(screen.getByRole("radio", { name: "Always" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hlPanes", "always"));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {

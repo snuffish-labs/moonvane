@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP } from "../src/key-map.js";
 import { paletteItems } from "../src/renderer/palette/items.js";
 import {
   clock,
@@ -48,7 +49,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
-      vim={vimOf(DEFAULT_SETTINGS)}
+      vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
       messages={messages}
     >
       <p>stage</p>
