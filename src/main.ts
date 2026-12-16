@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
-import type { MainMsg } from "@kladler/core/protocol";
+import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -113,6 +113,9 @@ const CLAUDE_MODE = "claude:default-mode";
 const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
+const HISTORY_CONTINUE = "history:continue";
+/** The palette's Open Settings: the same window as the menu's Settings…. */
+const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -585,6 +588,14 @@ function serveReview(appUrl: string): void {
 }
 
 /** A session id the page sent, checked where it enters. */
+/** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
+async function pastSession(id: unknown): Promise<StoredSession> {
+  if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+  const stored = (await listHistory()).find((s) => s.sessionId === id);
+  if (!stored) throw new Error("That session is no longer in Claude Code's history");
+  return stored;
+}
+
 function idOf(arg: unknown): string {
   if (typeof arg !== "string") throw new Error("A session id must be a string");
   return arg;
@@ -683,6 +694,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(SETTINGS_OPEN, () => openSettings());
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
@@ -697,11 +709,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return searchHistory(query, ids);
   });
   handle(HISTORY_REOPEN, async (id) => {
-    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
-    // The folder comes from Claude Code's own history, not from the page.
-    const stored = (await listHistory()).find((s) => s.sessionId === id);
-    if (!stored) throw new Error("That session is no longer in Claude Code's history");
-    return sessions.reopen(projectFolder(stored.cwd, app.getPath("home")), id);
+    const past = await pastSession(id);
+    return sessions.reopen(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
+  });
+  handle(HISTORY_CONTINUE, async (id) => {
+    const past = await pastSession(id);
+    return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
 }
 

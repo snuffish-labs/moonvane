@@ -245,9 +245,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **H1.** History (⌘Y, at the sidebar's foot): Claude Code's past sessions in every project, searched by title,
     folder and transcript, and Reopen (in the window's session already going on with it, else a new one resuming
     it in its folder).
-  - **P1.** The palette (⌘K): Needs you, sessions, the window's commands and every Settings row.
+  - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
+    word, ↑ ↓ ↵.
+  - **P2.** Every Settings row in the palette, opening Settings at that row.
   - **H2.** History, the rest: preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
-    This project), Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
+    This project), ✓ Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).

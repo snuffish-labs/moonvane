@@ -1,0 +1,88 @@
+import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { Fragment, type KeyboardEvent, useState } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { findItems, PALETTE_GROUPS, type PaletteItem } from "./items.js";
+import "./palette.css";
+
+/**
+ * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
+ * the highlighted item and closes. Klådler's window mounts it while open, so each open starts empty.
+ */
+export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const shown = findItems(items, query);
+  const current = shown[Math.min(active, shown.length - 1)];
+  const run = (item: PaletteItem) => {
+    onClose();
+    item.run();
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (step !== 0 && shown.length > 0) {
+      e.preventDefault();
+      setActive((i) => (Math.min(i, shown.length - 1) + step + shown.length) % shown.length);
+    } else if (e.key === "Enter" && current) {
+      e.preventDefault();
+      run(current);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent className="kd-sheet kd-palette" aria-label="Palette" initialFocus=".kd-palette-find">
+        <input
+          className="kd-palette-find"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="kd-palette-list"
+          aria-activedescendant={current ? `kd-palette-${current.id}` : undefined}
+          aria-label="Jump to a card, a session or a command"
+          placeholder="Jump to a card, a session or a command"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">
+          {shown.length === 0 && <p className="kd-palette-note">Nothing matches “{query.trim()}”.</p>}
+          {PALETTE_GROUPS.map((group) => {
+            const rows = shown.filter((item) => item.group === group);
+            return (
+              rows.length > 0 && (
+                <Fragment key={group}>
+                  <div className="kd-palette-group" role="presentation">
+                    {group}
+                  </div>
+                  {rows.map((item) => (
+                    // Keys stay in the search box (aria-activedescendant); a click runs the item too.
+                    // biome-ignore lint/a11y/useKeyWithClickEvents: ↑ ↓ ↵ are handled on the combobox that owns this list.
+                    <div
+                      key={item.id}
+                      id={`kd-palette-${item.id}`}
+                      className="kd-palette-item"
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={item === current}
+                      onClick={() => run(item)}
+                      onMouseMove={() => setActive(shown.indexOf(item))}
+                    >
+                      <span className="kd-palette-text">
+                        <span className="kd-palette-label">{item.label}</span>
+                        {item.detail && <span className="kd-palette-detail">{item.detail}</span>}
+                      </span>
+                      {item.keys && <Kbd keys={item.keys} />}
+                    </div>
+                  ))}
+                </Fragment>
+              )
+            );
+          })}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -36,6 +36,7 @@ function win(
   onReview = vi.fn(),
   onNew = vi.fn(),
   onShortcuts = vi.fn(),
+  onPalette = vi.fn(),
   onRename = vi.fn(),
   onArchive = vi.fn(),
 ) {
@@ -50,6 +51,7 @@ function win(
       onNext={onNext}
       onNew={onNew}
       onShortcuts={onShortcuts}
+      onPalette={onPalette}
       onRename={onRename}
       onArchive={onArchive}
       selected="a"
@@ -109,6 +111,15 @@ describe("the window", () => {
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the palette with ⌘K, or Ctrl+K off a Mac", () => {
+    const onPalette = vi.fn();
+    win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), onPalette);
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(onPalette).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(onPalette).toHaveBeenCalledOnce();
+  });
+
   it("opens History with ⌘Y or its entry", () => {
     const onSelect = win(true, [entry("a", "kladler")]);
     fireEvent.keyDown(window, { key: "y", metaKey: true });
@@ -138,7 +149,7 @@ describe("the window", () => {
   it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
     const onRename = vi.fn();
     const onArchive = vi.fn();
-    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), onRename, onArchive);
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onRename, onArchive);
     fireEvent.keyDown(window, { key: "r", metaKey: true });
     fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
     const box = document.body.appendChild(document.createElement("input"));
