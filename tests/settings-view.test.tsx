@@ -287,6 +287,16 @@ describe("the Settings window", () => {
     expect(screen.getByText("Read(./docs/**)")).toBeTruthy();
     expect(screen.queryByText("Bash(npm test)")).toBeNull();
     expect(screen.queryByText("Never allowed")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bnpm" } });
+    expect(screen.getByText("Bash(npm test)")).toBeTruthy();
+    expect(screen.queryByText("Read(./docs/**)")).toBeNull();
+  });
+
+  it("finds a remembered folder by a fuzzy search", () => {
+    view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "wshop" } });
+    expect(screen.getByText("/work/shop")).toBeTruthy();
+    expect(screen.queryByText("/work/api")).toBeNull();
   });
 
   it("turns ⌥⌘J from any app off and on under Keyboard, and lists the window's keys", async () => {
@@ -487,6 +497,9 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "me/web" } });
     expect(screen.getByText("Projects · 1")).toBeTruthy();
     expect(screen.queryByText("shop-api")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "shopapi" } });
+    expect(screen.getByText("Projects · 1")).toBeTruthy();
+    expect(screen.getByText("shop-api")).toBeTruthy();
   });
 
   it("says why the projects can't be listed", () => {

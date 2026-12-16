@@ -58,6 +58,8 @@ export type HostMsg =
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
   | { type: "spent"; usd: number }
+  /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
+  | { type: "phase-done" }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
   | { type: "screens"; screens: WaitingScreen[] }
   | { type: "screen"; screen: WaitingScreen }

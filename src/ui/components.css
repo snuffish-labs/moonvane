@@ -170,6 +170,10 @@
   border-radius: var(--radius-1);
   cursor: pointer;
 }
+/* Needs you numbers each option; the key sits at the end of the label's row. */
+.kd-option:has(> .kd-kbd) {
+  grid-template-columns: auto 1fr auto;
+}
 .kd-option:has(input:focus-visible) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
@@ -180,10 +184,6 @@
 .kd-option input {
   margin: 0;
   accent-color: var(--primary);
-}
-/* Needs you numbers each option; the key sits at the end of the label's row. */
-.kd-option:has(> .kd-kbd) {
-  grid-template-columns: auto 1fr auto;
 }
 .kd-option > .kd-kbd {
   grid-column: 3;

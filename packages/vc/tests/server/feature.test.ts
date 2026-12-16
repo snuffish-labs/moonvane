@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AskerIndex } from "../../src/server/agent/askers.js";
+import { AUTO_ALLOWED_TOOLS, PHASE_DONE_TOOL } from "../../src/server/agent/permissions.js";
 import { EDIT_TOOLS, GATED_TOOLS } from "../../src/server/agent/hooks.js";
 import type { DecisionRecord } from "../../src/server/decisions/records.js";
 import { vcFeature } from "../../src/server/feature.js";
@@ -9,7 +10,7 @@ import { Hub } from "../../src/server/session/hub.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { FakeClock, tempDir } from "./helpers.js";
 
-async function feature(live = () => true, cwd = tempDir()) {
+async function feature(live = () => true, cwd = tempDir(), phaseDone = () => {}) {
   const files = new SessionFiles(tempDir(), "s1");
   const hub = new Hub({ files, context: { cwd, forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock() });
   const f = await vcFeature({
@@ -22,6 +23,7 @@ async function feature(live = () => true, cwd = tempDir()) {
     pluginDir: "/app/src/plugin",
     cwd,
     live,
+    phaseDone,
   });
   return { f, cwd, hub };
 }
@@ -29,6 +31,20 @@ async function feature(live = () => true, cwd = tempDir()) {
 const signal = new AbortController().signal;
 
 describe("server/feature.ts vcFeature", () => {
+  it("tells Klådler when Claude calls phase_done, but not once the session is replaced", async () => {
+    let live = true;
+    let told = 0;
+    const { f } = await feature(() => live, tempDir(), () => told++);
+    const server = f.mcpServers.vc as unknown as { instance: { _registeredTools: Record<string, { handler: (a: unknown, e: unknown) => Promise<{ content: { text: string }[] }> }> } };
+    const tool = server.instance._registeredTools.phase_done;
+    if (!tool) throw new Error("No phase_done tool");
+    expect((await tool.handler({}, {})).content[0]?.text).toMatch(/^Klådler is checking the phase/);
+    live = false;
+    await tool.handler({}, {});
+    expect(told).toBe(1);
+    expect(AUTO_ALLOWED_TOOLS.has(PHASE_DONE_TOOL)).toBe(true);
+  });
+
   it("gives a session vc's MCP server, its hooks, its prompt and its plugin folder", async () => {
     const { f } = await feature();
     expect(Object.keys(f.mcpServers)).toEqual(["vc"]);

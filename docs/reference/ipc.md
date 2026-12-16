@@ -4,7 +4,8 @@ Every channel between Klådler's pages and the main process. The page reaches th
 `window.kladler` (`src/preload.cts`, typed in `src/ipc.ts`); main answers in `src/main.ts`. Anything that arrives is
 checked there, once ([AGENTS.md](../../AGENTS.md#how-to-shape-code), *Parse at the edges*).
 
-`tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it.
+`tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it,
+and when a channel `src/main.ts` answers is missing here, or one the preload invokes or sends has no handler in main.
 
 Kinds: **ask** is `invoke`, answered with a value or an error; **tell** is `send`, with no answer; **push** is main
 sending to the page, which listens with `on`.
