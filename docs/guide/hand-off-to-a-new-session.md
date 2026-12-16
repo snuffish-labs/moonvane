@@ -13,7 +13,7 @@ see the percent.
 ## Write the handoff
 
 1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
-2. The handoff sheet says Claude is writing. A read-only copy of the session writes it, so the session itself and its
+2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy of the session writes it, so the session itself and its
    chat stay as they were. This takes a minute or two.
 3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read
    first and open questions. Edit any of them. In a list, each line is one item.

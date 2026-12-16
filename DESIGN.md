@@ -166,7 +166,7 @@ The Spark (a soft four-point star with a small moon at its top right) is the app
 
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
+| **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar, the handoff sheet while Claude writes |
 | Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
 | Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |

@@ -9,6 +9,8 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { Spark } from "../../ui/components/Spark.js";
+import { elapsed } from "../chat/ChatLog.js";
 import { modKey } from "../keys.js";
 import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
 
@@ -52,6 +54,29 @@ function outlineOfDraft(d: Draft): HandoffOutline {
     readFirst: lines(d.readFirst),
     questions: lines(d.questions),
   };
+}
+
+/** The working line while Claude writes: the Twinkle Spark, as the chat's Working line has it, and the time so far. */
+function Writing() {
+  const [since] = useState(Date.now);
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const secs = Math.floor((now - since) / 1000);
+  return (
+    <>
+      <div className="kd-working">
+        <Spark size={14} spinner="twinkle" />
+        <span role="status">Writing the handoff…</span>
+        {secs >= 2 && <span className="kd-working-time">{elapsed(secs)}</span>}
+      </div>
+      <p className="kd-sheet-note">
+        Claude is writing it from a copy of this session, which stays as it was. This takes a minute or two.
+      </p>
+    </>
+  );
 }
 
 /** About how many tokens the handoff costs the session that reads it: some four characters a token. */
@@ -304,12 +329,7 @@ export function HandoffSheet(props: {
                 </div>
               </>
             ) : (
-              !error && (
-                <p className="kd-sheet-note">
-                  Claude is writing the handoff from a copy of this session, which stays as it was. This takes a minute
-                  or two.
-                </p>
-              )
+              !error && <Writing />
             )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
