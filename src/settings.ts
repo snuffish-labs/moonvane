@@ -2,6 +2,7 @@
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
 import { readFile, rename, writeFile } from "node:fs/promises";
+import { SWITCHES, type Switch } from "./switches.js";
 
 export const THEMES = ["system", "mocha", "latte"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -17,13 +18,19 @@ export type Settings = {
    * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
    */
   trustedFolders: Record<string, string>;
-  /** Whether ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. */
-  systemJump: boolean;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
   usageWarning: number | null;
-};
+} & Record<Switch, boolean>;
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system", trustedFolders: {}, systemJump: true, usageWarning: 80 };
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  trustedFolders: {},
+  systemJump: true,
+  notifications: true,
+  dockBadge: true,
+  statusRing: true,
+  usageWarning: 80,
+};
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
 export async function readSettings(file: string): Promise<Settings> {
@@ -36,17 +43,18 @@ export async function readSettings(file: string): Promise<Settings> {
   }
   const data: unknown = JSON.parse(text);
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file} is not an object`);
-  const {
-    theme = DEFAULT_SETTINGS.theme,
-    trustedFolders = {},
-    systemJump = DEFAULT_SETTINGS.systemJump,
-    usageWarning = DEFAULT_SETTINGS.usageWarning,
-  } = data as Record<string, unknown>;
-  if (typeof systemJump !== "boolean") throw new Error(`${file}: "systemJump" is not true or false`);
+  const read = data as Record<string, unknown>;
+  const { theme = DEFAULT_SETTINGS.theme, trustedFolders = {}, usageWarning = DEFAULT_SETTINGS.usageWarning } = read;
+  const switches = { ...DEFAULT_SETTINGS };
+  for (const key of SWITCHES) {
+    const value = read[key] ?? DEFAULT_SETTINGS[key];
+    if (typeof value !== "boolean") throw new Error(`${file}: "${key}" is not true or false`);
+    switches[key] = value;
+  }
   return {
+    ...switches,
     theme: themeOf(theme),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
-    systemJump,
     usageWarning: usageWarningOf(usageWarning),
   };
 }
@@ -65,9 +73,10 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
 export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
   if (key === "theme") return { theme: themeOf(value) };
   // The window's rows pick strings; the file keeps a boolean.
-  if (key === "systemJump") {
-    if (value !== "on" && value !== "off") throw new Error(`systemJump must be on or off, not ${String(value)}`);
-    return { systemJump: value === "on" };
+  const on = SWITCHES.find((s) => s === key);
+  if (on) {
+    if (value !== "on" && value !== "off") throw new Error(`${on} must be on or off, not ${String(value)}`);
+    return { [on]: value === "on" };
   }
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
