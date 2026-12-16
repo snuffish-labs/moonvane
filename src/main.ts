@@ -351,6 +351,8 @@ function showWindow(): void {
 /** Registers ⌥⌘J for the whole system; another app may hold it already, and the log says so. */
 function registerJump(): void {
   const jump = () => {
+    // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
+    if (process.platform === "darwin") app.focus({ steal: true });
     showWindow();
     win?.webContents.send(NEEDS_YOU_JUMP);
   };
