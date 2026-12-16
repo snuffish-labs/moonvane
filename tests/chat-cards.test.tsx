@@ -7,7 +7,7 @@ import { Approval, FolderTrust, Question } from "../src/renderer/chat/Cards.js";
 afterEach(cleanup);
 
 const bash: ApprovalCard = { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Approval", () => {
   it("shows the tool and its input, and allows it", () => {
@@ -46,14 +46,35 @@ describe("Approval", () => {
 });
 
 describe("FolderTrust", () => {
-  it("trusts the folder or loads the user's settings only", () => {
+  const settings = {
+    files: [".claude/settings.json", ".mcp.json"],
+    hooks: [{ event: "PreToolUse", matcher: "Bash", command: "./check.sh" }],
+    mcpServers: [{ name: "db", run: "npx db-mcp" }],
+    unreadable: [".claude/settings.local.json: Unexpected token"],
+  };
+
+  it("shows what the folder would load, and trusts it or loads the user's settings only", () => {
     const onAnswer = vi.fn();
-    render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r" }} onAnswer={onAnswer} />);
+    render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />);
     expect(screen.getByText("/r")).toBeTruthy();
+    expect(screen.getByText("./check.sh")).toBeTruthy();
+    expect(screen.getByText("PreToolUse · Bash")).toBeTruthy();
+    expect(screen.getByText("npx db-mcp")).toBeTruthy();
+    expect(screen.getByText(".mcp.json")).toBeTruthy();
+    expect(screen.getByText(/Couldn't read \.claude\/settings\.local\.json/)).toBeTruthy();
     fireEvent.click(button("User settings only"));
     expect(onAnswer).toHaveBeenLastCalledWith(false);
-    fireEvent.click(button("Trust"));
+    fireEvent.click(button(/^Trust and load/));
     expect(onAnswer).toHaveBeenLastCalledWith(true);
+  });
+
+  it("trusts on ⌘↵ only while focus is in the card", () => {
+    const onAnswer = vi.fn();
+    render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />);
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.keyDown(button("User settings only"), { key: "Enter", metaKey: true });
+    expect(onAnswer).toHaveBeenCalledWith(true);
   });
 });
 

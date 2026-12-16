@@ -86,7 +86,7 @@ describe("connecting overlay", () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
-    await sock.push(hello({ cards: [{ id: "c1", kind: "trust", cwd: "/r" }] }));
+    await sock.push(hello({ cards: [{ id: "c1", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } }] }));
     expect(overlay()).toBeNull();
     expect(body().hasAttribute("inert")).toBe(false);
     await sock.push({ type: "card-closed", id: "c1" });

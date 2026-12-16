@@ -50,7 +50,14 @@ describe("cards.ts noticeFor", () => {
     expect(two.body).toBe("Which layout? (+1 more)");
     const many = Array.from({ length: MAX_NOTICE_ACTIONS + 1 }, (_, i) => ({ label: `O${i}`, description: "" }));
     expect(noticeFor(question({ options: many })).actions).toEqual([]);
-    expect(noticeFor({ id: "t", kind: "trust", cwd: "/repo" })).toMatchObject({
+    expect(
+      noticeFor({
+        id: "t",
+        kind: "trust",
+        cwd: "/repo",
+        settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
+      }),
+    ).toMatchObject({
       title: "Trust this folder?",
       body: "/repo",
       actions: [],
@@ -83,6 +90,11 @@ describe("cards.ts answerFor", () => {
     expect(answerFor(question(), 2)).toBeNull();
     expect(answerFor(question(), -1)).toBeNull();
     expect(answerFor(question({ multiSelect: true }), 0)).toBeNull();
-    expect(answerFor({ id: "t", kind: "trust", cwd: "/" }, 0)).toBeNull();
+    expect(
+      answerFor(
+        { id: "t", kind: "trust", cwd: "/", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
+        0,
+      ),
+    ).toBeNull();
   });
 });

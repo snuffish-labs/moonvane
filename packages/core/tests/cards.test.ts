@@ -218,10 +218,12 @@ describe("cards.ts CardBroker questions", () => {
 describe("cards.ts askTrust", () => {
   it("resolves with the answer; cancel means no", async () => {
     const { b } = broker();
-    const yes = b.askTrust("/repo");
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    const yes = b.askTrust("/repo", settings);
+    expect(b.cards()).toEqual([{ id: "id-1", kind: "trust", cwd: "/repo", settings }]);
     b.answer("id-1", { trusted: true });
     expect(await yes).toBe(true);
-    const no = b.askTrust("/repo");
+    const no = b.askTrust("/repo", settings);
     b.cancelAll("gone");
     expect(await no).toBe(false);
   });

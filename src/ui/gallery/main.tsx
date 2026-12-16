@@ -421,7 +421,25 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           onAnswer={() => undefined}
         />
-        <FolderTrust card={{ id: "t", kind: "trust", cwd: "~/Projects/shop" }} onAnswer={() => undefined} />
+        <FolderTrust
+          card={{
+            id: "t",
+            kind: "trust",
+            cwd: "~/Projects/shop",
+            settings: {
+              files: [".claude/settings.json", ".mcp.json", "CLAUDE.md", ".claude/skills"],
+              hooks: [
+                { event: "SessionStart", matcher: null, command: "npm ci --silent" },
+                { event: "PreToolUse", matcher: "Bash", command: "./scripts/guard.sh" },
+              ],
+              mcpServers: [
+                { name: "postgres", run: "npx @modelcontextprotocol/server-postgres postgres://localhost/shop" },
+              ],
+              unreadable: [],
+            },
+          }}
+          onAnswer={() => undefined}
+        />
         <Question
           card={{
             id: "q",

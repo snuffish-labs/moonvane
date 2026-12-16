@@ -31,7 +31,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
       focusSignal={0}
       starters={[]}
       cards={[
-        { id: "t", kind: "trust", cwd: "/r" },
+        { id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
         {
           id: "q",
           kind: "question",
@@ -66,7 +66,7 @@ describe("ChatColumn", () => {
 
   it("answers a card with its id", () => {
     const { answer } = column();
-    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trust and load/ }));
     expect(answer).toHaveBeenCalledWith("t", { trusted: true });
   });
 

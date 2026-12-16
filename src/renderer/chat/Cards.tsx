@@ -1,5 +1,5 @@
 import type { ApprovalAnswer, ApprovalCard, QuestionAnswer, QuestionCard, TrustCard } from "@kladler/core/protocol";
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
@@ -87,22 +87,79 @@ export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (an
   );
 }
 
-/** A folder with project settings, before its hooks, skills and permissions load. */
+/** A folder with project settings, before its hooks, skills and permissions load: what would load, then the answer. */
 export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (trusted: boolean) => void }) {
+  const { files, hooks, mcpServers, unreadable } = card.settings;
+  const box = useRef<HTMLDivElement>(null);
+  // ⌘↵ only while focus is in the card: in the message box it adds a line.
+  useEffect(() => {
+    const el = box.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        onAnswer(true);
+      }
+    };
+    el?.addEventListener("keydown", onKey);
+    return () => el?.removeEventListener("keydown", onKey);
+  }, [onAnswer]);
   return (
-    <Card label="Load this folder's settings?" ring="waiting">
-      <pre className="kd-card-detail">{card.cwd}</pre>
-      <p className="kd-card-note">
-        Its project hooks, skills and permissions run when Claude starts. Your user settings load either way.
-      </p>
-      <footer className="kd-card-actions">
-        <Button variant="secondary" onClick={() => onAnswer(false)}>
-          User settings only
-        </Button>
-        <Button variant="primary" onClick={() => onAnswer(true)}>
-          Trust
-        </Button>
-      </footer>
-    </Card>
+    <div ref={box} className="kd-card-keys">
+      <Card label="Load this folder's settings?" ring="waiting">
+        <pre className="kd-card-detail">{card.cwd}</pre>
+        {hooks.length > 0 && (
+          <TrustList title="Hooks run these commands">
+            {hooks.map((h, i) => (
+              // A list from one settings snapshot: the order is its identity.
+              // biome-ignore lint/suspicious/noArrayIndexKey: two hooks may run the same command.
+              <li key={i}>
+                <span className="kd-trust-what">{h.matcher ? `${h.event} · ${h.matcher}` : h.event}</span>
+                <code className="kd-trust-code">{h.command}</code>
+              </li>
+            ))}
+          </TrustList>
+        )}
+        {mcpServers.length > 0 && (
+          <TrustList title="MCP servers">
+            {mcpServers.map((m) => (
+              <li key={m.name}>
+                <span className="kd-trust-what">{m.name}</span>
+                <code className="kd-trust-code">{m.run}</code>
+              </li>
+            ))}
+          </TrustList>
+        )}
+        <TrustList title="Files">
+          {files.map((f) => (
+            <li key={f}>
+              <code className="kd-trust-code">{f}</code>
+            </li>
+          ))}
+        </TrustList>
+        {unreadable.map((u) => (
+          <p key={u} className="kd-card-note kd-trust-error">
+            Couldn't read {u}. Claude Code may still load it.
+          </p>
+        ))}
+        <p className="kd-card-note">Your user settings load either way.</p>
+        <footer className="kd-card-actions">
+          <Button variant="secondary" onClick={() => onAnswer(false)}>
+            User settings only
+          </Button>
+          <Button variant="primary" kbd="⌘↵" onClick={() => onAnswer(true)}>
+            Trust and load
+          </Button>
+        </footer>
+      </Card>
+    </div>
+  );
+}
+
+function TrustList({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="kd-trust-list" aria-label={title}>
+      <h4 className="kd-trust-title">{title}</h4>
+      <ul>{children}</ul>
+    </section>
   );
 }

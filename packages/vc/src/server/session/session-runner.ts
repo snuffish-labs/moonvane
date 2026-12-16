@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import type { UIMessage } from "@tanstack/ai";
-import { type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget } from "@kladler/core";
+import { folderSettings, type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget } from "@kladler/core";
 import { decisionLog } from "../decisions/decision-log.js";
 import { findScreens } from "../screens/screen-log.js";
 import type { Hub } from "./hub.js";
@@ -56,6 +56,15 @@ export class SessionRunner {
     this.releaseLock = lock?.release ?? (() => {});
   }
 
+  /**
+   * Asks whether to load the folder's project settings, showing what they are. A folder without any has nothing to
+   * load, so it runs with the user's settings and nothing is asked (plan step 5).
+   */
+  private askTrust(cwd: string): Promise<boolean> {
+    const settings = folderSettings(cwd);
+    return settings.files.length ? this.ports.hub.cards.askTrust(cwd, settings) : Promise.resolve(false);
+  }
+
   /** Lets go of the session lock (the app is stopping). */
   release(): void {
     this.releaseLock();
@@ -67,7 +76,7 @@ export class SessionRunner {
     const { hub } = this.ports;
     const from = first.forkOf ?? first.resumeId;
     if (from) this.restore(from, first.cwd);
-    const trusted = first.trusted ?? (await hub.cards.askTrust(first.cwd));
+    const trusted = first.trusted ?? (await this.askTrust(first.cwd));
     if (this.ports.stopping()) return;
     if (first.resumeId) {
       this.trustByCwd.set(first.cwd, trusted);
@@ -107,7 +116,7 @@ export class SessionRunner {
       if (target.kind === "fork" || target.kind === "resume") this.restore(target.sessionId, next.cwd);
       let trust = next.trusted;
       if (trust === null) {
-        trust = await hub.cards.askTrust(next.cwd);
+        trust = await this.askTrust(next.cwd);
         this.trustByCwd.set(next.cwd, trust);
       }
       if (this.ports.stopping()) return;
