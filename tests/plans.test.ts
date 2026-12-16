@@ -111,6 +111,10 @@ describe("plan runs", () => {
     );
     await before.link("1", plan, cwd, 2);
     await before.handedOff("2", CLAUDE, handoff, 1);
+    await before.sync([{ id: "1", claude: CLAUDE }]);
+    // Claude says phase 2 is done before its boxes are ticked, then writes the handoff; that it ended is kept across
+    // the launch.
+    before.calledDone("1");
     await before.handedOff("1", CLAUDE, handoff, 612_000);
     expect(before.view("1")?.handoffs).toEqual([{ number: 2, file: handoff, tokens: 612_000 }]);
     await before.sync([]);
@@ -125,7 +129,7 @@ describe("plan runs", () => {
     expect(after.isHandoff(handoff)).toBe(true);
     expect(after.isHandoff(plan)).toBe(false);
     expect(await after.after(OTHER)).toBeNull();
-    // Phase 2's boxes aren't ticked, but it wrote the handoff: the next session runs phase 3.
+    // Phase 2's boxes aren't ticked, but it ended before its handoff: the next session runs phase 3.
     const next = await after.after(CLAUDE);
     expect(next).toEqual({
       file: plan,
@@ -439,7 +443,7 @@ describe("PhasesDone", () => {
     expect(sent).toEqual([]);
   });
 
-  it("gives the open checkboxes of the phase a session runs, until that phase is done", async () => {
+  it("gives the open checkboxes of the phase a session runs, as the file has them now, until the phase ends", async () => {
     const { cwd, plan, profile } = folders();
     const runs = new PlanRuns(
       profile,
@@ -448,10 +452,30 @@ describe("PhasesDone", () => {
       () => {},
     );
     await runs.link("1", plan, cwd, 2);
-    expect(runs.openSteps("1")).toEqual(["Cart", "Pay"]);
-    expect(runs.openSteps("9")).toBeNull();
-    await runs.link("2", plan, cwd, 1);
-    expect(runs.openSteps("2")).toBeNull();
+    expect(await runs.openSteps("1")).toEqual(["Cart", "Pay"]);
+    // Read when asked, not when the watcher next fires.
+    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart"));
+    expect(await runs.openSteps("1")).toEqual(["Pay"]);
+    expect(await runs.openSteps("9")).toBeNull();
+    // Claude says the phase is done while "Pay" is still open: it isn't mid-phase any more.
+    runs.calledDone("1");
+    expect(await runs.openSteps("1")).toBeNull();
+    await runs.sync([]);
+  });
+
+  it("goes on with the same phase from a handoff written mid-phase, and with the next once it ended", async () => {
+    const { cwd, plan, profile } = folders();
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await runs.link("1", plan, cwd, 2);
+    await runs.sync([{ id: "1", claude: CLAUDE }]);
+    expect((await runs.after(CLAUDE))?.phase).toBe(2);
+    runs.calledDone("1");
+    expect((await runs.after(CLAUDE))?.phase).toBe(3);
     await runs.sync([]);
   });
 });

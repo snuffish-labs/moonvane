@@ -183,7 +183,7 @@ describe("Handoffs", () => {
         handedOff: async () => {},
         handoffSource: (file) => (planned?.file === file ? { cwd: planned.cwd, from: planned.from } : null),
         isHandoff: () => false,
-        openSteps: () => null,
+        openSteps: async () => null,
         link: async () => {
           linked.push("link");
         },
@@ -302,8 +302,9 @@ describe("after a phase ends", () => {
 });
 
 describe("a mid-phase handoff", () => {
-  it("takes the phase's open checkboxes as its next steps, and keeps Claude's once the phase is done", () => {
-    expect(midPhase(outline, ["Cart summary", "Error states"]).next).toEqual(["Cart summary", "Error states"]);
+  it("puts the phase's open checkboxes first, keeps Claude's other steps, and only Claude's once the phase ended", () => {
+    const claude = { ...outline, next: ["Fix the cart test I broke", "Pay"] };
+    expect(midPhase(claude, ["Cart", "Pay"]).next).toEqual(["Cart", "Pay", "Fix the cart test I broke"]);
     expect(midPhase(outline, ["Cart summary"]).goal).toBe(outline.goal);
     expect(midPhase(outline, null)).toBe(outline);
     expect(midPhase(outline, [])).toBe(outline);

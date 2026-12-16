@@ -11,8 +11,8 @@ window, as the status bar's `ctx` does. The tick on the bar is where Claude Code
 see the percent. In a session that runs a plan's phase, the bar turns peach once the context reaches Settings ›
 Sessions' **Suggest a handoff at** (60% by default): a good time to hand off, even mid-phase.
 
-A handoff written before the phase is done lists the phase's checkboxes still open in the plan file as its next
-steps, so the next session picks up exactly where this one stopped.
+A handoff written before the phase is done lists the phase's checkboxes still open in the plan file first in its next
+steps, then anything else Claude noted, and the session that starts from it goes on with the same phase.
 
 ## Write the handoff
 

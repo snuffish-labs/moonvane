@@ -39,7 +39,7 @@ Launch at login is kept by the system, not in this file: Electron's login item o
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `phaseEnd` | `auto`, `ask`, `off` | `"auto"` | What happens when a plan's phase is done: start the next phase on its own, ask each time, or nothing. Start on its own writes the handoff and starts the next phase from it, with Stop and Edit on its banner; Ask opens the handoff sheet; Off leaves only the Phase done card. |
-| `handoffAt` | `50`, `60`, `70` | `60` | How full a plan session's context gets, in percent, before the plan strip's meter turns peach. A handoff written then, mid-phase, takes the phase's open checkboxes as its next steps. |
+| `handoffAt` | `50`, `60`, `70` | `60` | How full a plan session's context gets, in percent, before the plan strip's meter turns peach. A handoff written then, mid-phase, lists the phase's open checkboxes first in its next steps, and the next session goes on with that phase. |
 
 Handoffs are always saved in the repository's `docs/handoffs/`, which git ignores
 ([decision 0017](../decisions/0017-handoffs-between-phases.md)); no setting changes that.
