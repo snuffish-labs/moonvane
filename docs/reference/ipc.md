@@ -66,6 +66,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
+| `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
 
 ## History, usage and feedback
 
