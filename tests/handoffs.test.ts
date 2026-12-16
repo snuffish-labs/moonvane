@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
+import { answerOf, editHandoff, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -111,5 +111,15 @@ describe("handoffReplyOf", () => {
       "error_max_turns",
     );
     expect(() => handoffReplyOf({ type: "written" })).toThrow("without its outline");
+  });
+});
+
+describe("answerOf", () => {
+  it("hands on the earlier phase's answer, and throws the fork's own error", () => {
+    expect(answerOf({ type: "answered", answer: "Only network is retried." })).toBe("Only network is retried.");
+    expect(() => answerOf({ type: "failed", error: "The earlier phase answered with nothing" })).toThrow(
+      "answered with nothing",
+    );
+    expect(() => answerOf({ type: "written", outline })).toThrow("didn't answer");
   });
 });

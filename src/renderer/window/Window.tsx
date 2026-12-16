@@ -11,6 +11,7 @@ import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
+import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -71,6 +72,8 @@ interface WindowProps {
   onHandOff: () => void;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
+  /** What the status bar said before, newest first: a click on it, Space e or :messages lists them. */
+  messages: readonly StatusMessage[];
   /** The usage meters, at the sidebar's foot. */
   meters: ReactNode;
   /** Home's setup checks, above the meters; null on every other view. */
@@ -132,7 +135,10 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
 const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", y: "y", o: "⇧n", s: "n", r: "⇧r" };
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts"> & { onCommandLine: () => void };
+  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts"> & {
+    onCommandLine: () => void;
+    onMessages: () => void;
+  };
 
 /** What the key after Space does (board *Space leader*); undefined for a key the panel doesn't list. */
 function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
@@ -147,6 +153,7 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
     f: p.onFeedback,
     "?": p.onShortcuts,
     ":": p.onCommandLine,
+    e: p.onMessages,
   };
   return rest[key];
 }
@@ -178,6 +185,7 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
       run: done(p.onFeedback),
     },
     { name: "theme", detail: "Light or dark", run: done(p.onTheme) },
+    { name: "messages", detail: "What the status bar said before", run: done(p.onMessages) },
     { name: "needs-you", detail: "Show Needs you", keys: modKey(mac, "0"), run: done(() => p.onSelect(NEEDS_YOU)) },
     { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
     { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
@@ -211,17 +219,26 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
   );
 }
 
-/** The status bar after the mode chip: the shown session's ring and words, or a notice, then the session menu. */
+/**
+ * The status bar after the mode chip: the shown session's ring and words, or a notice, then the session menu. A click
+ * on the words opens or closes the earlier messages.
+ */
 function StatusWords(p: {
   shown: SessionEntry | undefined;
   count: number;
   notice: string | null;
   sessionMenu: ReactNode;
+  messages: readonly StatusMessage[];
+  listing: boolean;
+  onMessages: () => void;
 }) {
   return (
     <>
+      {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
-      <span className="kd-window-status">{p.notice ?? statusWords(p.shown, p.count)}</span>
+      <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
+        {p.notice ?? statusWords(p.shown, p.count)}
+      </button>
       {p.sessionMenu}
     </>
   );
@@ -346,6 +363,7 @@ export function Window(props: WindowProps) {
   const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys);
+  const [listing, openMessages, toggleMessages] = useMessagesList();
   const acts: LeaderProps = {
     sessions,
     onSelect,
@@ -362,6 +380,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onShortcuts,
     onCommandLine: openCommand,
+    onMessages: openMessages,
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters);
@@ -527,7 +546,15 @@ export function Window(props: WindowProps) {
             onClose={closeCommand}
           />
         ) : (
-          <StatusWords shown={shown} count={sessions.length} notice={notice} sessionMenu={props.sessionMenu} />
+          <StatusWords
+            shown={shown}
+            count={sessions.length}
+            notice={notice}
+            sessionMenu={props.sessionMenu}
+            messages={props.messages}
+            listing={listing}
+            onMessages={toggleMessages}
+          />
         )}
       </footer>
     </div>
