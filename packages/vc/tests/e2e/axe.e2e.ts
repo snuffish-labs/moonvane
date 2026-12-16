@@ -45,6 +45,9 @@ describe.skipIf(!canRun)("end to end: accessibility of a session in the window",
     const { hub, page } = app;
     void hub.screens.show("checkout.html", SCREEN);
     await frame(page).getByText("Pay with card.").waitFor();
+    // A subagent's screen too, so the Inbox shows with its count.
+    void hub.screens.show("sub.html", SCREEN, undefined, { asker: { kind: "subagent", id: "t1", label: "Explore" } });
+    await page.getByRole("button", { name: /^Inbox/ }).waitFor();
     // One approval and one question wait in the chat.
     void hub.cards.canUseTool("Bash", { command: "npm test", description: "Run the tests" }, signal());
     void hub.cards.canUseTool(
