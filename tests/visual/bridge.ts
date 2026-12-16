@@ -1,3 +1,4 @@
+import type { SessionPreview } from "@kladler/core/protocol";
 import type { FileDiff } from "../../src/diff.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
@@ -13,6 +14,8 @@ export type BridgeData = {
   waiting: Waiting[];
   inbox: Inbox;
   diffs: FileDiff[];
+  /** History's preview of every past session; a question about Safari without it. */
+  preview?: SessionPreview;
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
 };
@@ -74,7 +77,8 @@ export function installBridge(data: BridgeData): void {
       search: async () => [],
       archived: async () => [],
       archive: async () => [],
-      preview: async () => ({ first: "The export button does nothing on Safari. Can you look?", recent: [] }),
+      preview: async () =>
+        data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
       reopen: refused,
       continueFrom: refused,
     },
