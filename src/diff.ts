@@ -3,9 +3,9 @@
 // tree-to-tree diff, and untracked files count like any other ([decision 0009](../docs/decisions/0009-diff-snapshots.md)).
 
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, rm, stat, utimes } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 export type DiffLine = {
   kind: "context" | "add" | "del";
@@ -112,6 +112,76 @@ export async function blobLines(cwd: string, blob: string): Promise<string[]> {
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   return lines;
+}
+
+/**
+ * Takes one hunk of a diff back out of the folder: Claude's change in it goes, the rest of the file stays. Works on
+ * the files only, so what the user has staged is untouched. git checks the hunk's lines against the file first, so a
+ * hunk the file has moved on from fails instead of landing in the wrong place.
+ */
+export async function revertHunk(cwd: string, path: string, hunk: Hunk): Promise<void> {
+  if (isAbsolute(path) || path.split("/").includes("..")) throw new Error(`Not a path in the repository: ${path}`);
+  // Diff paths are from the repository's top, and the session's folder can be below it.
+  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
+  const patch = join(await mkdtemp(join(tmpdir(), "kladler-revert-")), "hunk.patch");
+  try {
+    await writeFile(patch, hunkPatch(path, hunk));
+    await git(top, ["apply", "--reverse", "--whitespace=nowarn", patch]).catch((err: unknown) => {
+      throw new Error(`That change no longer matches ${path}, so it wasn't reverted: ${(err as Error).message}`);
+    });
+  } finally {
+    await rm(dirname(patch), { recursive: true, force: true });
+  }
+}
+
+function hunkPatch(path: string, h: Hunk): string {
+  const body = h.lines.flatMap((l) => {
+    const line = `${{ context: " ", add: "+", del: "-" }[l.kind]}${l.text}`;
+    return l.noNewline ? [line, "\\ No newline at end of file"] : [line];
+  });
+  return [
+    `--- ${quote(`a/${path}`)}`,
+    `+++ ${quote(`b/${path}`)}`,
+    `@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`,
+    ...body,
+    "",
+  ].join("\n");
+}
+
+// git's C-style quoting, the reverse of `unquote`: every byte outside printable ASCII as an octal escape.
+function quote(path: string): string {
+  let out = "";
+  for (const byte of Buffer.from(path)) {
+    if (byte === 0x22 || byte === 0x5c) out += `\\${String.fromCharCode(byte)}`;
+    else if (byte < 0x20 || byte > 0x7e) out += `\\${byte.toString(8).padStart(3, "0")}`;
+    else out += String.fromCharCode(byte);
+  }
+  return `"${out}"`;
+}
+
+/** A hunk the page sent, checked where it enters main. */
+export function hunkOf(value: unknown): Hunk {
+  const h = value as Partial<Record<keyof Hunk, unknown>> | null;
+  const counts = [h?.oldStart, h?.oldLines, h?.newStart, h?.newLines];
+  if (!counts.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) || !Array.isArray(h?.lines))
+    throw new Error("Klådler got a hunk it can't read.");
+  const [oldStart, oldLines, newStart, newLines] = counts as number[];
+  return {
+    oldStart: oldStart ?? 0,
+    oldLines: oldLines ?? 0,
+    newStart: newStart ?? 0,
+    newLines: newLines ?? 0,
+    section: "",
+    lines: h.lines.map(lineOf),
+  };
+}
+
+function lineOf(value: unknown): DiffLine {
+  const l = value as Partial<Record<keyof DiffLine, unknown>> | null;
+  const kind = (["context", "add", "del"] as const).find((k) => k === l?.kind);
+  if (!kind || typeof l?.text !== "string" || l.text.includes("\n"))
+    throw new Error("Klådler got a hunk it can't read.");
+  return l.noNewline === true ? { kind, text: l.text, noNewline: true } : { kind, text: l.text };
 }
 
 /**
