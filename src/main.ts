@@ -989,8 +989,8 @@ function fromSettings(e: IpcMainInvokeEvent): boolean {
 }
 
 // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
-let settingsQueue = Promise.resolve();
-function inTurn(work: () => Promise<void>): Promise<void> {
+let settingsQueue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const done = settingsQueue.then(work);
   // The caller gets the failure through `done`; the queue only needs to go on.
   settingsQueue = done.catch(() => undefined);
@@ -1075,6 +1075,19 @@ function serveSettings(): void {
   ipcMain.handle("settings:projects", async (e) => {
     if (!fromSettings(e)) throw new Error("settings:projects is only for the Settings window");
     return projectsWithOverrides();
+  });
+  ipcMain.handle("settings:set-project", (e, arg: unknown) => {
+    if (!fromSettings(e)) throw new Error("settings:set-project is only for the Settings window");
+    const { path, key, value } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (key !== "model" && key !== "defaultMode") throw new Error("A project sets only its model and mode here");
+    const change = claudeChangeOf(key, value);
+    return inTurn(async () => {
+      // Only a folder Claude Code worked in: the window can't name any other folder to write into.
+      const project = (await projectsWithOverrides()).find((p) => p.path === path);
+      if (!project || !change) throw new Error(`${String(path)} is not one of your projects`);
+      await writeClaudeDefault(join(project.path, ".claude", "settings.local.json"), change);
+      return projectsWithOverrides();
+    });
   });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");

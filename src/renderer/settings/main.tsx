@@ -37,6 +37,7 @@ function App() {
       onAction={(action) => bridge().settings[action]()}
       accounts={<Accounts devOps={bridge().settings.devOps} />}
       projects={projects}
+      onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}
       mac={mac}
     />
   );
