@@ -25,6 +25,7 @@ import {
   shell,
   utilityProcess,
 } from "electron";
+import { answerMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -75,6 +76,11 @@ const SESSIONS_CHANGED = "sessions:changed";
 const SESSION_START = "session:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+/** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
+const NEEDS_YOU_GET = "needs-you:get";
+const NEEDS_YOU_QUEUE = "needs-you:queue";
+const NEEDS_YOU_ANSWER = "needs-you:answer";
+const NEEDS_YOU_NEXT = "needs-you:next";
 
 /**
  * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
@@ -264,17 +270,19 @@ const needsYou = new NeedsYou(
     },
     changed(queue) {
       app.setBadgeCount(queue.length);
+      win?.webContents.send(NEEDS_YOU_QUEUE, queue);
     },
   },
   (sessionId, data) =>
     log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
 );
 
-/** Only the window's top frame on the page's origin may ask for sessions; vc's screens are frames on other ports. */
+/** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
 function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean {
   const frame = e.senderFrame;
   return (
     win !== null &&
+    frame !== null &&
     e.sender === win.webContents &&
     frame === win.webContents.mainFrame &&
     staysInWindow(frame.url, appUrl)
@@ -285,6 +293,26 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 function idOf(arg: unknown): string {
   if (typeof arg !== "string") throw new Error("A session id must be a string");
   return arg;
+}
+
+/** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
+function serveNeedsYou(appUrl: string): void {
+  const refuse = (e: IpcMainInvokeEvent, what: string) => {
+    log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
+    throw new Error(`Klådler refused ${what}: it may come only from its window.`);
+  };
+  ipcMain.handle(NEEDS_YOU_GET, (e) => (fromPage(e, appUrl) ? needsYou.queue : refuse(e, "the Needs you queue")));
+  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    const answer = answerMsgOf(msg);
+    if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
+    return needsYou.answer(sessionId, answer);
+  });
+  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "the next card");
+    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
+    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
+  });
 }
 
 /**
@@ -355,6 +383,7 @@ app.whenReady().then(async () => {
     sessions = sessionsFor(host, vcPassThrough(argv));
     const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()));
     serveSessions(sessions, first, PAGE_URL);
+    serveNeedsYou(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);
