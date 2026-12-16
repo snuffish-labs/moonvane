@@ -76,12 +76,7 @@ describe("usage meter", () => {
       },
     });
     await tick();
-    // The drawer header's second line: status, model, context and the fullest limit, in mono.
-    const line = document.querySelector(".drawer-status")!;
-    expect(line.textContent).toContain("claude-opus-5-5");
-    expect(line.textContent).toContain("ctx 23%");
-    expect(line.textContent).toContain("41% of 5h");
-    // The strip's status symbol carries the same in its tooltip.
+    // Klådler's title and status bars show the session; the strip's status symbol carries it in its tooltip.
     expect(document.querySelector(".strip-status")?.getAttribute("title")).toContain("ctx 23%");
   });
 });

@@ -19,7 +19,7 @@ const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeE
 
 describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", () => {
   // The desktop top bar's Usage and Alerts popovers are gone: Alerts and the session settings are in the
-  // rail strip's ⋯ menu, and the drawer header shows the usage line.
+  // rail strip's ⋯ menu, and Klådler's status bar shows the usage line.
   for (const [button, popup] of [["More", "Session menu"]] as const) {
     it(`${button}: opens, Escape closes it back onto the button, a click outside closes it`, async () => {
       app = await openApp();

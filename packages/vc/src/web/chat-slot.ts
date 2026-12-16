@@ -11,8 +11,6 @@ export type SlotAttachment = { id: string; mimeType: string; data: string };
  * conversation, its cards, the subagents and the message box. `session-view.api.d.ts` repeats this for Klådler.
  */
 export interface ChatSlotProps {
-  /** The drawer's top: folder, menu and status. Undefined on the phone. */
-  header: ReactNode;
   messages: readonly UIMessage[];
   busy: boolean;
   /** Busy, and no card or screen is waiting on the user: the Working line shows. */
