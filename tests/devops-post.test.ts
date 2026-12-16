@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { PostError, postReview } from "../src/devops-post.js";
+
+type Asked = { url: string; method: string; body: unknown; auth: string | null };
+
+/** Azure DevOps taking writes; `failAt` answers that request (counting from 0) with a 500. */
+function devOps(asked: Asked[], failAt = -1) {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const n = asked.length;
+    asked.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: JSON.parse(String(init?.body)),
+      auth: new Headers(init?.headers).get("Authorization"),
+    });
+    return new Response("{}", n === failAt ? { status: 500, statusText: "Internal Server Error" } : { status: 200 });
+  }) as typeof fetch;
+}
+
+const ref = { organization: "shop org", projectId: "p1", repositoryId: "r1", id: 7 };
+const pull = "https://dev.azure.com/shop%20org/p1/_apis/git/repositories/r1/pullRequests/7";
+const comments = [
+  { path: "src/pay.ts", line: 12, removed: false, text: "  Retry only on 5xx?  " },
+  { path: "src/old.ts", line: 3, removed: true, text: "Why was this removed?" },
+];
+
+describe("posting a review", () => {
+  it("posts each comment as a thread on its line, then the vote, with the sign-in", async () => {
+    const asked: Asked[] = [];
+    await postReview(ref, "me-1", comments, "suggestions", "Bearer t", devOps(asked));
+    expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual([
+      `POST ${pull}/threads?api-version=7.1`,
+      `POST ${pull}/threads?api-version=7.1`,
+      `PUT ${pull}/reviewers/me-1?api-version=7.1`,
+    ]);
+    expect(asked.every((a) => a.auth === "Bearer t")).toBe(true);
+    expect(asked[0]?.body).toEqual({
+      comments: [{ parentCommentId: 0, content: "Retry only on 5xx?", commentType: 1 }],
+      status: 1,
+      threadContext: {
+        filePath: "/src/pay.ts",
+        rightFileStart: { line: 12, offset: 1 },
+        rightFileEnd: { line: 12, offset: 1 },
+      },
+    });
+    // A removed line is on the old side.
+    expect(asked[1]?.body).toMatchObject({
+      threadContext: { filePath: "/src/old.ts", leftFileStart: { line: 3, offset: 1 } },
+    });
+    expect(asked[2]?.body).toEqual({ vote: 5 });
+  });
+
+  it("numbers each vote as Azure DevOps does", async () => {
+    const votes = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
+    for (const [vote, number] of Object.entries(votes)) {
+      const asked: Asked[] = [];
+      await postReview(ref, "me-1", [], vote as keyof typeof votes, "Bearer t", devOps(asked));
+      expect(asked).toHaveLength(1);
+      expect(asked[0]?.body).toEqual({ vote: number });
+    }
+  });
+
+  it("stops at the first refused comment and says how many went out, without voting", async () => {
+    const asked: Asked[] = [];
+    const post = postReview(ref, "me-1", comments, "approve", "Bearer t", devOps(asked, 1));
+    await expect(post).rejects.toThrow(PostError);
+    await expect(post).rejects.toMatchObject({
+      posted: 1,
+      message: expect.stringContaining("1 of 2 comments and the vote weren't posted"),
+    });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("says only the vote is missing when the comments went out", async () => {
+    const post = postReview(ref, "me-1", comments, "reject", "Bearer t", devOps([], 2));
+    await expect(post).rejects.toMatchObject({ posted: 2, message: expect.stringContaining("the vote wasn't posted") });
+  });
+
+  it("calls a refused sign-in what it is", async () => {
+    const refused = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
+    await expect(postReview(ref, "me-1", [], "wait", "Basic x", refused)).rejects.toThrow(
+      "Azure DevOps refused the sign-in",
+    );
+  });
+});
