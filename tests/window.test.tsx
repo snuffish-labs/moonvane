@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
@@ -965,6 +965,29 @@ describe("the command line", () => {
   });
 });
 
+/** Types `key` into `field` at `at` ms as a browser would: the key goes down, then, unless taken, its letter goes in. */
+function typeAt(field: HTMLInputElement | HTMLTextAreaElement, key: string, at: number, init: KeyboardEventInit = {}) {
+  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  Object.defineProperty(e, "timeStamp", { value: at });
+  act(() => {
+    field.dispatchEvent(e);
+    if (e.defaultPrevented || key.length !== 1 || init.ctrlKey) return;
+    field.setRangeText(key, field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+/** A message box whose text lives in React state, as the composer's does. */
+function MessageBox() {
+  const [text, setText] = useState("");
+  return (
+    <>
+      <textarea data-view-focus aria-label="Message Claude" value={text} onChange={(e) => setText(e.target.value)} />
+      <output aria-label="Draft">{text}</output>
+    </>
+  );
+}
+
 describe("Settings › Vim in the window", () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
@@ -1033,6 +1056,57 @@ describe("Settings › Vim in the window", () => {
     expect(labels().slice(0, 2)).toEqual(["a", "b"]);
     press(" ");
     expect([labels(), screen.queryByRole("dialog", { name: "Space: what comes next" })]).toEqual([[], null]);
+  });
+
+  it("leaves a text field on jk typed quickly, taking the j back out, and types jk typed slowly", () => {
+    const vim = { ...VIM, leaveField: "jk" as const };
+    const { rerender } = render(shown("a", <MessageBox />, vim));
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
+    act(() => box.focus());
+    typeAt(box, "o", 0);
+    typeAt(box, "j", 1000);
+    typeAt(box, "k", 1500);
+    expect([screen.getByRole("status", { name: "Draft" }).textContent, document.activeElement]).toEqual(["ojk", box]);
+    typeAt(box, "j", 3000);
+    typeAt(box, "k", 3100);
+    expect([screen.getByRole("status", { name: "Draft" }).textContent, document.activeElement]).toEqual([
+      "ojk",
+      screen.getByRole("main"),
+    ]);
+
+    rerender(shown(HISTORY, <input aria-label="Search" />, vim));
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
+    act(() => search.focus());
+    typeAt(search, "a", 0);
+    typeAt(search, "j", 100);
+    typeAt(search, "k", 200);
+    expect([search.value, document.activeElement]).toEqual(["a", screen.getByRole("main")]);
+  });
+
+  it("leaves on jj or Ctrl-[ when picked, and on Esc only by default", () => {
+    const { rerender } = render(shown(HISTORY, <input aria-label="Search" />));
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
+    act(() => search.focus());
+    typeAt(search, "j", 0);
+    typeAt(search, "k", 50);
+    typeAt(search, "[", 100, { ctrlKey: true });
+    expect([search.value, document.activeElement]).toEqual(["jk", search]);
+
+    rerender(shown(HISTORY, <input aria-label="Search" />, { ...VIM, leaveField: "jj" }));
+    typeAt(search, "j", 1000);
+    typeAt(search, "j", 1050);
+    expect([search.value, document.activeElement]).toEqual(["jk", screen.getByRole("main")]);
+
+    rerender(shown(HISTORY, <input aria-label="Search" />, { ...VIM, leaveField: "ctrl-[" }));
+    act(() => search.focus());
+    typeAt(search, "[", 2000, { ctrlKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+
+    rerender(shown(HISTORY, <input aria-label="Search" />, { ...VIM, vimKeys: false, leaveField: "jk" }));
+    act(() => search.focus());
+    typeAt(search, "j", 3000);
+    typeAt(search, "k", 3050);
+    expect([search.value, document.activeElement]).toEqual(["jkjk", search]);
   });
 
   it("stops at a list's ends, or wraps past them with Wrap at the ends", () => {

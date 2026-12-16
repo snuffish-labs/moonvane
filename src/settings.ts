@@ -54,6 +54,10 @@ export type UndoWindow = (typeof UNDO_WINDOWS)[number];
 export const HINT_LETTERS = ["home-row", "alphabet"] as const;
 export type HintLetters = (typeof HINT_LETTERS)[number];
 
+/** The second way out of a text field besides Esc: none, a letter pair typed quickly, or Ctrl-[. */
+export const LEAVE_FIELDS = ["esc", "jk", "jj", "ctrl-["] as const;
+export type LeaveField = (typeof LEAVE_FIELDS)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -98,14 +102,17 @@ export type Settings = {
   archivedSessions: string[];
   /** Settings › Vim's Hint letters. */
   hintLetters: HintLetters;
+  /** Settings › Vim's Leave a text field. */
+  leaveField: LeaveField;
 } & Record<Switch, boolean>;
 
 /** The settings the main window's Vim-style keys read (Settings › Vim). */
-export type VimSettings = Pick<Settings, "vimKeys" | "modeChip" | "hintLetters" | "listWrap">;
+export type VimSettings = Pick<Settings, "vimKeys" | "modeChip" | "leaveField" | "hintLetters" | "listWrap">;
 
-export const vimOf = ({ vimKeys, modeChip, hintLetters, listWrap }: Settings): VimSettings => ({
+export const vimOf = ({ vimKeys, modeChip, leaveField, hintLetters, listWrap }: Settings): VimSettings => ({
   vimKeys,
   modeChip,
+  leaveField,
   hintLetters,
   listWrap,
 });
@@ -139,6 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   undoWindow: 8,
   archivedSessions: [],
   hintLetters: "home-row",
+  leaveField: "esc",
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
@@ -173,6 +181,7 @@ export async function readSettings(file: string): Promise<Settings> {
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
+    leaveField = DEFAULT_SETTINGS.leaveField,
   } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
@@ -201,6 +210,7 @@ export async function readSettings(file: string): Promise<Settings> {
     undoWindow: undoWindowOf(undoWindow),
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
+    leaveField: leaveFieldOf(leaveField),
   };
 }
 
@@ -271,6 +281,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
   if (key === "hintLetters") return { hintLetters: hintLettersOf(value) };
+  if (key === "leaveField") return { leaveField: leaveFieldOf(value) };
   return null;
 }
 
@@ -332,6 +343,12 @@ function archivedOf(value: unknown, file: string): string[] {
     throw new Error(`${file}: "archivedSessions" is not a list of session ids`);
   }
   return value;
+}
+
+function leaveFieldOf(value: unknown): LeaveField {
+  const known = LEAVE_FIELDS.find((l) => l === value);
+  if (!known) throw new Error(`Leave a text field must be one of ${LEAVE_FIELDS.join(", ")}`);
+  return known;
 }
 
 function hintLettersOf(value: unknown): HintLetters {

@@ -153,7 +153,8 @@ export type SettingKey =
   | "queueOrder"
   | "sound"
   | "quietHours"
-  | "hintLetters";
+  | "hintLetters"
+  | "leaveField";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {

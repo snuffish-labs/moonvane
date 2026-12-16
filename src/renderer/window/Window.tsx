@@ -343,7 +343,7 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
-  const lastG = useRef({ at: 0 });
+  const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys);
   const acts: LeaderProps = {
@@ -369,7 +369,7 @@ export function Window(props: WindowProps) {
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (normalKey(e, main.current, lastG.current, vim)) return;
+      if (normalKey(e, main.current, keys.current, vim)) return;
       if (opensShortcuts(e)) {
         e.preventDefault();
         return onShortcuts();
