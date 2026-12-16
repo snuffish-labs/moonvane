@@ -61,6 +61,11 @@ that only changes prose (`docs/` apart from the board renders, and Markdown at t
 builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
 because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
 
+When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put
+`<!-- markdownlint-disable-next-line MD033 -- why -->` on the line above, naming the one rule. The link and script
+check reads no comments: it ignores anything in backticks or a code block, so write a path or command that is meant
+not to exist (a file in another project, a script in a fixture) as code, and fix every other one.
+
 Visual and accessibility gates grow with the UI they check: the contrast test from plan step 1, and screenshots and
 axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step
 2b). CI produces the build's screenshots; matching them to the board is the PR author's job (rule 13 in `AGENTS.md`),
