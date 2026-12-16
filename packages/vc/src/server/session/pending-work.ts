@@ -15,7 +15,7 @@ export const PENDING_POLICY: Record<PendingEvent, { cards: string; screens: Scre
   "tab-lost": { cards: "The browser tab was closed before the user answered.", screens: {}, restorable: true },
   switch: { cards: "The user switched to another session.", screens: {}, restorable: true },
   // A screen no tool call waits for (wait: false, or brought back) is not part of the turn. A subagent's
-  // screens close when the tracker reports it ended (a background one goes on); `vc show`'s is another session's.
+  // screens close when the tracker reports it ended (a background one goes on).
   interrupt: { cards: "The user stopped the turn.", screens: { keepDetached: true, only: (a) => a.kind === "main" }, restorable: false },
   "back-to-cli": { cards: "The user went back before answering.", screens: {}, restorable: false },
   stopped: { cards: "The app stopped.", screens: {}, restorable: true },

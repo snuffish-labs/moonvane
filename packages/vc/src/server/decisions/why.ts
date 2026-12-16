@@ -1,7 +1,7 @@
 import { recommendationNote, type Confidence } from "../../shared/result-fields.js";
 import { readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { activeRecords, findRecord, loadRecords, RECORDS_DIR, type DecisionRecord, type FoundRecord, type JsonRecord } from "./records.js";
+import { activeRecords, loadRecords, RECORDS_DIR, type DecisionRecord, type JsonRecord } from "./records.js";
 import { gitLines } from "../util/git.js";
 import { realish } from "../util/realish.js";
 
@@ -45,13 +45,6 @@ export type WhyResult = {
   legacy: number;
   note: string | null;
 };
-
-/** `src/a.ts:12` → path and line; a bare path has no line. A Windows drive letter is not a line. */
-export function parseWhyTarget(raw: string): { path: string; line: number | null } {
-  const m = /^(.*):(\d+)$/.exec(raw);
-  if (m && m[1]) return { path: m[1], line: Number(m[2]) };
-  return { path: raw, line: null };
-}
 
 const toPosix = (p: string) => p.split(sep).join("/");
 
@@ -165,39 +158,4 @@ export async function why(root: string, path: string, line: number | null, git: 
     legacy,
     note: undecided ? `Some records have no agreed commit, so line ${line} could not be placed; these own the file.` : `No record wrote line ${line}; these records own the file.`,
   };
-}
-
-/** `vc why NNNN`: one record, active or not. */
-export function whyRecord(root: string, id: string): { record: FoundRecord | null; entry: WhyEntry | null } {
-  const r = findRecord(root, id);
-  if (!r || r.kind !== "json") return { record: r, entry: null };
-  return { record: r, entry: whyEntry(r, "file", null) };
-}
-
-/** Plain text for the terminal. */
-export function formatWhy(res: WhyResult): string {
-  const where = res.path ? `${res.path}${res.line ? `:${res.line}` : ""}` : "";
-  const out: string[] = [];
-  if (res.records.length) out.push(`${where ? `${where}: ` : ""}${res.records.length} decision record${res.records.length === 1 ? "" : "s"}, newest first.`, "");
-  for (const e of res.records) out.push(...formatEntry(e), "");
-  if (res.note) out.push(res.note);
-  if (res.legacy) out.push(`${res.legacy} legacy record${res.legacy === 1 ? "" : "s"} (Markdown only) not checked.`);
-  return out.join("\n").trimEnd() + "\n";
-}
-
-export function formatEntry(e: WhyEntry): string[] {
-  const out = [`${e.id}  ${e.topic}  ${e.status}${e.supersededBy ? ` by ${e.supersededBy}` : ""}  ${e.date}${e.match === "line" ? "  (wrote this line)" : ""}`];
-  out.push(`  Record:      ${e.record}`);
-  if (e.picked.length || e.recommended.length) out.push(`  Picked:      ${e.picked.join(", ") || "no option"}`);
-  if (e.recommended.length) out.push(`  Recommended: ${e.recommended.join(", ")} (${recommendationNote(e.followed, e.confidence ?? undefined)})`);
-  if (e.message) out.push(`  Message:     ${e.message.replace(/\s+/g, " ").slice(0, 300)}`);
-  if (e.scores) {
-    const totals = Object.entries(e.scores).map(([opt, s]) => `${opt} ${Object.values(s).reduce((a, b) => a + b, 0)}`);
-    out.push(`  Scores:      ${totals.join(", ")}`);
-  }
-  for (const c of e.comments) out.push(`  Comment:     ${c.selector}: ${c.note.replace(/\s+/g, " ")}`);
-  if (e.mockup) out.push(`  Mockup:      ${e.mockup}`);
-  if (e.supersedes) out.push(`  Supersedes:  ${e.supersedes}`);
-  for (const r of e.rows) out.push(`  Row:         ${r.id} ${r.label}${r.selector ? ` (${r.selector})` : ""}`);
-  return out;
 }

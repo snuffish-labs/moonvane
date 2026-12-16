@@ -7,8 +7,7 @@ import { RESULTS_LOG, SCREENS_LOG, VC_DIR } from "./session-store.js";
 
 const SCREEN_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.html$/;
 /**
- * Server-written files in `content/`, e.g. `compare-layout-1-1280-light-page.png`, or an image a `vc show`
- * screen links to. No SVG: `content/` is served on the screen origin without a CSP.
+ * Server-written files in `content/`, e.g. `compare-layout-1-1280-light-page.png`. No SVG: `content/` is served on the screen origin without a CSP.
  */
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,150}\.(png|jpe?g|gif|webp|json)$/;
 /** Server-written JSON beside results.jsonl, e.g. `contract-layout.json`. */

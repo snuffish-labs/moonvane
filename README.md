@@ -15,7 +15,7 @@ npm start -- --dir ~/Projects/<your-project>  # arguments after a second -- go t
 npm start -- --dir ~/Projects/<your-project> -- --continue
 ```
 
-A relative `--dir` is taken from the folder you ran `npm start` in, and the folder must exist. Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (`vc doctor`).
+A relative `--dir` is taken from the folder you ran `npm start` in, and the folder must exist. Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (see `packages/vc/README.md`).
 
 ## Install a build
 

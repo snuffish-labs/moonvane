@@ -33,9 +33,9 @@ export type {
 
 /**
  * Who showed a screen: the main thread, one subagent (`id` is its task id, `label` its description,
- * both from the SDK stream, never from the screen), or `vc show` from a terminal.
+ * both from the SDK stream, never from the screen).
  */
-export type Asker = { kind: "main" | "subagent" | "cli"; id?: string; label?: string };
+export type Asker = { kind: "main" | "subagent"; id?: string; label?: string };
 
 export type ScreenCard = {
   id: string;
@@ -430,9 +430,7 @@ export const CAPS = {
   ...IMAGE_CAPS,
   /** Characters of the combined markup a screen-submit may carry (a screen's HTML with parts swapped). */
   combinedHtml: 2_000_000,
-  /** Images a `vc show` screen may link to (each under imageChars, all under imagesTotalChars). */
-  showImages: 16,
-  /** Screens that may wait for the user at once (main, subagents and `vc show` together). */
+  /** Screens that may wait for the user at once (main and subagents together). */
   openScreens: 8,
 } as const;
 

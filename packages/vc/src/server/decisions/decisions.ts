@@ -16,11 +16,11 @@ export type PickLine = ResultFieldValues & {
   head?: string | null;
   message?: string;
   timestamp?: number;
-  /** "vc show": a terminal session sent the screen, not the vc session's own Claude. */
+  /** "vc show": a terminal session sent the screen with the retired `vc show` (older logs). */
   via?: string;
 };
 
-/** The `via` of a pick made on a screen that `vc show` sent. */
+/** The `via` of a pick made on a screen that the retired `vc show` sent; older logs still hold it. */
 export const VIA_VC_SHOW = "vc show";
 
 /** The intro line of `decisions.md`. */

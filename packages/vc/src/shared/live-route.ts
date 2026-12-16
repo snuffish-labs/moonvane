@@ -17,7 +17,7 @@ const defaultPort = (scheme: string) => (scheme === "https" ? "443" : "80");
 export const portOf = (u: URL) => Number(u.port || (u.protocol === "https:" ? 443 : 80));
 
 /**
- * A page vc may load (Compare, Live, `vc check --url`): a plain http(s) URL with no user name or
+ * A page vc may load (Compare, Live): a plain http(s) URL with no user name or
  * password, and a hostname that is exactly localhost, 127.0.0.1 or [::1]. Returns the parsed URL or
  * throws with the reason. Each caller refuses vc's own ports itself.
  */

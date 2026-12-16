@@ -28,7 +28,6 @@ describe("SessionRunner", () => {
       sessionCwd: () => here,
       historyMessages: async () => [],
       rewindAt: async () => null,
-      moved: () => {},
       stopping: () => false,
     });
     return { hub, runner, started, lock, released, here };

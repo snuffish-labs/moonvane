@@ -6,7 +6,7 @@ import { isRestorable } from "../session/pending-work.js";
 
 /**
  * Why a waiting screen was cancelled. Only the ones the user did not choose bring it back after a restart.
- * `caller-gone`: the `vc show` command that sent it stopped waiting (Ctrl-C, its timeout, killed).
+ * `caller-gone` (older logs only): the retired `vc show` command that sent it stopped waiting.
  */
 /** `subagent-ended`: the subagent that showed it stopped, finished or failed. */
 export type CancelReason = "interrupt" | "back-to-cli" | "switch" | "stopped" | "tab-lost" | "caller-gone" | "subagent-ended";
@@ -16,7 +16,7 @@ export type CancelReason = "interrupt" | "back-to-cli" | "switch" | "stopped" | 
  * A shown line with no closed line is a screen that was still waiting when vc died.
  */
 export type ScreenLogLine =
-  /** `via: "cli"`: sent by `vc show` from a terminal, not by this session's Claude. `asker: "subagent"`: a subagent showed it. `done`: brought back after a restart already answered or closed. */
+  /** `via: "cli"`: sent by the retired `vc show` from a terminal; older logs still hold such lines. `asker: "subagent"`: a subagent showed it. `done`: brought back after a restart already answered or closed. */
   | { t: "shown"; id: string; file: string; path: string; session: string; at: number; via?: "cli"; asker?: "subagent"; done?: true }
   | { t: "closed"; id: string; status: ScreenStatus; reason?: CancelReason; at: number }
   /** This run's session continues `from` (a fork, or --continue after a hand-over): its history is this one's too. */
@@ -56,7 +56,7 @@ export function screenCounts(roots: string[]): Map<string, number> {
 
 /**
  * Every screen any vc run showed under `sessionId`, looked up in the app-session folders under `roots`.
- * Screens `vc show` sent are left out: their caller is gone after a restart, and an answer would
+ * Screens the retired `vc show` sent (older logs) are left out: their caller is gone, and an answer would
  * otherwise reach this session's Claude as a message.
  */
 export function findScreens(roots: string[], sessionId: string): FoundScreens {

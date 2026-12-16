@@ -29,8 +29,6 @@ export type RunnerPorts = {
   historyMessages: (sessionId: string) => Promise<UIMessage[]>;
   /** Where a rewind resumes: the message to resume at, or null to start fresh before the first one. */
   rewindAt: (target: Extract<SwitchTarget, { kind: "rewind" }>) => Promise<string | null>;
-  /** The session moved to another folder: `vc show` from there should find this app. */
-  moved: (cwd: string) => void;
   stopping: () => boolean;
 };
 
@@ -105,8 +103,6 @@ export class SessionRunner {
       const resumeId = next.resume?.id ?? null;
       const { returnTo, origin } = hub.context;
       hub.reset({ cwd: next.cwd, forkOf: next.forkOf, sessionId: resumeId, returnTo, origin: next.origin ?? origin, ...(resumeId ? { resumed: true } : {}) }, next.history);
-      // A fork from History may be another repo's session: vc show from there finds this app.
-      this.ports.moved(next.cwd);
       // A fork or an in-place Resume continues that session: its screens come back, a waiting one waits again.
       if (target.kind === "fork" || target.kind === "resume") this.restore(target.sessionId, next.cwd);
       let trust = next.trusted;

@@ -9,7 +9,6 @@ import { AppServer } from "../../src/server/http/http.js";
 import { Hub, type HubOptions } from "../../src/server/session/hub.js";
 import { connectTab, type TabPort } from "../../src/server/host-port.js";
 import { diffScreens } from "../../src/server/screens/screen-diff.js";
-import { cliShow } from "../../src/server/screens/cli-show.js";
 import { cropDrawings } from "../../src/server/screens/drawings.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
@@ -41,7 +40,7 @@ export type App = { hub: Hub; files: SessionFiles; server: AppServer; page: Page
  * The real app on canned data: AppServer, Hub and the built web client, with no Claude session. A fake
  * agent stands in, so sends and screens work; the pixel diff uses a real headless browser.
  */
-export async function openApp(opts: Partial<HubOptions> = {}, app: { cliToken?: string } = {}): Promise<App> {
+export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
   const files = new SessionFiles(tempDir("vc-e2e-"), "e2e");
   let server: AppServer | null = null;
   const shots = new CompareBrowser(
@@ -65,11 +64,7 @@ export async function openApp(opts: Partial<HubOptions> = {}, app: { cliToken?: 
     diffScreens: (before, after, width) => diffScreens({ shoot: shots.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) }, before, after, width),
     ...opts,
   });
-  // `vc show`'s route as main.ts wires it, minus the drawing crops and the idle watch.
-  const cli = app.cliToken
-    ? { token: app.cliToken, pid: process.pid, handle: (body: unknown, signal: AbortSignal) => cliShow({ broker: hub.screens, files, notice: (t) => hub.notice(t), stopped: () => hub.isStopped }, body, signal) }
-    : undefined;
-  server = new AppServer({ hub, screenCap: newSecret(), webDist: PAGE, runtimeDist: join(ROOT, "dist", "runtime"), ...(cli ? { cliShow: cli } : {}) });
+  server = new AppServer({ hub, screenCap: newSecret(), webDist: PAGE, runtimeDist: join(ROOT, "dist", "runtime") });
   await server.listen(0);
   // The Live pane as main.ts wires it; the origin card is answered by `askOrigin` (allow by default).
   hub.live.configure({

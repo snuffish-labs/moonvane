@@ -1,8 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { activeRecords, findRecord, loadRecords, recordFields, setRecordStatus, topicOf, validateRecord, type DecisionRecord } from "../../../src/server/decisions/records.js";
+import { activeRecords, loadRecords, recordFields, setRecordStatus, topicOf, validateRecord, type DecisionRecord } from "../../../src/server/decisions/records.js";
 import { tempDir } from "../helpers.js";
+
+const byId = (root: string, id: string) => {
+  const found = loadRecords(root).find((r) => r.id === id);
+  if (!found) throw new Error(`no record ${id}`);
+  return found;
+};
 
 export const record = (over: Partial<DecisionRecord> = {}): DecisionRecord => ({
   schema: 1,
@@ -56,8 +62,6 @@ describe("server/records.ts", () => {
     expect(found[0]).toMatchObject({ title: "0001. old" });
     expect(found[4]).toMatchObject({ error: expect.stringContaining("supersededBy") });
     expect(activeRecords(found).map((r) => r.id)).toEqual(["0002"]);
-    expect(findRecord(root, "2")?.id).toBe("0002");
-    expect(findRecord(root, "0042")).toBeNull();
     expect(loadRecords(tempDir())).toEqual([]);
   });
 
@@ -70,12 +74,12 @@ describe("server/records.ts", () => {
   it("changes only the status of a record: JSON status fields and the .md status line", () => {
     const md = "# 0002. layout-v2\n\n- **Status:** Approved\n- **Date:** 2026-12-04\n\nBody stays.\n";
     const { root, dir } = repoWith({ "0002-layout-v2.md": md, "0002-layout-v2.json": JSON.stringify(record(), null, 2) + "\n", "0001-old.md": "# 0001. old\n\n- **Status:** Approved\n" });
-    setRecordStatus(root, findRecord(root, "0002")!, { status: "superseded", supersededBy: "0003" });
+    setRecordStatus(root, byId(root, "0002"), { status: "superseded", supersededBy: "0003" });
     const json = JSON.parse(readFileSync(join(dir, "0002-layout-v2.json"), "utf8")) as DecisionRecord;
     expect(json).toEqual({ ...record(), status: "superseded", supersededBy: "0003" });
     expect(Object.keys(json).slice(0, 5)).toEqual(["schema", "id", "topic", "status", "supersededBy"]);
     expect(readFileSync(join(dir, "0002-layout-v2.md"), "utf8")).toBe(md.replace("- **Status:** Approved", "- **Status:** Superseded by 0003"));
-    setRecordStatus(root, findRecord(root, "0001")!, { status: "revoked", revoked: { reason: "gone", date: "2026-12-05" } });
+    setRecordStatus(root, byId(root, "0001"), { status: "revoked", revoked: { reason: "gone", date: "2026-12-05" } });
     expect(readFileSync(join(dir, "0001-old.md"), "utf8")).toContain("- **Status:** Revoked on 2026-12-05: gone");
   });
 });

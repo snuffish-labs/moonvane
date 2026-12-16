@@ -82,7 +82,7 @@ export type RunCompareInput = {
 /**
  * The headless part of a compare: shoots the mockup and the page at every width and theme, diffs each
  * pair, and judges the rows with selectors on the first pair. Throws when the page redirects off this
- * machine or onto a reserved port. compare_screen and `vc check --url` both use it.
+ * machine or onto a reserved port.
  */
 export async function runCompare(o: RunCompareInput): Promise<{ pairs: ShotPair[]; rows: RowCheck[] }> {
   const probeRows = o.rows.filter((r) => r.selector);
@@ -176,7 +176,7 @@ async function compareAs(deps: CompareDeps, asker: Asker | undefined, { screen, 
   if (approved) {
     const head = await deps.head().catch(() => null);
     if (deps.contracts.get(screen)) deps.contracts.advance(screen, "approved");
-    // What the decision record and `vc check` need to redo this compare: the page path, sizes and scores.
+    // What the decision record needs to redo this compare: the page path, sizes and scores.
     decisionLog(deps.files).appendEvent({
       type: "compare-approved",
       screen,
