@@ -40,6 +40,7 @@ export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
         attachments={props.attachments}
         onAttach={props.attach}
         onRemoveAttachment={props.removeAttachment}
+        onReplaceAttachment={props.replaceAttachment}
         focusSignal={props.focusSignal}
       />
     </div>

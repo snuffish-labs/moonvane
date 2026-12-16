@@ -215,6 +215,7 @@ function GalleryComposer({ start }: { start: string }) {
         attachments={images.attachments}
         onAttach={(files) => void images.attach(files)}
         onRemoveAttachment={images.remove}
+        onReplaceAttachment={(id, file) => void images.replace(id, file)}
         focusSignal={0}
       />
       {problem && <p role="alert">{problem}</p>}

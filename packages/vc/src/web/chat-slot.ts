@@ -32,6 +32,8 @@ export interface ChatSlotProps {
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;
+  /** Puts a new image in a pasted image's place, as Klådler's drawing on it does. */
+  replaceAttachment: (id: string, file: File) => void;
   /** Changes when the box should take focus (⌘L, after a quote). */
   focusSignal: number;
   /** An empty chat's starter chips: a label, and what it puts in the box. */

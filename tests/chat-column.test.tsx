@@ -35,6 +35,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
     stop: vi.fn(),
     attach: vi.fn(),
     removeAttachment: vi.fn(),
+    replaceAttachment: vi.fn(),
     answer: vi.fn(),
     onReview: vi.fn(),
   };
