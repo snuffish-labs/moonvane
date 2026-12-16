@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";
 import type { SubagentInfo } from "../../../src/shared/protocol";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { stubSocket, testSession, testChat } from "../session";
+import { chatProps, stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -76,55 +76,33 @@ describe("subagents state", () => {
   });
 });
 
-describe("subagent indicator and viewer", () => {
-  it("the bar shows running subagents and opens the viewer; Escape closes it", async () => {
+describe("the subagents vc hands Klådler's chat column", () => {
+  it("lists them, stops one and sends a note with its pinned steps, and says when the note reached Claude", async () => {
     const s = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ subagents: [agent()] }));
     await tick();
-    const bar = screen.getByRole("button", { name: /1 agent running/ });
-    expect(bar.textContent).toContain("Explore · Find auth code");
-    expect(bar.textContent).toContain("Grep · login");
-
-    fireEvent.click(bar);
-    const dialog = screen.getByRole("dialog", { name: "Subagents" });
-    expect(within(dialog).getByText("Searching the repo")).toBeTruthy();
-    expect(within(dialog).getByText("▸ Grep · login").dataset.status).toBe("running");
-
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    await tick();
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
-
-    await s.push({ type: "subagent", subagent: agent({ status: "completed", endedAt: Date.now(), result: "Auth is in src/auth.ts" }) });
-    await tick();
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+    const slot = () => chatProps().subagents;
+    expect(slot().list.map((a) => a.id)).toEqual(["task1"]);
+    slot().stop?.("task1");
+    slot().note("task1", "skip the tests folder", [3]);
+    expect(s.sent.filter((m) => m.type === "stop-subagent" || m.type === "subagent-note")).toEqual([
+      { type: "stop-subagent", id: "task1" },
+      { type: "subagent-note", id: "task1", text: "skip the tests folder", pins: [3] },
+    ]);
+    await s.push({ type: "subagent-note-sent", id: "task1" });
+    expect(slot().noteSent?.id).toBe("task1");
+    await s.push({ type: "subagent", subagent: agent({ status: "completed", endedAt: Date.now() }) });
+    expect(slot().list.map((a) => a.status)).toEqual(["completed"]);
   });
 
-  it("Stop in the bar and the viewer stops that subagent; pinned steps go with a note, and clear once it reached Claude", async () => {
+  it("offers no Stop while the session is stopped", async () => {
     const s = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
-    await s.push(hello({ subagents: [agent({ droppedSteps: 2 })] }));
+    await s.push(hello({ subagents: [agent()], stopped: true }));
     await tick();
-    fireEvent.click(screen.getByRole("button", { name: "Stop Explore · Find auth code" }));
-    expect(s.sent.filter((m) => m.type === "stop-subagent")).toEqual([{ type: "stop-subagent", id: "task1" }]);
-
-    fireEvent.click(screen.getByRole("button", { name: /1 agent running/ }));
-    const dialog = screen.getByRole("dialog", { name: "Subagents" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "■ Stop" }));
-    expect(s.sent.filter((m) => m.type === "stop-subagent")).toHaveLength(2);
-
-    const pins = within(dialog).getAllByTitle(/^Pin:/);
-    fireEvent.click(pins[1]!);
-    expect(within(dialog).getByText("1 pinned step go with it")).toBeTruthy();
-    const box = within(dialog).getByLabelText("Note to Claude about this subagent");
-    fireEvent.change(box, { target: { value: "skip the tests folder" } });
-    const send = within(dialog).getByRole("button", { name: /Send to Claude/ });
-    expect(send.lastElementChild?.className).toBe("kbd");
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
-    expect(s.sent.filter((m) => m.type === "subagent-note")).toEqual([{ type: "subagent-note", id: "task1", text: "skip the tests folder", pins: [3] }]);
-    await s.push({ type: "subagent-note-sent", id: "task1" });
-    expect(within(dialog).getByText("Pin steps above to quote them")).toBeTruthy();
+    expect(chatProps().subagents.stop).toBeUndefined();
   });
 });

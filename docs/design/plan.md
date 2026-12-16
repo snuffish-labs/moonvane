@@ -275,7 +275,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main: the name lasts across launches, and an archived session
     leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
     since its ⌘R would win over the page's.
-  - **SM4.** The subagents panel.
+  - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
+    hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
+  - **SM4b.** Stop all (⌘.) and the bar's waiting count ("1 waiting": an agent's question in Needs you).
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest

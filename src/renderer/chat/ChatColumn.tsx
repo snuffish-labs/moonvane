@@ -2,6 +2,7 @@ import type { ChatSlotProps } from "visual-companion/session-view";
 import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
+import { Subagents } from "./Subagents.js";
 
 /**
  * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
@@ -24,7 +25,7 @@ export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
           <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
         ))}
       />
-      {props.subagents}
+      <Subagents slot={props.subagents} />
       <Composer
         value={props.draft}
         onChange={props.setDraft}

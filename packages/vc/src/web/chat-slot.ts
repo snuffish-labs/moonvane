@@ -1,14 +1,14 @@
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
-import type { Card, CardAnswer } from "@kladler/core/protocol";
+import type { Card, CardAnswer, SubagentInfo } from "@kladler/core/protocol";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
 
 /**
  * What vc's view hands Klådler's chat column (plan 0d4c2c2). vc still lays out the window until 0d4d, so it keeps
- * what other parts of the view share (the draft and images the screen's Send also takes, subagents) and Klådler
- * renders the conversation, its cards and the message box. `session-view.api.d.ts` repeats this for Klådler.
+ * what other parts of the view share (the draft and images the screen's Send also takes) and Klådler renders the
+ * conversation, its cards, the subagents and the message box. `session-view.api.d.ts` repeats this for Klådler.
  */
 export interface ChatSlotProps {
   /** The drawer's top: folder, menu and status. Undefined on the phone. */
@@ -39,7 +39,21 @@ export interface ChatSlotProps {
   /** The session's open cards, oldest first. */
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
-  subagents: ReactNode;
+  subagents: SubagentSlot;
+}
+
+/** The session's subagents, for Klådler's bar and panel (plan M2 SM4). */
+export interface SubagentSlot {
+  /** In start order. */
+  list: readonly SubagentInfo[];
+  /** Stops one running subagent; Claude's turn goes on. Undefined while the session can't take it. */
+  stop: ((id: string) => void) | undefined;
+  /** A note to Claude about one subagent, quoting the steps numbered in `pins`. */
+  note: (id: string, text: string, pins: number[]) => void;
+  /** Bumped when a note reached Claude: that subagent's pins clear. */
+  noteSent: { id: string; n: number } | null;
+  /** Wraps the panel the column opens over the view, so the view's keys pause while it is open. */
+  overlay: (children: ReactNode) => ReactNode;
 }
 
 export type ChatSlot = (props: ChatSlotProps) => ReactNode;

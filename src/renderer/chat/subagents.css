@@ -1,0 +1,180 @@
+/* The subagents bar above the message box and its panel (docs/design/README.md, "Subagents"). Role tokens only. */
+.kd-agents-slot:empty {
+  display: none;
+}
+.kd-agents-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-agents-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-agents-open:hover {
+  background: var(--surface-high);
+}
+.kd-agents-open:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-agents-count {
+  flex: none;
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-agents-now {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.kd-agents-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The panel: the dialog, wide enough for the list of agents beside one agent's work, and as tall as the window. */
+.kd-sheet.kd-agents {
+  width: min(calc(var(--inspector) + var(--dialog)), calc(100vw - 2 * var(--space-8)));
+  height: calc(100dvh - 2 * var(--space-8));
+}
+.kd-agents-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-agents-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-half);
+  width: var(--inspector);
+  padding: var(--space-2);
+  border-right: var(--rule) solid var(--line);
+  overflow-y: auto;
+}
+.kd-agents-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-agents-item > svg {
+  flex: none;
+  margin-top: var(--space-1);
+}
+.kd-agents-item:hover {
+  background: var(--surface-high);
+}
+.kd-agents-item[aria-current="true"] {
+  background: var(--pick-surface);
+}
+.kd-agents-item:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-agents-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-agents-item-name {
+  overflow-wrap: anywhere;
+}
+.kd-agent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-agent-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-agent-title {
+  margin: 0;
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-agent-meta {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-agent-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-agent-prompt > summary {
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-agent-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-agent-step > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* A pinned step is marked by a rule at its left, in the pick colour the note quotes it with. */
+.kd-agent-step[data-pinned] > :first-child {
+  padding-left: var(--space-2);
+  border-left: var(--rule) solid var(--pick);
+}
+.kd-agent-result {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+}
+.kd-agent-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-agent-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
