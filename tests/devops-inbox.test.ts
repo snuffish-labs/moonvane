@@ -8,7 +8,9 @@ import { groupPulls, readSeen, writeSeen } from "../src/devops-inbox.js";
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   organization: "shop",
   project: "Payments",
+  projectId: "p1",
   repository: "web",
+  repositoryId: "r1",
   id,
   title: `PR ${id}`,
   author: { id: "ana", name: "Ana" },

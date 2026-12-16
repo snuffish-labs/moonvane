@@ -39,11 +39,12 @@ import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
+import { pullDiff } from "./devops-diff.js";
 import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
-import { hunkOf } from "./diff.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, SettingsSnapshot } from "./ipc.js";
+import { blobLines, cacheRepo, hunkOf } from "./diff.js";
+import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -114,6 +115,8 @@ const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
 const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
+const PULLS_DIFF = "pulls:diff";
+const PULLS_LINES = "pulls:lines";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -573,11 +576,40 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 }
 
 /** The usage popover's spend per day (plan M2 "Cost and usage"). */
+/** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
+const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
+
+/** A pull request the page names, found in the inbox: the page can only ask for one Klådler synced. */
+function inboxPull(value: unknown): InboxPull {
+  const { organization, repositoryId, id } = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const pull =
+    inbox.state === "synced"
+      ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId && p.id === id)
+      : undefined;
+  if (!pull) throw new Error("That pull request isn't in the inbox any more");
+  return pull;
+}
+
 /** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
 function servePulls(appUrl: string): void {
   ipcMain.handle(PULLS_GET, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${PULLS_GET} is only for Klådler's page`);
     return inbox;
+  });
+  ipcMain.handle(PULLS_DIFF, async (e, value: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_DIFF} is only for Klådler's page`);
+    const pull = inboxPull(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    return pullDiff(pull, await authHeader(signIn), fetch, await pullCache());
+  });
+  ipcMain.handle(PULLS_LINES, async (e, blob: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_LINES} is only for Klådler's page`);
+    if (typeof blob !== "string") throw new Error("A blob id is text");
+    return blobLines(await pullCache(), blob);
   });
 }
 

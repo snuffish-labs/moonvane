@@ -11,7 +11,7 @@ const pr = (id: number, created: string, extra: Record<string, unknown> = {}) =>
   sourceRefName: "refs/heads/feature/pay",
   targetRefName: "refs/heads/main",
   lastMergeSourceCommit: { commitId: "c0ffee" },
-  repository: { name: "web shop", project: { name: "Payments" } },
+  repository: { id: "r1", name: "web shop", project: { id: "p1", name: "Payments" } },
   reviewers: [{ id: "me", displayName: "Sam", vote: -5, isRequired: true }],
   ...extra,
 });
@@ -62,7 +62,9 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
   expect(pullOf("shop", pr(7, "2026-12-16T09:00:00Z", { isDraft: true }))).toEqual({
     organization: "shop",
     project: "Payments",
+    projectId: "p1",
     repository: "web shop",
+    repositoryId: "r1",
     id: 7,
     title: "PR 7",
     author: { id: "u-ana", name: "Ana" },
