@@ -32,7 +32,9 @@ Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and
 the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Leave a text field adds a second way out of a
 field besides Esc: J then K, or J twice, typed within 300 ms (the J is taken back out of the text), or Ctrl-[. Show what comes next after sets the leader's pause: Off, 200 or 400 ms. Hint letters hands labels out from the home row
 (A, S, D, F…) or from A to Z. Wrap at the ends sends J on a list's last row to its first, and K on its first to its
-last; the arrows follow it too, and so do ↑ and ↓ in the command line.
+last; the arrows follow it too, and so do ↑ and ↓ in the command line. h and l between panes set to Always lets a bare
+H or L focus the pane on the left or right, as Space H and Space L do, unless the view uses the key itself: in a
+session, vc's L still shows or hides the Live pane.
 
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 

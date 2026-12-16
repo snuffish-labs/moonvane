@@ -188,14 +188,35 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
 /** When the last key typed into a field came, and the field if it was the first letter of Settings › Vim's pair. */
 export type Typed = { at: number; field: HTMLElement | null };
 
-/** The window's normal-mode keys, before its ⌘ keys: out of a field (Esc, jk…), then j/k, gg and G in a list. */
+/** Whether a key is a bare h or l where keys act, outside a sheet, that no view took for itself first. */
+function freeHl(e: KeyboardEvent, main: HTMLElement): boolean {
+  if (e.key !== "h" && e.key !== "l") return false;
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target)) return false;
+  return !sheetOver(main) && !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+}
+
+/**
+ * Settings › Vim's h and l between panes, set to Always: a bare h or l focuses the pane left or right, as Space h and
+ * Space l do. The window hears it after the views, so a view that uses the key (vc's L for its Live pane) keeps it.
+ */
+function paneKey(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings): boolean {
+  if (!main || !vim.vimKeys || vim.hlPanes !== "always" || !freeHl(e, main)) return false;
+  e.preventDefault();
+  focusPane(main, e.key === "h" ? -1 : 1);
+  return true;
+}
+
+/**
+ * The window's normal-mode keys, before its ⌘ keys: out of a field (Esc, jk…), then j/k, gg and G in a list, then h
+ * and l between panes when Settings › Vim says Always.
+ */
 export function normalKey(
   e: KeyboardEvent,
   main: HTMLElement | null,
   memory: { lastG: { at: number }; typed: Typed },
   vim: VimSettings,
 ): boolean {
-  return leaveField(e, main, vim, memory.typed) || listKey(e, main, memory.lastG, vim);
+  return leaveField(e, main, vim, memory.typed) || listKey(e, main, memory.lastG, vim) || paneKey(e, main, vim);
 }
 
 /** The window's panes from left to right: the sidebar, then the session's chat and screen, else the view itself. */
