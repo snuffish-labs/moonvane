@@ -121,6 +121,7 @@ import {
 } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
 import {
+  allowsPermission,
   devOpsSyncPath,
   firstReadHost,
   handoffHost,
@@ -138,6 +139,7 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  userPresses,
   vcHistory,
   vcHome,
   vcHost,
@@ -481,6 +483,31 @@ function servePage(webDist: string): void {
   });
 }
 
+/**
+ * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key press
+ * in it: a screen can't open tabs by itself.
+ */
+function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean): void {
+  const presses = userPresses();
+  // Not `input-event`: that misses presses inside screens, which are frames of their own process.
+  w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
+  w.webContents.on("before-input-event", (_e, key) => presses.input(key));
+  const open = (target: string) => {
+    if (!opensExternally(target)) return;
+    if (presses.take()) void shell.openExternal(target);
+    else log.warn(`didn't open ${target}: no click or key press asked for it`);
+  };
+  w.webContents.setWindowOpenHandler(({ url: target }) => {
+    open(target);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (e, target) => {
+    if (staysIn(target)) return;
+    e.preventDefault();
+    open(target);
+  });
+}
+
 function createWindow(url: string): BrowserWindow {
   const w = new BrowserWindow({
     width: 1400,
@@ -502,15 +529,7 @@ function createWindow(url: string): BrowserWindow {
     },
   });
   w.once("ready-to-show", () => w.show());
-  w.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (opensExternally(target)) void shell.openExternal(target);
-    return { action: "deny" };
-  });
-  w.webContents.on("will-navigate", (e, target) => {
-    if (staysInWindow(target, url)) return;
-    e.preventDefault();
-    if (opensExternally(target)) void shell.openExternal(target);
-  });
+  openLinksOnPress(w, (target) => staysInWindow(target, url));
   w.on("close", (e) => {
     if (onWindowClose(process.platform, quitting) === "hide") {
       e.preventDefault();
@@ -1496,14 +1515,7 @@ function openSettings(find?: string): void {
     },
   });
   w.once("ready-to-show", () => w.show());
-  w.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (opensExternally(target)) void shell.openExternal(target);
-    return { action: "deny" };
-  });
-  w.webContents.on("will-navigate", (e, target) => {
-    e.preventDefault();
-    if (opensExternally(target)) void shell.openExternal(target);
-  });
+  openLinksOnPress(w, () => false);
   // Claude Code's file may have changed in the CLI meanwhile.
   w.on("focus", () => void pushSettings());
   w.on("closed", () => {
@@ -2015,6 +2027,13 @@ function setMenu(): void {
 }
 
 app.whenReady().then(async () => {
+  // Every window, frame and screen shares the default session: what isn't on the list is refused.
+  session.defaultSession.setPermissionRequestHandler((_w, permission, done, d) =>
+    done(allowsPermission(permission, d.requestingUrl)),
+  );
+  session.defaultSession.setPermissionCheckHandler((_w, permission, _origin, d) =>
+    allowsPermission(permission, d.requestingUrl ?? ""),
+  );
   await loadSettings();
   serveSettings();
   serveDevOps();

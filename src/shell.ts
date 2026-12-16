@@ -174,6 +174,41 @@ export function opensExternally(target: string): boolean {
   }
 }
 
+/**
+ * Whether a frame on `requestingUrl` gets a web permission: only Klådler's own pages, and only to copy text. vc's
+ * screens and the Live pane (loopback frames) and anything they embed get no camera, microphone, location,
+ * notifications or any other.
+ */
+export function allowsPermission(permission: string, requestingUrl: string): boolean {
+  return permission === "clipboard-sanitized-write" && staysInWindow(requestingUrl, PAGE_URL);
+}
+
+/** How long a press lets a link open: as long as Chromium's own user activation lasts. */
+const PRESS_MS = 5000;
+
+/** The part of Electron's mouse and keyboard input events a press is told by. */
+type Input = { type: string; key?: string; isAutoRepeat?: boolean };
+
+/**
+ * A window's presses, for opening links: a mouse button going down, or Enter or Space (which follow a focused link),
+ * in the page or in any of its frames. `take` says whether one came in the last few seconds and uses it up, so a
+ * press opens one link at most, and typing other keys opens none.
+ */
+export function userPresses(): { input(e: Input): void; take(): boolean } {
+  let at = Number.NEGATIVE_INFINITY;
+  return {
+    input(e) {
+      const key = e.type === "keyDown" && !e.isAutoRepeat && (e.key === "Enter" || e.key === " ");
+      if (e.type === "mouseDown" || key) at = Date.now();
+    },
+    take() {
+      const pressed = Date.now() - at < PRESS_MS;
+      at = Number.NEGATIVE_INFINITY;
+      return pressed;
+    },
+  };
+}
+
 export type WindowState = { visible: boolean; minimized: boolean; focused: boolean };
 
 /** A card notifies unless the user is looking at the window, where the card already shows. */
