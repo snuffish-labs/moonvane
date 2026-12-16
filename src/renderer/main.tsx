@@ -132,10 +132,9 @@ function HomeView(props: {
   now: number;
   onStarted: (id: string, message: string) => void;
   onResume: () => void;
-  onDropFolder: (folder: File) => void;
   onError: (m: string) => void;
 }) {
-  const { covered, now, onStarted, onResume, onDropFolder, onError } = props;
+  const { covered, now, onStarted, onResume, onError } = props;
   const recent = useRecentFolders(onError);
   return (
     <Home
@@ -148,7 +147,7 @@ function HomeView(props: {
         onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), message)
       }
       onResume={onResume}
-      onDropFolder={onDropFolder}
+      pathOf={bridge().pathOf}
     />
   );
 }
@@ -484,7 +483,6 @@ function App({ views }: { views: SessionViews }) {
           now={now}
           onStarted={started}
           onResume={() => setPicked(HISTORY)}
-          onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
           onError={setNotice}
         />
       )}

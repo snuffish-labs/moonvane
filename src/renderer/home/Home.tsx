@@ -23,8 +23,8 @@ export type HomeProps = {
   onStart: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
   /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
   onResume: () => void;
-  /** A folder dropped anywhere on home starts a session there, like the sidebar's empty box. */
-  onDropFolder: (folder: File) => void;
+  /** Where a dropped folder is on disk (`kladler.pathOf`); empty for one that isn't on this computer. */
+  pathOf: (folder: File) => string;
 };
 
 /**
@@ -43,7 +43,7 @@ const FolderIcon = () => (
  * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
-export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume, onDropFolder }: HomeProps) {
+export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume, pathOf }: HomeProps) {
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -88,10 +88,15 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
     void start();
   };
 
+  // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
+  // is left to the box.
   const drop = (e: DragEvent) => {
-    e.preventDefault();
     const dropped = e.dataTransfer.files[0];
-    if (dropped) onDropFolder(dropped);
+    if (!dropped) return;
+    e.preventDefault();
+    const path = pathOf(dropped);
+    if (path) setFolder(path);
+    else setError("That isn't a folder on this computer.");
   };
 
   return (
@@ -109,7 +114,7 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
             ref={box}
             className="kd-home-message"
             aria-label="What should Claude work on?"
-            placeholder="Describe a task, paste an issue link, or drop a file…"
+            placeholder="Describe a task, or paste an issue link…"
             rows={3}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
@@ -188,7 +193,7 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume,
             ))}
           </section>
         )}
-        <p className="kd-home-also">Also: drop a folder on the window</p>
+        <p className="kd-home-also">Also: drop a folder here to start in it</p>
       </div>
     </section>
   );

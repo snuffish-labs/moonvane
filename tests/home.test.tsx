@@ -17,7 +17,7 @@ function home(
   covered = false,
 ) {
   const onResume = vi.fn();
-  const onDropFolder = vi.fn();
+  const pathOf = vi.fn((file: File) => (file.name === "shop-web" ? "/home/me/work/shop-web" : ""));
   render(
     <Home
       mac={false}
@@ -27,10 +27,10 @@ function home(
       pickFolder={pickFolder}
       onStart={onStart}
       onResume={onResume}
-      onDropFolder={onDropFolder}
+      pathOf={pathOf}
     />,
   );
-  return { onStart, pickFolder, onResume, onDropFolder };
+  return { onStart, pickFolder, onResume };
 }
 
 const startButton = () => screen.getByRole("button", { name: /^Start/ }) as HTMLButtonElement;
@@ -85,11 +85,23 @@ describe("the home composer", () => {
     expect(covered.onResume).not.toHaveBeenCalled();
   });
 
-  it("starts a session in a folder dropped anywhere on home", () => {
-    const { onDropFolder } = home();
-    const folder = new File([], "shop-web");
-    fireEvent.drop(screen.getByRole("region", { name: "Home" }), { dataTransfer: { files: [folder] } });
-    expect(onDropFolder).toHaveBeenCalledWith(folder);
+  it("takes a folder dropped anywhere on home as the folder, keeping the message, mode and model", async () => {
+    const { onStart } = home();
+    fireEvent.change(box(), { target: { value: "Fix checkout" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
+    fireEvent.drop(screen.getByRole("region", { name: "Home" }), {
+      dataTransfer: { files: [new File([], "shop-web")] },
+    });
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/home/me/work/shop-web", "Fix checkout", "plan", null));
+  });
+
+  it("says when a dropped item isn't on this computer, and leaves dropped text to the box", async () => {
+    home();
+    const region = screen.getByRole("region", { name: "Home" });
+    expect(fireEvent.drop(region, { dataTransfer: { files: [] } })).toBe(true);
+    fireEvent.drop(region, { dataTransfer: { files: [new File([], "elsewhere")] } });
+    expect((await screen.findByRole("alert")).textContent).toBe("That isn't a folder on this computer.");
   });
 
   it("chooses any folder with Ctrl+O or the folder chip", async () => {
