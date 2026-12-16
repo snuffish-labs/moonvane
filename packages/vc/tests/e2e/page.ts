@@ -81,7 +81,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     // The Review tab's diff from main and its review point.
     review: { diff: async () => [], reviewed: async () => undefined },
     // Main's Needs you queue across sessions; vc's tests answer cards in the session's own chat.
-    needsYou: { onQueue(fn) { fn([], []); return () => {}; }, answer: async () => false, hold: async () => false, undo: async () => false, next: async () => null, onJump() { return () => {}; } },
+    needsYou: { onQueue(fn) { fn([], []); return () => {}; }, answer: async () => false, hold: async () => null, undo: async () => false, next: async () => null, onJump() { return () => {}; } },
     // The usage meters' warning level from Settings, and the popover's spend by day.
     onUsageWarning(fn) { fn(80); return () => {}; },
     pulls: { onChange(fn) { fn({ state: "signed-out" }); return () => {}; }, diff: async () => [], lines: async () => [], threads: async () => [] },

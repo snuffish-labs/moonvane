@@ -10,12 +10,6 @@ import { type Ask, type CardPort, CardWatcher } from "./card-watcher.js";
  */
 export type Waiting = { sessionId: string; card: Ask; since: number };
 
-/**
- * How long an answer from the window waits in the outbox before it leaves, so Undo can take it back
- * (docs/design/README.md, "Needs you"). Main holds it, not the window, so quitting or closing can't lose it.
- */
-export const OUTBOX_MS = 8000;
-
 type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout> };
 
 /**
@@ -41,7 +35,7 @@ export type NeedsYouEvents = {
 /**
  * Follows each session's cards through its own CardWatcher and keeps one queue of them. A session is watched again
  * when it restarts under the same id, and the old process's cards and messages no longer count. An answer from the
- * window waits OUTBOX_MS in an outbox first; its card stays open in its session until then, and leaving the queue
+ * window waits in an outbox first (`outboxMs`); its card stays open in its session until then, and leaving the queue
  * (answered in the chat, its session ended) takes the held answer with it.
  */
 export class NeedsYou {
@@ -50,9 +44,15 @@ export class NeedsYou {
   private held = new Map<string, Held>();
   private watchers = new Map<string, CardWatcher>();
 
+  /**
+   * `outboxMs`: how long an answer from the window waits in the outbox before it leaves, so Undo can take it back
+   * (docs/design/README.md, "Needs you"; Settings' Undo window). Main holds it, not the window, so quitting or
+   * closing can't lose it. Read at each answer, so a change applies to the next one.
+   */
   constructor(
     private events: NeedsYouEvents,
     private onBadMessage: (sessionId: string, data: unknown) => void,
+    private outboxMs: () => number,
   ) {}
 
   /** Starts following a session's process. Call it before the process's first message: it posts its cards then. */
@@ -97,13 +97,17 @@ export class NeedsYou {
     return this.watchers.get(sessionId)?.answer(msg) ?? false;
   }
 
-  /** Puts an answer in the outbox, to leave after OUTBOX_MS; false when its card no longer waits. */
-  hold(sessionId: string, msg: AnswerMsg): boolean {
+  /**
+   * Puts an answer in the outbox and says how long it waits there, in ms; null when its card no longer waits. With no
+   * wait it still passes through the outbox, so the card folds at once and a second answer to it is refused.
+   */
+  hold(sessionId: string, msg: AnswerMsg): number | null {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
-    if (!item || this.held.has(msg.id)) return false;
-    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), OUTBOX_MS) });
+    if (!item || this.held.has(msg.id)) return null;
+    const wait = this.outboxMs();
+    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
     this.changed();
-    return true;
+    return wait;
   }
 
   /** Takes an answer back out of the outbox; false when it has left already. */
