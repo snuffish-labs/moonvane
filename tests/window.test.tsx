@@ -259,6 +259,9 @@ describe("the window", () => {
     expect(onShortcuts).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
     expect(onShortcuts).toHaveBeenCalledOnce();
+    // Swerty on a Mac types ? with Option: the key says ?, so it opens the sheet too.
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true, altKey: true });
+    expect(onShortcuts).toHaveBeenCalledTimes(2);
     box.remove();
   });
 
@@ -904,6 +907,16 @@ describe("the command line", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: ":", shiftKey: true }));
     });
+    expect(line()).not.toBeNull();
+  });
+
+  it("opens on a : typed with Option, as Swerty on a Mac types it, but not with ⌘ or Ctrl", () => {
+    lineWin();
+    const from = screen.getByRole("button", { name: "elsewhere" });
+    fireEvent.keyDown(from, { key: ":", code: "Period", metaKey: true });
+    fireEvent.keyDown(from, { key: ":", code: "Period", ctrlKey: true });
+    expect(line()).toBeNull();
+    fireEvent.keyDown(from, { key: ":", code: "Period", shiftKey: true, altKey: true });
     expect(line()).not.toBeNull();
   });
 
