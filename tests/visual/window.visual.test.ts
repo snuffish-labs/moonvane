@@ -29,6 +29,7 @@ function installBridge(past: PastSession[]): void {
     },
     start: refused,
     toggleTheme: refused,
+    pathOf: () => "",
     stop: refused,
     restart: refused,
     rename: refused,

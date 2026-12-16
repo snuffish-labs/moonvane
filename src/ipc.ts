@@ -168,11 +168,13 @@ export type KladlerBridge = {
   sessions(fn: (list: SessionInfo[]) => void): () => void;
   /** Starts a session in a folder, in `mode` or the user's default; resolves with its id once it is ready. */
   start(cwd: string, mode?: PermissionMode): Promise<string>;
+  /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
+  pathOf(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
-  /** Names a session (⌘R); a blank name names it after its folder again. Main keeps the name across launches. */
+  /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
   rename(id: string, title: string): Promise<void>;
   /** Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. */
   archive(id: string): Promise<void>;

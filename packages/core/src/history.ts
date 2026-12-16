@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
+  getSessionInfo,
   getSessionMessages,
   listSessions,
   type SDKSessionInfo,
@@ -31,6 +32,11 @@ const PREVIEW_TEXT = 400;
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ListFn = (opts: { limit: number }) => Promise<SDKSessionInfo[]>;
+export type InfoFn = (id: string, opts: { dir: string }) => Promise<SDKSessionInfo | undefined>;
+
+/** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
+const titleOf = (s: SDKSessionInfo): string | null =>
+  (s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
 /** Every project's sessions, newest first; sessions with no folder are left out (nothing to continue in). */
@@ -42,7 +48,7 @@ export async function listHistory(list: ListFn = (o) => listSessions(o)): Promis
         ? [
             {
               sessionId: s.sessionId,
-              title: (s.customTitle || s.summary || s.firstPrompt || "Untitled session").slice(0, TITLE_LIMIT),
+              title: titleOf(s) ?? "Untitled session",
               cwd: s.cwd,
               lastModified: s.lastModified,
               gitBranch: s.gitBranch ?? null,
@@ -51,6 +57,15 @@ export async function listHistory(list: ListFn = (o) => listSessions(o)): Promis
         : [],
     )
     .sort((a, b) => b.lastModified - a.lastModified);
+}
+
+/**
+ * What the Claude Code session `id`, working in `dir`, is about, named as History will name it: the sidebar's row
+ * for a live session. Null while it has no title yet, or no transcript.
+ */
+export async function sessionTitle(id: string, dir: string, info: InfoFn = getSessionInfo): Promise<string | null> {
+  const s = await info(id, { dir });
+  return s ? titleOf(s) : null;
 }
 
 /**
