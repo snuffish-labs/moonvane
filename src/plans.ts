@@ -144,17 +144,24 @@ export class PlanRuns {
   }
 
   /**
-   * A session `id` started from the handoff that Claude Code session `from` wrote: when `from` ran a phase of a plan,
-   * `id` runs that plan's next phase, its first not done, and the answer says so for its first message. Null otherwise.
+   * The phase a session started from the handoff Claude Code session `from` wrote goes on with: when `from` ran a
+   * phase of a plan, the first phase after it not done, with its first message's line. Null otherwise. Throws when
+   * the plan file can't be read.
    */
-  async continued(id: string, from: string): Promise<{ phase: number; message: string } | null> {
+  async after(from: string): Promise<{ file: string; cwd: string; phase: number; message: string } | null> {
     const run = this.#runs.find((r) => r.phases.some((p) => p.session === from));
-    if (!run) return null;
+    const ran = run?.phases.find((p) => p.session === from)?.phase;
+    if (!run || ran === undefined) return null;
     const plan = this.#followed.get(run.file)?.plan ?? readPlan(await readFile(run.file, "utf8"));
-    const phase = plan.phases.find((p) => !p.done);
+    // Not the phase that wrote the handoff, even when its boxes aren't all ticked yet.
+    const phase = plan.phases.find((p) => p.number > ran && !p.done);
     if (!phase) return null;
-    await this.link(id, run.file, run.cwd, phase.number);
-    return { phase: phase.number, message: phaseMessage(phase, relative(run.cwd, run.file)) };
+    return {
+      file: run.file,
+      cwd: run.cwd,
+      phase: phase.number,
+      message: phaseMessage(phase, relative(run.cwd, run.file)),
+    };
   }
 
   /**

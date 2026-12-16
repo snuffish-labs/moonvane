@@ -123,13 +123,17 @@ describe("plan runs", () => {
     await after.load();
     expect(after.isHandoff(handoff)).toBe(true);
     expect(after.isHandoff(plan)).toBe(false);
-    expect(await after.continued("5", OTHER)).toBeNull();
-    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
-    expect(await after.continued("5", CLAUDE)).toEqual({
+    expect(await after.after(OTHER)).toBeNull();
+    // Phase 2's boxes aren't ticked, but it wrote the handoff: the next session runs phase 3.
+    const next = await after.after(CLAUDE);
+    expect(next).toEqual({
+      file: plan,
+      cwd,
       phase: 3,
       message:
         "Do phase 3 of docs/plan.md: Ship it. Tick its checkboxes in the file as you finish them, then call phase_done.",
     });
+    await after.link("5", plan, cwd, 3);
     expect(after.view("5")).toMatchObject({ current: 3, handoffs: [{ number: 2, file: handoff, tokens: 612_000 }] });
     await after.sync([]);
   });

@@ -1008,9 +1008,15 @@ async function startNext(
   mode: PermissionMode | null,
   model: string | null,
 ): Promise<{ id: string; message: string }> {
+  // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
+  const next = await plans.after(source.from).catch((err: unknown) => {
+    log.error("finding the plan phase after a handoff", err);
+    return null;
+  });
   const started = await startFromHandoff(all, file, source, mode, model);
-  const next = await plans.continued(started.id, source.from);
-  return next ? { id: started.id, message: `${started.message}\n\n${next.message}` } : started;
+  if (!next) return started;
+  await plans.link(started.id, next.file, next.cwd, next.phase);
+  return { id: started.id, message: `${started.message}\n\n${next.message}` };
 }
 
 function serveHandoffs(appUrl: string): void {
