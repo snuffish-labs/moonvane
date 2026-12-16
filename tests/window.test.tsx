@@ -61,6 +61,7 @@ function win(
       onPalette={onPalette}
       onRename={onRename}
       onArchive={onArchive}
+      onHandOff={vi.fn()}
       selected="a"
       meters={null}
       setup={null}
@@ -96,6 +97,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onPalette={vi.fn()}
       onRename={vi.fn()}
       onArchive={vi.fn()}
+      onHandOff={vi.fn()}
       selected={selected}
       meters={null}
       setup={null}
@@ -287,6 +289,14 @@ describe("the window", () => {
     expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("opens the handoff sheet for the selected session with ⇧⌘H", () => {
+    const onHandOff = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onHandOff });
+    fireEvent.keyDown(window, { key: "H", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "h", metaKey: true });
+    expect(onHandOff).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the shortcuts sheet with ?, but not while typing or with ⌘", () => {
     const onShortcuts = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), onShortcuts);
@@ -296,6 +306,9 @@ describe("the window", () => {
     expect(onShortcuts).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
     expect(onShortcuts).toHaveBeenCalledOnce();
+    // Swerty on a Mac types ? with Option: the key says ?, so it opens the sheet too.
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true, altKey: true });
+    expect(onShortcuts).toHaveBeenCalledTimes(2);
     box.remove();
   });
 
@@ -496,6 +509,7 @@ describe("the Space leader", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -693,6 +707,7 @@ describe("hints", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -824,6 +839,7 @@ describe("the command line", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -913,6 +929,16 @@ describe("the command line", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: ":", shiftKey: true }));
     });
+    expect(line()).not.toBeNull();
+  });
+
+  it("opens on a : typed with Option, as Swerty on a Mac types it, but not with ⌘ or Ctrl", () => {
+    lineWin();
+    const from = screen.getByRole("button", { name: "elsewhere" });
+    fireEvent.keyDown(from, { key: ":", code: "Period", metaKey: true });
+    fireEvent.keyDown(from, { key: ":", code: "Period", ctrlKey: true });
+    expect(line()).toBeNull();
+    fireEvent.keyDown(from, { key: ":", code: "Period", shiftKey: true, altKey: true });
     expect(line()).not.toBeNull();
   });
 

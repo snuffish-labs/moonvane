@@ -1,5 +1,7 @@
 // Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
+import { fuzzyScore } from "./fuzzy.js";
+
 /** One row of the shortcuts sheet. */
 export interface Shortcut {
   keys: string;
@@ -36,9 +38,12 @@ export function typing(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-/** `?` with no ⌘, Ctrl or Alt, and not typed into a text field: single keys never act while typing. */
+/**
+ * `?` with no ⌘ or Ctrl, and not typed into a text field: single keys never act while typing. Option may be down, as
+ * some Mac layouts (Swerty) type punctuation with it.
+ */
 export function opensShortcuts(e: KeyboardEvent): boolean {
-  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.key !== "?" || e.metaKey || e.ctrlKey) return false;
   return !typing(e.target);
 }
 
@@ -98,6 +103,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
         { keys: modKey(mac, "R"), name: "Rename the session" },
         { keys: modKey(mac, "A", true), name: "Show the subagents" },
+        { keys: modKey(mac, "H", true), name: "Hand off to a new session" },
+        { keys: modKey(mac, "S"), name: "Save the handoff, in the handoff sheet" },
         { keys: modKey(mac, "."), name: "Stop every running subagent, in the subagents panel" },
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
@@ -175,11 +182,22 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
   ];
 }
 
-/** The groups with only the rows whose name or keys hold `query` (any case); a group left empty goes. */
+/**
+ * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group; a
+ * group left empty goes.
+ */
 export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...groups];
+  if (!query.trim()) return [...groups];
   return groups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => `${r.name} ${r.keys}`.toLowerCase().includes(q)) }))
+    .map((g) => ({
+      ...g,
+      rows: g.rows
+        .flatMap((r) => {
+          const score = fuzzyScore(query, [r.name, r.keys]);
+          return score === null ? [] : [{ r, score }];
+        })
+        .sort((a, b) => b.score - a.score)
+        .map(({ r }) => r),
+    }))
     .filter((g) => g.rows.length > 0);
 }

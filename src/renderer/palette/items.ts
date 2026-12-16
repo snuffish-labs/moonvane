@@ -1,6 +1,7 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
 import type { Waiting } from "../../needs-you.js";
+import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { summaryOf } from "../needs-you/NeedsYou.js";
 import { SECTIONS } from "../settings/SettingsView.js";
@@ -19,19 +20,27 @@ export interface PaletteItem {
   label: string;
   /** A second, quieter line: the session a card is in, a session's state and folder, a setting's section. */
   detail?: string;
+  /** Other words that find the item, not shown. */
+  keywords?: string;
   /** The item's own key chip, when it has one. */
   keys?: string;
   run: () => void;
 }
 
-/** The items whose label or detail holds every word of `query` (any case), in group order. */
+/**
+ * The items whose label, keywords or detail fuzzy-match `query` (see fuzzyScore), best first: each group ranked by
+ * score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query lists
+ * everything in group order.
+ */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = items.filter((item) => {
-    const text = `${item.label} ${item.detail ?? ""}`.toLowerCase();
-    return words.every((w) => text.includes(w));
+  const scored = items.flatMap((item) => {
+    const score = fuzzyScore(query, [`${item.label} ${item.keywords ?? ""}`, item.detail ?? ""]);
+    return score === null ? [] : [{ item, score }];
   });
-  return PALETTE_GROUPS.flatMap((g) => found.filter((item) => item.group === g));
+  const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
+  // Array sort is stable, so groups that match as well keep the palette's order.
+  groups.sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0));
+  return groups.flatMap((g) => g.map((s) => s.item));
 }
 
 /** The palette's tabs: everything, or one group. Tab and ⇧Tab step through them. */
@@ -148,10 +157,11 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     detail: r.detail,
     run: () => c.reopen(r.sessionId),
   }));
-  const command = (id: string, label: string, keys: string, run: () => void): PaletteItem => ({
+  const command = (id: string, label: string, keys: string, run: () => void, keywords?: string): PaletteItem => ({
     id: `command-${id}`,
     group: "Commands",
     label,
+    ...(keywords ? { keywords } : {}),
     keys,
     run,
   });
@@ -160,7 +170,8 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...cards,
     ...sessions,
     ...records,
-    command("new", "Start a session", modKey(c.mac, "N"), c.newSession),
+    // "new" is how docs/design/README.md says to start a session from the palette.
+    command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
     command("history", "Show History", modKey(c.mac, "Y"), () => c.select(HISTORY)),

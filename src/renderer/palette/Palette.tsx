@@ -1,15 +1,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
-import {
-  findItems,
-  nextTab,
-  PALETTE_GROUPS,
-  type PaletteItem,
-  type PaletteTab,
-  paletteTabs,
-  tabItems,
-} from "./items.js";
+import { findItems, nextTab, type PaletteItem, type PaletteTab, paletteTabs, tabItems } from "./items.js";
 import "./palette.css";
 
 /**
@@ -101,7 +93,7 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
               {tab !== "All" && ` in ${tab}`}.
             </p>
           )}
-          {PALETTE_GROUPS.map((group) => {
+          {[...new Set(shown.map((item) => item.group))].map((group) => {
             const rows = shown.filter((item) => item.group === group);
             return (
               rows.length > 0 && (

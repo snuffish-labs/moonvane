@@ -3,6 +3,7 @@
 Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
 `?` sheet shows. The sheet shows one group at a time, as a tab, and opens on the one for the view behind it; its
 search finds keys in every group. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J.
+`:` and `?` work however your layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
 The session view adds Visual Companion's own keys for the chat, the layout, screens and panes. They can be rebound,
 so the `?` sheet lists them as you bound them, and they aren't repeated here. Single letters never act while you
@@ -73,6 +74,8 @@ last; the arrows follow it too.
 | ⇧⌘R | Show the Review tab, or the session |
 | ⌘R | Rename the session |
 | ⇧⌘A | Show the subagents |
+| ⇧⌘H | Hand off to a new session |
+| ⌘S | Save the handoff, in the handoff sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |

@@ -10,6 +10,7 @@ import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { fuzzyMatches } from "../fuzzy.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 import { ACCENT_OPTIONS, AccentSwatches } from "./AccentSwatches.js";
@@ -69,8 +70,7 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
   },
 ];
 
-const actionsFor = (query: string) =>
-  ACTIONS.filter((a) => `${a.label} ${a.note} ${a.button}`.toLowerCase().includes(query));
+const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, `${a.label} ${a.note} ${a.button}`));
 
 /** Every section and row, in order; the palette lists the rows too (plan M2 P2). */
 export const SECTIONS: Section[] = [
@@ -517,7 +517,7 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
 const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations where it goes terms";
 
 const matches = (row: Row, query: string) =>
-  `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
+  fuzzyMatches(query, `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`);
 
 type ProjectKey = "model" | "defaultMode";
 
@@ -595,8 +595,10 @@ export function SettingsView({
   mac,
   find,
 }: Props) {
-  const [shown, setShown] = useState(SECTIONS[0]?.id);
-  const [query, setQuery] = useState(find);
+  // A find that names a section, as the shortcuts sheet's Keyboard settings button does, opens that section.
+  const named = SECTIONS.find((s) => s.title.toLowerCase() === find.trim().toLowerCase());
+  const [shown, setShown] = useState(named?.id ?? SECTIONS[0]?.id);
+  const [query, setQuery] = useState(named ? "" : find);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 

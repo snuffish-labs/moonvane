@@ -132,10 +132,12 @@ export function SessionMenu(props: {
   onRename: () => void;
   /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
   onArchive: () => void;
+  /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
+  onHandOff: () => void;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const [open, setOpen] = useState(false);
-  // Rename and Archive take the session away from under the menu, so it closes first.
+  // Hand off, Rename and Archive open a sheet or take the session away from under the menu, so it closes first.
   const closing = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -194,6 +196,9 @@ export function SessionMenu(props: {
           </Button>
         </div>
         <div className="kd-session-menu-actions">
+          <Button variant="quiet" kbd={modKey(mac, "H", true)} onClick={closing(props.onHandOff)}>
+            Hand off…
+          </Button>
           <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
             Rename
           </Button>

@@ -73,6 +73,7 @@ describe("History", () => {
       "Tidy the dotfiles",
     ]);
     expect(historyRows(sessions, "KLADLER", []).map((r) => r.session.title)).toEqual(["Fix the Safari export button"]);
+    expect(historyRows(sessions, "fixsaf", []).map((r) => r.session.title)).toEqual(["Fix the Safari export button"]);
     expect(historyRows(sessions, "zsh", [match])).toEqual([{ session: sessions[1], snippet: "…export the dotfiles…" }]);
   });
 

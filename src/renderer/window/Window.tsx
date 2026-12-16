@@ -66,6 +66,8 @@ interface WindowProps {
   onRename: () => void;
   /** ⌘⌫: archive the selected session. */
   onArchive: () => void;
+  /** ⇧⌘H: the handoff sheet for the selected session. */
+  onHandOff: () => void;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** The usage meters, at the sidebar's foot. */
@@ -86,16 +88,26 @@ const inDialog = (target: EventTarget | null) =>
 
 type KeyProps = Pick<
   WindowProps,
-  "sessions" | "onSelect" | "onNext" | "onNew" | "onPalette" | "review" | "onReview" | "onRename" | "onArchive"
+  | "sessions"
+  | "onSelect"
+  | "onNext"
+  | "onNew"
+  | "onPalette"
+  | "review"
+  | "onReview"
+  | "onRename"
+  | "onArchive"
+  | "onHandOff"
 >;
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive. */
+/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
   if (review === null) return undefined;
   if (key === "⇧r") return () => p.onReview(!review);
   if (key === "r") return p.onRename;
   if (key === "backspace") return p.onArchive;
+  if (key === "⇧h") return p.onHandOff;
   return undefined;
 }
 
@@ -321,6 +333,7 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
+    onHandOff,
     onTheme,
     onSettings,
     onFeedback,
@@ -345,6 +358,7 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
+    onHandOff,
     onTheme,
     onSettings,
     onFeedback,
@@ -375,6 +389,7 @@ export function Window(props: WindowProps) {
         onReview,
         onRename,
         onArchive,
+        onHandOff,
       });
       if (!act) return;
       e.preventDefault();
@@ -382,7 +397,21 @@ export function Window(props: WindowProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive, vim]);
+  }, [
+    mac,
+    sessions,
+    onSelect,
+    onNext,
+    onNew,
+    onShortcuts,
+    onPalette,
+    review,
+    onReview,
+    onRename,
+    onArchive,
+    onHandOff,
+    vim,
+  ]);
 
   const shown = sessions.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;

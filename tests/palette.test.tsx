@@ -168,7 +168,10 @@ describe("the palette", () => {
     ]);
     items[1]?.run();
     expect(c.reopen).toHaveBeenCalledWith("s-shop");
-    expect(findItems(paletteItems(c), "cart").map((i) => i.label)).toEqual(["0004 Cart (superseded)"]);
+    expect(findItems(paletteItems(c), "cart").map((i) => i.label)).toEqual([
+      "0004 Cart (superseded)",
+      "Go to the next card that waits",
+    ]);
   });
 
   it("reads past sessions' screens and records as it opens, and says when it can't", async () => {
@@ -212,11 +215,19 @@ describe("the palette", () => {
     expect(findItems(paletteItems(c), "sessions permission").map((i) => i.label)).toEqual(["Permission mode"]);
   });
 
-  it("finds by every word, in the label or the detail", () => {
+  it("finds by every word, in the label or the detail, a label match first", () => {
     const items = paletteItems(context());
-    expect(findItems(items, "dot").map((i) => i.label)).toEqual(["Approve Bash?", "dotfiles"]);
+    expect(findItems(items, "dot").map((i) => i.label)).toEqual(["dotfiles", "Approve Bash?"]);
     expect(findItems(items, "show hist").map((i) => i.label)).toEqual(["Show History"]);
     expect(findItems(items, "zebra")).toEqual([]);
+  });
+
+  it("finds fuzzily, across words and skipping letters, the best match first", () => {
+    const items = paletteItems(context());
+    for (const query of ["startsess", "stse", "nses", "new"]) {
+      expect(findItems(items, query)[0]?.label, query).toBe("Start a session");
+    }
+    expect(findItems(items, "shosh").map((i) => i.label)).toEqual(["Show keyboard shortcuts"]);
   });
 
   it("runs what the items stand for", () => {
