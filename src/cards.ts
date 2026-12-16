@@ -2,7 +2,8 @@
 // buttons sends.
 // No Electron import here, so Vitest runs it in plain Node.
 
-import type { AnswerMsg, Card } from "@kladler/core/protocol";
+import type { AnswerMsg } from "@kladler/core/protocol";
+import type { Ask } from "./card-watcher.js";
 import type { Waiting } from "./needs-you.js";
 
 /** A notification for one card. `actions[i]` is the button text; `answer(i)` is what pressing it sends. */
@@ -23,7 +24,11 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
  * (Always adds a rule, so it stays in the window), and the options of a card with one single-select
  * question. A trust prompt, several questions or a multi-select question open the window instead.
  */
-export function noticeFor(card: Card): CardNotice {
+export function noticeFor(card: Ask): CardNotice {
+  // A screen is picked in its session, so its notice only opens the window.
+  if (card.kind === "screen") {
+    return { cardId: card.id, title: "Claude shows a screen", body: `${card.file} · ${card.asker}`, actions: [] };
+  }
   if (card.kind === "approval") {
     return {
       cardId: card.id,
@@ -51,7 +56,7 @@ export function noticeFor(card: Card): CardNotice {
 }
 
 /** The message that answers `card` with notice button `index`; null when that button does not exist. */
-export function answerFor(card: Card, index: number): AnswerMsg | null {
+export function answerFor(card: Ask, index: number): AnswerMsg | null {
   if (!Number.isInteger(index) || index < 0) return null;
   if (card.kind === "approval") {
     if (index > 1) return null;
@@ -68,10 +73,11 @@ export function answerFor(card: Card, index: number): AnswerMsg | null {
 export type TrayEntry = { sessionId: string; cardId: string; label: string; answers: string[] };
 
 /** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
-function asksIn(card: Card): string | undefined {
+function asksIn(card: Ask): string | undefined {
   // A menu label is one line: a multi-line command reads as one, its line breaks as spaces.
   if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
   if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
+  if (card.kind === "screen") return cut(card.file, 60);
   return undefined;
 }
 

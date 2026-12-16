@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { answerMsgOf, type CardPort, CardWatcher } from "../src/card-watcher.js";
+import { type Ask, answerMsgOf, type CardPort, CardWatcher } from "../src/card-watcher.js";
 import { answerFor } from "../src/cards.js";
 
 /** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
@@ -76,6 +76,23 @@ describe("card-watcher.ts with a fake port", () => {
     expect(w.cards.map((c) => c.id)).toEqual(["c"]);
   });
 
+  it("follows the waiting screens beside the cards: a list, one opening, one closing, and drops a bad one", () => {
+    const p = new FakePort();
+    const { w, log, bad } = watch(p);
+    const screen = (id: string) => ({ id, file: `${id}.html`, asker: "Main", confidence: "low", openedAt: 1 });
+    p.host({ type: "screens", screens: [screen("s1")] });
+    p.host({ type: "screen", screen: screen("s2") });
+    // An update in place comes again: the first stays.
+    p.host({ type: "screen", screen: { ...screen("s2"), file: "renamed.html" } });
+    p.host({ type: "screen-closed", id: "s1" });
+    p.host({ type: "screen", screen: { ...screen("s3"), confidence: "sure" } });
+    p.host({ type: "screens", screens: [] });
+    expect(log).toEqual(["+s1", "+s2", "-s1", "-s2"]);
+    expect(bad).toEqual([{ type: "screen", screen: { ...screen("s3"), confidence: "sure" } }]);
+    // A screen is answered on the screen, so the watcher holds it apart from the cards it can answer.
+    expect(w.cards).toEqual([]);
+  });
+
   it("sends an answer only for an open card; the process exiting closes every card", () => {
     const p = new FakePort();
     const { w, log } = watch(p);
@@ -143,7 +160,7 @@ describe("card-watcher.ts against vc's real Hub over its host port", () => {
     );
 
   it("answers a question card from the main process", async () => {
-    const opened: Card[] = [];
+    const opened: Ask[] = [];
     const closed: string[] = [];
     const s = await session();
     const w = new CardWatcher(s.main, { opened: (c) => opened.push(c), closed: (id) => closed.push(id) }, () => {});

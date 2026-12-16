@@ -64,6 +64,25 @@ describe("cards.ts noticeFor", () => {
     });
   });
 
+  it("a screen's notice names its file and who asked, and only opens the window", () => {
+    const screen = {
+      kind: "screen",
+      id: "sc",
+      file: "pick.html",
+      asker: "Main",
+      confidence: null,
+      openedAt: 0,
+    } as const;
+    expect(noticeFor(screen)).toEqual({
+      cardId: "sc",
+      title: "Claude shows a screen",
+      body: "pick.html · Main",
+      actions: [],
+    });
+    expect(answerFor(screen, 0)).toBeNull();
+    expect(trayEntries([{ sessionId: "1", card: screen, since: 0 }], () => "shop")[0]?.label).toBe("shop: pick.html");
+  });
+
   it("cuts long text", () => {
     const n = noticeFor({ ...approval, detail: "x".repeat(500) });
     expect(n.body).toHaveLength(200);
