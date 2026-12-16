@@ -714,6 +714,71 @@
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
+.kd-plan-file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--fg-2);
+}
+.kd-plan-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.kd-plan-caps {
+  color: var(--fg-3);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-plan-path {
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-plan-error {
+  overflow: hidden;
+  color: var(--error);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-plan-phases {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  /* Room for the current phase's outline, which overflow would clip. */
+  padding: var(--space-half);
+  overflow: hidden;
+  list-style: none;
+}
+.kd-plan-phase {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-plan-phase[data-done] {
+  border-color: var(--done-surface);
+  background: var(--done-surface);
+  color: var(--done);
+}
+.kd-plan-phase[aria-current="step"] {
+  outline: var(--rule) solid var(--pick);
+  outline-offset: var(--rule);
+}
+.kd-plan-phase-number {
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-context {
   display: grid;
   grid-template-columns: 1fr auto;

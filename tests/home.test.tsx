@@ -15,6 +15,7 @@ function home(
   onStart = vi.fn(async () => undefined),
   pickFolder = vi.fn(async () => "/home/me/elsewhere"),
   covered = false,
+  onRunPlan = vi.fn(async (_cwd: string, _message: string) => undefined),
 ) {
   const onResume = vi.fn();
   const pathOf = vi.fn((file: File) => (file.name === "shop-web" ? "/home/me/work/shop-web" : ""));
@@ -27,11 +28,12 @@ function home(
       covered={covered}
       pickFolder={pickFolder}
       onStart={onStart}
+      onRunPlan={onRunPlan}
       onResume={onResume}
       pathOf={pathOf}
     />,
   );
-  return { onStart, pickFolder, onResume };
+  return { onStart, onRunPlan, pickFolder, onResume };
 }
 
 const startButton = () => screen.getByRole("button", { name: /^Start/ }) as HTMLButtonElement;
@@ -131,5 +133,29 @@ describe("the home composer", () => {
     fireEvent.change(box(), { target: { value: "Go" } });
     fireEvent.click(startButton());
     expect((await screen.findByRole("alert")).textContent).toBe("vc exited (1) before it was ready");
+  });
+
+  it("runs the folder's plan as phases, with the message after the phase's", async () => {
+    const { onRunPlan, onStart } = home();
+    const run = screen.getByRole("button", { name: "Run as phases" }) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
+    expect(run.disabled).toBe(false);
+    fireEvent.change(box(), { target: { value: " Keep the old API working. " } });
+    fireEvent.click(run);
+    await waitFor(() =>
+      expect(onRunPlan).toHaveBeenCalledWith("/home/me/Projects/kladler", "Keep the old API working.", null, null),
+    );
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("shows why a plan can't run under the box", async () => {
+    const refused = vi.fn(async () => {
+      throw new Error("Every phase of docs/plan.md is done");
+    });
+    home(undefined, undefined, false, refused);
+    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run as phases" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Every phase of docs/plan.md is done");
   });
 });
