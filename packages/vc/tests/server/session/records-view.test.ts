@@ -55,8 +55,8 @@ async function setup() {
   const r = repo();
   const files = new SessionFiles(root, "app");
   const hub = new Hub({ files, context: { cwd: r, forkOf: null, sessionId: null }, screenUrl: (id) => server!.screenUrl(id), headSha: async () => null, repoRoot: async () => r });
-  server = new AppServer({ hub, screenCap: CAP, webDist: join(root, "web"), runtimeDist: runtime });
-  await server.listen(0);
+  server = new AppServer({ hub, screenCap: CAP, runtimeDist: runtime, pageOrigin: "app://kladler" });
+  await server.listen();
   const got: ServerMsg[] = [];
   const tab: Client = { send: (m) => got.push(m) };
   hub.connect(tab);

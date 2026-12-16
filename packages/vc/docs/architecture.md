@@ -8,14 +8,14 @@ flowchart LR
     App <-->|postMessage| Frame
   end
   subgraph "vc (Node, 127.0.0.1)"
-    HTTP["AppServer<br/>HTTP + WebSocket<br/>(src/server/http/http.ts)"]
+    HTTP["AppServer<br/>screens + Live<br/>(src/server/http/http.ts)"]
     Hub["Hub<br/>transcript, cards, screens<br/>(src/server/session/hub.ts)"]
     Agent["Agent + translator<br/>AG-UI chunks<br/>(src/server/agent/agent.ts)"]
     HTTP <--> Hub
     Hub <--> Agent
   end
   SDK["Claude Agent SDK<br/>query()"]
-  App <-->|"/ws (Host + Origin)"| HTTP
+  App <-->|"session port (Klådler)"| Hub
   Frame -->|"screen HTML + files<br/>(screen port, screen cap)"| HTTP
   Agent <--> SDK
 ```
@@ -24,11 +24,11 @@ flowchart LR
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Entry | `src/server/cli/host.ts`, `main.ts`, `args.ts` | Parses flags, loads the token, wires the parts, prints the URL. |
+| Entry | `src/server/cli/host.ts`, `main.ts`, `args.ts` | Parses flags, loads the token, wires the parts and connects Klådler's session port; refuses to run without it. |
 | Session runner | `src/server/session/session-runner.ts` | One Claude Code session at a time: starts the first, and on a switch (fork, new, rewind, resume) stops the old agent, moves the session lock, resets the Hub and starts the next. `nextSession` decides what each kind of switch starts; a generation counter makes a replaced agent's events stale. `main.ts` supplies the agent factory. |
 | Pending work | `src/server/session/pending-work.ts` | What a tab lost, a switch, an interrupt, Back and a stop each do to open cards and waiting screens (`settle`), and which of those screens wait again after a restart (`isRestorable`). |
 | Session store | `src/server/session/session-store.ts` | The `.visual-companion/` layout (folder and log names, `contractFile`), the app-session folder list, and the one jsonl reader: a missing file is empty, a torn line is skipped. |
-| HTTP and WebSocket | `src/server/http/http.ts`, `auth.ts`, `files.ts` | Serves the app and one WebSocket per tab on the app port; screens and screen files on a second, screen-only port. |
+| HTTP | `src/server/http/http.ts`, `auth.ts`, `files.ts` | Screens and screen files on the screen-only port, and Live's port. The page itself is Klådler's; it reaches the Hub over Klådler's session port (`src/server/host-port.ts`). |
 | Hub | `src/server/session/hub.ts`, `src/server/agent/transcript.ts` | The app session: chat transcript, cards, current screen, busy state. Every tab sees the same state. |
 | Cards | `src/server/agent/permissions.ts` | `canUseTool`: approvals, `AskUserQuestion` and the trust prompt, each a promise the browser settles. |
 | Screens | `src/server/screens/show-screen.ts`, `src/server/screens/answer.ts`, `src/server/decisions/decision-log.ts`, `src/server/session/session-files.ts` | The in-process `show_screen` MCP tool. One screen at a time; a new one supersedes the old. `answer.ts` builds one `AnswerContent` (JSON, crops of drawn boxes, pasted images) and hands it to the tool result, or the chat message (`wait:false`, restored); `DecisionLog` is the one writer and reader of `results.jsonl`, `log.jsonl` and `decisions.md` (scopes `run` and `lineage`). `show_screen` and `update_screen` both refuse the generated `contract-`/`compare-` screens (`GENERATED_SCREEN`), whose choices and field names the server owns. |

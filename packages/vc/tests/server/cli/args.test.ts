@@ -7,19 +7,19 @@ import { tempDir } from "../helpers.js";
 const ID = "3f21c524-468e-4cbf-aa17-2f754f1e0709";
 
 describe("server/args.ts vc", () => {
-  it("parses --fork, --brief, --port", () => {
-    expect(parseArgs(["--fork", ID, "--brief", "hi there", "--port=4242"])).toEqual({
+  it("parses --fork and --brief; Klådler picks the ports, so --port is refused", () => {
+    expect(parseArgs(["--fork", ID, "--brief", "hi there"])).toEqual({
       fork: ID,
       continue: false,
       force: false,
       brief: "hi there",
-      port: 4242,
       help: false,
       permissionMode: null,
       returnTo: null,
       backTo: null,
     });
-    expect(parseArgs([])).toMatchObject({ fork: null, brief: null, port: 0 });
+    expect(parseArgs([])).toMatchObject({ fork: null, brief: null });
+    expect(() => parseArgs(["--port=4242"])).toThrow(UsageError);
   });
   it("--return-to takes cli or desktop; without it a desktop-app start returns to the app", () => {
     expect(parseArgs([]).returnTo).toBeNull();
@@ -76,12 +76,10 @@ describe("server/args.ts vc", () => {
     expect(readBrief("plain text")).toBe("plain text");
     expect(() => readBrief("   ")).toThrow(UsageError);
   });
-  it("missing web/dist prints the build command", () => {
+  it("a missing screen runtime build prints the build command", () => {
     const root = tempDir();
     expect(missingBuild(root)).toContain(`npm --prefix ${root} run build`);
-    mkdirSync(join(root, "dist", "web"), { recursive: true });
     mkdirSync(join(root, "dist", "runtime"), { recursive: true });
-    writeFileSync(join(root, "dist", "web", "index.html"), "");
     writeFileSync(join(root, "dist", "runtime", "runtime.js"), "");
     writeFileSync(join(root, "dist", "runtime", "live.js"), "");
     expect(missingBuild(root)).toBeNull();

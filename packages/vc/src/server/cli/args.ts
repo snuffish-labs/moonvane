@@ -14,7 +14,6 @@ export type VcArgs = {
   /** With --continue: resume in place even after Back to CLI. */
   force: boolean;
   brief: string | null;
-  port: number;
   help: boolean;
   permissionMode: VcPermissionMode | null;
   /** `--return-to`: where Back hands the session over; null: detected from how vc was started (returnTargetOf). */
@@ -23,14 +22,13 @@ export type VcArgs = {
   backTo: BackTo | null;
 };
 
-export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--port <n>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
+export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
 
   --fork <id>     Continue a Claude Code session in the browser as a copy; the original is left as it was, and
                   ⟲ Back returns to it with a hand-back note (handback.md) of what was decided.
   --continue      Resume the last vc session of this folder in place. After Back to CLI it forks instead,
                   since the terminal may be using that session; --force resumes it in place anyway.
   --brief <x>     First message to Claude: text, or a path to a file holding it.
-  --port <n>      Port on 127.0.0.1 (default: any free port).
   --permission-mode <mode>
                   ${PERMISSION_MODES.join(" | ")}; default: your settings' defaultMode.
                   "default" asks before every tool your rules don't allow.
@@ -43,7 +41,7 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--
 vc always binds 127.0.0.1; there is no --host.`;
 
 export function parseArgs(argv: string[]): VcArgs {
-  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, port: 0, help: false, permissionMode: null, returnTo: null, backTo: null };
+  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, help: false, permissionMode: null, returnTo: null, backTo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
@@ -63,12 +61,6 @@ export function parseArgs(argv: string[]): VcArgs {
       case "--brief":
         out.brief = take();
         break;
-      case "--port": {
-        const p = Number(take());
-        if (!Number.isInteger(p) || p < 0 || p > 65535) throw new UsageError("--port must be 0-65535");
-        out.port = p;
-        break;
-      }
       case "--permission-mode": {
         const m = take();
         if (!(PERMISSION_MODES as readonly string[]).includes(m)) throw new UsageError(`--permission-mode must be one of: ${PERMISSION_MODES.join(", ")}`);
@@ -138,7 +130,7 @@ export function readBrief(brief: string): string {
 
 /** null when the build is there, else the message `vc` prints before exiting 1. */
 export function missingBuild(root: string): string | null {
-  const needed = [join(root, "dist", "web", "index.html"), join(root, "dist", "runtime", "runtime.js"), join(root, "dist", "runtime", "live.js")];
+  const needed = [join(root, "dist", "runtime", "runtime.js"), join(root, "dist", "runtime", "live.js")];
   if (needed.every((f) => existsSync(f))) return null;
-  return `vc: the web app is not built on this machine.\nBuild it once:\n  npm --prefix ${root} ci\n  npm --prefix ${root} run build`;
+  return `vc: the screen runtime is not built on this machine.\nBuild it once:\n  npm --prefix ${root} ci\n  npm --prefix ${root} run build`;
 }

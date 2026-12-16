@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname, join, normalize, sep } from "node:path";
+import type { Page } from "playwright-core";
+import { MIME_TYPES } from "../../src/server/http/files.js";
+import { connectTab, type TabPort } from "../../src/server/host-port.js";
+import type { Hub } from "../../src/server/session/hub.js";
+
+/** Klådler's page (`npm run build` at the repository root), which shows vc's session view with Klådler's chat and cards. */
+export const PAGE = join(import.meta.dirname, "..", "..", "..", "..", "dist", "renderer");
+
+/**
+ * Serves Klådler's page build on a loopback port of its own, as main serves it on `app://kladler` in the window. The
+ * page's origin is the one vc's AppServer lets frame screens and Live.
+ */
+export async function servePage(dir = PAGE): Promise<{ origin: string; close: () => Promise<void> }> {
+  const server = createServer((req, res) => {
+    const path = new URL(req.url ?? "/", "http://page").pathname;
+    const file = normalize(join(dir, path === "/" ? "index.html" : path));
+    if (!file.startsWith(dir + sep)) return void res.writeHead(404).end();
+    try {
+      const body = readFileSync(file);
+      res.writeHead(200, { "Content-Type": MIME_TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/**
+ * Klådler's preload in a plain browser: `kladler.connect()` hands the page a port whose other end is a tab of the Hub,
+ * as main's session port does (`connectTab`), carried over a Playwright binding instead of Electron's IPC.
+ */
+export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
+  // One tab per connect(): a reload connects again, and the earlier tab closes.
+  let current: { message: (text: string) => void; close: () => void } | null = null;
+  await page.exposeBinding("__kladlerToHub", (_source, text: string) => current?.message(text));
+  await page.exposeBinding("__kladlerConnect", () => {
+    current?.close();
+    let onMessage: (e: { data: unknown }) => void = () => {};
+    let onClose: () => void = () => {};
+    const tab: TabPort = {
+      // A message the Hub sends while the test closes the page has nowhere to go.
+      postMessage: (text) => void page.evaluate(`window.__kladlerPort?.postMessage(${JSON.stringify(text)})`).catch(() => {}),
+      on: ((event: "message" | "close", fn: never) => {
+        if (event === "message") onMessage = fn;
+        else onClose = fn;
+      }) as TabPort["on"],
+      start() {},
+    };
+    connectTab(hub, tab);
+    current = { message: (text) => onMessage({ data: text }), close: () => onClose() };
+  });
+  await page.addInitScript(`window.kladler = {
+    connect() {
+      const channel = new MessageChannel();
+      window.__kladlerPort = channel.port1;
+      channel.port1.onmessage = (e) => window.__kladlerToHub(e.data);
+      window.__kladlerConnect().then(() => window.postMessage({ type: "kladler:session-port", port: channel.port2 }, location.origin, [channel.port2]));
+    },
+  };`);
+}

@@ -14,6 +14,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Page } from "playwright-core";
 import { newSecret } from "../src/server/http/auth.js";
+import { bridgeSession, servePage } from "../tests/e2e/page.js";
 import { AppServer } from "../src/server/http/http.js";
 import { Hub, type HubOptions } from "../src/server/session/hub.js";
 import type { DecisionRecord } from "../src/server/decisions/records.js";
@@ -1320,13 +1321,15 @@ async function main(): Promise<void> {
       const files = new SessionFiles(scratch, stage.name);
       let server: AppServer | null = null;
       const hub = new Hub({ files, context: { cwd: "~/projects/shop-web", forkOf: null, sessionId: null }, screenUrl: (id) => server!.screenUrl(id), frameCss: () => server!.frameCss(), ...stage.hub?.() });
-      server = new AppServer({ hub, screenCap: newSecret(), webDist: join(root, "dist", "web"), runtimeDist: join(root, "dist", "runtime") });
-      await server.listen(0);
+      const site = await servePage();
+      server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin: site.origin });
+      await server.listen();
       // A started session: until auth is "subscription" the connecting overlay covers the page.
       hub.setAuth("subscription");
       await stage.setup(hub, server);
       const page = await browser.newPage({ viewport: stage.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-      await page.goto(server.url + (stage.query ?? ""));
+      await bridgeSession(page, hub);
+      await page.goto(`${site.origin}/${stage.query ?? ""}`);
       await page.waitForLoadState("networkidle");
       await page.waitForTimeout(800);
       if (stage.after) {
@@ -1339,6 +1342,7 @@ async function main(): Promise<void> {
       await page.close();
       hub.stop();
       await server.close();
+      await site.close();
       appServer?.closeAllConnections();
       appServer?.close();
       appServer = null;

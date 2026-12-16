@@ -62,7 +62,8 @@ jobs:
           cd "$home/project"
           (HOME=$home ELECTRON_RUN_AS_NODE=1 "$exe" "$vc" > "$home/out" 2>&1 &) ; sleep 20
           cat "$home/out"
-          grep -q '^Visual Companion: http://127.0.0.1:' "$home/out"
+          # Outside Klådler the host refuses to start; reaching that line proves its packaged dependencies load.
+          grep -q 'runs only inside Klådler' "$home/out"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
