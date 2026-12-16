@@ -340,7 +340,7 @@ describe("runPlan", () => {
         picked.push(folder);
         return pick;
       },
-      home: cwd,
+      folder: (path: string) => path,
     };
     return { cwd, plans, deps, started, picked };
   };
