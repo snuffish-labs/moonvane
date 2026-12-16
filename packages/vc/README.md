@@ -11,11 +11,7 @@ A browser app on the Claude Agent SDK. Chat on the left; screens, questions with
 
 ## Install (once per machine)
 
-```bash
-./install.sh
-```
-
-It runs `npm ci` and `npm run build`, then links `~/.local/bin/vc`. Builds are not committed: `node_modules` and `dist` are git-ignored, so each machine builds its own.
+vc is a feature of Klådler and has no launcher of its own. At the repository root, run `npm run vc:install` once and `npm run vc:build`, then `npm start -- --dir <folder>`; arguments after a second `--` go to vc (`--continue`, `--fork <id>`, …). Builds are not committed: `node_modules` and `dist` are git-ignored, so each machine builds its own.
 
 Auth uses your Claude subscription. Run `claude setup-token` and save the token in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "…"}}`, mode 0600. `vc` reads it from there, because Claude Code never passes that variable to the commands it runs. `vc` refuses to start if Claude Code would bill an API key instead.
 
@@ -27,7 +23,6 @@ vc                                  # new session in the current folder (asks be
 vc --fork "$CLAUDE_CODE_SESSION_ID" # continue the session you are in as a copy; Back returns to it
 vc --continue                       # resume the last vc session of this folder, in place
 vc --brief "Show me 3 header styles"
-vc --no-open --port 4321
 ```
 
 `vc --fork` continues a session in the browser as a copy and leaves the original's transcript alone. **⟲ Back** returns to the original: it writes `handback.md` (the copy's id, the picks, each build contract's state, Claude's last reply) in the vc session folder and prints one line naming it, which reaches the launching session when vc runs as its background job. `--back-to copy` hands over the copy instead, and the original is then the older one. `vc --continue` picks up the last vc session of the current folder in place (the same session id, its trust answer and its screens); when vc stops it prints that command. After **⟲ Back to CLI** the terminal may be using the session, so `--continue` forks it instead; add `--force` to resume in place once the terminal is closed. **⟲ Back to CLI** denies anything still waiting, stops the turn and shows the `claude --resume` command for the session it returns to.
@@ -42,7 +37,7 @@ While Claude's subagents run, a bar above the message box shows them; **View ›
 
 **Compare** (`compare_screen`) needs Chrome or Chromium on the machine: vc looks at `VC_CHROME`, then `CHROME`, then the usual install paths (macOS `/Applications/Google Chrome.app`, Linux `/usr/bin/google-chrome`, `/usr/bin/chromium`, …). Without one, only that tool fails, with a message naming `VC_CHROME`. It screenshots only `http(s)` URLs on `localhost`, `127.0.0.1` or `[::1]`, never vc's own ports, and asks once per origin before the first shot.
 
-The server binds `127.0.0.1` only and prints its URL; it needs no key. Screens and mockups are saved under `~/.cache/agent-artifacts/<repo>/.visual-companion/<app-session>/`. Set `VC_BROWSER=brave` to pick the browser, `VC_ARTIFACT_DIR` to move the artifacts and `VC_CLAUDE` to pick the `claude` binary.
+The server binds `127.0.0.1` only and prints its URL; it needs no key. Screens and mockups are saved under `~/.cache/agent-artifacts/<repo>/.visual-companion/<app-session>/`. Set `VC_ARTIFACT_DIR` to move the artifacts and `VC_CLAUDE` to pick the `claude` binary.
 
 ## Develop
 
@@ -54,6 +49,5 @@ npm run test:e2e    # after a build: the real server and web app in headless Chr
 npm run docs:screenshots   # regenerates docs/images from canned data; set CHROME to your browser binary, ONLY=mix,draw for some
 ```
 
-While working on vc itself, run `vc --dev` after one `npm run build`. On save it rebuilds the app (`src/web`), the screen runtime and the Live pane's runtime (`src/runtime/index.ts`, `src/runtime/live.ts`), and reloads the open pages once `dist/web` or `dist/runtime` changes, so the session and its screens carry on. Changes under `src/server/` still need a vc restart.
 
 `src/server/` is the Node app (HTTP, WebSocket, SDK session, `agent/prompt.md`), `src/web/` the React client, `src/runtime/` the screen runtime that runs inside each screen frame (served from its own port), and `src/shared/` the wire contracts shared between them.

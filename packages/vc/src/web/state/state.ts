@@ -270,9 +270,6 @@ function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
       return { ...s, error: a.message, previewRequest: s.previewRequest && !s.previewRequest.error ? { ...s.previewRequest, error: a.message } : s.previewRequest };
     case "preview-requested":
       return { ...s, previewRequest: { sessionId: a.sessionId, error: null } };
-    case "dev-reload":
-      // The connection reloads the page before this arrives here; nothing to keep.
-      return s;
     case "diff-requested":
       return { ...s, diffs: { ...s.diffs, [diffKey(a.before, a.after)]: { loading: true } } };
     case "screen-diff":

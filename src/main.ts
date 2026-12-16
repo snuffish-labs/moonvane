@@ -1,4 +1,4 @@
-// Klådler: an Electron window around vc. The main process runs vc's session (`vc --no-open`) in a utilityProcess in a
+// Klådler: an Electron window around vc. The main process runs vc's session in a utilityProcess in a
 // project folder, serves vc's page itself, and follows its cards over the process's port so that they reach the user as
 // notifications while the window is hidden, minimised or behind another app.
 
@@ -36,7 +36,6 @@ import {
   projectFolder,
   shouldNotify,
   staysInWindow,
-  vcArgs,
   vcHost,
 } from "./shell.js";
 
@@ -106,7 +105,7 @@ function vcPassThrough(argv: string[]): string[] {
  */
 function startVc(host: string, cwd: string, extra: string[]): Promise<void> {
   if (!existsSync(host)) return Promise.reject(new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`));
-  const child = utilityProcess.fork(host, vcArgs(extra), {
+  const child = utilityProcess.fork(host, extra, {
     cwd,
     stdio: "pipe",
     serviceName: "vc session",

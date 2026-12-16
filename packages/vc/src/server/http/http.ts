@@ -20,8 +20,6 @@ export type AppServerOptions = {
   screenCap: string;
   webDist: string;
   runtimeDist: string;
-  /** `vc --dev`: read the screen runtime fresh for every screen instead of once. */
-  dev?: boolean;
   /** Run by Klådler (plan 0d4a): its window's page origin may frame screens and Live, and Live lets in `liveKey`. */
   kladler?: { pageOrigin: string; liveKey: string };
 };
@@ -63,7 +61,7 @@ export class AppServer {
   constructor(private opts: AppServerOptions) {
     this.live = new LiveProxy({
       runtimeJs: () => {
-        if (this.liveJs === null || this.opts.dev) this.liveJs = readFileSync(join(this.opts.runtimeDist, "live.js"), "utf8");
+        if (this.liveJs === null) this.liveJs = readFileSync(join(this.opts.runtimeDist, "live.js"), "utf8");
         return this.liveJs;
       },
       appOrigins: () => this.appOrigins,
@@ -145,17 +143,11 @@ export class AppServer {
   }
 
   private loadRuntime(): { css: string; js: string } {
-    if (!this.runtime || this.opts.dev) {
+    if (!this.runtime) {
       const dir = this.opts.runtimeDist;
       this.runtime = { css: readFileSync(join(dir, "frame.css"), "utf8"), js: readFileSync(join(dir, "runtime.js"), "utf8") };
     }
     return this.runtime;
-  }
-
-  /** `vc --dev`: tells every open page that dist/web or dist/runtime changed, so it reloads with the new build. */
-  reloadClients(): void {
-    const msg = JSON.stringify({ type: "dev-reload" });
-    for (const ws of this.wss.clients) ws.send(msg);
   }
 
   private onSocket(ws: WebSocket): void {

@@ -24,7 +24,7 @@ flowchart LR
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Entry | `bin/vc`, `src/server/cli/main.ts`, `args.ts` | Parses flags, loads the token, wires the parts, prints the URL. |
+| Entry | `src/server/cli/host.ts`, `main.ts`, `args.ts` | Parses flags, loads the token, wires the parts, prints the URL. |
 | Session runner | `src/server/session/session-runner.ts` | One Claude Code session at a time: starts the first, and on a switch (fork, new, rewind, resume) stops the old agent, moves the session lock, resets the Hub and starts the next. `nextSession` decides what each kind of switch starts; a generation counter makes a replaced agent's events stale. `main.ts` supplies the agent factory. |
 | Pending work | `src/server/session/pending-work.ts` | What a tab lost, a switch, an interrupt, Back and a stop each do to open cards and waiting screens (`settle`), and which of those screens wait again after a restart (`isRestorable`). |
 | Session store | `src/server/session/session-store.ts` | The `.visual-companion/` layout (folder and log names, `contractFile`), the app-session folder list, and the one jsonl reader: a missing file is empty, a torn line is skipped. |

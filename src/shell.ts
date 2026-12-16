@@ -29,11 +29,6 @@ export function projectFolder(dir: string, base: string): string {
   return path;
 }
 
-/** vc's arguments: the window replaces the browser, so always `--no-open`, then the user's own (`--continue`, …). */
-export function vcArgs(extra: readonly string[] = []): string[] {
-  return ["--no-open", ...extra.filter((a) => a !== "--no-open")];
-}
-
 /** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;
