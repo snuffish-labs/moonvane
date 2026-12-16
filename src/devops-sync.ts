@@ -52,10 +52,27 @@ export class DevOpsSync {
   /** Forks the process; it syncs as soon as it is ready. Starting it again does nothing. */
   start(): void {
     if (this.child) return;
-    const child = this.fork();
+    let child: SyncChild;
+    try {
+      child = this.fork();
+    } catch (err) {
+      // Not built, or no process to be had: said once, not tried again until the next start.
+      this.events.failed(err instanceof Error ? err.message : String(err));
+      return;
+    }
     this.child = child;
     child.on("message", (data) => {
-      const reply = syncReplyOf(data);
+      // A process that was stopped may still answer; its pulls belong to no one now.
+      if (this.child !== child) return;
+      let reply: SyncReply;
+      try {
+        reply = syncReplyOf(data);
+      } catch (err) {
+        // Ours, so this is a bug: said, and the process starts again from its exit.
+        this.events.failed(err instanceof Error ? err.message : String(err));
+        child.kill();
+        return;
+      }
       if (reply.type === "ready") void this.sync();
       else {
         this.asking = false;

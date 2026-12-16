@@ -97,6 +97,34 @@ describe("the Azure DevOps sync", () => {
     expect(children).toHaveLength(1);
     expect(failed).toEqual([]);
   });
+
+  it("says why the process can't start, without throwing", () => {
+    const failed: string[] = [];
+    const s = new DevOpsSync(
+      () => {
+        throw new Error("The Azure DevOps sync is not built");
+      },
+      async () => req,
+      { synced: () => undefined, failed: (e) => failed.push(e) },
+    );
+    expect(() => s.start()).not.toThrow();
+    expect(failed).toEqual(["The Azure DevOps sync is not built"]);
+    expect(s.running).toBe(false);
+  });
+
+  it("drops a late answer from a stopped process, and ends one that sends nonsense", async () => {
+    const { s, children, synced, failed } = sync();
+    s.start();
+    const first = children[0] as FakeChild;
+    s.stop();
+    first.reply({ type: "synced", pulls: [], failures: [] });
+    expect(synced).toEqual([]);
+    s.start();
+    const second = children[1] as FakeChild;
+    second.reply({ type: "what" });
+    expect(failed[0]).toMatch(/sync sent/);
+    expect(second.killed).toBe(true);
+  });
 });
 
 it("takes only the sync process's own replies", () => {

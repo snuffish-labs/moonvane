@@ -115,7 +115,11 @@ const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
 /** One GET to Azure DevOps, as JSON. It answers a refused sign-in with a sign-in page, not a 401, so that is checked. */
 async function getJson(url: string, auth: string, get: typeof fetch): Promise<Record<string, unknown>> {
-  const res = await get(url, { headers: { Authorization: auth, Accept: "application/json" } });
+  // Main waits on this before each sync, so a stalled connection must end.
+  const res = await get(url, {
+    headers: { Authorization: auth, Accept: "application/json" },
+    signal: AbortSignal.timeout(60_000),
+  });
   const json = res.headers.get("content-type")?.includes("application/json");
   if (res.status === 401 || res.status === 203 || (res.ok && !json)) {
     throw new Error(

@@ -4,6 +4,7 @@
 import type { Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
 
 const API = "api-version=7.1";
+const TIMEOUT_MS = 60_000;
 const VOTES: readonly Vote[] = [10, 5, 0, -5, -10];
 
 type Json = Record<string, unknown>;
@@ -15,7 +16,11 @@ const text = (v: unknown, what: string): string => {
 };
 
 async function list(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
-  const res = await get(url, { headers: { Authorization: auth, Accept: "application/json" } });
+  // A stalled request would hold up every later sync, since main waits for each answer.
+  const res = await get(url, {
+    headers: { Authorization: auth, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
   // A refused sign-in comes back as a sign-in page with 203, not a 401.
   if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
   if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
