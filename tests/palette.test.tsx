@@ -16,7 +16,7 @@ const approval: Card = { id: "c1", kind: "approval", tool: "Bash", detail: "npm 
 function context(over: Partial<PaletteContext> = {}): PaletteContext {
   return {
     mac: true,
-    queue: [{ sessionId: "2", card: approval }],
+    queue: [{ sessionId: "2", since: 0, card: approval }],
     sessions: [
       { id: "1", name: "kladler", ring: "idle", status: "Idle", age: "now", path: "~/Projects/kladler" },
       { id: "2", name: "dotfiles", ring: "waiting", status: "Approval", age: "2m", path: "~/dotfiles" },
@@ -141,7 +141,7 @@ describe("the palette", () => {
   it("runs what the items stand for", () => {
     const c = context();
     for (const item of paletteItems(c)) item.run();
-    expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", card: approval });
+    expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", since: 0, card: approval });
     expect(vi.mocked(c.select).mock.calls).toEqual([["1"], ["2"], [NEEDS_YOU], [HISTORY]]);
     for (const f of [c.newSession, c.next, c.review, c.shortcuts]) expect(f).toHaveBeenCalledOnce();
     // Open Settings asks for no search; each Settings row asks for its own.

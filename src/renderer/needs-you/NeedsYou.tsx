@@ -7,6 +7,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import { typing } from "../keys.js";
+import { ageOf } from "../window/sessions.js";
 
 /** A card's one line when it is folded: what it asks. */
 export function summaryOf(card: Card): string {
@@ -88,6 +89,8 @@ interface NeedsYouProps {
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
+  /** The window's clock, for how long each card has waited. */
+  now: number;
   /** A sheet is open over the view: its keys are the sheet's. */
   covered?: boolean;
   /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
@@ -110,7 +113,21 @@ function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, w
  * (U), before it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
-  const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false, filter, onFilter } = props;
+  const {
+    queue,
+    sending,
+    said,
+    open,
+    onOpen,
+    answer,
+    undo,
+    sessionName,
+    now,
+    covered = false,
+    filter,
+    onFilter,
+  } = props;
+  const waited = (item: Waiting) => ageOf(Math.max(0, now - item.since));
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
@@ -194,6 +211,7 @@ export function NeedsYou(props: NeedsYouProps) {
               <span className="kd-needs-kind">
                 {KIND[item.card.kind]} · {sessionName(item.sessionId)}
               </span>
+              <span className="kd-needs-age">{waited(item)}</span>
             </p>
             <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
             {shown.length > 1 && (
@@ -209,7 +227,9 @@ export function NeedsYou(props: NeedsYouProps) {
             <StatusRing state="waiting" size={12} />
             <span className="kd-needs-kind">{KIND[item.card.kind]}</span>
             <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
-            <span className="kd-needs-row-session">{sessionName(item.sessionId)}</span>
+            <span className="kd-needs-row-session">
+              {sessionName(item.sessionId)} · {waited(item)}
+            </span>
           </button>
         ),
       )}

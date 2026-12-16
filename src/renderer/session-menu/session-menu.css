@@ -6,12 +6,13 @@
   border: 0;
   border-radius: var(--radius-1);
   background: transparent;
-  color: var(--fg-2);
+  color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   cursor: pointer;
 }
 .kd-session-menu-trigger:hover {
   background: var(--surface-high);
+  color: var(--fg-2);
 }
 .kd-session-menu-trigger:focus-visible {
   outline: var(--focus-width) solid var(--focus);
