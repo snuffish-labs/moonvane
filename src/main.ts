@@ -283,10 +283,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
         describeFrom(all, id, child);
+        turnsFrom.set(id, child);
         child.on("message", (data) => {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
-          if (msg?.type === "turn" || msg?.type === "idle") followTurn(id, msg.type === "turn");
+          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+            followTurn(id, msg.type === "turn");
           if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
           // The popover reads the same file, so a failure here shows there.
           if (msg?.type === "spent")
@@ -305,6 +308,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const s of list) void reviews.track(s.id, s.cwd);
         // A stopped session is no longer at work, whatever its last message said.
         for (const id of working) if (!list.some((s) => s.id === id && s.state === "running")) working.delete(id);
+        for (const id of turnsFrom.keys()) if (!list.some((s) => s.id === id)) turnsFrom.delete(id);
         applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
@@ -427,11 +431,7 @@ function createWindow(url: string): BrowserWindow {
     panel?.destroy();
   });
   // Showing the window answers nothing; the user answers in the card there.
-  w.on("focus", () => {
-    clearNotices();
-    doneUnseen = false;
-    applyDock();
-  });
+  w.on("focus", () => clearNotices());
   void w.loadURL(url);
   return w;
 }
@@ -466,6 +466,8 @@ let tray: Tray | null = null;
  */
 /** Sessions in a turn, and whether one finished while the window was out of sight. */
 const working = new Set<string>();
+/** Each session's newest process: only it speaks for the session's turn. */
+const turnsFrom = new Map<string, SessionProcess>();
 let doneUnseen = false;
 let dockShown = "";
 
@@ -482,7 +484,8 @@ function applyDock(): void {
 function followTurn(id: string, started: boolean): void {
   if (started) working.add(id);
   // Green until the window is looked at; a turn that ends in front of the user needs no signal.
-  else if (working.delete(id) && !win?.isFocused()) doneUnseen = true;
+  // Any of Klådler's windows counts: Settings and the answer panel are in front of the user too.
+  else if (working.delete(id) && !BrowserWindow.getFocusedWindow()) doneUnseen = true;
   applyDock();
 }
 
@@ -999,6 +1002,11 @@ app.on("before-quit", (e) => {
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+});
+// A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
+app.on("browser-window-focus", () => {
+  doneUnseen = false;
+  applyDock();
 });
 app.on("activate", () => showWindow());
 app.on("will-quit", () => globalShortcut.unregisterAll());
