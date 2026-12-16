@@ -2,7 +2,8 @@
 // window's session (0d4c1), which it shows with vc's session view, with Klådler's own chat column in vc's chat slot
 // (0d4c2c2).
 
-import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { CardAnswer } from "@kladler/core/protocol";
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { createSession, mountSessionView, type Session, type SessionState } from "visual-companion/session-view";
 import "../ui/fonts.js";
@@ -11,12 +12,16 @@ import "../ui/spark.css";
 import "../ui/components.css";
 import "./chat/chat.css";
 import "./window/window.css";
+import "./needs-you/needs-you.css";
+import type { Waiting } from "../needs-you.js";
+import { needsYou } from "./bridge.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
+import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { ageOf, folderName, shortPath, statusOf } from "./window/sessions.js";
-import { type SessionEntry, Window } from "./window/Window.js";
+import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
-/** The one session until the session manager (step 2a) starts more. */
-const SESSION_ID = "session";
+/** The one session until the session manager (step 2a) starts more: main calls the launch session "1". */
+const SESSION_ID = "1";
 /** Ages are in whole minutes, so the row redraws twice a minute. */
 const TICK_MS = 30_000;
 const mac = navigator.userAgent.includes("Macintosh");
@@ -43,17 +48,36 @@ function footerState(state: SessionState): string {
   return state.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
+/** Every session's open cards, as main's Needs you queue has them. */
+function useQueue(): readonly Waiting[] {
+  const [queue, setQueue] = useState<readonly Waiting[]>([]);
+  useEffect(() => needsYou().onQueue(setQueue), []);
+  return queue;
+}
+
 function App({ session, showStage }: { session: Session; showStage: (host: HTMLElement) => void }) {
   const { state } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [selected, setSelected] = useState<string | null>(SESSION_ID);
+  const queue = useQueue();
+  const [openCard, setOpenCard] = useState<string | null>(null);
+  const next = useCallback(() => {
+    void needsYou()
+      .next(openCard ?? undefined)
+      .then((to) => {
+        if (!to) return;
+        setOpenCard(to.cardId);
+        setSelected(NEEDS_YOU);
+      });
+  }, [openCard]);
   const { ring, status } = statusOf(state);
   const since = useSince(status);
   const now = useNow();
   const cwd = state.context?.cwd ?? "";
+  const name = cwd ? folderName(cwd) : "Starting…";
   const sessions: SessionEntry[] = [
     {
       id: SESSION_ID,
-      name: cwd ? folderName(cwd) : "Starting…",
+      name,
       ring,
       status,
       age: ageOf(Math.max(0, now - since)),
@@ -68,11 +92,25 @@ function App({ session, showStage }: { session: Session; showStage: (host: HTMLE
     <Window
       mac={mac}
       sessions={sessions}
+      waiting={queue.length}
       selected={selected}
       onSelect={setSelected}
+      onNext={next}
       footer={[footerState(state), "1 session"]}
     >
-      <div ref={host} className="kd-window-stage" />
+      {selected === NEEDS_YOU && (
+        <NeedsYou
+          queue={queue}
+          open={openCard}
+          onOpen={setOpenCard}
+          answer={(item, a: CardAnswer) =>
+            needsYou().answer(item.sessionId, { type: "answer", id: item.card.id, answer: a })
+          }
+          sessionName={(id) => (id === SESSION_ID ? name : `Session ${id}`)}
+        />
+      )}
+      {/* The session's view stays mounted behind Needs you, so its chat and screens keep their state. */}
+      <div ref={host} className="kd-window-stage" hidden={selected === NEEDS_YOU} />
     </Window>
   );
 }

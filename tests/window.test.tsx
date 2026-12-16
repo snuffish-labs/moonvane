@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, shortPath, statusOf } from "../src/renderer/window/sessions.js";
-import { type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { NEEDS_YOU, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -26,10 +26,18 @@ const entry = (id: string, name: string): SessionEntry => ({
   path: `~/Projects/${name}`,
 });
 
-function win(mac: boolean, sessions: SessionEntry[]) {
+function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn()) {
   const onSelect = vi.fn();
   render(
-    <Window mac={mac} sessions={sessions} selected="a" onSelect={onSelect} footer={["Ready", "2 sessions"]}>
+    <Window
+      mac={mac}
+      sessions={sessions}
+      waiting={2}
+      onNext={onNext}
+      selected="a"
+      onSelect={onSelect}
+      footer={["Ready", "2 sessions"]}
+    >
       <p>stage</p>
     </Window>,
   );
@@ -41,10 +49,11 @@ describe("the window", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     const rows = screen.getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
+      "Needs you2⌘0",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
     ]);
-    expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[1]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
   });
@@ -63,7 +72,17 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(screen.getAllByRole("button")[1]?.textContent).toBe("dotfilesCtrl2Idle · now~/Projects/dotfiles");
+    expect(screen.getAllByRole("button")[2]?.textContent).toBe("dotfilesCtrl2Idle · now~/Projects/dotfiles");
+  });
+
+  it("opens Needs you with ⌘0 and its entry, and asks for the next card with ⌘J", () => {
+    const onNext = vi.fn();
+    const onSelect = win(true, [entry("a", "kladler")], onNext);
+    fireEvent.keyDown(window, { key: "0", metaKey: true });
+    fireEvent.click(screen.getByText("Needs you"));
+    fireEvent.keyDown(window, { key: "j", metaKey: true });
+    expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 
   it("selects a session by clicking its row", () => {
