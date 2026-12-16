@@ -140,6 +140,7 @@ const changes: FileDiff[] = [
     binary: false,
     added: 2,
     removed: 1,
+    blob: "gallery0",
     hunks: [
       {
         oldStart: 11,
@@ -163,6 +164,7 @@ const changes: FileDiff[] = [
     binary: false,
     added: 1,
     removed: 0,
+    blob: "gallery1",
     hunks: [
       {
         oldStart: 0,
@@ -174,7 +176,7 @@ const changes: FileDiff[] = [
       },
     ],
   },
-  { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, hunks: [] },
+  { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, blob: "gallery2", hunks: [] },
 ];
 
 function GalleryComposer({ start }: { start: string }) {

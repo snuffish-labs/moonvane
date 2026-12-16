@@ -37,10 +37,18 @@ type Spot = { path: string; line: number; removed: boolean };
 const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.removed === b.removed;
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** Each file marked viewed, with its blob then: a file Claude edits again gets a new blob and comes back. */
+type Viewed = ReadonlyMap<string, string | null>;
+// Kept per session while the page lives, so switching sessions or tabs, which remounts the view, keeps it.
+const viewedBySession = new Map<string, Viewed>();
+const NONE: Viewed = new Map();
+const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
+const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
+
 export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
   const [scope, setScope] = useState<ReviewScope>("review");
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
-  const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set());
+  const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
   const [drafts, setDrafts] = useState<DraftComment[]>([]);
   const [writing, setWriting] = useState<Spot | null>(null);
   // Bumped after a review is sent, so Since my review reads again from the new point.
@@ -48,9 +56,8 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
   const [sendError, setSendError] = useState<string | null>(null);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the reset runs because the session changed.
   useEffect(() => {
-    setViewed(new Set());
+    setViewedNow(viewedBySession.get(sessionId) ?? NONE);
     setDrafts([]);
     setWriting(null);
   }, [sessionId]);
@@ -68,12 +75,13 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
     };
   }, [diff, sessionId, scope, round]);
 
-  const toggle = (path: string) =>
-    setViewed((was) => {
-      const next = new Set(was);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
+  const toggle = (f: FileDiff) => {
+    const next = new Map(viewed);
+    if (isViewed(viewed, f)) next.delete(f.path);
+    else next.set(f.path, f.blob);
+    viewedBySession.set(sessionId, next);
+    setViewedNow(next);
+  };
 
   const finish = (verdict: Verdict) => {
     if (verdict === "changes" && drafts.length === 0) return;
@@ -95,7 +103,7 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
   };
 
   const files = loaded.state === "ready" ? loaded.files : [];
-  const seen = files.filter((f) => viewed.has(f.path)).length;
+  const seen = files.filter((f) => isViewed(viewed, f)).length;
   return (
     <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
       <header className="kd-review-bar">
@@ -136,9 +144,9 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
                 name={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
                 adds={f.added}
                 dels={f.removed}
-                viewed={viewed.has(f.path)}
-                changed={false}
-                onToggleViewed={() => toggle(f.path)}
+                viewed={isViewed(viewed, f)}
+                changed={isChanged(viewed, f)}
+                onToggleViewed={() => toggle(f)}
               />
             ))}
           </nav>
@@ -148,7 +156,7 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
               <FileDiffView
                 key={f.path}
                 file={f}
-                folded={viewed.has(f.path)}
+                folded={isViewed(viewed, f)}
                 drafts={drafts.filter((d) => d.path === f.path)}
                 writing={writing?.path === f.path ? writing : null}
                 onWrite={setWriting}

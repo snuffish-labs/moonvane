@@ -36,6 +36,11 @@ export type FileDiff = {
   binary: boolean;
   added: number;
   removed: number;
+  /**
+   * The file's git blob id now: the Review tab keeps "viewed" per file and blob, so an edit after viewing shows.
+   * Null when git prints no index line (a rename or mode change with the same content).
+   */
+  blob: string | null;
   hunks: Hunk[];
 };
 
@@ -91,7 +96,9 @@ async function copyIndex(from: string, to: string): Promise<void> {
 export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> {
   if (base.startsWith("-")) throw new Error(`Not a git revision: ${base}`);
   const now = await snapshot(cwd);
-  return parseDiff(await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--find-renames", base, now, "--"]));
+  return parseDiff(
+    await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", base, now, "--"]),
+  );
 }
 
 /**
@@ -136,6 +143,7 @@ function parseFile([header = "", ...rest]: string[]): FileDiff {
     binary: false,
     added: 0,
     removed: 0,
+    blob: null,
     hunks: [],
   };
   let hunk: Hunk | undefined;
@@ -186,6 +194,7 @@ function readMeta(file: FileDiff, line: string): void {
     file.oldPath = unquote(line.slice("rename from ".length));
   } else if (line.startsWith("rename to ")) file.path = unquote(line.slice("rename to ".length));
   else if (line.startsWith("Binary files ")) file.binary = true;
+  else if (line.startsWith("index ")) file.blob = line.slice(line.indexOf("..") + 2).split(" ")[0] ?? null;
 }
 
 // `a/<path> b/<path>`, quoted when the path has quotes or control characters. Only renames have two different
