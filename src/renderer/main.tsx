@@ -187,6 +187,10 @@ function App({ views }: { views: SessionViews }) {
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
+  // ⌥⌘J from another app is ⌘J here; the listener reads the latest `next` without subscribing again.
+  const jump = useRef(next);
+  jump.current = next;
+  useEffect(() => bridge().needsYou.onJump(() => jump.current()), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.

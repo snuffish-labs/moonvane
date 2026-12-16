@@ -17,6 +17,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
@@ -114,6 +115,9 @@ const NEEDS_YOU_ANSWER = "needs-you:answer";
 const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
+const NEEDS_YOU_JUMP = "needs-you:jump";
+/** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
+const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
 
@@ -344,6 +348,16 @@ function showWindow(): void {
   win.focus();
 }
 
+/** Registers ⌥⌘J for the whole system; another app may hold it already, and the log says so. */
+function registerJump(): void {
+  const jump = () => {
+    showWindow();
+    win?.webContents.send(NEEDS_YOU_JUMP);
+  };
+  if (!globalShortcut.register(JUMP_KEY, jump))
+    log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
+}
+
 function clearNotices(): void {
   for (const n of notices.values()) n.close();
   notices.clear();
@@ -560,6 +574,7 @@ app.on("before-quit", (e) => {
 });
 
 app.on("activate", () => showWindow());
+app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
 
 /** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
@@ -793,6 +808,7 @@ app.whenReady().then(async () => {
     serveReview(PAGE_URL);
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
+    registerJump();
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

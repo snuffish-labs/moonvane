@@ -23,6 +23,8 @@ export type NeedsYouBridge = {
   hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
+  /** Calls `fn` on each ⌥⌘J from any app, once main has brought the window forward; returns its unsubscribe. */
+  onJump(fn: () => void): () => void;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
 };
