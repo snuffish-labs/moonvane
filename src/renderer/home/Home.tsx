@@ -128,32 +128,36 @@ export function Home(props: HomeProps) {
               <FolderIcon />
               {folder ? folderName(folder) : "Choose folder…"}
             </Button>
-            <select
-              className="kd-home-pick"
-              aria-label="Mode"
-              title="Default mode starts in your Claude Code settings' mode."
-              value={mode ?? ""}
-              onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
-            >
-              <option value="">Default mode</option>
-              {HOME_MODES.map((m) => (
-                <option key={m.value} value={m.value} title={m.note}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <select
-              className="kd-home-pick"
-              aria-label="Model"
-              value={model ?? ""}
-              onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-            >
-              {MODELS.map((m) => (
-                <option key={m.label} value={m.value ?? ""}>
-                  {m.value === null ? (defaultModel ?? m.label) : m.label}
-                </option>
-              ))}
-            </select>
+            <span className="kd-select">
+              <select
+                className="kd-home-pick"
+                aria-label="Mode"
+                title="Default mode starts in your Claude Code settings' mode."
+                value={mode ?? ""}
+                onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
+              >
+                <option value="">Default mode</option>
+                {HOME_MODES.map((m) => (
+                  <option key={m.value} value={m.value} title={m.note}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+            <span className="kd-select">
+              <select
+                className="kd-home-pick"
+                aria-label="Model"
+                value={model ?? ""}
+                onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+              >
+                {MODELS.map((m) => (
+                  <option key={m.label} value={m.value ?? ""}>
+                    {m.value === null ? (defaultModel ?? m.label) : m.label}
+                  </option>
+                ))}
+              </select>
+            </span>
             <span className="kd-home-gap" />
             <Button variant="primary" kbd={`${mod}↵`} disabled={!ready} onClick={() => void start()}>
               Start

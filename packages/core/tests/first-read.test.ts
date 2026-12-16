@@ -63,7 +63,22 @@ describe("Claude's first read", () => {
         { path: "README.md", why: "" },
       ],
       comments: [],
+      signals: null,
     });
+  });
+
+  it("hands back the preview's tags, and none when one is missing or not a count", async () => {
+    const read = async (extra: Record<string, unknown>) => {
+      const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], ...extra } })]);
+      return (await firstRead(ask, cfg(query))).signals;
+    };
+    expect(await read({ minutes: 25, likelyBugs: 1, testsAdded: true })).toEqual({
+      minutes: 25,
+      likelyBugs: 1,
+      testsAdded: true,
+    });
+    expect(await read({ minutes: 25, likelyBugs: -1, testsAdded: true })).toBeNull();
+    expect(await read({ minutes: 25, testsAdded: false })).toBeNull();
   });
 
   it("keeps suggested comments on lines of files the PR keeps, and drops the rest", async () => {

@@ -45,7 +45,7 @@
   outline-offset: 0;
 }
 .kd-home-message {
-  min-height: calc(3 * var(--control-md));
+  min-height: calc(4 * var(--control-md));
   max-height: var(--composer-h);
   padding: var(--space-3) var(--space-4);
   border: 0;

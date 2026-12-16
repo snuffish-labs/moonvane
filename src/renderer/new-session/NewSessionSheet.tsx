@@ -175,17 +175,19 @@ export function NewSessionSheet({ open, recent, defaultModel, pickFolder, onStar
             </div>
             <label className="kd-sheet-field">
               <span className="kd-new-caps">Model</span>
-              <select
-                className="kd-new-model"
-                value={model ?? ""}
-                onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-              >
-                {MODELS.map((m) => (
-                  <option key={m.label} value={m.value ?? ""}>
-                    {m.value === null ? (defaultModel ?? m.label) : m.label}
-                  </option>
-                ))}
-              </select>
+              <span className="kd-select">
+                <select
+                  className="kd-new-model"
+                  value={model ?? ""}
+                  onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+                >
+                  {MODELS.map((m) => (
+                    <option key={m.label} value={m.value ?? ""}>
+                      {m.value === null ? (defaultModel ?? m.label) : m.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </label>
           </div>
           {error && (

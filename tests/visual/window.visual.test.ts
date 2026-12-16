@@ -85,7 +85,7 @@ describe.each([
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" } };
+    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
     await page.addInitScript(installBridge, data);
     const issues: string[] = [];
     for (const view of VIEWS) {

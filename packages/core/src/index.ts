@@ -34,8 +34,10 @@ export type {
   FirstReadAsk,
   FirstReadReply,
   FirstReadRequest,
+  ReadSignals,
   SuggestedComment,
 } from "./first-read.js";
+export { signalsOf } from "./first-read.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
 export {
   findInTranscript,
