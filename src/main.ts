@@ -75,6 +75,7 @@ import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
+  otherTheme,
   readSettings,
   type Settings,
   themeSource,
@@ -168,6 +169,8 @@ const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
+/** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
+const THEME_TOGGLE = "theme:toggle";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -854,6 +857,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     }
     openSettings(find);
   });
+  handle(THEME_TOGGLE, () =>
+    inTurn(async () => {
+      await saveSettings({ theme: otherTheme(nativeTheme.shouldUseDarkColors) });
+      await pushSettings();
+    }),
+  );
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
@@ -1076,7 +1085,9 @@ async function settingsSnapshot(): Promise<SettingsSnapshot> {
     log.error("reading Claude Code's settings", err);
     return { error: err instanceof Error ? err.message : String(err) };
   });
-  return { ...settings, claude };
+  const home = app.getPath("home");
+  const file = settingsFile();
+  return { ...settings, claude, file: file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file };
 }
 
 async function pushSettings(): Promise<void> {
@@ -1104,6 +1115,10 @@ function serveSettings(): void {
   ipcMain.handle("settings:reveal-logs", (e) => {
     if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
     shell.showItemInFolder(log.path);
+  });
+  ipcMain.handle("settings:about", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:about is only for the Settings window");
+    app.showAboutPanel();
   });
   ipcMain.handle("settings:copy-diagnostics", (e) => {
     if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");

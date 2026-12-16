@@ -99,7 +99,11 @@ export type HistoryBridge = {
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
-export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
+export type SettingsSnapshot = Settings & {
+  claude: ClaudeDefaults | { error: string };
+  /** Where Klådler's settings.json is, with the home folder as `~`, for each section's "Saved as you change". */
+  file: string;
+};
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
 export type SettingKey = "theme" | Switch | "model" | "defaultMode" | "usageWarning";
@@ -121,6 +125,8 @@ export type SettingsBridge = {
   forgetFolder(cwd: string): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
+  /** Opens the system's About panel for Klådler: its name, version and icon. */
+  about(): Promise<void>;
   /** Puts the versions, the sessions and the end of main's log on the clipboard; rejects when the log can't be read. */
   copyDiagnostics(): Promise<void>;
   /** The folders Claude Code worked in, newest first, each read afresh with its own Claude Code settings. */
@@ -179,6 +185,8 @@ export type KladlerBridge = {
    * row's label, plan M2 P2).
    */
   openSettings(find?: string): Promise<void>;
+  /** The title bar's switch: the other of Mocha and Latte from the one showing, kept as Settings' Theme. */
+  toggleTheme(): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one: what the session menu's Reset goes back to.

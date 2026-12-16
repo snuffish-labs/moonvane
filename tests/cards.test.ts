@@ -108,9 +108,9 @@ describe("cards.ts trayEntries", () => {
       settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
     };
     const waiting = [
-      { sessionId: "1", card: approval },
-      { sessionId: "2", card: question() },
-      { sessionId: "1", card: trust },
+      { sessionId: "1", since: 0, card: approval },
+      { sessionId: "2", since: 0, card: question() },
+      { sessionId: "1", since: 0, card: trust },
     ];
     expect(trayEntries(waiting, (id) => (id === "1" ? "kladler" : "dotfiles"))).toEqual([
       { sessionId: "1", cardId: "a1", label: "kladler: Bash: npm test", answers: ["Allow", "Deny"] },
@@ -121,7 +121,7 @@ describe("cards.ts trayEntries", () => {
 
   it("shows a multi-line command on one line", () => {
     const multi: Card = { ...approval, detail: "npm test\n  && rm -rf build" };
-    expect(trayEntries([{ sessionId: "1", card: multi }], () => "kladler")[0]?.label).toBe(
+    expect(trayEntries([{ sessionId: "1", since: 0, card: multi }], () => "kladler")[0]?.label).toBe(
       "kladler: Bash: npm test && rm -rf build",
     );
   });

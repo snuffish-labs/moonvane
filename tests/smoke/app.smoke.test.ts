@@ -273,6 +273,8 @@ describe("the built app", () => {
     const settings = await opened;
     expect(settings.url()).toBe("app://kladler/settings.html");
     await settings.getByRole("heading", { name: "Appearance" }).waitFor();
+    // The file each section saves to, as the boards name it: the home folder shown as ~.
+    await settings.getByText("Saved as you change · ~/.config/kladler/settings.json").waitFor();
     await settings.getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
@@ -323,6 +325,7 @@ describe("the built app", () => {
     await expect.poll(badge).toBe(before);
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
     await expect(page.evaluate("kladler.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
+    await expect(page.evaluate("kladler.settings.about()")).rejects.toThrow(/only for the Settings window/);
     await app.evaluate(({ clipboard }) => clipboard.writeText(""));
     await settings.getByRole("button", { name: "Advanced" }).click();
     await settings.getByRole("button", { name: "Copy diagnostics" }).click();
@@ -330,6 +333,18 @@ describe("the built app", () => {
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("Klådler");
     await settings.close();
   }, 30_000);
+
+  it("switches light or dark from the title bar, saved as Settings' theme", async () => {
+    const page = (await app.windows()).find((w) => w.url() === "app://kladler/");
+    if (!page) throw new Error("No main window");
+    const file = join(home, ".config", "kladler", "settings.json");
+    const flip = page.getByRole("button", { name: "Switch light or dark" });
+    await flip.click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "mocha"');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("dark");
+    await flip.click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
+  });
 
   it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
     const page = await app.firstWindow();

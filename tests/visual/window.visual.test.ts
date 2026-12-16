@@ -28,6 +28,7 @@ function installBridge(past: PastSession[]): void {
       return () => {};
     },
     start: refused,
+    toggleTheme: refused,
     stop: refused,
     restart: refused,
     rename: refused,
@@ -70,6 +71,7 @@ function installBridge(past: PastSession[]): void {
       onChange: off,
       onFind: off,
       set: refused,
+      about: refused,
       removeRule: refused,
       forgetFolder: refused,
       revealLogs: refused,
