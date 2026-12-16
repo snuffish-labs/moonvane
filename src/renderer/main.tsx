@@ -22,13 +22,12 @@ import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
-import type { OpenAt } from "../settings.js";
 import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, shortcutGroups } from "./keys.js";
-import { HOME, LAST_SHOWN, launchPick } from "./launch-view.js";
+import { HOME, useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
@@ -201,51 +200,17 @@ function useSelected(
   onError: (message: string) => void,
 ): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
-  useLaunchView(sessions, picked === null, setPicked, onError);
   const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
   const selected = picked === HOME ? null : there ? picked : (sessions[0]?.info.id ?? null);
-  const cwd = sessions.find((s) => s.info.id === selected)?.info.cwd;
-  useEffect(() => {
-    if (cwd) localStorage.setItem(LAST_SHOWN, cwd);
-  }, [cwd]);
+  useLaunchView({
+    sessions: sessions.map((s) => s.info),
+    unpicked: picked === null,
+    pick: setPicked,
+    shownCwd: sessions.find((s) => s.info.id === selected)?.info.cwd ?? null,
+    readOpenAt: bridge().openAt,
+    onError,
+  });
   return [selected, setPicked];
-}
-
-/**
- * Opens the window on what Settings › General's Open at launch says, once, unless the user has picked something
- * first. Last session waits for the sessions main brings back.
- */
-function useLaunchView(
-  sessions: readonly SessionSnapshot[],
-  unpicked: boolean,
-  pick: (id: string) => void,
-  onError: (message: string) => void,
-): void {
-  const [openAt, setOpenAt] = useState<OpenAt | null>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    bridge()
-      .openAt()
-      .then(setOpenAt, (err: unknown) => {
-        done.current = true;
-        onError(`Couldn't read Open at launch: ${errorText(err)}`);
-      });
-  }, [onError]);
-  useEffect(() => {
-    if (done.current || openAt === null) return;
-    if (!unpicked) {
-      done.current = true;
-      return;
-    }
-    const id = launchPick(
-      openAt,
-      sessions.map((s) => s.info),
-      localStorage.getItem(LAST_SHOWN),
-    );
-    if (id === null) return;
-    done.current = true;
-    pick(id);
-  }, [openAt, sessions, unpicked, pick]);
 }
 
 /** History's "This project": the folder of the session shown last, while it is still in the window. */
