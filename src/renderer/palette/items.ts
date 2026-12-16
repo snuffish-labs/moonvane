@@ -34,6 +34,39 @@ export function findItems(items: readonly PaletteItem[], query: string): Palette
   return PALETTE_GROUPS.flatMap((g) => found.filter((item) => item.group === g));
 }
 
+/** The palette's tabs: everything, or one group. Tab and ⇧Tab step through them. */
+export const PALETTE_TABS = ["All", ...PALETTE_GROUPS] as const;
+export type PaletteTab = (typeof PALETTE_TABS)[number];
+
+/** The tab after `tab`, or before it with `back`, wrapping round. */
+export function nextTab(tab: PaletteTab, back: boolean): PaletteTab {
+  const at = PALETTE_TABS.indexOf(tab) + (back ? -1 : 1);
+  return PALETTE_TABS[(at + PALETTE_TABS.length) % PALETTE_TABS.length] ?? "All";
+}
+
+/** How many of each group All lists before anything is typed: the newest, so the list stays short. */
+export const RECENT = 5;
+
+/**
+ * What a tab lists of `found` (already searched, in group order): one group's items, or under All every group, cut
+ * to its first RECENT items until something is typed. `more` counts what All left out of each group.
+ */
+export function tabItems(
+  found: readonly PaletteItem[],
+  tab: PaletteTab,
+  query: string,
+): { shown: PaletteItem[]; more: Map<PaletteGroup, number> } {
+  const more = new Map<PaletteGroup, number>();
+  if (tab !== "All") return { shown: found.filter((item) => item.group === tab), more };
+  if (query.trim()) return { shown: [...found], more };
+  const shown = PALETTE_GROUPS.flatMap((g) => {
+    const rows = found.filter((item) => item.group === g);
+    if (rows.length > RECENT) more.set(g, rows.length - RECENT);
+    return rows.slice(0, RECENT);
+  });
+  return { shown, more };
+}
+
 /** What the window gives the palette to list and do. */
 export interface PaletteContext {
   mac: boolean;
