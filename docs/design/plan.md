@@ -176,7 +176,7 @@ changed.
   - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
     compare, Live, surfaces, decisions and the rest.
   - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
-  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+  - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
