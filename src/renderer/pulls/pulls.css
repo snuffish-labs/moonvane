@@ -3,25 +3,40 @@
 .kd-pulls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--pr-preview);
-  /* One row no taller than the stage, so the list and the preview each scroll inside it. */
-  grid-template-rows: minmax(0, 1fr);
+  /* The head, then one row no taller than the stage, so the list and the preview each scroll inside it. */
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
+}
+/* Board V-PRs: one bar across the list and the preview. */
+.kd-pulls-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-pulls-sync {
+  margin: 0 0 0 auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-pulls-main {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  width: var(--composer);
-  max-width: 100%;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
+  min-height: 0;
+  padding: var(--space-2) 0;
   box-sizing: border-box;
   overflow-y: auto;
 }
+.kd-pulls-main > :not(.kd-pulls-group) {
+  margin-inline: var(--space-4);
+}
 .kd-pulls-title {
   margin: 0;
-  font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+  font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
 .kd-pulls-note,
 .kd-pulls-error {
@@ -34,14 +49,17 @@
 }
 .kd-pulls-group {
   align-self: stretch;
-  margin-top: var(--space-2);
 }
 .kd-pulls-caps {
-  margin: 0 0 var(--space-1);
+  margin: 0;
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+}
+.kd-pulls-group > .kd-pulls-caps {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
 }
 .kd-pulls-list,
 .kd-pulls-reviewers {
@@ -52,16 +70,16 @@
   list-style: none;
 }
 .kd-pulls-list > li {
-  border-top: var(--rule) solid var(--line);
+  border-bottom: var(--rule) solid var(--line);
 }
 .kd-pulls-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-3) var(--space-4);
   border: 0;
-  border-radius: var(--radius-1);
+  border-radius: 0;
   background: none;
   color: var(--fg);
   font: inherit;
@@ -126,6 +144,14 @@
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-pulls-tag[data-group="updated"] {
+  background: var(--waiting-surface);
+  color: var(--waiting);
+}
+/* The build sits at the end of the row's second line. */
+.kd-pulls-meta + .kd-pulls-tag {
+  margin-left: auto;
+}
 .kd-pulls-tag[data-build="passed"] {
   background: var(--success-surface);
   color: var(--success);
@@ -148,7 +174,7 @@
   align-items: flex-start;
   gap: var(--space-2);
   min-height: 0;
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-4);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
   background: var(--surface-raised);
@@ -167,6 +193,38 @@
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
   font-weight: 600;
+}
+.kd-pulls-preview > .kd-pulls-caps {
+  margin-top: var(--space-3);
+}
+.kd-pulls-by {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+/* Claude's first read is a framed block, as on the board. */
+.kd-pulls-read {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+}
+.kd-pulls-read-head {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-pulls-read-head > span {
+  color: var(--accent);
 }
 .kd-pulls-reviewers {
   align-self: stretch;
@@ -224,7 +282,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-4);
 }
 .kd-pulls-actions > a {
   text-decoration: none;
