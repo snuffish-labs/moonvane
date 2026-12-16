@@ -77,6 +77,8 @@ describe("shell.ts", () => {
 
   it("serves only vc's built page and its assets on the page's origin", () => {
     expect(pageFile("/w", "app://kladler/")).toEqual({ path: "/w/index.html", type: "text/html; charset=utf-8" });
+    expect(pageFile("/w", "app://kladler/panel.html")?.path).toBe("/w/panel.html");
+    expect(pageFile("/w", "app://kladler/other.html")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/index-1.js")).toEqual({
       path: "/w/assets/index-1.js",
       type: "text/javascript; charset=utf-8",

@@ -113,7 +113,7 @@ describe("cards.ts trayEntries", () => {
       { sessionId: "1", card: trust },
     ];
     expect(trayEntries(waiting, (id) => (id === "1" ? "kladler" : "dotfiles"))).toEqual([
-      { sessionId: "1", cardId: "a1", label: "kladler: Claude wants to use Bash", answers: ["Allow", "Deny"] },
+      { sessionId: "1", cardId: "a1", label: "kladler: Bash: npm test", answers: ["Allow", "Deny"] },
       { sessionId: "2", cardId: "q1", label: "dotfiles: Which layout?", answers: ["Rail left", "Rail right"] },
       { sessionId: "1", cardId: "t1", label: "kladler: Trust this folder?", answers: [] },
     ]);

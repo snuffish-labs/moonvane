@@ -77,6 +77,11 @@ body {
   height: calc(var(--space-16) * 5);
   border: var(--rule) solid var(--line-control);
 }
+.gallery-panel {
+  width: 400px;
+  height: 480px;
+  border: var(--rule) solid var(--line-control);
+}
 .gallery-home {
   height: calc(var(--space-16) * 9);
   border: var(--rule) solid var(--line-control);

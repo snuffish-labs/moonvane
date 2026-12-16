@@ -118,9 +118,21 @@ describe("the built app", () => {
       true,
     );
     // The key itself can't be pressed from here; main's handler sends this once the window is forward.
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.send("needs-you:jump"));
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL() === "app://kladler/")
+        ?.webContents.send("needs-you:jump", null),
+    );
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
     await page.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+  });
+
+  it("keeps the menu-bar answer panel ready, showing the waiting card, and lets only the panel open the window", async () => {
+    const panel = app.windows().find((w) => w.url() === "app://kladler/panel.html");
+    expect(panel).toBeDefined();
+    await panel?.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+    const page = await app.firstWindow();
+    await expect(page.evaluate("window.kladler.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
   });
 
   it("lists the sessions to the page, starts another one in its own process and stops it", async () => {

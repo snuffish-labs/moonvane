@@ -67,14 +67,21 @@ export function answerFor(card: Card, index: number): AnswerMsg | null {
 /** One waiting card in the menu-bar menu: its line, and the answers one click gives (`answerFor`'s indexes). */
 export type TrayEntry = { sessionId: string; cardId: string; label: string; answers: string[] };
 
+/** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
+function asksIn(card: Card): string | undefined {
+  if (card.kind === "approval") return `${card.tool}: ${cut(card.detail, 60)}`;
+  if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
+  return undefined;
+}
+
 /**
- * The menu-bar menu's cards, oldest first: under its session, what the card asks (a question's own words, else the
- * notice's title), with the notice's buttons.
+ * The menu-bar menu's cards, oldest first: under its session, what the card asks (a question's or an approval's own
+ * words, else the notice's title), with the notice's buttons.
  */
 export function trayEntries(waiting: readonly Waiting[], sessionName: (id: string) => string): TrayEntry[] {
   return waiting.map(({ sessionId, card }) => {
     const notice = noticeFor(card);
-    const asks = card.kind === "question" ? cut(card.questions[0]?.question ?? notice.title, 60) : notice.title;
+    const asks = asksIn(card) ?? notice.title;
     return { sessionId, cardId: card.id, label: `${sessionName(sessionId)}: ${asks}`, answers: notice.actions };
   });
 }
