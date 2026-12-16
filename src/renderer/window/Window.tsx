@@ -37,6 +37,8 @@ interface WindowProps {
   footer: [string, string];
   /** The usage meters, between the footer's two ends. */
   meters: ReactNode;
+  /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
+  banner: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -66,8 +68,21 @@ function keyAction(
  * the selected session beside it, and the footer.
  */
 export function Window(props: WindowProps) {
-  const { mac, sessions, waiting, selected, onSelect, onNext, onNew, review, onReview, footer, meters, children } =
-    props;
+  const {
+    mac,
+    sessions,
+    waiting,
+    selected,
+    onSelect,
+    onNext,
+    onNew,
+    review,
+    onReview,
+    footer,
+    meters,
+    banner,
+    children,
+  } = props;
   const mod = mac ? "⌘" : "Ctrl";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -97,6 +112,7 @@ export function Window(props: WindowProps) {
           </fieldset>
         )}
       </header>
+      {banner}
       <nav className="kd-sidebar" aria-label="Sessions">
         <button
           type="button"

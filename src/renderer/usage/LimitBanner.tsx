@@ -1,0 +1,26 @@
+// The banner across the window when the plan refuses a usage window (plan M2 "Cost and usage" U2): sessions pause
+// until it resets, and what still works is said, so a paused session doesn't read as a broken app.
+
+import type { UsageInfo } from "@kladler/core/protocol";
+import { limitReached, resetsIn } from "./usage.js";
+
+/** "14:30", or "Fri 14:30" when it isn't today, in the user's own clock. */
+function clock(resetsAt: number, now: number): string {
+  const at = new Date(resetsAt * 1000);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (at.toDateString() === new Date(now).toDateString()) return time;
+  return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
+}
+
+export function LimitBanner({ usages, now }: { usages: readonly UsageInfo[]; now: number }) {
+  const hit = limitReached(usages, now);
+  if (!hit) return null;
+  const until =
+    hit.resetsAt === null ? "until it resets" : `until ${clock(hit.resetsAt, now)} (${resetsIn(hit.resetsAt, now)})`;
+  return (
+    <p className="kd-limit-banner" role="status">
+      <strong>You've reached your {hit.name}.</strong> Sessions pause {until}. Reading, reviewing and answering still
+      work.
+    </p>
+  );
+}

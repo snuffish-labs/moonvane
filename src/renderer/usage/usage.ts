@@ -48,3 +48,26 @@ export function tokenCount(usage: UsageInfo): string {
   if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
+
+/** What each rate-limit window is called in the limit banner, by the SDK's rateLimitType names. */
+const LIMIT_NAMES: Record<string, string> = {
+  five_hour: "5-hour limit",
+  seven_day: "weekly limit",
+  seven_day_opus: "weekly Opus limit",
+  seven_day_sonnet: "weekly Sonnet limit",
+};
+
+/**
+ * The plan limit sessions are paused by, if any: a window the plan refused, not yet reset. With several, the one that
+ * resets last, since sessions pause until then.
+ */
+export function limitReached(
+  usages: readonly UsageInfo[],
+  now: number,
+): { name: string; resetsAt: number | null } | null {
+  // An unknown reset counts as the latest: nothing says when the pause ends.
+  const end = (r: RateLimit) => r.resetsAt ?? Number.POSITIVE_INFINITY;
+  const refused = usages.flatMap((u) => u.rateLimits).filter((r) => r.status === "rejected" && end(r) * 1000 > now);
+  const hit = refused.reduce<RateLimit | null>((last, r) => (!last || end(r) > end(last) ? r : last), null);
+  return hit && { name: LIMIT_NAMES[hit.window] ?? "usage limit", resetsAt: hit.resetsAt };
+}
