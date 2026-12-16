@@ -256,6 +256,8 @@ function WindowSample() {
         mac
         sessions={windowSessions}
         waiting={2}
+        review={false}
+        onReview={() => undefined}
         onNext={() => undefined}
         selected={selected}
         onSelect={setSelected}
