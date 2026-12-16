@@ -1,20 +1,22 @@
 # User guide
 
-Visual Companion runs a Claude Code session in your browser. The chat sits in a rail on the left. Everything Claude wants you to look at or decide on appears in the pane on the right, and your answer goes back to Claude as the tool's result.
+Visual Companion is a feature of Klådler: it runs the Claude Code session behind a Klådler window. Klådler's chat sits in the rail on the left. Everything Claude wants you to look at or decide on appears in the pane on the right, and your answer goes back to Claude as the tool's result.
 
-The images on this page come from `npm run docs:screenshots`, which runs the real app on canned data.
+The images on this page come from `npm run docs:screenshots`, which runs vc's real view in Klådler's page on canned data.
 
 ## Starting
 
+Klådler starts vc for the folder it opens. At Klådler's repository root, arguments after a second `--` go to vc:
+
 ```bash
-vc                                   # new session in the current folder
-vc --brief "Show me 3 header styles" # start with a first message (text, or a path to a file)
-vc --fork "$CLAUDE_CODE_SESSION_ID"  # continue the session you are in as a copy; Back returns to it
-vc --continue                        # resume the last vc session of this folder, in place (--force after Back to CLI)
-vc --permission-mode acceptEdits     # default | acceptEdits | plan | auto
+npm start -- --dir ~/Projects/shop                                   # new session in that folder
+npm start -- --dir ~/Projects/shop -- --brief "Show me 3 header styles" # start with a first message (text, or a path to a file)
+npm start -- --dir ~/Projects/shop -- --fork "$CLAUDE_CODE_SESSION_ID" # continue a session as a copy; Back returns to it
+npm start -- --dir ~/Projects/shop -- --continue                       # resume the last vc session of this folder, in place (--force after Back to CLI)
+npm start -- --dir ~/Projects/shop -- --permission-mode acceptEdits    # default | acceptEdits | plan | auto
 ```
 
-`vc` prints its URL (`http://127.0.0.1:<port>/`, no key) and opens it. A new session first asks whether to load the folder's project settings and hooks (**Trust**), or to run with your user settings only.
+A new session first asks whether to load the folder's project settings and hooks (**Trust**), or to run with your user settings only.
 
 ## Screens
 
@@ -62,7 +64,7 @@ Each screen is saved under `~/.cache/agent-artifacts/<repo>/.visual-companion/<a
 
 `decisions.md` in the same folder is the session's decision log, rewritten after every send: per screen, the options you picked (by title), any parts mixed in from other options, the one Claude recommended and whether you followed or overrode it, the commit the code was at, and your message. Each `results.jsonl` line carries the same: `labels` (value → title), `recommended`, `followedRecommendation` and `head`. Each line also names the Claude Code `session` it was made in. When you go on with a session in a later vc run (**Resume session**, `vc --continue`, or a fork from **History**), `decisions.md` starts with that session's earlier picks, and those of every session it continued in turn. When a `/vc:` skill saved a record, `decisions.md` ends with a **Records** list naming each one (skill, slug, file, when).
 
-If vc stops while a screen is waiting (it crashed, you pressed Ctrl-C, or you switched sessions), open that session again from **History**, with `vc --fork <session-id>` or `vc --continue`, or press **Resume session** when Claude Code stopped. Its screens come back in the pane, and the one that was waiting waits again. Claude's original call ended with the old run, so **Send** delivers your answer to Claude as a chat message. A screen you left on purpose, with **Stop** or **Back to CLI**, is not reopened. Screens are not brought back for **New session** or a rewind. A restored screen's `files/` images are read from the folder that screen was saved in, so they show as before.
+If vc stops while a screen is waiting (it crashed, you quit Klådler, or you switched sessions), open that session again from **History**, with `--fork <session-id>` or `--continue`, or press **Resume session** when Claude Code stopped. Its screens come back in the pane, and the one that was waiting waits again. Claude's original call ended with the old run, so **Send** delivers your answer to Claude as a chat message. A screen you left on purpose, with **Stop** or **Back to CLI**, is not reopened. Screens are not brought back for **New session** or a rewind. A restored screen's `files/` images are read from the folder that screen was saved in, so they show as before.
 
 A new version of a screen (`layout-v2.html` after `layout.html`, or one Claude says replaces it) starts from what you sent on the earlier one. Your picks, field values, rank order and sliders come back where the new screen still has them. Comments come back on the elements they pointed at, tagged with the earlier file name, and the caption over the screen shows **↳ from layout.html**. Remove a carried comment with × once it is dealt with; the ones you keep reach Claude marked as carried.
 
@@ -94,7 +96,7 @@ Keys work while the pane has focus. <kbd>G</kbd> <kbd>S</kbd> does not fire whil
 
 ![The compare view: version 2 on the right with a comment pinned to option B2's title, Keep Save on the right, as in round 1; the footer reads 1 comment on headers-v2.html with the note Closer to the first round and Send to Claude](images/compare-notes.png)
 
-Reloading the tab keeps what you did on a waiting screen: picks, form fields, rank order, sliders, comments and the message beside **Send**. They are kept in the tab until the screen is sent or closed. A restored comment's pin sits in the middle of its element. Anything the screen no longer has (a removed option, a comment on a deleted element) is dropped.
+Reloading the window keeps what you did on a waiting screen: picks, form fields, rank order, sliders, comments and the message beside **Send**. They are kept in the window until the screen is sent or closed. A restored comment's pin sits in the middle of its element. Anything the screen no longer has (a removed option, a comment on a deleted element) is dropped.
 
 ## Live pane
 
@@ -154,7 +156,7 @@ vc loads its own plugin, `vc`, into every session it starts, so these commands e
 - **[`/vc:perf <command>`](skills.md#vcperf)** profiles a slow command, test or local URL with a command you approve, draws the profile as a flame graph, and tries the fixes you mark Try, with before and after times. It commits nothing.
 - **[`/vc:api <route or resource>`](skills.md#vcapi)** changes an HTTP API: its endpoints as boxes, designs to pick or mix per endpoint, a contract of paths, shapes and status codes, then the build checked with requests to localhost on a ✓/✗ board.
 
-If the plugin does not load, vc prints a warning in the terminal it was started from, and the `/vc:` commands are missing.
+If the plugin does not load, vc writes a warning to Klådler's vc log, and the `/vc:` commands are missing.
 
 ## Mixed picks are shown before they are built
 
@@ -186,7 +188,7 @@ Tools your permission rules don't already allow show up as a card in the chat:
 - **Always:** run it and add the suggested rule for this session only.
 - **Deny…:** refuse, with an optional note that Claude reads.
 
-Every open tab sees the same cards; the first answer wins.
+Every connected window sees the same cards; the first answer wins.
 
 ## Subagents
 
@@ -208,14 +210,14 @@ The mode menu offers `default`, `acceptEdits`, `plan` and `auto` (never `bypassP
 
 ## Alerts
 
-While the vc tab is hidden, its title counts what needs you: `(2) Visual Companion` means two things happened, such as an approval card, a question, a new screen, a finished turn or an error. The count clears when you come back to the tab. What was already there when the tab connected or reconnected does not count.
+While Klådler's window is hidden, its title counts what needs you: `(2) Visual Companion` means two things happened, such as an approval card, a question, a new screen, a finished turn or an error. Klådler shows the count on its Dock icon. The count clears when you come back to the window. What was already there when the window connected or reconnected does not count.
 
 The bell (🔕 / 🔔) in the top bar adds two optional alerts, both off until you turn them on:
 
-- **Desktop notification:** the browser asks for permission when you tick it, not before. Clicking a notification brings the tab forward. If notifications are blocked for the page, allow them in the browser's site settings.
-- **Sound:** a short chime, played once as a sample when you turn it on. Browsers play sound only after you have clicked or typed in the page once since it loaded.
+- **Desktop notification:** shown by the system when you tick it. Clicking a notification brings the window forward. Klådler's unsigned development build can't show them on macOS; the Dock badge stands in.
+- **Sound:** a short chime, played once as a sample when you turn it on.
 
-The choice is kept in this browser's local storage (`vc.alerts`).
+The choice is kept in the window's local storage (`vc.alerts`).
 
 ## Exporting a session
 
@@ -229,19 +231,19 @@ The file needs nothing else: images are inlined, and it opens offline in any bro
 
 If Claude Code stops under vc (it crashed or was killed), the pane says the session stopped and offers **Resume session** and **New session**. Resume starts Claude Code again on the same session, in place: the chat and the screens stay, and the conversation goes on under the same session id.
 
-When vc itself stops (Ctrl-C, idle for 4 hours, or Claude Code stopped), it prints how to continue:
+When vc itself stops (Klådler quit, idle for 4 hours, or Claude Code stopped), it writes how to continue to Klådler's vc log (**Help › Reveal logs**):
 
 ```text
-To continue this session: cd ~/projects/shop-web && vc --continue
+To continue this session, at Klådler's repository root: npm start -- --dir ~/projects/shop-web -- --continue
   (or in a terminal: claude --resume <session-id>)
 ```
 
-`vc --continue` reads the last session vc ran in that folder from `.visual-companion/last-session.json` in the artifact folder and resumes it in place with the same trust answer. It refuses to run from another folder, since Claude Code keeps sessions per folder. After **Back to CLI** the terminal may be appending to the same session, so `--continue` continues it as a copy instead; `vc --continue --force` resumes it in place once you have closed the terminal session.
+`--continue` reads the last session vc ran in that folder from `.visual-companion/last-session.json` in the artifact folder and resumes it in place with the same trust answer. It refuses another folder, since Claude Code keeps sessions per folder. After **Back to CLI** the terminal may be appending to the same session, so `--continue` continues it as a copy instead; `--continue --force` resumes it in place once you have closed the terminal session.
 
 ## Leaving
 
 **⟲ Back to CLI** denies anything still waiting, stops the turn and shows the `claude --resume` command that continues the session in a terminal.
 
-Started with `vc --fork`, vc runs a copy of your session and never writes to the original. **Back** returns to the original, not to the copy: vc writes `handback.md` in the session folder, with the copy's session id, the last pick, each build contract's state and file, the decision log and Claude's last reply, and prints one line that names it. When vc ran as a background job of that session, the line reaches it as soon as vc exits; otherwise copy the line from the hand-over page into the session. From the Claude desktop app, Back shows the original session where it is (`claude://code/continue`), so no second copy appears in the sidebar. `vc --back-to copy` hands over the copy instead; the original is then the older one.
+Started with `--fork`, vc runs a copy of your session and never writes to the original. **Back** returns to the original, not to the copy: vc writes `handback.md` in the session folder, with the copy's session id, the last pick, each build contract's state and file, the decision log and Claude's last reply, and shows one line that names it on the hand-over page: copy it into the session. From the Claude desktop app, Back shows the original session where it is (`claude://code/continue`), so no second copy appears in the sidebar. `--back-to copy` hands over the copy instead; the original is then the older one.
 
-If you close the last tab, open approvals are denied and the screen is cancelled after 30 seconds. The server stops on its own after 4 hours idle.
+If you close Klådler's window, open approvals are denied and the screen is cancelled after 30 seconds. vc's session host stops on its own after 4 hours idle.

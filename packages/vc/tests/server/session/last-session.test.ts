@@ -43,9 +43,9 @@ describe("server/last-session.ts", () => {
     expect(continueTarget(last({ handedOver: true }), "/work/repo", true)).toMatchObject({ fork: false, trusted: false });
   });
 
-  it("the resume line names vc --continue in the session's folder and the claude command", () => {
+  it("the resume line names Klådler's --continue for the session's folder and the claude command", () => {
     const line = resumeLine(ID, "/work/my repo");
-    expect(line).toContain("cd '/work/my repo' && vc --continue");
+    expect(line).toContain("npm start -- --dir '/work/my repo' -- --continue");
     expect(line).toContain(`claude --resume ${ID}`);
   });
 });
