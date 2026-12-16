@@ -140,6 +140,19 @@ describe("Needs you", () => {
     expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 
+  it("brings the card J, K or S opens into sight", () => {
+    const seen: string[] = [];
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.className);
+    });
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    rerender(<NeedsYou queue={[trust, question, approval]} open="q" {...props} />);
+    expect([seen, scrolled.mock.lastCall]).toEqual([["kd-needs-open", "kd-needs-open"], [{ block: "nearest" }]]);
+    expect(document.querySelector(".kd-needs-open")?.textContent).toContain("Which page first?");
+    scrolled.mockRestore();
+  });
+
   it("names what each card asks for and how long it has waited, and lists the keys under the cards", () => {
     view([trust, { ...question, since: NOW - 3 * 3_600_000 }]);
     expect(screen.getByText("Trust · session 1").nextElementSibling?.textContent).toBe("2m");

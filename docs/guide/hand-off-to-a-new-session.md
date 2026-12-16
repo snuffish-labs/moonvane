@@ -13,12 +13,13 @@ see the percent.
 ## Write the handoff
 
 1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
-2. The handoff sheet says Claude is writing. A read-only copy of the session writes it, so the session itself and its
+2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy of the session writes it, so the session itself and its
    chat stay as they were. This takes a minute or two.
 3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read
    first and open questions. Edit any of them. In a list, each line is one item.
 4. On the right, **Klådler checks and adds** shows what Klådler read itself rather than taking Claude's word: the
-   branch, the last commit, uncommitted files and how many tokens the session used.
+   branch, the last commit, uncommitted files, the last test run in the session, the pull request open from the
+   branch (when you're signed in to Azure DevOps, or `gh` is for GitHub) and how many tokens the phase used.
 
 The handoff is saved as soon as Claude has written it, in `docs/handoffs/` in the session's repository. Git ignores
 it: Klådler adds the folder to the repository's own `.git/info/exclude`, never to a file you commit. A folder that

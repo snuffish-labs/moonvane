@@ -549,6 +549,7 @@ export function Window(props: WindowProps) {
           <CommandLine
             commands={lineCommands(acts, mac)}
             sessions={sessions.map((s) => s.name)}
+            wrap={vim.listWrap}
             onClose={closeCommand}
           />
         ) : (

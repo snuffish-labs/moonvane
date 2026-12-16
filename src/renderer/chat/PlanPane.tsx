@@ -8,26 +8,47 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 /** "612k tokens", as the strip's meter writes them. */
 const tokensOf = (tokens: number) => `${Math.round(tokens / 1000)}k tokens`;
 
+const sessionOf = (number: number, tokens: number | null) =>
+  tokens === null ? `Session ${number}` : `Session ${number} · ${tokensOf(tokens)}`;
+
 /**
- * What a phase's row says under its name: this session's phase with what its context holds, the first phase not done
- * after it as Next, and the rest as done or not started.
+ * What a phase's row says under its name: this session's phase with what its context holds, an earlier one that wrote
+ * a handoff with what it used then, the first phase not done after this one as Next, and the rest as done or not
+ * started.
  */
 function stateOf(plan: PlanView, number: number, done: boolean, tokens: number | null): string {
-  if (number === plan.current) return tokens === null ? `Session ${number}` : `Session ${number} · ${tokensOf(tokens)}`;
+  if (number === plan.current) return sessionOf(number, tokens);
+  const handoff = plan.handoffs.find((h) => h.number === number);
+  if (handoff) return sessionOf(number, handoff.tokens);
   if (done) return "Done";
   const next = plan.phases.find((p) => p.number > plan.current && !p.done);
   return next?.number === number ? "Next" : "Not started";
 }
 
+/** A phase's handoff as a link that opens it; this session's phase says when it has none yet. */
+function HandoffLine(props: { plan: PlanView; number: number; onOpen: (file: string) => void }) {
+  const { plan, number } = props;
+  const handoff = plan.handoffs.find((h) => h.number === number);
+  if (handoff)
+    return (
+      <button type="button" className="kd-plan-row-handoff" onClick={() => props.onOpen(handoff.file)}>
+        Handoff {number} → {number + 1}
+      </button>
+    );
+  return number === plan.current ? <span className="kd-plan-row-note">Handoff not written yet</span> : null;
+}
+
 /**
  * The pane: its header names the plan and how many phases it has, with Screens (back to vc's stage) and Review; the
- * rows follow the plan file as it changes. `tokens` is this session's context, from the strip's meter.
+ * rows follow the plan file as it changes. `tokens` is this session's context, from the strip's meter; a handoff's
+ * link opens it in the handoff sheet.
  */
 export function PlanPane(props: {
   plan: PlanView;
   tokens: number | null;
   onScreens: () => void;
   onReview: () => void;
+  onOpenHandoff: (file: string) => void;
 }) {
   const { plan, tokens } = props;
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
@@ -62,6 +83,7 @@ export function PlanPane(props: {
                   {p.name}
                 </span>
                 <span className="kd-plan-row-state">{stateOf(plan, p.number, p.done, tokens)}</span>
+                <HandoffLine plan={plan} number={p.number} onOpen={props.onOpenHandoff} />
               </span>
             </li>
           ))}

@@ -403,6 +403,7 @@ function PlanSide(props: {
   context: { tokens: number } | null | undefined;
   onScreens: () => void;
   onReview: () => void;
+  onOpenHandoff: (file: string) => void;
 }) {
   const { plan, open, context, ...rest } = props;
   return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
@@ -836,6 +837,7 @@ function App({ views }: { views: SessionViews }) {
             context={shown?.usage.context}
             onScreens={() => setPlanPane(false)}
             onReview={() => setReviewing(true)}
+            onOpenHandoff={(file) => viewHandoff.current(file)}
           />
         </div>
       </div>

@@ -105,7 +105,14 @@ describe("the handoff file", () => {
     from: 2,
     to: 3,
     outline,
-    checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 3, tokens: 612_000 },
+    checks: {
+      branch: "checkout/payments",
+      commit: "a41c9e2",
+      uncommitted: 3,
+      tokens: 612_000,
+      tests: { passed: true, count: 212, at: Date.parse("2026-12-16T21:04:00Z"), command: "npm test -- --run · src" },
+      pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+    },
   };
 
   it("reads back as the handoff it was written from", () => {
@@ -113,9 +120,28 @@ describe("the handoff file", () => {
     const bare: Handoff = {
       ...handoff,
       outline: { ...outline, goal: "", decisions: [] },
-      checks: { branch: null, commit: null, uncommitted: 0, tokens: null },
+      checks: { branch: null, commit: null, uncommitted: 0, tokens: null, tests: null, pull: null },
     };
     expect(readHandoff(handoffMarkdown(bare))).toEqual(bare);
+    const failed: Handoff = {
+      ...handoff,
+      checks: { ...handoff.checks, tests: { passed: false, count: null, at: 0, command: "pytest" }, pull: "none" },
+    };
+    expect(readHandoff(handoffMarkdown(failed))).toEqual(failed);
+  });
+
+  it("keeps a test command over several lines, and a run without a time, on the checks' one line", () => {
+    const tests = { passed: true, count: null, at: Number.NaN, command: "npm test \\\n- Branch: main" };
+    const md = handoffMarkdown({ ...handoff, checks: { ...handoff.checks, tests } });
+    expect(readHandoff(md).checks).toMatchObject({
+      branch: "checkout/payments",
+      tests: { passed: true, count: null, at: Number.NaN, command: "npm test \\ - Branch: main" },
+    });
+  });
+
+  it("reads one written before Klådler checked tests and the pull request", () => {
+    const old = handoffMarkdown(handoff).replace(/- Tests: .*\n- Pull request: .*\n/, "");
+    expect(readHandoff(old).checks).toMatchObject({ tokens: 612_000, tests: null, pull: null });
   });
 
   it("is Markdown with the outline's sections, then Klådler's checks", () => {

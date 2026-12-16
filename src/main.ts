@@ -29,7 +29,7 @@ import {
   sessionCwd,
   sessionTitle,
 } from "@kladler/core";
-import type { MainMsg, StoredSession } from "@kladler/core/protocol";
+import type { MainMsg, PermissionMode, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -100,7 +100,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
-import { lastTestRun, openPull, type PhaseDone } from "./phase-checks.js";
+import type { PhaseDone } from "./phase-checks.js";
 import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -1030,10 +1030,30 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
   const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
-  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
+  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
+  await plans.handedOff(id, sessionId, written.file, checks.tokens);
   return written;
+}
+
+/** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
+async function startNext(
+  all: Sessions,
+  file: string,
+  source: { cwd: string; from: string },
+  mode: PermissionMode | null,
+  model: string | null,
+): Promise<{ id: string; message: string }> {
+  // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
+  const next = await plans.after(source.from).catch((err: unknown) => {
+    log.error("finding the plan phase after a handoff", err);
+    return null;
+  });
+  const started = await startFromHandoff(all, file, source, mode, model);
+  if (!next) return started;
+  await plans.link(started.id, next.file, next.cwd, next.phase);
+  return { id: started.id, message: `${started.message}\n\n${next.message}` };
 }
 
 function serveHandoffs(appUrl: string): void {
@@ -1056,13 +1076,14 @@ function serveHandoffs(appUrl: string): void {
     const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
     if (typeof file !== "string" || !source || !sessions)
       throw new Error("Klådler starts only from handoffs it wrote.");
-    return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+    return startNext(sessions, file, source, modeOf(mode), modelOf(model));
   });
   ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
     // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
     const known =
-      typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
+      typeof file === "string" &&
+      (handoffFiles.has(file) || plans.isHandoff(file) || sessions?.list().some((s) => s.handoff?.file === file));
     if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
     return { ...readHandoff(await readFile(file, "utf8")), file };
   });
@@ -1119,7 +1140,7 @@ async function checkPhase(id: string, phase: number): Promise<void> {
   const claude = info && sessions?.claudeSession(id);
   if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
   const transcript = await readFile(findTranscript(claude), "utf8");
-  const checks = await handoffChecks(info.cwd, transcript);
+  const checks = await handoffChecks(info.cwd, transcript, yourPulls());
   const view = plans.view(id);
   if (!view) throw new Error(`Session ${id} runs no plan`);
   const done: PhaseDone = {
@@ -1127,9 +1148,9 @@ async function checkPhase(id: string, phase: number): Promise<void> {
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
     ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
-    tests: lastTestRun(transcript),
+    tests: checks.tests,
     uncommitted: checks.uncommitted,
-    pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
+    pull: checks.pull,
     tokens: checks.tokens,
   };
   phasesDone.set(id, done);

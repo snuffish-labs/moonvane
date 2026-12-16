@@ -11,6 +11,7 @@ import {
 } from "../src/renderer/window/messages.js";
 import { Window } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
+import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 

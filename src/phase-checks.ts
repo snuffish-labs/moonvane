@@ -3,11 +3,8 @@
 
 import { execFile } from "node:child_process";
 import type { Pull } from "@kladler/azure-devops/protocol";
+import type { OpenPull, TestRun } from "@kladler/core";
 
-/** The last test run in a session: its command, whether it passed, how many tests passed if it said, and when. */
-export type TestRun = { command: string; passed: boolean; count: number | null; at: number };
-/** A pull request open from the session's branch. */
-export type OpenPull = { number: number; url: string };
 /**
  * A phase that ended, with Klådler's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
  * the pull request (null when nothing could tell), and the tokens the session's context holds.
