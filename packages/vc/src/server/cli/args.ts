@@ -14,7 +14,6 @@ export type VcArgs = {
   /** With --continue: resume in place even after Back to CLI. */
   force: boolean;
   brief: string | null;
-  open: boolean;
   port: number;
   help: boolean;
   permissionMode: VcPermissionMode | null;
@@ -22,18 +21,15 @@ export type VcArgs = {
   returnTo: ReturnTarget | null;
   /** `--back-to`: with --fork, which session Back hands over; null: the original. */
   backTo: BackTo | null;
-  /** `--dev`: rebuild src/web and src/runtime on save and reload the open pages. */
-  dev: boolean;
 };
 
-export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--no-open] [--port <n>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy] [--dev]
+export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--brief <text|path>] [--port <n>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
 
   --fork <id>     Continue a Claude Code session in the browser as a copy; the original is left as it was, and
                   ⟲ Back returns to it with a hand-back note (handback.md) of what was decided.
   --continue      Resume the last vc session of this folder in place. After Back to CLI it forks instead,
                   since the terminal may be using that session; --force resumes it in place anyway.
   --brief <x>     First message to Claude: text, or a path to a file holding it.
-  --no-open       Print the URL; don't open a browser.
   --port <n>      Port on 127.0.0.1 (default: any free port).
   --permission-mode <mode>
                   ${PERMISSION_MODES.join(" | ")}; default: your settings' defaultMode.
@@ -43,13 +39,11 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force]] [--
                   (CLAUDE_CODE_ENTRYPOINT=claude-desktop), else cli.
   --back-to <x>   With --fork: original (default) returns to the session vc was started from; copy hands
                   over vc's copy instead, and the original is then the older one.
-  --dev          For working on vc itself: rebuilds the app and the screen runtime on save and reloads
-                  the open page. Changes under src/server/ still need a restart.
 
 vc always binds 127.0.0.1; there is no --host.`;
 
 export function parseArgs(argv: string[]): VcArgs {
-  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, open: true, port: 0, help: false, permissionMode: null, returnTo: null, backTo: null, dev: false };
+  const out: VcArgs = { fork: null, continue: false, force: false, brief: null, port: 0, help: false, permissionMode: null, returnTo: null, backTo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
@@ -93,17 +87,11 @@ export function parseArgs(argv: string[]): VcArgs {
         out.backTo = t;
         break;
       }
-      case "--no-open":
-        out.open = false;
-        break;
       case "--continue":
         out.continue = true;
         break;
       case "--force":
         out.force = true;
-        break;
-      case "--dev":
-        out.dev = true;
         break;
       case "--host":
         throw new UsageError("vc binds 127.0.0.1 only; --host is not supported.");

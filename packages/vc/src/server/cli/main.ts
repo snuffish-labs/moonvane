@@ -18,7 +18,6 @@ import {
 } from "@kladler/core";
 import { hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
-import { startDevWatch } from "./dev.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
 import { repoRoot } from "../decisions/decision-record.js";
@@ -27,7 +26,7 @@ import { Hub } from "../session/hub.js";
 import { SessionRunner } from "../session/session-runner.js";
 import { IdleWatch, installStopHandlers } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
-import { openAppLink, openBrowser } from "./open.js";
+import { openAppLink } from "./open.js";
 import { screenCounts } from "../screens/screen-log.js";
 import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
@@ -296,7 +295,6 @@ async function main(): Promise<number> {
     screenCap: newSecret(),
     webDist: join(root, "dist", "web"),
     runtimeDist: join(root, "dist", "runtime"),
-    dev: args.dev,
     ...(parentPort && pageOrigin && liveKey ? { kladler: { pageOrigin, liveKey } } : {}),
   });
   await server.listen(args.port);
@@ -310,11 +308,6 @@ async function main(): Promise<number> {
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
     crop: (url, shapes) => cropDrawings({ shoot: browser.shoot, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes),
   });
-  if (args.dev) {
-    const app = server;
-    startDevWatch(root, () => app.reloadClients());
-    process.stdout.write("Dev mode: src/web and src/runtime rebuild on save and the page reloads; restart vc for src/server changes.\n");
-  }
   if (args.fork) {
     process.stdout.write(
       backTo === "original"
@@ -323,7 +316,6 @@ async function main(): Promise<number> {
     );
   }
   if (cont) process.stdout.write(cont.note ? `${cont.note}\n` : `Resuming session ${cont.sessionId} in place.\n`);
-  if (args.open && !openBrowser(server.url)) process.stdout.write("Open the URL above in your browser.\n");
 
   await runner.start({ cwd, forkOf: startFork, resumeId: startResume, trusted: startFork ? true : cont ? cont.trusted : null, brief });
   return 0;
@@ -408,7 +400,7 @@ export function launchSettings(s: SessionSettings, flagMode: VcPermissionMode | 
   return { permissionMode: mode, model: s.model, effort: s.effort };
 }
 
-/** Entry for `bin/vc`. */
+/** Entry for the session host (`host.ts`), which Klådler forks. */
 export function run(): void {
   main().then(
     (code) => {

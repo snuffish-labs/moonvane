@@ -48,14 +48,3 @@ export async function openAppLink(url: string, delayMs = APP_OPEN_DELAY_MS): Pro
     }
   });
 }
-
-export function openBrowser(url: string): boolean {
-  const cmd = browserCommand(url);
-  if (!cmd) return false;
-  try {
-    execFile(cmd.bin, cmd.args, () => {}).unref();
-    return true;
-  } catch {
-    return false;
-  }
-}

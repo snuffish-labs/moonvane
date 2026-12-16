@@ -3,10 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browser app on the Claude Agent SDK: chat, screens, richer inputs and approvals in one page.",
-  "bin": {
-    "vc": "bin/vc"
-  },
+  "description": "Visual Companion, a feature of Klådler: screens, compare, Live and decision records in a session.",
   "exports": {
     "./session-view": {
       "types": "./src/web/session-view.api.d.ts",
@@ -14,15 +11,12 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p desktop/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "build:server": "tsc -p tsconfig.server.json",
     "build:web": "vite build && vite build --config vite.runtime.config.ts && vite build --config vite.live.config.ts",
     "build": "npm run build:server && npm run build:web",
-    "start": "node bin/vc",
-    "build:desktop": "tsc -p desktop/tsconfig.json",
-    "desktop": "npm run build:desktop && electron dist/desktop/main.js",
     "docs:screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
@@ -57,7 +51,6 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.7.0",
     "fast-check": "^4.11.0",
     "jsdom": "^31.3.0",
     "react": "^19.3.1",

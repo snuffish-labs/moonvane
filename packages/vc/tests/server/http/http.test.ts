@@ -314,31 +314,13 @@ describe("server/http.ts screenDocument", () => {
   });
 });
 
-describe("server/http.ts dev mode", () => {
-  it("caches the screen runtime normally, reads it fresh with dev, and tells open pages to reload", async () => {
-    const webDist = server["opts"].webDist;
-    const runtimeDist = server["opts"].runtimeDist;
-    const runtimeJs = join(runtimeDist, "runtime.js");
+describe("server/http.ts screen runtime", () => {
+  it("reads the screen runtime once and keeps it", async () => {
+    const runtimeJs = join(server["opts"].runtimeDist, "runtime.js");
     hub.screens.show("a.html", "<p>a</p>");
     const screenHtml = async () => (await get(server.screenUrl(hub.screens.current()!.id))).text();
     expect(await screenHtml()).toContain("window.vcRuntime=1");
     writeFileSync(runtimeJs, "window.vcRuntime=2");
     expect(await screenHtml()).toContain("window.vcRuntime=1");
-
-    await server.close();
-    server = new AppServer({ hub, screenCap: CAP, webDist, runtimeDist, dev: true });
-    port = await server.listen(0);
-    base = `http://127.0.0.1:${port}`;
-    expect(await screenHtml()).toContain("window.vcRuntime=2");
-    writeFileSync(runtimeJs, "window.vcRuntime=3");
-    expect(await screenHtml()).toContain("window.vcRuntime=3");
-
-    const open = await wsOpen();
-    if (typeof open === "number") throw new Error(`socket refused: ${open}`);
-    await open.first;
-    const next = new Promise<ServerMsg>((r) => open.ws.once("message", (d) => r(JSON.parse(d.toString()))));
-    server.reloadClients();
-    expect(await next).toEqual({ type: "dev-reload" });
-    open.ws.close();
   });
 });

@@ -7,21 +7,19 @@ import { tempDir } from "../helpers.js";
 const ID = "3f21c524-468e-4cbf-aa17-2f754f1e0709";
 
 describe("server/args.ts vc", () => {
-  it("parses --fork, --brief, --no-open, --port", () => {
-    expect(parseArgs(["--fork", ID, "--brief", "hi there", "--no-open", "--port=4242"])).toEqual({
+  it("parses --fork, --brief, --port", () => {
+    expect(parseArgs(["--fork", ID, "--brief", "hi there", "--port=4242"])).toEqual({
       fork: ID,
       continue: false,
       force: false,
       brief: "hi there",
-      open: false,
       port: 4242,
       help: false,
       permissionMode: null,
       returnTo: null,
       backTo: null,
-      dev: false,
     });
-    expect(parseArgs([])).toMatchObject({ fork: null, brief: null, open: true, port: 0 });
+    expect(parseArgs([])).toMatchObject({ fork: null, brief: null, port: 0 });
   });
   it("--return-to takes cli or desktop; without it a desktop-app start returns to the app", () => {
     expect(parseArgs([]).returnTo).toBeNull();
@@ -63,17 +61,13 @@ describe("server/args.ts vc", () => {
     expect(() => parseArgs(["--continue", "--fork", ID])).toThrow(/cannot be used together/);
     expect(() => parseArgs(["--force"])).toThrow(/only goes with --continue/);
   });
-  it("--dev is off unless given", () => {
-    expect(parseArgs([]).dev).toBe(false);
-    expect(parseArgs(["--dev", "--continue"])).toMatchObject({ dev: true, continue: true });
-  });
   it("--host is refused, unknown flags and missing values too, and the retired subcommands", () => {
     expect(() => parseArgs(["--host", "0.0.0.0"])).toThrow(UsageError);
     expect(() => parseArgs(["--host=0.0.0.0"])).toThrow(/127.0.0.1 only/);
     expect(() => parseArgs(["--fork"])).toThrow(/needs a value/);
-    expect(() => parseArgs(["--fork", "--no-open"])).toThrow(/needs a value/);
+    expect(() => parseArgs(["--fork", "--continue"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--bogus"])).toThrow(/Unknown/);
-    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
+    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp", "--no-open", "--dev"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
   });
   it("--brief reads a file when one exists", () => {
     const f = join(tempDir(), "brief.md");

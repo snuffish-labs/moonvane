@@ -126,12 +126,14 @@ every test green. M1 builds on it.
       - [x] **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
         `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:
         the session's own tools and panes use them.
-      - **0d5c3. The browser page and the launcher go.** vc's `main.tsx`, `index.html` and app build, the app
-        port's page, assets and `/ws`, `--dev` reloads, `--open`, `bin/vc` and `install.sh`. The host takes only
-        what Klådler passes it; the e2e harness serves `dist/renderer` itself. Screen frames and Live keep their
-        listeners.
-      - **0d5c4. The old desktop shell and the docs.** `packages/vc/desktop/`, the launcher in Klådler's
-        packaging, and vc's README, guide and architecture rewritten for a feature package of Klådler.
+      - **0d5c3. The browser page and the launcher go.** Two PRs, because the page's WebSocket is what vc's page
+        tests and the docs screenshots still talk to:
+        - [x] **0d5c3a. The launcher.** `bin/vc`, `install.sh`, `--open`, `--dev` and its reloads, and the old
+          `desktop/` shell (it ran `bin/vc`), with the launcher in Klådler's packaging.
+        - **0d5c3b. The page.** vc's `main.tsx`, `index.html` and app build, the app port's page, assets and `/ws`,
+          and the page's WebSocket fallback; vc's page tests and `docs:screenshots` talk to a fake session port,
+          and the e2e harness serves `dist/renderer` itself. Screen frames and Live keep their listeners.
+      - **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
 
 ## M1 · Daily driver
 

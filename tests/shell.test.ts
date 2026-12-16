@@ -10,7 +10,6 @@ import {
   projectFolder,
   shouldNotify,
   staysInWindow,
-  vcArgs,
   vcHost,
 } from "../src/shell.js";
 
@@ -31,11 +30,6 @@ describe("shell.ts", () => {
     expect(projectFolder(base, "/elsewhere")).toBe(base);
     expect(() => projectFolder("my-app", base)).toThrow(`The project folder ${join(base, "my-app")} does not exist.`);
     expect(() => projectFolder("notes.txt", base)).toThrow("is a file, not a folder");
-  });
-
-  it("always passes --no-open, once", () => {
-    expect(vcArgs()).toEqual(["--no-open"]);
-    expect(vcArgs(["--continue", "--no-open"])).toEqual(["--no-open", "--continue"]);
   });
 
   it("keeps only vc's origin in the window and hands http(s) links out", () => {
