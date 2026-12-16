@@ -36,7 +36,7 @@ every test green. M1 builds on it.
   `/vc:*` skills register with a session as one `Feature`: MCP servers, hooks, a prompt append and a plugin folder.
   Written for vc only. Panes join the contract in 0d, when Klådler has a renderer to put them in. Features are
   packages in this repository, not runtime plugins ([decision 0007](../decisions/0007-features-are-packages.md)).
-- **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
+- ✓ **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
   behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
   the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `vc-protocol.ts` and the card socket retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
   Five PRs or more, each leaving the app working:
@@ -47,7 +47,7 @@ every test green. M1 builds on it.
   - ✓ **0d3. The session API.** The window's page reaches its session over a port from main (`MessageChannelMain`)
     instead of a WebSocket, carrying the Hub's own typed messages. Snuffish chose to reuse the Hub's protocol over a
     new core `Session` class (2026-12-15); one comes only if a second caller needs it.
-  - **0d4. Klådler's renderer.** A React renderer with a typed preload bridge to the session; it shows the chat and
+  - ✓ **0d4. Klådler's renderer.** A React renderer with a typed preload bridge to the session; it shows the chat and
     cards (moved from vc's `web/chat`) and vc's panes, which join the feature contract. The window loads it instead
     of vc's URL. Screens keep their own loopback ports (decision 0002). Four PRs:
     - ✓ **0d4a. The page comes from Klådler** ([decision 0008](../decisions/0008-page-from-kladler.md)). The window loads vc's built page from Klådler's own `app://` scheme,
@@ -57,17 +57,17 @@ every test green. M1 builds on it.
     - ✓ **0d4b. Klådler's renderer root.** `src/renderer` is Klådler's own build, served on `app://kladler`; it mounts
       vc's session view, which `packages/vc` exports as `visual-companion/session-view`. The window keeps its native
       title bar until step 2 draws Klådler's chrome.
-    - **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
+    - ✓ **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
       vc's `web/chat` into the renderer, on the base components from step 1. vc's view keeps its panes. Three PRs,
       each with Mocha and Latte screenshots and `/design-review`:
       - ✓ **0d4c1. Session state in the renderer.** The session's connection, its reduced state and the chat stream
         are one `Session` object outside React, which Klådler's renderer makes and owns, one per window, and hands to
         vc's view (`createSession`, `mountSessionView(el, session)`); vc's own page makes its own. The code stays in
         vc's web folder until 0d4c2 and 0d4c3 move the views that read it.
-      - **0d4c2. The chat in Klådler.** The message list and composer (`⌘L`) render from Klådler beside vc's stage,
+      - ✓ **0d4c2. The chat in Klådler.** The message list and composer (`⌘L`) render from Klådler beside vc's stage,
         on Mocka components; vc's view stops drawing its chat column. vc's chat is about 1,300 lines that must pass
         Klådler's stricter tsconfig, Biome and Knip as they move, so three PRs:
-        - **0d4c2a. Messages.** A message, its markdown, code blocks, images, tool progress and notices as Klådler
+        - ✓ **0d4c2a. Messages.** A message, its markdown, code blocks, images, tool progress and notices as Klådler
           components in `src/renderer/chat`, with tests and gallery entries; nothing uses them in the window yet.
           Three PRs:
           - [x] **0d4c2a1. Chat text.** Claude's Markdown, code blocks with Preview and Copy, and the file preview
@@ -76,13 +76,13 @@ every test green. M1 builds on it.
             (the final one with Preview), thinking, and tool lines with their status marks, three or more folded.
           - [x] **0d4c2a3. The user's message.** The user's text with its code blocks, pasted images and their viewer,
             `!` command output and notices.
-        - **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
+        - ✓ **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
           Two PRs; `⌘L` comes with the chat column, which owns the window's keys:
           - [x] **0d4c2b1. The message box.** Enter to send, new lines, ``` blocks, the `/` command menu, `!` shell
             mode, and Arrow Up and Down through sent messages.
           - [x] **0d4c2b2. Pasted images.** Paste or drop images: scaled to Claude's limits, shown as removable
             thumbnails, sent with the next message.
-        - **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
+        - ✓ **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
           stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d. vc still
           lays out the window until 0d4d (drawer, phone tabs, the screen's Send sharing the draft), so the column
           goes into vc's layout through one slot rather than beside it. Two PRs:
@@ -98,7 +98,7 @@ every test green. M1 builds on it.
             for now, because the screen's Send and the strip's unread count read the same stream; it moves with
             the layout in 0d4d. vc's own `Rail` and chat components stay only for its browser page, and go with it
             in 0d5.
-      - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
+      - ✓ **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
         `Card` and `QuestionCard`, answered over the same session; vc's card views go. Two PRs:
         - [x] **0d4c3a. Approval and trust cards.** vc's chat slot hands Klådler the open cards as data and an
           `answer` function; Klådler's `Approval` and `FolderTrust` render them on `Card`. Question cards still
@@ -110,7 +110,7 @@ every test green. M1 builds on it.
       contract and the window's layout are built once, against the real window (title bar, sidebar, sessions) and
       step 3's one pane model, instead of first rebuilding today's chat-and-stage layout. Until then vc's session
       view lays out the window, with Klådler's chat and cards in its slot.
-  - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
+  - ✓ **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
     renderer. Three steps, the tests first so nothing goes untested while the entry goes:
     - [x] **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
       (folder, ports, the page origin and Live key) instead of running `bin/vc` and reading its
@@ -118,7 +118,7 @@ every test green. M1 builds on it.
     - [x] **0d5b. vc's end-to-end tests drive Klådler's page.** The harness serves `dist/renderer` and hands the page
       its session through an in-process bridge to a Hub tab (as the session port does), not `/ws`. Tests of the
       chat and cards now meet Klådler's; the rest keep their checks. One PR per lane of tests if it runs long.
-    - **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
+    - ✓ **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
       its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
       retires them; `docs/architecture.md` and vc's docs say so. Mostly deletions, so four PRs by what goes:
       - [x] **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
@@ -126,11 +126,11 @@ every test green. M1 builds on it.
       - [x] **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
         `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:
         the session's own tools and panes use them.
-      - **0d5c3. The browser page and the launcher go.** Two PRs, because the page's WebSocket is what vc's page
+      - ✓ **0d5c3. The browser page and the launcher go.** Two PRs, because the page's WebSocket is what vc's page
         tests and the docs screenshots still talk to:
         - [x] **0d5c3a. The launcher.** `bin/vc`, `install.sh`, `--open`, `--dev` and its reloads, and the old
           `desktop/` shell (it ran `bin/vc`), with the launcher in Klådler's packaging.
-        - **0d5c3b. The page.** Three PRs, server first, so the page never loses its only way to a session:
+        - ✓ **0d5c3b. The page.** Three PRs, server first, so the page never loses its only way to a session:
           - [x] **0d5c3b1. The app port.** The app port, its page, assets and `/ws` go, and the host runs only with
             Klådler's port; the e2e harness and `docs:screenshots` serve `dist/renderer` themselves. Screen frames
             and Live keep their listeners.
@@ -184,8 +184,8 @@ changed.
 
 ### 4. Needs you
 
-- Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
-- Dock badge and one bounce.
+- ✓ Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
+- ✓ Dock badge and one bounce.
   ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
   routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
   view and the ⌘0/⌘J keys join it with step 2's window.
@@ -196,7 +196,7 @@ changed.
 
 ### 5. Starting a session
 
-- ⌘N sheet and the trust prompt for a folder with hooks.
+- ✓ ⌘N sheet and the trust prompt for a folder with hooks.
   ✓ **5a. The trust prompt:** the card lists what trusting the folder loads (each hook's event and command, the MCP
   servers, the project files; `folderSettings` in the core) with Trust and load on ⌘↵, and a folder with no project
   settings starts on the user's settings without asking. "Remember for this folder" waits for Klådler's settings file.
@@ -243,7 +243,7 @@ changed.
 
 Built after M1 has been used for a while, in the order Snuffish misses them.
 
-- **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
+- ✓ **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
   - ✓ **H1.** History (⌘Y, at the sidebar's foot): Claude Code's past sessions in every project, searched by title,
     folder and transcript, and Reopen (in the window's session already going on with it, else a new one resuming
@@ -253,7 +253,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
   - ✓ **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (✓ Sessions, with All mixing sessions, screens and records newest first, ✓ Screens with each session's count and a row per screen that reopens its session, ✓ Decisions with each session's count and a row per record that reopens its session,
     ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); ✓ screens and decisions in the palette (a "Screens and decisions" group whose rows reopen their session).
-- **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
+- ✓ **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
@@ -285,7 +285,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - Visual Companion waits: none of its board's rows (docked or floating inspector, how many screens are kept, phone
       preview, decisions on screens) has a vc option behind it yet, and the phone layout retires (page G). Each row
       comes with the vc feature it sets. Projects' Accent, first message and Azure DevOps project wait the same way.
-- **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
+- ✓ **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
   - ✓ **SM2.** Reset to my settings (Claude Code's own model and effort, and its `defaultMode` unless it is one
@@ -298,7 +298,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **SM4b.** Stop all (⌘. in the panel, where vc's own ⌘. Stop Claude is paused) and the bar's waiting count
     ("1 waiting"): an approval or question card says which subagent asked (`agent`, from the SDK's `agentID`), waits
     in the chat and Needs you like any other, and is denied when that subagent is stopped.
-- **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
+- ✓ **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest
     window wins), opening a popover with reset times and each session's tokens and estimated spend.
@@ -333,7 +333,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 Three slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
-1. **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
+1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
    for the inbox ([decision 0007](../decisions/0007-features-are-packages.md)). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
    PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
    in the same review view as step 6.
@@ -344,21 +344,21 @@ Post.
      it lists the open PRs where you review or are the author in every organization the sign-in reaches, every 5
      minutes, and Accounts says how the last sync went. Picking organizations and repos waits until the inbox shows
      them.
-   - **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
+   - ✓ **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
      review, yours, with build and policy status; the app-area contract is written here, for it.
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
-     - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
+     - ✓ **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - ✓ **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
      - ✓ **R4a.** The diff for the window (`kladler.pulls.diff`, `kladler.pulls.lines`): the latest iteration's
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
      - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
-2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
+2. ✓ **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
    - ✓ **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
      PR's source commit.
-   - **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
+   - ✓ **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
      file order it hands back as data. It runs on its own for each PR that waits on you, once per push, one at a time
      (Snuffish, 2026-12-16).
      - ✓ **F2a.** The read itself (`@kladler/core` `firstRead`) and its process (`first-read-host`).
@@ -375,7 +375,7 @@ Post.
      - ✓ **T3a.** Post… (⌘↵) in the review view: a sheet with the drafts written on the current push and a vote. Each
        draft goes out as a new thread on its line, then the vote; comments that didn't go out stay drafts.
      - **T3b.** Replies: a draft reply under a teammate's thread, posted with the rest.
-   - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
+   - ✓ **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
