@@ -176,6 +176,7 @@
   --context-meter: 180px; /* the context meter over the session view */
   --handoff: 900px; /* the handoff sheet */
   --handoff-checks: 300px; /* its column of Klådler's checks */
+  --plan-pane: 640px; /* the Plan pane beside a session's chat */
 
   /* Shape */
   --radius-0: 0;

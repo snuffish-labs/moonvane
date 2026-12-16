@@ -20,9 +20,11 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
+import type { PhaseDone } from "./phase-checks.js";
+import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, Settings, VimSettings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -82,6 +84,13 @@ export type HandoffBridge = {
    * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
    */
   start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
+  /** A session's banner's Open (HO1d): a handoff main wrote or a session started from, read back from its file. */
+  read(file: string): Promise<WrittenHandoff>;
+  /**
+   * Ask phase N (HO3c): asks a fork of the Claude Code session `from` one question, leaving that session as it was;
+   * resolves with its answer. The folder is read from the session's own transcript.
+   */
+  ask(from: string, question: string): Promise<string>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
@@ -121,6 +130,8 @@ export type HistoryBridge = {
   /** Starts a new session in a past session's folder from a copy of its conversation, leaving that one as it was;
    * resolves with the new session's id once it runs. */
   continueFrom(sessionId: string): Promise<string>;
+  /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
+  plans(): Promise<PastPlan[]>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
@@ -152,7 +163,8 @@ export type SettingKey =
   | "undoWindow"
   | "queueOrder"
   | "sound"
-  | "quietHours";
+  | "quietHours"
+  | "hintLetters";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -227,6 +239,22 @@ export type FeedbackBridge = {
   ask(): void;
 };
 
+/** Plans run as phases (plan M4, HO2b). */
+export type PlanBridge = {
+  /**
+   * Run as phases: starts a session in `cwd` on the plan's first phase not done (`docs/plan.md`, else `plan.md`, else
+   * a file the user picks). Resolves with the session and the first message to send it; null when the user cancels.
+   */
+  run(cwd: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string } | null>;
+  /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
+  watch(id: string, fn: (view: PlanView | null) => void): () => void;
+  /**
+   * Calls `fn` with the last phase session `id` ended and Klådler's checks of it, null before any, then each time
+   * another ends (HO2c: the plan file ticks the session's phase).
+   */
+  onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -274,12 +302,15 @@ export type KladlerBridge = {
   history: HistoryBridge;
   review: ReviewBridge;
   handoff: HandoffBridge;
+  plan: PlanBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
+  /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
+  onVimKeys(fn: (vim: VimSettings) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;

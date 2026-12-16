@@ -57,6 +57,13 @@
   color: var(--fg-2);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
 }
+/* The Plan pane's note, kept above the more specific .kd-md pre code so Biome's specificity order holds.
+   Plain mono, as the board writes the file: not the chat's code chip vc styles every <code> as. */
+.kd-plan-pane-note code {
+  padding: 0;
+  background: none;
+  font-family: var(--font-mono);
+}
 .kd-md pre code {
   padding: 0;
   background: none;
@@ -714,6 +721,83 @@
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
+.kd-plan-file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-plan-file:hover {
+  color: var(--fg);
+}
+.kd-plan-file:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-plan-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.kd-plan-caps {
+  color: var(--fg-3);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-plan-path {
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-plan-error {
+  overflow: hidden;
+  color: var(--error);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-plan-phases {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  /* Room for the current phase's outline, which overflow would clip. */
+  padding: var(--space-half);
+  overflow: hidden;
+  list-style: none;
+}
+.kd-plan-phase {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-plan-phase[data-done] {
+  border-color: var(--done-surface);
+  background: var(--done-surface);
+  color: var(--done);
+}
+.kd-plan-phase[aria-current="step"] {
+  outline: var(--rule) solid var(--pick);
+  outline-offset: var(--rule);
+}
+.kd-plan-phase-number {
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-context {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -741,4 +825,89 @@
   inset-block: 0;
   width: var(--space-half);
   background: var(--fg-3);
+}
+
+/* The Plan pane beside the chat (board I · 1): a header, a note, then a bordered list with a row per phase. */
+.kd-plan-pane {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--plan-pane);
+  min-height: 0;
+  border-left: var(--rule) solid var(--line);
+}
+.kd-plan-pane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--space-8);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-plan-pane-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-plan-pane-sub {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-plan-pane-gap {
+  flex: 1;
+}
+.kd-plan-pane-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.kd-plan-pane-note {
+  margin: 0 0 var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-plan-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  list-style: none;
+}
+.kd-plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.kd-plan-row + .kd-plan-row {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-plan-row[aria-current="step"] {
+  background: var(--pick-surface);
+}
+.kd-plan-row > .kd-ring {
+  flex: none;
+  margin-top: var(--space-half);
+}
+.kd-plan-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+.kd-plan-row-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.kd-plan-row-number {
+  margin-right: var(--space-1);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+}
+.kd-plan-row-state {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }

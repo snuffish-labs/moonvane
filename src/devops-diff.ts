@@ -4,9 +4,9 @@
 
 import type { Pull } from "@kladler/azure-devops/protocol";
 import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "./diff.js";
+import { isObject } from "./json-file.js";
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What finds a pull request's files in Azure DevOps. */
 export type PullRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import type { SubagentInfo } from "@kladler/core/protocol";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import type { HandoffLink } from "../src/handoffs.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
@@ -28,7 +29,9 @@ const agent: SubagentInfo = {
   droppedSteps: 0,
 };
 
-function column(props: Partial<ChatSlotProps> = {}) {
+function column(
+  props: Partial<ChatSlotProps & { handoff: HandoffLink; askPhase: (question: string) => Promise<string> }> = {},
+) {
   const handlers = {
     setDraft: vi.fn(),
     send: vi.fn(),
@@ -38,6 +41,10 @@ function column(props: Partial<ChatSlotProps> = {}) {
     replaceAttachment: vi.fn(),
     answer: vi.fn(),
     onReview: vi.fn(),
+    onOpenHandoff: vi.fn(),
+    askPhase: vi.fn(),
+    onWriteHandoff: vi.fn(),
+    watchPhases: vi.fn(() => () => {}),
   };
   render(
     <ChatColumn
@@ -63,6 +70,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
         },
       ]}
       subagents={{ list: [agent], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      handoff={undefined}
       {...handlers}
       {...props}
     />,
@@ -107,5 +115,65 @@ describe("ChatColumn", () => {
   it("takes no input while the session isn't live", () => {
     column({ live: false });
     expect(box().disabled).toBe(true);
+  });
+
+  it("says which handoff a session started from, and opens it", () => {
+    const at = Date.now() - 3 * 60_000;
+    const handoff = { file: "/w/docs/handoffs/checkout-rewrite/2-to-3.md", phase: 2, tokens: 2100, from: "s", at };
+    const { onOpenHandoff } = column({ handoff });
+    expect(screen.getByText("Started from the phase 2 handoff")).toBeTruthy();
+    expect(screen.getByText("2-to-3.md · 2.1k tokens · from session 2, 3m ago")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(onOpenHandoff).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Ask phase N", () => {
+    const handoff = { file: "/w/docs/handoffs/c/2-to-3.md", phase: 2, tokens: 2100, from: "s2", at: Date.now() };
+    const ask = (question: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Ask phase 2" }));
+      fireEvent.change(screen.getByLabelText("Question for phase 2"), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    };
+
+    it("asks the earlier phase and adds exactly the question and its answer to this chat", async () => {
+      const askPhase = vi.fn(async () => "Three: card_declined, requires_action and network.");
+      const { send } = column({ handoff, askPhase });
+      ask("  Which error kinds can confirm() throw? ");
+      expect(askPhase).toHaveBeenCalledWith("Which error kinds can confirm() throw?");
+      await screen.findByText("Three: card_declined, requires_action and network.");
+      expect(screen.getByText("a fork · session 2 stays as it was")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Add to this chat" }));
+      expect(send).toHaveBeenCalledWith(
+        "I asked phase 2's session: Which error kinds can confirm() throw?\n\n" +
+          "Phase 2 answered: Three: card_declined, requires_action and network.",
+      );
+      expect(screen.queryByRole("group", { name: "Answer from phase 2" })).toBeNull();
+    });
+
+    it("drops the answer on Dismiss without sending anything", async () => {
+      const { send } = column({ handoff, askPhase: async () => "Only network." });
+      ask("Which is retried?");
+      fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("group", { name: "Answer from phase 2" })).toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("shows why the fork failed, and asks again on Try again", async () => {
+      const askPhase = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Claude Code isn't signed in"))
+        .mockResolvedValue("Yes.");
+      column({ handoff, askPhase });
+      ask("Done?");
+      expect((await screen.findByRole("alert")).textContent).toBe("Claude Code isn't signed in");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.getByText("Yes.")).toBeTruthy());
+      expect(askPhase).toHaveBeenLastCalledWith("Done?");
+    });
+  });
+
+  it("shows no banner for a session that didn't start from a handoff", () => {
+    column();
+    expect(screen.queryByText(/Started from the phase/)).toBeNull();
   });
 });

@@ -23,8 +23,13 @@ In the session view, Z maximizes the screen.
 : opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that match what
 you type, best first, each with its ⌘ key. It matches as the palette does ([decision 0018](../decisions/0018-fuzzy-search.md)),
 so `ny` finds `needs-you`. `session` and a session's name, or letters from it, goes to that session, and the rest are
-the palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
+the palette's commands (`settings`, `search`, `send-feedback`, `theme`, `messages` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
 and Esc closes; when nothing runs, the line says why.
+
+Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and G do nothing, and the mode chip goes;
+the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Hint letters hands labels out from the home row
+(A, S, D, F…) or from A to Z. Wrap at the ends sends J on a list's last row to its first, and K on its first to its
+last; the arrows follow it too.
 
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
@@ -105,5 +110,6 @@ and Esc closes; when nothing runs, the line says why.
 | T | Light or dark |
 | , | Settings |
 | : | Command line |
+| E | Earlier messages |
 | F | Send feedback |
 | ? | Every key |

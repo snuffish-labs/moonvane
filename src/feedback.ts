@@ -20,7 +20,7 @@ export type Mark = (
 
 /** What the feedback view sends when the user presses Send. */
 export type FeedbackReport = {
-  /** "What happened?": never empty. */
+  /** "What happened?": empty only when a mark's note says it. */
   summary: string;
   /** Where the window was, such as "Review · Fix sheet height"; null when the user left it out. */
   view: string | null;
@@ -29,6 +29,8 @@ export type FeedbackReport = {
   marked: string;
   /** The screenshot as it was, when the user chose to add it. */
   original: string | null;
+  /** More screenshots the user pasted or picked, as PNG data URLs, sent as they are (`screenshot-2.png` on). */
+  more: string[];
   /** Whether to add the version and commit, and the sessions with the end of main's log. */
   version: boolean;
   logs: boolean;
@@ -53,18 +55,27 @@ export function parseReport(value: unknown): FeedbackReport {
     return r[key];
   };
   const summary = text("summary").trim();
-  if (!summary) throw new Error("The feedback says nothing about what happened");
   const marked = text("marked");
   if (!marked.startsWith(PNG)) throw new Error("The marked screenshot is not a PNG");
   const original = r.original === null ? null : text("original");
   if (original !== null && !original.startsWith(PNG)) throw new Error("The screenshot is not a PNG");
   if (!Array.isArray(r.marks)) throw new Error("The feedback's marks are not a list");
+  if (!Array.isArray(r.more)) throw new Error("The feedback's other screenshots are not a list");
+  const more = r.more.map((m) => {
+    if (typeof m !== "string" || !m.startsWith(PNG)) throw new Error("One of the other screenshots is not a PNG");
+    return m;
+  });
+  const marks = r.marks.map(parseMark);
+  if (!summary && !marks.some((m) => m.note.trim())) {
+    throw new Error("The feedback says nothing: no word on what happened and no note on a mark");
+  }
   return {
     summary,
     view: r.view === null ? null : text("view"),
-    marks: r.marks.map(parseMark),
+    marks,
     marked,
     original,
+    more,
     version: r.version === true,
     logs: r.logs === true,
   };
@@ -126,8 +137,7 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
     [
       `# Feedback, ${at.toISOString()}`,
       "",
-      report.summary,
-      "",
+      ...(report.summary ? [report.summary, ""] : []),
       ...(report.view === null ? [] : [`View: ${report.view}`]),
       ...(report.version ? [`Version: ${ctx.version}`] : []),
       "",
@@ -137,11 +147,29 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
       "",
       ...(marks.length > 0 ? marks : ["No marks."]),
       "",
+      ...(report.more.length > 0
+        ? [
+            "## More screenshots",
+            "",
+            "As they were added, without marks:",
+            "",
+            ...report.more.map((_, i) => `- \`${moreName(i)}\``),
+            "",
+          ]
+        : []),
       ...(report.logs ? ["Sessions and the end of main.log are in `context.txt`.", ""] : []),
       ...(report.original === null ? [] : ["`original.png` is the screenshot without marks.", ""]),
     ].join("\n"),
     ctx.home,
   );
+}
+
+/** The file the `i`th other screenshot is saved as, after the marked one: `screenshot-2.png`, `screenshot-3.png`, … */
+export const moreName = (i: number) => `screenshot-${i + 2}.png`;
+/** The issue's title: the first line of what happened, else of the first mark's note, cleaned before it is cut. */
+export function titleOf(report: FeedbackReport, home: string): string {
+  const text = report.summary || report.marks.find((m) => m.note.trim())?.note.trim() || "";
+  return redact(text.split("\n")[0] ?? "", home).slice(0, 80);
 }
 
 /** The folder's name: the time it was sent, sortable, safe on every file system. */
@@ -169,6 +197,7 @@ export async function saveFeedback(dir: string, report: FeedbackReport, ctx: Fee
   await writeFile(join(folder, "feedback.md"), markdown);
   await writeFile(join(folder, "screenshot.png"), pngOf(report.marked));
   if (report.original !== null) await writeFile(join(folder, "original.png"), pngOf(report.original));
+  for (const [i, png] of report.more.entries()) await writeFile(join(folder, moreName(i)), pngOf(png));
   if (report.logs) await writeFile(join(folder, "context.txt"), context);
   return { folder, markdown, context };
 }

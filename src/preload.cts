@@ -66,6 +66,7 @@ const bridge: KladlerBridge = {
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
+    plans: () => ipcRenderer.invoke("history:plans"),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
   onUsageWarning(fn, onError) {
@@ -100,6 +101,23 @@ const bridge: KladlerBridge = {
     return () => {
       current = false;
       ipcRenderer.off("look:spinner-changed", listener);
+    };
+  },
+  onVimKeys(fn, onError) {
+    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
+    let current = true;
+    const listener = (_e: unknown, vim: Parameters<typeof fn>[0]) => {
+      current = false;
+      fn(vim);
+    };
+    ipcRenderer.on("keys:vim-changed", listener);
+    ipcRenderer.invoke("keys:vim").then(
+      (vim: Parameters<typeof fn>[0]) => current && fn(vim),
+      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+    );
+    return () => {
+      current = false;
+      ipcRenderer.off("keys:vim-changed", listener);
     };
   },
   feedback: {
@@ -161,6 +179,25 @@ const bridge: KladlerBridge = {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),
     save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
     start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
+    read: (file) => ipcRenderer.invoke("handoff:read", file),
+    ask: (from, question) => ipcRenderer.invoke("handoff:ask", from, question),
+  },
+  plan: {
+    run: (cwd, mode, model) => ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null }),
+    watch(id, fn) {
+      type View = Parameters<typeof fn>[0];
+      const listener = (_e: unknown, from: string, view: View) => from === id && fn(view);
+      ipcRenderer.on("plan:changed", listener);
+      void ipcRenderer.invoke("plan:get", id).then(fn);
+      return () => ipcRenderer.off("plan:changed", listener);
+    },
+    onPhaseDone(id, fn) {
+      type Done = Parameters<typeof fn>[0];
+      const listener = (_e: unknown, from: string, done: Done) => from === id && fn(done);
+      ipcRenderer.on("phase:done", listener);
+      void ipcRenderer.invoke("phase:get", id).then(fn);
+      return () => ipcRenderer.off("phase:done", listener);
+    },
   },
   settings: {
     onChange(fn) {

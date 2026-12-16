@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { Composer, matchCommands } from "../src/renderer/chat/Composer.js";
+import { Composer, matchCommands, slashTrigger } from "../src/renderer/chat/Composer.js";
 import { insideOpenFence } from "../src/renderer/chat/fences.js";
 import { attachmentProblem, useAttachments } from "../src/renderer/chat/images.js";
 
@@ -53,6 +53,18 @@ describe("matchCommands", () => {
     expect(matchCommands("/cr", commands).map((c) => c.name)).toEqual(["code-review"]);
     expect(matchCommands("/", commands)).toHaveLength(4);
     expect(matchCommands("hi /re", commands)).toEqual([]);
+  });
+  it("lets the / trigger keep the same commands the menu lists, fuzzy as well", () => {
+    const filter = slashTrigger(commands)[0]?.filter;
+    if (typeof filter !== "function") throw new Error("The / trigger has no filter function");
+    const kept = (query: string) =>
+      commands.filter((c) => filter({ value: c.name, label: c.name }, query)).map((c) => c.name);
+    expect(kept("cr")).toEqual(matchCommands("/cr", commands).map((c) => c.name));
+    expect(kept("re").sort()).toEqual(
+      matchCommands("/re", commands)
+        .map((c) => c.name)
+        .sort(),
+    );
   });
 });
 

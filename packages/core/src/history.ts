@@ -226,15 +226,23 @@ const SNIPPET_SIDE = 60;
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** `fallback` when the file or folder is gone; any other failure, such as no permission, goes on to History. */
+const ifGone =
+  <T>(fallback: T) =>
+  (err: unknown): T => {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") return fallback;
+    throw err;
+  };
+
 /** Session id → transcript path, from one walk of the projects folder. */
 async function transcriptIndex(root: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const dirs = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const dirs = await readdir(root, { withFileTypes: true }).catch(ifGone([]));
   await Promise.all(
     dirs
       .filter((d) => d.isDirectory())
       .map(async (d) => {
-        const files = await readdir(join(root, d.name)).catch(() => [] as string[]);
+        const files = await readdir(join(root, d.name)).catch(ifGone<string[]>([]));
         for (const f of files) if (f.endsWith(".jsonl")) out.set(f.slice(0, -".jsonl".length), join(root, d.name, f));
       }),
   );
@@ -308,7 +316,7 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined && !opts.stale?.(); next = queue.shift()) {
       const { id, file } = next;
-      const raw = await read(file).catch(() => null);
+      const raw = await read(file).catch(ifGone(null));
       const snippet = raw === null ? null : findInTranscript(raw, q);
       if (snippet !== null) hits.set(id, snippet);
     }

@@ -272,9 +272,6 @@
   color: var(--fg-2);
   font-size: var(--text-xs);
 }
-.kd-pulls-order > li > span {
-  display: block;
-}
 .kd-pulls-order-path {
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   overflow-wrap: anywhere;
@@ -364,6 +361,10 @@
 .kd-post-vote > span {
   display: flex;
   flex-direction: column;
+}
+/* The suggested order's lines, kept below the less specific .kd-post-vote > span so Biome's specificity order holds. */
+.kd-pulls-order > li > span {
+  display: block;
 }
 .kd-post-vote-label {
   font-size: var(--text-sm);

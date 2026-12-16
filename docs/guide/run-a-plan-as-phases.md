@@ -1,0 +1,57 @@
+# Run a plan as phases
+
+A big piece of work goes better as a chain of sessions, one per phase, each starting lean
+([decision 0017](../decisions/0017-handoffs-between-phases.md)). Klådler reads the phases from a plan file and runs
+them for you.
+
+## Write the plan
+
+A plan is a Markdown file whose headings carry checkboxes. Each heading with boxes under it is a phase; a phase is
+done when all its boxes are ticked, or its heading has a ✓.
+
+```markdown
+# Checkout rewrite
+
+## 1. Map the cart
+- [x] List the cart's states
+- [x] Write them to docs/cart.md
+
+## 2. Payment service
+- [ ] Retry with idempotency keys
+```
+
+Klådler looks for `docs/plan.md`, then `plan.md`, in the session's folder. With neither, it asks you for the file.
+
+## Start it
+
+- On home, pick a folder and press **Run as phases**. Anything you typed in the box goes after the line that names the
+  phase.
+- In a session, open the session menu at the status bar's right end and choose **Run as phases…**. It starts a new
+  session in the same folder.
+
+Klådler starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
+checkboxes as it finishes them, then say the phase is done.
+
+## Follow it
+
+The plan strip across the top of the session shows **PLAN** with the file, then a chip per phase: done ones ticked,
+this session's outlined. The chips follow the file, so a box Claude ticks shows at once.
+
+Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
+with the tokens its context holds, then Done, Next or Not started. **Screens** hides the pane; **Review** opens the
+Review tab.
+
+## When a phase is done
+
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, the chat shows the
+**Phase done** card. Klådler checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
+run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
+that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
+
+- **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
+  [hand off to a new session](hand-off-to-a-new-session.md) says.
+- **Keep going here** hides the card and the session goes on.
+- **Compact instead** hides it and sends `/compact`.
+
+Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
+next phase, [hand off to a new session](hand-off-to-a-new-session.md).

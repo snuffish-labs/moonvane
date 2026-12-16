@@ -7,6 +7,7 @@ import {
   type SessionViewHandle,
   type SettingMsg,
 } from "visual-companion/session-view";
+import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
@@ -83,6 +84,8 @@ export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
   private reviewers = new Set<(id: string) => void>();
+  private handoffOpeners = new Set<(file: string) => void>();
+  private handoffWriters = new Set<(id: string) => void>();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -131,6 +134,18 @@ export class SessionViews {
     return () => this.reviewers.delete(fn);
   }
 
+  /** Calls `fn` with a handoff's file when a session's banner asks to open the handoff it started from (HO1d). */
+  onOpenHandoff(fn: (file: string) => void): () => void {
+    this.handoffOpeners.add(fn);
+    return () => this.handoffOpeners.delete(fn);
+  }
+
+  /** Calls `fn` with a session's id when its Phase done card asks to write the handoff (HO2c). */
+  onWriteHandoff(fn: (id: string) => void): () => void {
+    this.handoffWriters.add(fn);
+    return () => this.handoffWriters.delete(fn);
+  }
+
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
   send(id: string, text: string): void {
     const view = this.views.get(id);
@@ -174,6 +189,8 @@ export class SessionViews {
       el.className = "kd-window-stage";
       host.append(el);
       const id = view.snap.info.id;
+      // One function for the view's life, so the card subscribes once, not on every render of the chat.
+      const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
       const review = () => {
         for (const fn of this.reviewers) fn(id);
       };
@@ -182,7 +199,28 @@ export class SessionViews {
         handle: mountSessionView(
           el,
           view.session,
-          (props) => <ChatColumn {...props} onReview={review} />,
+          // The link as it is now: a session keeps the handoff it started from for its whole life.
+          (props) => (
+            <ChatColumn
+              {...props}
+              onReview={review}
+              handoff={view.snap.info.handoff}
+              onOpenHandoff={() => {
+                const file = view.snap.info.handoff?.file;
+                if (file) for (const fn of this.handoffOpeners) fn(file);
+              }}
+              watchPhases={watchPhases}
+              onWriteHandoff={() => {
+                for (const fn of this.handoffWriters) fn(id);
+              }}
+              askPhase={(question) => {
+                const from = view.snap.info.handoff?.from;
+                return from
+                  ? bridge().handoff.ask(from, question)
+                  : Promise.reject(new Error("This session has no handoff"));
+              }}
+            />
+          ),
           // The name as it is now: a task Claude Code names later changes it.
           (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         ),

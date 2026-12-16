@@ -20,9 +20,11 @@ do.
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
 | Phase done card | The card a session shows when Claude says its phase is done, with Klådler's checks and the handoff to review. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
+| Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
+| Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
 | Session | Claude Code working in one folder. Each session runs in a process of its own. |
 | Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |

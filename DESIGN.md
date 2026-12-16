@@ -139,7 +139,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -240,11 +240,42 @@ A card for an `AskUserQuestion` or an approval.
   rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
   percent and where it compacts.
+- In a session that runs a plan's phase, the strip starts with the plan: a 14px link icon and "PLAN" (caps, mono
+  `--text-xs` weight 600, `--fg-3`) and the file in mono `--text-sm` `--fg-2`, then a chip per phase: `--space-6`
+  tall, `--radius-full`, inline padding `--space-2`, gap `--space-2` between chips, `--text-sm` weight 600 with the
+  number in mono `--text-xs`. A chip not done has a `--rule` `--line` border and `--fg-2` text; a done one is
+  `--done` on `--done-surface` with "✓" before its number; this session's phase has a `--rule` `--pick` outline,
+  offset `--rule` (`aria-current="step"`). A plan file that can't be read says why in `--error` `--text-xs`, and the
+  chips stay as last read.
+- "PLAN docs/plan.md" is a button that shows or hides the **Plan pane**: `--plan-pane` wide, beside the chat, a
+  `--rule` `--line` hairline on its left. Its header is `--space-8` tall with inline padding `--space-4`: "Plan"
+  `--text-sm` weight 600, the plan's title and phase count in mono `--text-xs` `--fg-2`, and quiet Screens and Review
+  at the right. Under a `--text-sm` `--fg-2` note, the phases are rows in a `--line` box with `--radius-2`: padding
+  `--space-2` `--space-3`, a 14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base`
+  weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). This
+  session's row is on `--pick-surface`.
+
+### Phase done card
+
+- In the chat, after Claude's last message, when the plan file ticks this session's phase (board I · *1*): a
+  `--rule` `--pick` border on `--pick-surface`, `--radius-2`, padding `--space-3`. Its head: a 14px done status ring,
+  "Phase N · name is done" `--text-base` weight 600, and "checked by Klådler" in mono `--text-xs` `--fg-2` at the
+  right.
+- Klådler's checks as `--text-sm` lines, each led by ✓, or ✗ in `--error`: the plan file ticks the phase, the last
+  test run, nothing left uncommitted (with the open pull request on the same line), and the pull request on its own
+  line when it isn't open. A check that couldn't run has no line.
+- A `--text-sm` `--fg-2` note on the tokens the session holds, then a primary **Write the handoff** with its ⌘↵ chip,
+  a secondary **Keep going here** and a quiet **Compact instead**.
+
+### Tokens by phase
+
+- History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`.
 
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline. Sorted waiting first, then done, then working, then idle.
+- A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 
 ### Diff and review
 

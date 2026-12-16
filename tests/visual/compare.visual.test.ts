@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
+import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -77,6 +78,32 @@ const phaseSessions: SessionInfo[] = [
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
+/** The board's plan: five phases, the first two done, phase 2 this session's. */
+const phasePlan = {
+  file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
+  title: "Checkout rewrite",
+  phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
+    number: i + 1,
+    name,
+    done: i < 2,
+  })),
+  current: 2,
+  error: null,
+};
+
+/** Phase 2 ended a minute ago: the board's checks, 212 tests passed and PR 48 open. */
+const phaseDone = {
+  phase: 2,
+  name: "Payment service",
+  file: "plan.md",
+  ticked: true,
+  tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+  uncommitted: 0,
+  pull: { number: 48, url: "https://dev.azure.com/acme/shop/_git/shop-web/pullrequest/48" },
+  tokens: 612_000,
+};
+
 /** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
 const phaseHello = {
   type: "hello",
@@ -120,6 +147,52 @@ const phaseHello = {
   },
 };
 
+/**
+ * The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty, and
+ * phase 2's session still open behind the plan's one row.
+ */
+const nextSessions: SessionInfo[] = [
+  ...phaseSessions,
+  {
+    id: "5",
+    title: "Checkout rewrite",
+    cwd: "/Users/me/work/shop-web",
+    state: "running" as const,
+    startedAt: now - 2 * HOUR,
+  },
+].map((s, i) =>
+  i === 0
+    ? {
+        ...s,
+        handoff: {
+          file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+          phase: 2,
+          tokens: 2100,
+          from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+          at: now - 3 * 60_000,
+        },
+      }
+    : s,
+);
+const nextHello = {
+  ...phaseHello,
+  threadId: "phase-3",
+  messages: [
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          content:
+            "I have the handoff and the four files. Starting with the cart summary, then the payment step on `PaymentGateway.confirm()`.",
+        },
+      ],
+    },
+  ],
+  usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
+};
+
 /** The I-Handoff board's handoff, as main writes it from phase 2. */
 const handoff: WrittenHandoff = {
   title: "Checkout rewrite",
@@ -139,6 +212,34 @@ const handoff: WrittenHandoff = {
   },
   checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 0, tokens: 612_000 },
   file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+};
+
+/** The I-History board's plan: phases 1 to 3 of five, each in its own past session, phase 3 still at work. */
+const planPast: PastSession[] = [
+  ["Checkout rewrite", 2],
+  ["Checkout rewrite", 4 * 60],
+  ["Checkout rewrite", 26 * 60],
+].map(([title, minutes], i) => ({
+  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a5${i}`,
+  title: String(title),
+  cwd: "/Users/me/work/shop-web",
+  lastModified: now - Number(minutes) * 60_000,
+  gitBranch: "checkout-rewrite",
+  screens: 0,
+  decisions: 0,
+}));
+const pastPlan: PastPlan = {
+  file: "docs/plan.md",
+  path: "/Users/me/work/shop-web/docs/plan.md",
+  cwd: "/Users/me/work/shop-web",
+  title: "Checkout rewrite",
+  phases: 5,
+  ran: [
+    { number: 1, name: "Map the cart", session: planPast[2]?.sessionId ?? "", tokens: 318_000, tokensError: null },
+    { number: 2, name: "Payment service", session: planPast[1]?.sessionId ?? "", tokens: 612_000, tokensError: null },
+    { number: 3, name: "Checkout UI", session: planPast[0]?.sessionId ?? "", tokens: 14_000, tokensError: null },
+  ],
+  error: null,
 };
 
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
@@ -421,6 +522,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "I-History",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByText("Plans", { exact: true }).click();
+      await p.getByText("Tokens by phase").waitFor();
+    },
+    data: {
+      past: [...planPast, ...historyPast],
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      pastPlans: [pastPlan],
+    },
+  },
+  {
     board: "V-Keys",
     // The board draws the sheet over the Account header session; Esc first leaves its message box.
     keys: ["Meta+3", "Escape", "?"],
@@ -438,6 +555,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
+      phasesDone: { "1": phaseDone },
     },
   },
   {
@@ -451,7 +570,29 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
       handoff,
+    },
+  },
+  {
+    board: "I-Next",
+    keys: ["Meta+1"],
+    // The board shows an answer from phase 2 under the chat, so ask it the board's question.
+    open: async (p) => {
+      await p.getByRole("button", { name: "Ask phase 2" }).click();
+      await p.getByLabel("Question for phase 2").fill("Which error kinds can confirm() throw?");
+      await p.getByRole("button", { name: "Ask", exact: true }).click();
+      await p.getByRole("button", { name: "Add to this chat" }).waitFor();
+    },
+    data: {
+      past,
+      sessions: nextSessions,
+      answer: "Three: card_declined, requires_action and network. Only network is retried.",
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [nextHello] },
+      plans: { "1": { ...phasePlan, current: 3 }, "5": phasePlan },
     },
   },
   {
@@ -481,6 +622,7 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
 const SETTINGS_BOARDS = [
   { board: "F-Set-General", section: "General" },
   { board: "Settings", section: "Appearance" },
+  { board: "K-settings", section: "Vim" },
 ];
 
 beforeAll(async () => {

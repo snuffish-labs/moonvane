@@ -389,7 +389,7 @@ body,
 }
 /* The command line (decision 0016, board Command line): the status bar's words give way to the line, its completions
    rise above the bar's left end. */
-.kd-window-footer:has(.kd-cmd) {
+.kd-window-footer:has(.kd-cmd, .kd-messages) {
   position: relative;
 }
 .kd-cmd {
@@ -457,15 +457,66 @@ body,
 
 .kd-window-status {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+.kd-window-status:hover {
+  color: var(--fg);
+}
+/* The earlier messages (issue 337): a popover over the bar's left end, as the command line's completions are. */
+.kd-messages {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  width: var(--dialog);
+  max-height: var(--menu-h);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-bottom: 0;
+  background: var(--surface-raised);
+}
+.kd-messages-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-messages-row {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-messages-time {
+  flex: none;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-messages-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-messages-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
 .kd-window-stage,
 .kd-window-review {
   height: 100%;
 }
-/* The plan strip over the stage, which takes the rest. */
+/* The plan strip over the stage and the Plan pane, which take the rest. */
 .kd-window-session {
   display: flex;
   flex-direction: column;
@@ -474,9 +525,15 @@ body,
 .kd-window-session[hidden] {
   display: none;
 }
-.kd-window-session > .kd-window-stage {
+.kd-window-session > .kd-window-body {
+  display: flex;
   flex: 1;
   min-height: 0;
+}
+/* The stage takes what the Plan pane leaves. */
+.kd-window-body > .kd-window-stage {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */

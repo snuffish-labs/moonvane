@@ -22,9 +22,12 @@ import type { SettingMsg } from "visual-companion/session-view";
 import type { WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
+import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
+import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
@@ -49,7 +52,8 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
-import { ageOf, folderName, nameOf, shortPath } from "./window/sessions.js";
+import { useStatusMessages } from "./window/messages.js";
+import { ageOf, folderName, nameOf, planRows, shortPath } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -118,6 +122,16 @@ function useWorkingSpinner(onError: (message: string) => void): void {
       ),
     [onError],
   );
+}
+
+/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+function useVimKeys(onError: (message: string) => void): VimSettings {
+  const [vim, setVim] = useState<VimSettings>(() => vimOf(DEFAULT_SETTINGS));
+  useEffect(
+    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    [onError],
+  );
+  return vim;
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
@@ -195,6 +209,10 @@ function HomeView(props: {
       onStart={async (cwd, message, mode, model) =>
         onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), message)
       }
+      onRunPlan={async (cwd, message, mode, model) => {
+        const run = await bridge().plan.run(cwd, mode ?? undefined, model ?? undefined);
+        if (run) onStarted(run.id, message ? `${run.message}\n\n${message}` : run.message);
+      }}
       onResume={onResume}
       pathOf={bridge().pathOf}
     />
@@ -230,14 +248,15 @@ function NewSession(props: {
 /** Sidebar entries that show a view of the window's own instead of a session. */
 const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
 
-/** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
+/** What the sidebar shows as selected: what the user picked while it is there, else the first row's session. */
 function useSelected(
   sessions: readonly SessionSnapshot[],
+  rows: readonly SessionEntry[],
   onError: (message: string) => void,
 ): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
   const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
-  const selected = picked === HOME ? null : there ? picked : (sessions[0]?.info.id ?? null);
+  const selected = picked === HOME ? null : there ? picked : (rows[0]?.id ?? null);
   useLaunchView({
     sessions: sessions.map((s) => s.info),
     unpicked: picked === null,
@@ -265,6 +284,46 @@ function useVisited(selected: string | null): readonly string[] {
     if (selected !== null && !ownView(selected)) setVisited((v) => [selected, ...v.filter((id) => id !== selected)]);
   }, [selected]);
   return visited;
+}
+
+/** The plan each session runs a phase of, for the sidebar's one row per plan, kept up to date as plan files change. */
+function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
+  const [plans, setPlans] = useState<ReadonlyMap<string, PlanView>>(new Map());
+  // Sorted, so the sidebar reordering its rows doesn't ask main again.
+  const key = [...ids].sort().join(" ");
+  useEffect(() => {
+    const watched = key === "" ? [] : key.split(" ");
+    const stops = watched.map((id) =>
+      bridge().plan.watch(id, (view) =>
+        setPlans((now) => {
+          const next = new Map(now);
+          if (view) next.set(id, view);
+          else next.delete(id);
+          return next;
+        }),
+      ),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [key]);
+  return plans;
+}
+
+/** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
+function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntry[] {
+  const plans = usePlans(sessions.map((s) => s.info.id));
+  return planRows(
+    sessions.map((s) => ({
+      id: s.info.id,
+      name: nameOf(s.info),
+      ring: s.ring,
+      status: s.status,
+      age: ageOf(Math.max(0, now - s.since)),
+      path: shortPath(s.info.cwd),
+    })),
+    plans,
+  );
 }
 
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
@@ -320,8 +379,45 @@ function PaletteOverlay(props: {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** A handoff main is writing for the handoff sheet (HO1c): the session's id and main's answer to come. */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
+/**
+ * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
+ * started from, opened from its banner to read (HO1d), with the file as its id.
+ */
+type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean };
+
+/** The Session menu's Run as phases: a new session in `cwd` on its plan's next phase; a failure goes to the status bar. */
+function runPlan(cwd: string, started: (id: string, message: string) => void, notice: (text: string) => void): void {
+  bridge()
+    .plan.run(cwd)
+    .then(
+      (run) => run && started(run.id, run.message),
+      (err: unknown) => notice(`Couldn't run the plan: ${errorText(err)}`),
+    );
+}
+
+/** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
+function PlanSide(props: {
+  plan: PlanView | null;
+  open: boolean;
+  /** The session's context, from its usage; unknown until it has read it. */
+  context: { tokens: number } | null | undefined;
+  onScreens: () => void;
+  onReview: () => void;
+}) {
+  const { plan, open, context, ...rest } = props;
+  return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
+}
+
+/** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
+function usePlan(id: string | undefined): PlanView | null {
+  const [plan, setPlan] = useState<{ id: string; view: PlanView | null } | null>(null);
+  useEffect(() => {
+    if (id === undefined) return;
+    return bridge().plan.watch(id, (view) => setPlan({ id, view }));
+  }, [id]);
+  // Until the new session's plan arrives, not the last one's.
+  return plan !== null && plan.id === id ? plan.view : null;
+}
 
 /**
  * The handoff sheet's state: Hand off (⇧⌘H) asks main for a handoff once, while no sheet is open, and Try again asks
@@ -329,11 +425,13 @@ type HandingOff = { id: string; pending: Promise<WrittenHandoff> };
  */
 function useHandOff() {
   const [open, setOpen] = useState<HandingOff | null>(null);
-  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id) });
+  const write = (id: string) => setOpen({ id, pending: bridge().handoff.write(id), readOnly: false });
+  const read = (file: string) => setOpen({ id: file, pending: bridge().handoff.read(file), readOnly: true });
   return {
     open,
     start: (id: string) => open === null && write(id),
-    retry: () => open && write(open.id),
+    view: (file: string) => open === null && read(file),
+    retry: () => open && (open.readOnly ? read(open.id) : write(open.id)),
     close: () => setOpen(null),
   };
 }
@@ -362,6 +460,7 @@ function OpenHandOff(props: {
     <HandoffSheet
       mac={mac}
       pending={props.open.pending}
+      readOnly={props.open.readOnly}
       retry={props.retry}
       save={(file, outline) => bridge().handoff.save(file, outline)}
       onSaved={props.notice}
@@ -440,8 +539,10 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
-  const [notice, setNotice] = useState<string | null>(null);
-  const [selected, setPicked] = useSelected(sessions, setNotice);
+  const [notice, setNotice, messages] = useStatusMessages();
+  const now = useNow();
+  const entries = useRows(sessions, now);
+  const [selected, setPicked] = useSelected(sessions, entries, setNotice);
   const project = useLastFolder(selected, sessions);
   const visited = useVisited(selected);
   const queue = useQueue();
@@ -463,6 +564,7 @@ function App({ views }: { views: SessionViews }) {
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
+  const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const setup = useSetupChecks(selected === null, setNotice);
@@ -504,7 +606,6 @@ function App({ views }: { views: SessionViews }) {
   jump.current = next;
   useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.
   const started = (id: string, firstMessage: string) => {
@@ -516,14 +617,6 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
     }
   };
-  const entries: SessionEntry[] = sessions.map((s) => ({
-    id: s.info.id,
-    name: nameOf(s.info),
-    ring: s.ring,
-    status: s.status,
-    age: ageOf(Math.max(0, now - s.since)),
-    path: shortPath(s.info.cwd),
-  }));
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (host.current) views.attach(host.current);
@@ -540,6 +633,16 @@ function App({ views }: { views: SessionViews }) {
   const onArchive = () => shown && archive(shown.info, setNotice);
   const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
+  // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
+  const viewHandoff = useRef(handOff.view);
+  viewHandoff.current = handOff.view;
+  useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
+  // The Phase done card's Write the handoff opens the sheet as Hand off does, for the card's own session.
+  const startHandoff = useRef(handOff.start);
+  startHandoff.current = handOff.start;
+  useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
+  const plan = usePlan(shown?.info.id);
+  const [planPane, setPlanPane] = useState(true);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -580,11 +683,13 @@ function App({ views }: { views: SessionViews }) {
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
       onSettings={() => void openSettings()}
+      vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
       onArchive={onArchive}
       onHandOff={onHandOff}
       notice={notice ?? connection(shown)}
+      messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       sessionMenu={
         shown?.settings && (
@@ -609,6 +714,7 @@ function App({ views }: { views: SessionViews }) {
             onRename={onRename}
             onArchive={onArchive}
             onHandOff={onHandOff}
+            onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}
           />
         )
       }
@@ -714,8 +820,24 @@ function App({ views }: { views: SessionViews }) {
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || reviewing}>
-        <PlanStrip mac={mac} context={shown?.usage.context} onHandOff={onHandOff} />
-        <div ref={host} className="kd-window-stage" />
+        <PlanStrip
+          mac={mac}
+          plan={plan}
+          context={shown?.usage.context}
+          onHandOff={onHandOff}
+          pane={planPane}
+          onPane={() => setPlanPane(!planPane)}
+        />
+        <div className="kd-window-body">
+          <div ref={host} className="kd-window-stage" />
+          <PlanSide
+            plan={plan}
+            open={planPane}
+            context={shown?.usage.context}
+            onScreens={() => setPlanPane(false)}
+            onReview={() => setReviewing(true)}
+          />
+        </div>
       </div>
     </Window>
   );

@@ -4,11 +4,23 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
-import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import {
+  ageOf,
+  folderName,
+  nameOf,
+  planRows,
+  rowStatus,
+  shortPath,
+  statusOf,
+} from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 
 afterEach(cleanup);
+
+const VIM = vimOf(DEFAULT_SETTINGS);
 
 const idle: SessionState = {
   connected: true,
@@ -69,12 +81,49 @@ function win(
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      vim={VIM}
+      messages={[]}
       {...over}
     >
       <p>stage</p>
     </Window>,
   );
   return onSelect;
+}
+
+/** The window showing `selected`, with `view` as its main region's content and `vim` as Settings › Vim. */
+function shown(selected: string, view: ReactNode, vim = VIM) {
+  return (
+    <Window
+      mac={true}
+      sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+      waiting={0}
+      pulls={0}
+      review={null}
+      onReview={vi.fn()}
+      onNext={vi.fn()}
+      onNew={vi.fn()}
+      onShortcuts={vi.fn()}
+      onPalette={vi.fn()}
+      onRename={vi.fn()}
+      onArchive={vi.fn()}
+      onHandOff={vi.fn()}
+      selected={selected}
+      meters={null}
+      setup={null}
+      banner={null}
+      onSelect={vi.fn()}
+      onTheme={vi.fn()}
+      onSettings={vi.fn()}
+      onFeedback={vi.fn()}
+      onDropFolder={vi.fn()}
+      notice={null}
+      vim={vim}
+      messages={[]}
+    >
+      {view}
+    </Window>
+  );
 }
 
 describe("the window", () => {
@@ -305,38 +354,6 @@ describe("the window", () => {
 });
 
 describe("the window's normal mode", () => {
-  /** The window showing `selected`, with `view` as its main region's content. */
-  function shown(selected: string, view: ReactNode) {
-    return (
-      <Window
-        mac={true}
-        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
-        waiting={0}
-        pulls={0}
-        review={null}
-        onReview={vi.fn()}
-        onNext={vi.fn()}
-        onNew={vi.fn()}
-        onShortcuts={vi.fn()}
-        onPalette={vi.fn()}
-        onRename={vi.fn()}
-        onArchive={vi.fn()}
-        onHandOff={vi.fn()}
-        selected={selected}
-        meters={null}
-        setup={null}
-        banner={null}
-        onSelect={vi.fn()}
-        onTheme={vi.fn()}
-        onSettings={vi.fn()}
-        onFeedback={vi.fn()}
-        onDropFolder={vi.fn()}
-        notice={null}
-      >
-        {view}
-      </Window>
-    );
-  }
   const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
 
   it("puts focus in the view you pick: its target, else the view itself", () => {
@@ -510,6 +527,8 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
+        messages={[]}
         {...props}
         {...over}
       >
@@ -711,6 +730,8 @@ describe("hints", () => {
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
+        messages={[]}
       >
         {view}
       </Window>,
@@ -839,6 +860,8 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
+        messages={[]}
         {...props}
       >
         {view}
@@ -956,6 +979,91 @@ describe("the command line", () => {
   });
 });
 
+describe("Settings › Vim in the window", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const withVim = (vim: Partial<typeof VIM>) =>
+    win(
+      true,
+      [entry("a", "kladler"), entry("b", "dotfiles")],
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      {
+        vim: { ...VIM, ...vim },
+      },
+    );
+  const press = (key: string, at: Element = document.activeElement ?? document.body) => fireEvent.keyDown(at, { key });
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".kd-sidebar-entry, .kd-session")];
+  const chip = () => screen.queryByTitle(/Keyboard mode/);
+  const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
+
+  it("with Vim keys off, Space, f, :, j and G do nothing, the arrows still move, and the mode chip goes", () => {
+    withVim({ vimKeys: false });
+    const main = screen.getByRole("main");
+    for (const key of [" ", "f", ":"]) press(key, main);
+    expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox"), chip()]).toEqual([
+      null,
+      [],
+      null,
+      null,
+    ]);
+    const [first, second] = rows();
+    act(() => first?.focus());
+    press("j");
+    press("G");
+    expect(document.activeElement).toBe(first);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("hides the mode chip on Hide while the keys still act", () => {
+    withVim({ modeChip: false });
+    press(" ", screen.getByRole("main"));
+    expect([chip(), screen.queryByRole("dialog", { name: "Space: what comes next" }) !== null]).toEqual([null, true]);
+  });
+
+  it("hands hint letters out from the home row, or from a with Alphabet", () => {
+    withVim({});
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 4)).toEqual(["a", "s", "d", "f"]);
+    cleanup();
+    withVim({ hintLetters: "alphabet" });
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 4)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("keeps a Space typed while hints show from the leader after the hint letters change", () => {
+    const { rerender } = render(shown("a", null));
+    rerender(shown("a", null, { ...VIM, hintLetters: "alphabet" }));
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 2)).toEqual(["a", "b"]);
+    press(" ");
+    expect([labels(), screen.queryByRole("dialog", { name: "Space: what comes next" })]).toEqual([[], null]);
+  });
+
+  it("stops at a list's ends, or wraps past them with Wrap at the ends", () => {
+    withVim({});
+    act(() => rows()[0]?.focus());
+    press("k");
+    expect(document.activeElement).toBe(rows()[0]);
+    cleanup();
+    withVim({ listWrap: true });
+    act(() => rows()[0]?.focus());
+    press("k");
+    expect(document.activeElement).toBe(rows().at(-1));
+    press("ArrowDown");
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+});
+
 describe("a session row's status", () => {
   it("puts what needs you before a running turn", () => {
     const question = { id: "q", kind: "question" as const, questions: [] };
@@ -993,5 +1101,74 @@ describe("a row from main's process state", () => {
     expect(rowStatus("starting", busy)).toEqual({ ring: "idle", status: "Starting" });
     expect(rowStatus("stopped", busy)).toEqual({ ring: "idle", status: "Stopped" });
     expect(rowStatus("running", busy)).toEqual({ ring: "working", status: "Working" });
+  });
+});
+
+describe("one sidebar row per plan", () => {
+  const plan = (current: number, path = "/Users/me/work/shop-web/docs/plan.md"): PlanView => ({
+    file: "docs/plan.md",
+    path,
+    title: "Checkout rewrite",
+    phases: [1, 2, 3, 4, 5].map((n) => ({ number: n, name: `Phase ${n}`, done: n < current })),
+    current,
+    error: null,
+  });
+  const shop = (id: string, status = "Idle"): SessionEntry => ({ ...entry(id, "shop-web"), status });
+  const show = (rows: SessionEntry[]) => rows.map((r) => [r.id, r.name, r.status]);
+
+  it("replaces phase 2's row with phase 3's when phase 3 starts, named for the plan", () => {
+    const phase2 = new Map([["1", plan(2)]]);
+    expect(show(planRows([shop("1", "Done"), entry("2", "dotfiles")], phase2))).toEqual([
+      ["1", "Checkout rewrite", "Phase 2/5 · Done"],
+      ["2", "dotfiles", "Idle"],
+    ]);
+    const phase3 = new Map([...phase2, ["3", plan(3)]]);
+    const rows = planRows([shop("1", "Done"), entry("2", "dotfiles"), shop("3", "Working")], phase3);
+    expect(show(rows)).toEqual([
+      ["2", "dotfiles", "Idle"],
+      ["3", "Checkout rewrite", "Phase 3/5 · Working"],
+    ]);
+    expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["1", "Phase 2/5 · Done"]]);
+  });
+
+  it("knows a run by its plan file's full path, whatever folder a phase runs in", () => {
+    const plans = new Map([
+      ["1", plan(2)],
+      ["2", plan(1, "/Users/me/work/shop-api/docs/plan.md")],
+      ["3", plan(3)],
+    ]);
+    const rows = planRows([shop("1"), shop("2"), entry("3", "elsewhere")], plans);
+    expect(rows.map((r) => [r.id, r.earlierPhases?.map((e) => e.id)])).toEqual([
+      ["2", []],
+      ["3", ["1"]],
+    ]);
+  });
+
+  it("gives a phase run twice the row of its newer session", () => {
+    const plans = new Map([
+      ["1", plan(2)],
+      ["2", plan(2)],
+    ]);
+    expect(planRows([shop("1", "Question"), shop("2", "Working")], plans).map((r) => r.id)).toEqual(["2"]);
+  });
+
+  it("opens the newest phase with ⌘1 and shows it selected while an earlier phase is open", () => {
+    const rows = planRows(
+      [shop("1", "Done"), shop("3", "Working")],
+      new Map([
+        ["1", plan(2)],
+        ["3", plan(3)],
+      ]),
+    );
+    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "1" });
+    const row = screen.getByRole("button", { name: /Checkout rewrite/ });
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(onSelect).toHaveBeenCalledWith("3");
+    cleanup();
+    win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null });
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL2 sessions");
   });
 });

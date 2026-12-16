@@ -40,6 +40,7 @@ import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
+import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -481,6 +482,7 @@ function WindowSample() {
         onReview={() => undefined}
         onTheme={() => undefined}
         onSettings={() => undefined}
+        vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         onNext={() => undefined}
@@ -493,6 +495,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        messages={[]}
         setup={null}
         meters={
           <UsageMeters
@@ -613,6 +616,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           pickFolder={async () => null}
           onStart={async () => undefined}
+          onRunPlan={async () => undefined}
           onResume={() => undefined}
           pathOf={() => ""}
         />
@@ -652,6 +656,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onRename={() => undefined}
           onArchive={() => undefined}
           onHandOff={() => undefined}
+          onRunPlan={() => undefined}
         />
         <GalleryRename />
       </div>

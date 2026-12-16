@@ -1,0 +1,37 @@
+// The banner at the top of a session started from a handoff (plan M4 HO1d, board I · 3 The next session starts lean):
+// which handoff, how big, from which phase's session and when, with Open to read it and Ask phase N (HO3c).
+
+import type { HandoffLink } from "../../handoffs.js";
+import { Button } from "../../ui/components/Button.js";
+import { ageOf } from "../window/sessions.js";
+
+/** About how many tokens, as the board writes them: `520`, `2.1k`. */
+const tokens = (n: number) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);
+
+export function HandoffBanner(props: { link: HandoffLink; now: number; onOpen: () => void; onAsk: () => void }) {
+  const { link, now, onOpen, onAsk } = props;
+  const age = ageOf(now - link.at);
+  const name = link.file.split(/[\\/]/).at(-1) ?? link.file;
+  return (
+    <div className="kd-handoff-banner">
+      {/* Two phases and the handoff between them, as the board draws it. */}
+      <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-handoff-banner-icon">
+        <circle cx="3.5" cy="8" r="2" fill="none" />
+        <circle cx="12.5" cy="8" r="2" fill="none" />
+        <path d="M5.5 8h5" />
+      </svg>
+      <p className="kd-handoff-banner-text">
+        <b>Started from the phase {link.phase} handoff</b>
+        <span>
+          {name} · {tokens(link.tokens)} tokens · from session {link.phase}, {age === "now" ? "just now" : `${age} ago`}
+        </span>
+      </p>
+      <Button variant="quiet" onClick={onOpen}>
+        Open
+      </Button>
+      <Button variant="secondary" onClick={onAsk}>
+        Ask phase {link.phase}
+      </Button>
+    </div>
+  );
+}

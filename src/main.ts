@@ -6,13 +6,13 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadRequest, HandoffOutline, HandoffRequest } from "@kladler/core";
+import type { AskRequest, FirstRead, FirstReadRequest, HandoffRequest } from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
@@ -22,9 +22,11 @@ import {
   listHistory,
   loadToken,
   outlineOf,
+  readHandoff,
   recentFolders,
   SESSION_ID,
   searchHistory,
+  sessionCwd,
   sessionTitle,
 } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
@@ -69,10 +71,12 @@ import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
-import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
+import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
+  answerOf,
+  contextTokens,
   editHandoff,
   handoffChecks,
   handoffReplyOf,
@@ -96,6 +100,8 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { lastTestRun, openPull, type PhaseDone } from "./phase-checks.js";
+import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
@@ -109,6 +115,7 @@ import {
   readSettings,
   type Settings,
   themeSource,
+  vimOf,
   writeSettings,
   zoomFactor,
 } from "./settings.js";
@@ -181,6 +188,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
+const VIM = "keys:vim";
+const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
@@ -188,6 +197,15 @@ const HANDOFF_WRITE = "handoff:write";
 const HANDOFF_SAVE = "handoff:save";
 /** The handoff sheet's Start: a fresh session from a handoff main wrote (HO1d). */
 const HANDOFF_START = "handoff:start";
+/** A session's banner's Open: the handoff it started from, to read (HO1d). */
+const HANDOFF_READ = "handoff:read";
+/** Ask phase N: a question to a fork of an earlier phase's session (HO3c). */
+const HANDOFF_ASK = "handoff:ask";
+const PLAN_RUN = "plan:run";
+const PLAN_GET = "plan:get";
+const PLAN_CHANGED = "plan:changed";
+const PHASE_GET = "phase:get";
+const PHASE_DONE = "phase:done";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -216,6 +234,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
+const HISTORY_PLANS = "history:plans";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
@@ -268,6 +287,22 @@ async function askProjectDir(): Promise<string | null> {
 const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+/** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
+const plans = new PlanRuns(
+  join(app.getPath("userData"), "plans.json"),
+  (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  (err) => {
+    const id = log.error("following a plan run", err);
+    dialog.showErrorBox(
+      "Klådler lost track of a plan run",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  },
+  (id, phase) =>
+    void checkPhase(id, phase).catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
+);
+/** The last phase each session ended, with Klådler's checks, for its Phase done card. */
+const phasesDone = new Map<string, PhaseDone>();
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -296,6 +331,20 @@ function vcPassThrough(argv: string[]): string[] {
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
+/** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
+function fromHost(id: string, child: SessionProcess, data: unknown): void {
+  const msg = hostMsgOf(data);
+  if (msg?.type === "turn") void reviews.turnStarted(id);
+  // A restart forks a new process under the same id; the old one may still report a turn as it goes.
+  if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
+    followTurn(id, msg.type === "turn");
+  if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  // Only a session that runs a plan has a phase to check.
+  if (msg?.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  // The popover reads the same file, so a failure here shows there.
+  if (msg?.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+}
+
 function sessionsFor(host: string, extra: string[]): Sessions {
   const all: Sessions = new Sessions(
     (cwd, start) => {
@@ -318,17 +367,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.watch(id, child);
         describeFrom(all, id, child);
         turnsFrom.set(id, child);
-        child.on("message", (data) => {
-          const msg = hostMsgOf(data);
-          if (msg?.type === "turn") void reviews.turnStarted(id);
-          // A restart forks a new process under the same id; the old one may still report a turn as it goes.
-          if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
-            followTurn(id, msg.type === "turn");
-          if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
-          // The popover reads the same file, so a failure here shows there.
-          if (msg?.type === "spent")
-            spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
-        });
+        child.on("message", (data) => fromHost(id, child, data));
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -347,6 +386,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
         if (!quitting) saveOpenSessions(all.open());
+        void plans.sync(list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) })));
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -358,11 +398,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
 }
 
 /**
- * Brings back the sessions open when Klådler last ran, and starts one in `--dir` unless one already works there; with
- * neither, asks for a folder. Resolves with the session the page shows first, or null when none started. A session
- * that doesn't come back is in `failures`, and the rest start anyway.
+ * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in `--dir`
+ * unless one of those works there; with neither, asks for a folder. Resolves with the session the page shows first,
+ * or null when there is none, and `failures`, which resolves once every session has started or failed, with why each
+ * one that didn't come back failed.
  */
-async function openSessions(sessions: Sessions, argv: string[], failures: string[]): Promise<string | null> {
+async function openSessions(
+  sessions: Sessions,
+  argv: string[],
+): Promise<{ first: string | null; failures: Promise<string[]> }> {
+  const failures: string[] = [];
   const fail = (what: string, err: unknown) => {
     const id = log.error(what, err);
     failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
@@ -371,23 +416,34 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(
-    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
-  );
-  resumed.forEach((r, i) => {
-    if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
-  });
-  const ids = resumed.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  const dir = projectDir(argv) ?? (ids.length > 0 ? null : await askProjectDir());
-  if (!dir) return ids[0] ?? null;
+  const back = sessions.bringBack(saved).map((s) => ({
+    ...s,
+    back: s.ready.then(
+      () => true,
+      (err: unknown) => {
+        fail(`Resuming the session in ${s.cwd}`, err);
+        return false;
+      },
+    ),
+  }));
+  const settled = (...more: Promise<unknown>[]) =>
+    Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
+  const dir = projectDir(argv) ?? (back.length > 0 ? null : await askProjectDir());
+  if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
   const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = sessions.list().find((s) => s.cwd === cwd && ids.includes(s.id));
-  if (there) return there.id;
+  const there = back.find((s) => s.cwd === cwd);
+  if (there) {
+    // Should it not come back, the launch folder gets a new session all the same.
+    const fresh = there.back.then((ok) =>
+      ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
+    );
+    return { first: there.id, failures: settled(fresh) };
+  }
   try {
-    return await sessions.start(cwd, null);
+    return { first: await sessions.start(cwd, null), failures: settled() };
   } catch (err) {
     fail(`Starting a session in ${cwd}`, err);
-    return ids[0] ?? null;
+    return { first: back[0]?.id ?? null, failures: settled() };
   }
 }
 
@@ -790,6 +846,10 @@ function serveUsage(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
     return settings.workingSpinner;
   });
+  ipcMain.handle(VIM, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
+    return vimOf(settings);
+  });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
     return spend.days(Date.now());
@@ -847,8 +907,14 @@ function serveFeedback(appUrl: string): void {
     log.info(`feedback saved in ${saved.folder}`);
     const folder = redact(saved.folder, homedir());
     try {
-      const summary = redact(report.summary, homedir());
-      const parts = { ...saved, folder: basename(saved.folder), summary, png: pngOf(report.marked) };
+      const title = titleOf(report, homedir());
+      const parts = {
+        ...saved,
+        folder: basename(saved.folder),
+        title,
+        png: pngOf(report.marked),
+        more: report.more.map(pngOf),
+      };
       const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
       log.info(`feedback filed as ${issue.url}`);
       return { folder, issue };
@@ -890,8 +956,11 @@ function serveReview(appUrl: string): void {
   });
 }
 
-/** One handoff in its own process: a read-only fork of the session answers with the outline once and ends. */
-function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
+/**
+ * One fork in its own process: a read-only fork of the session answers once, with the outline (a handoff) or the
+ * answer to a question (Ask phase N), which `parse` checks; then it ends.
+ */
+function askHandoff<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T> {
   const path = handoffHost(root, app.isPackaged ? process.resourcesPath : null);
   if (!existsSync(path)) throw new Error(`Claude's handoff is not built: ${path} is missing. Run npm run vc:build.`);
   const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's handoff", cwd: request.cwd });
@@ -901,7 +970,7 @@ function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
   return new Promise((resolve, reject) => {
     child.once("message", (value: unknown) => {
       try {
-        resolve(handoffReplyOf(value));
+        resolve(parse(value));
       } catch (err) {
         reject(err);
       }
@@ -923,7 +992,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   if (!sessions || !info) throw new Error(`No session ${id}`);
   const sessionId = sessions.claudeSession(id);
   if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-  const outline = await askHandoff({ cwd: info.cwd, sessionId });
+  const outline = await askHandoff({ cwd: info.cwd, sessionId }, handoffReplyOf);
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
@@ -951,6 +1020,101 @@ function serveHandoffs(appUrl: string): void {
     if (typeof file !== "string" || !source || !sessions)
       throw new Error("Klådler starts only from handoffs it wrote.");
     return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+  });
+  ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
+    // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
+    const known =
+      typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
+    if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
+    return { ...readHandoff(await readFile(file, "utf8")), file };
+  });
+  ipcMain.handle(HANDOFF_ASK, async (e, from: unknown, question: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_ASK} is only for Klådler's page`);
+    if (typeof from !== "string" || !SESSION_ID.test(from))
+      throw new Error("Ask phase N needs a Claude Code session id.");
+    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
+    // The folder comes from the session's own transcript, never from the page.
+    try {
+      return await askHandoff({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }, answerOf);
+    } catch (err) {
+      log.error(`asking session ${from}`, err);
+      throw err;
+    }
+  });
+}
+
+/** The plan file to run in `cwd`: its default one, else the one the user picks; null when they cancel. */
+async function planFile(cwd: string): Promise<string | null> {
+  const found = await defaultPlanFile(cwd);
+  if (found) return found;
+  const options: OpenDialogOptions = {
+    title: "Run a plan as phases",
+    defaultPath: cwd,
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+    properties: ["openFile"],
+  };
+  const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/**
+ * Run as phases: a new session in the folder runs the plan's first phase not done. Resolves with the session and the
+ * first message the page sends it, or null when the user cancels picking a plan file.
+ */
+async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id: string; message: string } | null> {
+  if (!sessions) throw new Error("Klådler has no sessions yet");
+  const folder = projectFolder(cwd, app.getPath("home"));
+  const file = await planFile(folder);
+  if (!file) return null;
+  const { phase, message } = await plans.next(file, folder);
+  const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model));
+  await plans.link(id, file, folder, phase);
+  return { id, message };
+}
+
+/** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
+const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
+
+/** Klådler's checks of a phase that ended, kept for the session's Phase done card and pushed to the page. */
+async function checkPhase(id: string, phase: number): Promise<void> {
+  const info = sessions?.list().find((s) => s.id === id);
+  const claude = info && sessions?.claudeSession(id);
+  if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
+  const transcript = await readFile(findTranscript(claude), "utf8");
+  const checks = await handoffChecks(info.cwd, transcript);
+  const view = plans.view(id);
+  if (!view) throw new Error(`Session ${id} runs no plan`);
+  const done: PhaseDone = {
+    phase,
+    name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+    file: basename(view.file),
+    ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
+    tests: lastTestRun(transcript),
+    uncommitted: checks.uncommitted,
+    pull: checks.branch ? await openPull(info.cwd, checks.branch, yourPulls()) : null,
+    tokens: checks.tokens,
+  };
+  phasesDone.set(id, done);
+  win?.webContents.send(PHASE_DONE, id, done);
+}
+
+function servePlans(appUrl: string): void {
+  ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
+    const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
+    return runPlan(cwd, mode, model);
+  });
+  ipcMain.handle(PLAN_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
+    return plans.view(id);
+  });
+  ipcMain.handle(PHASE_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PHASE_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    return phasesDone.get(id) ?? null;
   });
 }
 
@@ -1143,6 +1307,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
     return settings.archivedSessions;
   });
+  handle(HISTORY_PLANS, () => plans.past(phaseTokens));
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1155,6 +1320,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     const past = await pastSession(id);
     return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
+}
+
+/** Each past session's transcript and its tokens as last read: a phase that ended doesn't change, so History reads it once. */
+const phaseTokensRead = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
+
+/** How full a past session's context was at its end, for History's plans; read again only once its transcript changed. */
+async function phaseTokens(sessionId: string): Promise<number | null> {
+  const known = phaseTokensRead.get(sessionId);
+  const file = known?.file ?? findTranscript(sessionId);
+  const { mtimeMs } = await stat(file);
+  if (known?.file === file && known.mtimeMs === mtimeMs) return known.tokens;
+  const tokens = contextTokens(await readFile(file, "utf8"));
+  phaseTokensRead.set(sessionId, { file, mtimeMs, tokens });
+  return tokens;
 }
 
 let sessions: Sessions | null = null;
@@ -1375,10 +1554,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("readCode" in change || "neverRead" in change) followReadSettings();
 }
 
-/** The settings the main window reads itself: the usage warning and the working spinner. */
+/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
 
 /**
@@ -1847,20 +2027,39 @@ app.whenReady().then(async () => {
     const host = vcHost(vcFolder());
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
-    sessions = sessionsFor(host, vcPassThrough(argv));
-    const failures: string[] = [];
-    const first = await openSessions(sessions, argv, failures);
-    if (failures.length > 0) {
+    // Before the sessions come back, so each one that ran a phase finds its plan again.
+    await plans.load().catch((err: unknown) => {
+      const id = log.error("reading plans.json", err);
       dialog.showErrorBox(
-        first ? "Some sessions didn't come back" : "Klådler could not start vc",
-        [...failures, "Klådler won't try these again on the next launch."].join("\n\n"),
+        "Klådler can't read its plan runs",
+        withErrorId(err instanceof Error ? err.message : String(err), id),
       );
+    });
+    const all = sessionsFor(host, vcPassThrough(argv));
+    sessions = all;
+    const { first, failures } = await openSessions(all, argv);
+    const showFailures = (title: string, list: string[]) => {
+      // Quitting stops the sessions still starting: that is no failure to show.
+      if (list.length === 0 || quitting) return;
+      dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
+    };
+    if (!first) {
+      showFailures("Klådler could not start vc", await failures);
+      return app.quit();
     }
-    if (!first) return app.quit();
+    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
+    // back it stays open, so a session can be started again or a new one started from it.
+    void failures.then((list) =>
+      showFailures(
+        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
+        list,
+      ),
+    );
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
     serveHandoffs(PAGE_URL);
+    servePlans(PAGE_URL);
     serveUsage(PAGE_URL);
     serveFeedback(PAGE_URL);
     servePulls(PAGE_URL);

@@ -4,7 +4,8 @@ Every channel between Klådler's pages and the main process. The page reaches th
 `window.kladler` (`src/preload.cts`, typed in `src/ipc.ts`); main answers in `src/main.ts`. Anything that arrives is
 checked there, once ([AGENTS.md](../../AGENTS.md#how-to-shape-code), *Parse at the edges*).
 
-`tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it.
+`tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it,
+and when a channel `src/main.ts` answers is missing here, or one the preload invokes or sends has no handler in main.
 
 Kinds: **ask** is `invoke`, answered with a value or an error; **tell** is `send`, with no answer; **push** is main
 sending to the page, which listens with `on`.
@@ -28,6 +29,8 @@ sending to the page, which listens with `on`.
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
+| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's Vim keys, Mode chip, Hint letters and Wrap at the ends, once. |
+| `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after any of them changes. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
 
@@ -66,7 +69,14 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
+| `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
+| `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
+| `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. |
+| `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
+| `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
+| `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with Klådler's checks, once, as `fn` subscribes; null before any. |
+| `phase:done` | push | `plan.onPhaseDone(id, fn)` | A session's phase ended (its plan file ticks it), with Klådler's checks. |
 
 ## History, usage and feedback
 
@@ -81,6 +91,7 @@ sending to the page, which listens with `on`.
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session. |
+| `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session and tokens. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |
 | `usage:warning` | ask | `onUsageWarning(fn, onError)` | Settings' usage warning level, once. |
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
