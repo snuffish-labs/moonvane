@@ -129,6 +129,7 @@ const bridge: KladlerBridge = {
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
+    projects: () => ipcRenderer.invoke("settings:projects"),
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),

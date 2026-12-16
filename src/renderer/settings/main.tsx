@@ -6,7 +6,7 @@ import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
 import "./settings.css";
-import type { SettingsSnapshot } from "../../ipc.js";
+import type { Project, SettingsSnapshot } from "../../ipc.js";
 import { bridge } from "../bridge.js";
 import { Accounts } from "./Accounts.js";
 import { SettingsView } from "./SettingsView.js";
@@ -17,7 +17,13 @@ function App() {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   // Each find from the palette starts the view afresh on its search.
   const [find, setFind] = useState({ text: "", n: 0 });
+  const [projects, setProjects] = useState<Project[] | { error: string } | null>(null);
   useEffect(() => bridge().settings.onChange(setSettings), []);
+  useEffect(() => {
+    bridge()
+      .settings.projects()
+      .then(setProjects, (err: unknown) => setProjects({ error: err instanceof Error ? err.message : String(err) }));
+  }, []);
   useEffect(() => bridge().settings.onFind((text) => setFind((f) => ({ text, n: f.n + 1 }))), []);
   if (!settings) return null;
   return (
@@ -30,6 +36,7 @@ function App() {
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       onAction={(action) => bridge().settings[action]()}
       accounts={<Accounts devOps={bridge().settings.devOps} />}
+      projects={projects}
       mac={mac}
     />
   );

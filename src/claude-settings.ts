@@ -131,6 +131,23 @@ export async function readDefaultMode(userFile: string, cwd: string): Promise<st
   return null;
 }
 
+/** Where a project's own setting comes from: its local file (kept out of git) or the shared one in the repo. */
+export const PROJECT_FILES = ["settings.local.json", "settings.json"] as const;
+export type ProjectOverride = { value: string; file: (typeof PROJECT_FILES)[number] };
+/** A project's own model and mode, which win over the user's defaults in its sessions; null where it sets none. */
+export type ProjectOverrides = { model: ProjectOverride | null; defaultMode: ProjectOverride | null };
+
+/** The model and mode the project in `cwd` sets for itself, each from the first of its files that sets it. */
+export async function readProjectOverrides(cwd: string): Promise<ProjectOverrides> {
+  const overrides: ProjectOverrides = { model: null, defaultMode: null };
+  for (const file of PROJECT_FILES) {
+    const read = await readClaudeDefaults(join(cwd, ".claude", file));
+    if (read.model !== null) overrides.model ??= { value: read.model, file };
+    if (read.defaultMode !== null) overrides.defaultMode ??= { value: read.defaultMode, file };
+  }
+  return overrides;
+}
+
 async function readObject(file: string): Promise<Record<string, unknown>> {
   let text: string;
   try {
