@@ -16,9 +16,10 @@ export type HostPort = {
   on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
 };
 
-/** The card messages of the Hub's stream, as Klådler's main process reads them; null for the rest. */
+/** The messages of the Hub's stream that Klådler's main process reads: cards and the session's id; null for the rest. */
 function hostMsgOf(msg: ServerMsg): HostMsg | null {
   if (msg.type === "hello") return { type: "cards", cards: msg.cards };
+  if (msg.type === "context") return msg.context.sessionId ? { type: "session", id: msg.context.sessionId } : null;
   if (msg.type === "card") return { type: "card", card: msg.card };
   if (msg.type === "card-closed") return { type: "card-closed", id: msg.id };
   return null;
