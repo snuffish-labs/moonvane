@@ -53,6 +53,11 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
   { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
   // Home puts focus in its message box, where ? is typed: Esc leaves the box first (decision 0016).
   { name: "shortcuts", keys: ["Escape", "?"], open: (p) => p.getByRole("dialog").waitFor() },
+  {
+    name: "leader",
+    keys: ["Escape", " "],
+    open: (p) => p.getByRole("dialog", { name: "Space: what comes next" }).waitFor(),
+  },
 ];
 
 beforeAll(async () => {

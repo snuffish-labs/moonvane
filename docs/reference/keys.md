@@ -8,6 +8,10 @@ so the `?` sheet lists them as you bound them, and they aren't repeated here. Si
 type in a text field: the status bar's left end says INSERT then, and NORMAL when keys act. Picking a view puts focus
 in it: the open card, the first or picked row, or the message box.
 
+Space, where keys act, opens a panel at the foot of the view with the keys that can follow, and the status bar says
+SPACE. The next key does what the panel says and closes it; Esc, any other key or a click outside only closes it.
+Space still toggles a focused checkbox, and in a text field it types a space.
+
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
 ## Everywhere
@@ -28,6 +32,7 @@ in it: the open card, the first or picked row, or the message box.
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
+| Space | Show the keys that can follow, at the view's foot |
 
 ## Needs you
 
@@ -61,3 +66,24 @@ in it: the open card, the first or picked row, or the message box.
 | V | Mark the file viewed |
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
+
+## After Space
+
+| Keys | Does |
+| --- | --- |
+| N | Needs you |
+| J | Next card that waits |
+| P | Pull requests |
+| Y | History |
+| O | Home |
+| 1–9 | Session 1 to 9 |
+| S | Start a session |
+| R | Review or the session |
+| A | Subagents |
+| M | Message box |
+| H | Focus the pane on the left |
+| L | Focus the pane on the right |
+| T | Light or dark |
+| , | Settings |
+| F | Send feedback |
+| ? | Every key |

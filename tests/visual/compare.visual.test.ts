@@ -188,6 +188,44 @@ const diffs: FileDiff[] = [
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
 
+/** The C-queue board's Needs you, which the Space leader's board opens over too. */
+const queue: BridgeData = {
+  past,
+  sessions,
+  waiting: [
+    {
+      sessionId: "1",
+      since: Date.now() - 2 * 60_000,
+      card: {
+        id: "q",
+        kind: "question",
+        questions: [
+          {
+            question: "Which layout should the session list use?",
+            header: "Layout",
+            multiSelect: false,
+            options: [
+              { label: "Grouped by project", description: "Projects as headings, sessions under each." },
+              {
+                label: "One list, waiting first (Recommended)",
+                description: "Sorted by state; the project is on each row.",
+              },
+              { label: "Pinned plus recent", description: "Pin what you care about; the rest by time." },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      sessionId: "2",
+      since: Date.now() - 60_000,
+      card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
+    },
+  ],
+  inbox: { state: "signed-out" },
+  diffs: [],
+};
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -201,42 +239,14 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "C-queue",
     keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
-    data: {
-      past,
-      sessions,
-      waiting: [
-        {
-          sessionId: "1",
-          since: Date.now() - 2 * 60_000,
-          card: {
-            id: "q",
-            kind: "question",
-            questions: [
-              {
-                question: "Which layout should the session list use?",
-                header: "Layout",
-                multiSelect: false,
-                options: [
-                  { label: "Grouped by project", description: "Projects as headings, sessions under each." },
-                  {
-                    label: "One list, waiting first (Recommended)",
-                    description: "Sorted by state; the project is on each row.",
-                  },
-                  { label: "Pinned plus recent", description: "Pin what you care about; the rest by time." },
-                ],
-              },
-            ],
-          },
-        },
-        {
-          sessionId: "2",
-          since: Date.now() - 60_000,
-          card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
-        },
-      ],
-      inbox: { state: "signed-out" },
-      diffs: [],
-    },
+    data: queue,
+  },
+  {
+    board: "K-leader",
+    // Needs you puts focus on its open card, where Space opens the leader rather than pressing anything.
+    keys: ["Meta+0", " "],
+    open: (p) => p.getByRole("dialog", { name: "Space: what comes next" }).waitFor(),
+    data: queue,
   },
   {
     board: "C-new",

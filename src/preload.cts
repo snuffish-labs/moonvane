@@ -109,6 +109,7 @@ const bridge: KladlerBridge = {
       return () => ipcRenderer.off("feedback:open", listener);
     },
     send: (report) => ipcRenderer.invoke("feedback:send", report),
+    ask: () => ipcRenderer.send("feedback:ask"),
   },
   pulls: {
     onChange(fn, onError) {
