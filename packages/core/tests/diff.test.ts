@@ -1,0 +1,124 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { diffSince, snapshot } from "../src/diff.js";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+    encoding: "utf8",
+  });
+
+function repo(files: Record<string, string | Buffer>): string {
+  const cwd = mkdtempSync(join(tmpdir(), "core-diff-"));
+  git(cwd, "init", "-q");
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(cwd, name), body);
+  git(cwd, "add", "--all");
+  git(cwd, "commit", "-q", "-m", "start");
+  return cwd;
+}
+
+const lines = (n: number, tag = "line") => Array.from({ length: n }, (_, i) => `${tag} ${i + 1}`).join("\n");
+
+describe("diffSince", () => {
+  it("numbers the lines of a changed hunk on both sides", async () => {
+    const cwd = repo({ "a.txt": `${lines(10)}\n` });
+    writeFileSync(join(cwd, "a.txt"), `${lines(10).replace("line 5", "five")}\n`);
+    const [file] = await diffSince(cwd, "HEAD");
+    expect(file).toMatchObject({ path: "a.txt", status: "modified", binary: false, added: 1, removed: 1 });
+    const hunk = file?.hunks[0];
+    expect(hunk).toMatchObject({ oldStart: 2, oldLines: 7, newStart: 2, newLines: 7 });
+    expect(hunk?.lines.filter((l) => l.kind !== "context")).toEqual([
+      { kind: "del", text: "line 5", old: 5 },
+      { kind: "add", text: "five", new: 5 },
+    ]);
+    expect(hunk?.lines.at(-1)).toEqual({ kind: "context", text: "line 8", old: 8, new: 8 });
+  });
+
+  it("counts untracked files as added and leaves ignored ones out", async () => {
+    const cwd = repo({ ".gitignore": "build/\n" });
+    writeFileSync(join(cwd, "new.ts"), "export {};\n");
+    mkdirSync(join(cwd, "build"));
+    writeFileSync(join(cwd, "build", "out.js"), "x\n");
+    const files = await diffSince(cwd, "HEAD");
+    expect(files.map((f) => [f.path, f.status, f.added])).toEqual([["new.ts", "added", 1]]);
+  });
+
+  it("finds deletions, renames, binary files and paths git quotes", async () => {
+    const cwd = repo({ "gone.txt": "bye\n", "old.txt": `${lines(20)}\n`, "pic.bin": Buffer.from([0, 1, 2]) });
+    rmSync(join(cwd, "gone.txt"));
+    renameSync(join(cwd, "old.txt"), join(cwd, "new.txt"));
+    writeFileSync(join(cwd, "pic.bin"), Buffer.from([0, 9, 9]));
+    writeFileSync(join(cwd, 'tab\there "ö".txt'), "hi\n");
+    writeFileSync(join(cwd, "with space.txt"), "hi\n");
+    const files = await diffSince(cwd, "HEAD");
+    expect(files.map((f) => ({ path: f.path, oldPath: f.oldPath, status: f.status, binary: f.binary }))).toEqual([
+      { path: "gone.txt", oldPath: undefined, status: "deleted", binary: false },
+      { path: "new.txt", oldPath: "old.txt", status: "renamed", binary: false },
+      { path: "pic.bin", oldPath: undefined, status: "modified", binary: true },
+      { path: 'tab\there "ö".txt', oldPath: undefined, status: "added", binary: false },
+      { path: "with space.txt", oldPath: undefined, status: "added", binary: false },
+    ]);
+  });
+
+  it("marks a line that ends without a newline, mid-hunk too", async () => {
+    const cwd = repo({ "a.txt": "one\ntwo" });
+    writeFileSync(join(cwd, "a.txt"), "one\nthree\nfour\n");
+    const lines = (await diffSince(cwd, "HEAD"))[0]?.hunks[0]?.lines;
+    expect(lines).toEqual([
+      { kind: "context", text: "one", old: 1, new: 1 },
+      { kind: "del", text: "two", old: 2, noNewline: true },
+      { kind: "add", text: "three", new: 2 },
+      { kind: "add", text: "four", new: 3 },
+    ]);
+  });
+
+  it("does not take a removed line that looks like a header for one", async () => {
+    const cwd = repo({ "a.md": "--- a/x\n+++ b/x\nkeep\n" });
+    writeFileSync(join(cwd, "a.md"), "keep\n");
+    const [file] = await diffSince(cwd, "HEAD");
+    expect(file?.removed).toBe(2);
+    expect(file?.hunks[0]?.lines.map((l) => l.text)).toEqual(["--- a/x", "+++ b/x", "keep"]);
+  });
+
+  it("errors on a folder that is not a git checkout", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "core-diff-"));
+    await expect(diffSince(cwd, "HEAD")).rejects.toThrow(/git rev-parse failed/);
+  });
+
+  it("refuses a base that git would read as an option", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    await expect(diffSince(cwd, "--output=x")).rejects.toThrow(/Not a git revision/);
+  });
+});
+
+describe("snapshot", () => {
+  it("shows only what changed since an earlier snapshot", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    const reviewed = await snapshot(cwd);
+    writeFileSync(join(cwd, "c.txt"), "c\n");
+    expect((await diffSince(cwd, reviewed)).map((f) => f.path)).toEqual(["c.txt"]);
+  });
+
+  it("leaves what the user staged as it was", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    writeFileSync(join(cwd, "a.txt"), "staged\n");
+    git(cwd, "add", "a.txt");
+    writeFileSync(join(cwd, "a.txt"), "not staged\n");
+    writeFileSync(join(cwd, "b.txt"), "untracked\n");
+    const before = git(cwd, "status", "--porcelain");
+    await snapshot(cwd);
+    expect(git(cwd, "status", "--porcelain")).toBe(before);
+    expect(git(cwd, "diff", "--cached", "--name-only")).toBe("a.txt\n");
+  });
+
+  it("works before the first commit", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "core-diff-"));
+    git(cwd, "init", "-q");
+    const empty = await snapshot(cwd);
+    writeFileSync(join(cwd, "a.txt"), "a\n");
+    expect((await diffSince(cwd, empty)).map((f) => f.path)).toEqual(["a.txt"]);
+  });
+});
