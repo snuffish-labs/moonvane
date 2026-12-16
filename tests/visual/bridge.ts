@@ -124,6 +124,11 @@ export function installBridge(data: BridgeData): void {
       fn("twinkle");
       return () => {};
     },
+    onVimKeys: (fn) => {
+      // Written out: the page gets this function as source, without the imports of this file.
+      fn({ vimKeys: true, modeChip: true, hintLetters: "home-row", listWrap: false });
+      return () => {};
+    },
     settings: {
       onChange: off,
       onFind: off,

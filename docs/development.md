@@ -91,6 +91,9 @@ must pass (`scripts/hooks/check-before-stop.mjs`), or the output goes back to th
 
 - Squash-merge only, so `main` has one commit per PR. The PR title is that commit's subject: a plain imperative
   sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
+- A PR closes only the issue it finishes: `Fixes #N` once, on its own line under *Plan step*, and Fixes, Closes or
+  Resolves nowhere else in its title, description or commits, since GitHub closes every issue they name. An earlier
+  part of a multi-part step writes `Part of #N`.
 - Agent branches are named by the session (`claude/…`); a person's branches by topic.
 - No force-pushes to `main`. Merged branches are deleted.
 

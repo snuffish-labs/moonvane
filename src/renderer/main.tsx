@@ -24,6 +24,7 @@ import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -121,6 +122,16 @@ function useWorkingSpinner(onError: (message: string) => void): void {
       ),
     [onError],
   );
+}
+
+/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+function useVimKeys(onError: (message: string) => void): VimSettings {
+  const [vim, setVim] = useState<VimSettings>(() => vimOf(DEFAULT_SETTINGS));
+  useEffect(
+    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    [onError],
+  );
+  return vim;
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
@@ -510,6 +521,7 @@ function App({ views }: { views: SessionViews }) {
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
+  const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const setup = useSetupChecks(selected === null, setNotice);
@@ -637,6 +649,7 @@ function App({ views }: { views: SessionViews }) {
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
       onSettings={() => void openSettings()}
+      vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
       onArchive={onArchive}

@@ -24,7 +24,7 @@ import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, Settings, VimSettings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -163,7 +163,8 @@ export type SettingKey =
   | "undoWindow"
   | "queueOrder"
   | "sound"
-  | "quietHours";
+  | "quietHours"
+  | "hintLetters";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -308,6 +309,8 @@ export type KladlerBridge = {
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
+  /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
+  onVimKeys(fn: (vim: VimSettings) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;

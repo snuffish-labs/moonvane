@@ -115,6 +115,7 @@ import {
   readSettings,
   type Settings,
   themeSource,
+  vimOf,
   writeSettings,
   zoomFactor,
 } from "./settings.js";
@@ -187,6 +188,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
+const VIM = "keys:vim";
+const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
@@ -823,6 +826,10 @@ function serveUsage(appUrl: string): void {
     if (!fromPage(e, appUrl)) throw new Error(`${SPINNER} is only for Klådler's page`);
     return settings.workingSpinner;
   });
+  ipcMain.handle(VIM, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${VIM} is only for Klådler's page`);
+    return vimOf(settings);
+  });
   ipcMain.handle(USAGE_DAYS, (e) => {
     if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
     return spend.days(Date.now());
@@ -1056,12 +1063,18 @@ async function checkPhase(id: string, phase: number): Promise<void> {
   if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
   const transcript = await readFile(findTranscript(claude), "utf8");
   const checks = await handoffChecks(info.cwd, transcript);
+<<<<<<< HEAD
   const view = plans.view(id);
   if (!view) throw new Error(`Session ${id} runs no plan`);
   const done: PhaseDone = {
     phase,
     name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
     file: basename(view.file),
+=======
+  const done: PhaseDone = {
+    phase,
+    name: plans.view(id)?.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+>>>>>>> origin/main
     ticked: true,
     tests: lastTestRun(transcript),
     uncommitted: checks.uncommitted,
@@ -1527,10 +1540,11 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if ("readCode" in change || "neverRead" in change) followReadSettings();
 }
 
-/** The settings the main window reads itself: the usage warning and the working spinner. */
+/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
 
 /**

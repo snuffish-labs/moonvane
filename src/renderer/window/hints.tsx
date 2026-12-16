@@ -1,10 +1,14 @@
 // Hints (plan M2 K4, decision 0016, board *Hints* on canvas page J): f in normal mode puts a short label on everything
 // that can be clicked in the window, or in the open sheet only; typing a label clicks it.
 import { useEffect, useRef, useState } from "react";
+import type { HintLetters } from "../../settings.js";
 import { typing } from "../keys.js";
 
-/** Home row first, so the commonest labels sit under the fingers. */
-const LETTERS = "asdfghjklqwertyuiopzxcvbnm";
+/** Settings › Vim's Hint letters: home row first, so the commonest labels sit under the fingers, or a to z. */
+const LETTERS: Record<HintLetters, string> = {
+  "home-row": "asdfghjklqwertyuiopzxcvbnm",
+  alphabet: "abcdefghijklmnopqrstuvwxyz",
+};
 
 const CLICKABLE = [
   "button:not(:disabled)",
@@ -30,24 +34,24 @@ export interface Hint {
 }
 
 /** Labels for n targets: one letter each while they fit, else two letters each, so no label starts another. */
-function labels(n: number): string[] {
-  if (n <= LETTERS.length) return [...LETTERS.slice(0, n)];
+function labels(n: number, letters: string): string[] {
+  if (n <= letters.length) return [...letters.slice(0, n)];
   return Array.from(
     { length: n },
-    (_, i) => `${LETTERS[Math.floor(i / LETTERS.length)]}${LETTERS[i % LETTERS.length]}`,
+    (_, i) => `${letters[Math.floor(i / letters.length)]}${letters[i % letters.length]}`,
   );
 }
 
 /** What can be clicked and is on screen: in the open sheet if there is one, else anywhere in the window. */
-function hintsFor(root: ParentNode): Hint[] {
+function hintsFor(root: ParentNode, letters: string): Hint[] {
   const shown = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((el) => {
     const r = el.getBoundingClientRect();
     const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0;
     const visible = onScreen && r.top < window.innerHeight && r.left < window.innerWidth;
     return visible && el.closest("[hidden], [inert]") === null ? [{ el, x: r.left, y: r.top }] : [];
   });
-  const names = labels(shown.length);
-  return shown.slice(0, LETTERS.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));
+  const names = labels(shown.length, letters);
+  return shown.slice(0, letters.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));
 }
 
 /** A text field takes focus, as a click would put the caret there; anything else is clicked. */
@@ -64,11 +68,15 @@ const opensHints = (e: KeyboardEvent) =>
  * f shows the hints; while they show, keys spell a label, Backspace takes a letter back, and anything else (Esc, a
  * key no label starts with, a click, the wheel) closes them without clicking. The listeners are added once, before
  * the Space leader's, so a key typed into a label never reaches the leader or the view, while f under Space (feedback)
- * is the leader's: it stops the key before it bubbles to the opener here.
+ * is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's Vim keys off, f opens
+ * nothing.
  */
-export function useHints(): { hints: Hint[] | null; typed: string } {
+export function useHints(on: boolean, letters: HintLetters): { hints: Hint[] | null; typed: string } {
   const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });
   const now = useRef(state);
+  // Read through a ref, so the listeners stay added once, ahead of the leader's, when Settings › Vim changes.
+  const settings = useRef({ on, letters });
+  settings.current = { on, letters };
   useEffect(() => {
     const set = (next: { hints: Hint[] | null; typed: string }) => {
       now.current = next;
@@ -76,9 +84,9 @@ export function useHints(): { hints: Hint[] | null; typed: string } {
     };
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
-      if (now.current.hints || !opensHints(e)) return;
+      if (!settings.current.on || now.current.hints || !opensHints(e)) return;
       const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.closest("[hidden]") === null);
-      const hints = hintsFor(sheet.at(-1) ?? document);
+      const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
       if (hints.length === 0) return;
       e.preventDefault();
       set({ hints, typed: "" });
