@@ -1,10 +1,12 @@
 import { afterEach } from "vitest";
+import type { ChatSlot, ChatSlotProps } from "../../src/web/chat-slot";
 import { Session } from "../../src/web/state/session";
 import type { Socket } from "../../src/web/state/socket";
 
 type FakeSocket = new () => Socket;
 
 let fake: FakeSocket | null = null;
+let slot: ChatSlotProps | null = null;
 const opened: Session[] = [];
 
 /** A socket that never opens: the session stays connecting, as before the window's port arrives. */
@@ -25,7 +27,28 @@ export function testSession(): Session {
   return session;
 }
 
+/**
+ * A stand-in for Klådler's chat column: it draws only the drawer's header and vc's subagents, and keeps the
+ * props vc's view last handed it, for `chatProps()`. Klådler's own tests cover the column itself.
+ */
+export const testChat: ChatSlot = (props) => {
+  slot = props;
+  return (
+    <>
+      {props.header}
+      {props.subagents}
+    </>
+  );
+};
+
+/** What vc's view last handed the chat column: what it sends, its draft, cards and rewind. */
+export function chatProps(): ChatSlotProps {
+  if (!slot) throw new Error("The chat column has not rendered yet: the session has had no hello.");
+  return slot;
+}
+
 afterEach(() => {
   for (const s of opened.splice(0)) s.close();
   fake = null;
+  slot = null;
 });

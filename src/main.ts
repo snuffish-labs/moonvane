@@ -25,10 +25,10 @@ import {
   shell,
   utilityProcess,
 } from "electron";
-import { CardWatcher } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
-import { type SessionProcess, Sessions } from "./sessions.js";
+import { NeedsYou, type Waiting } from "./needs-you.js";
+import { Sessions } from "./sessions.js";
 import {
   onWindowClose,
   opensExternally,
@@ -91,8 +91,6 @@ let win: BrowserWindow | null = null;
 let quitting = false;
 /** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
 const notices = new Map<string, Notification>();
-/** Open cards by session; the Dock badge shows their sum. */
-const cardCounts = new Map<string, number>();
 
 /** `--dir <path>` or KLADLER_DIR, else ask. Everything after `--` goes to vc. */
 async function projectDir(argv: string[]): Promise<string | null> {
@@ -129,7 +127,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
-        watchCards(id, child);
+        needsYou.watch(id, child);
         log.info(`session ${id} started (pid ${child.pid})`);
         if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => vcLog.info(`session ${id}: ${l}`));
         if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => vcLog.warn(`session ${id}: ${l}`));
@@ -232,44 +230,45 @@ function clearNotices(): void {
   notices.clear();
 }
 
-function watchCards(sessionId: string, child: SessionProcess): void {
-  const w = new CardWatcher(
-    child,
-    {
-      opened(card) {
-        if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-          return;
-        // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
-        app.dock?.bounce("informational");
-        if (!Notification.isSupported()) return;
-        const notice = noticeFor(card);
-        const n = new Notification({
-          title: notice.title,
-          body: notice.body,
-          actions: notice.actions.map((text) => ({ type: "button" as const, text })),
-        });
-        n.on("failed", (_e, error) => log.error("notification failed", error));
-        n.on("click", () => showWindow());
-        n.on("action", (_e, index) => {
-          const open = w.card(card.id);
-          const msg = open ? answerFor(open, index) : null;
-          if (!msg || !w.answer(msg)) showWindow();
-        });
-        notices.set(card.id, n);
-        n.show();
-      },
-      closed(id) {
-        notices.get(id)?.close();
-        notices.delete(id);
-      },
-      count(n) {
-        cardCounts.set(sessionId, n);
-        app.setBadgeCount([...cardCounts.values()].reduce((a, b) => a + b, 0));
-      },
-    },
-    (data) => log.warn(`ignored a message from vc's session: ${JSON.stringify(data).slice(0, 200)}`),
-  );
+/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
+function notify({ sessionId, card }: Waiting, first: boolean): void {
+  if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
+    return;
+  // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
+  // (UNErrorDomain error 1), so the bounce is what reaches the user there.
+  if (first) app.dock?.bounce("informational");
+  if (!Notification.isSupported()) return;
+  const notice = noticeFor(card);
+  const n = new Notification({
+    title: notice.title,
+    body: notice.body,
+    actions: notice.actions.map((text) => ({ type: "button" as const, text })),
+  });
+  n.on("failed", (_e, error) => log.error("notification failed", error));
+  n.on("click", () => showWindow());
+  n.on("action", (_e, index) => {
+    const open = needsYou.card(sessionId, card.id);
+    const msg = open ? answerFor(open, index) : null;
+    if (!msg || !needsYou.answer(sessionId, msg)) showWindow();
+  });
+  notices.set(card.id, n);
+  n.show();
 }
+
+const needsYou = new NeedsYou(
+  {
+    opened: notify,
+    closed({ card }) {
+      notices.get(card.id)?.close();
+      notices.delete(card.id);
+    },
+    changed(queue) {
+      app.setBadgeCount(queue.length);
+    },
+  },
+  (sessionId, data) =>
+    log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+);
 
 /** Only the window's top frame on the page's origin may ask for sessions; vc's screens are frames on other ports. */
 function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean {
