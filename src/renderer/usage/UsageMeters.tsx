@@ -3,8 +3,9 @@
 
 import type { RateLimit, UsageInfo } from "@kladler/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import type { CSSProperties } from "react";
-import { PLAN_WINDOWS, planReading, resetsIn, tokenCount } from "./usage.js";
+import { type CSSProperties, useEffect, useState } from "react";
+import type { DaySpend } from "../../spend.js";
+import { dayLabel, PLAN_WINDOWS, planReading, resetsIn, tokenCount } from "./usage.js";
 
 /** One session's usage, named as its sidebar row is. */
 export type SessionUsage = { id: string; name: string; usage: UsageInfo };
@@ -27,7 +28,44 @@ function Bar({ reading, label }: { reading: RateLimit | null; label?: string }) 
   );
 }
 
-export function UsageMeters({ sessions, now }: { sessions: readonly SessionUsage[]; now: number }) {
+/** The last week's spend by day, read from main each time the popover opens. */
+function SpendByDay({ spendByDay, now }: { spendByDay: () => Promise<DaySpend[]>; now: number }) {
+  const [days, setDays] = useState<DaySpend[] | { error: string } | null>(null);
+  useEffect(() => {
+    spendByDay().then(setDays, (err: unknown) =>
+      setDays({ error: `Couldn't read the spend by day: ${err instanceof Error ? err.message : String(err)}` }),
+    );
+  }, [spendByDay]);
+  if (days === null) return null;
+  if ("error" in days)
+    return (
+      <p className="kd-usage-note" role="alert">
+        {days.error}
+      </p>
+    );
+  if (days.length === 0) return <p className="kd-usage-note">Nothing spent this week.</p>;
+  return (
+    <table className="kd-usage-sessions">
+      <tbody>
+        {days.map((d) => (
+          <tr key={d.day}>
+            <th scope="row">{dayLabel(d.day, now)}</th>
+            <td>≈${d.usd.toFixed(2)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+type UsageMetersProps = {
+  sessions: readonly SessionUsage[];
+  now: number;
+  /** The bridge's `kladler.spendByDay`. */
+  spendByDay: () => Promise<DaySpend[]>;
+};
+
+export function UsageMeters({ sessions, now, spendByDay }: UsageMetersProps) {
   const usages = sessions.map((s) => s.usage);
   const windows = PLAN_WINDOWS.map((w) => ({ ...w, reading: planReading(usages, w.window, now) }));
   const spent = sessions.filter((s) => s.usage.turns > 0).sort((a, b) => b.usage.costUsd - a.usage.costUsd);
@@ -75,7 +113,9 @@ export function UsageMeters({ sessions, now }: { sessions: readonly SessionUsage
             </tbody>
           </table>
         )}
-        {spent.length > 0 && <p className="kd-usage-note">Costs are estimates at API prices, not a bill.</p>}
+        <h3 className="kd-usage-caps">By day</h3>
+        <SpendByDay spendByDay={spendByDay} now={now} />
+        <p className="kd-usage-note">Costs are estimates at API prices, not a bill.</p>
       </PopoverContent>
     </Popover>
   );

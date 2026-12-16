@@ -81,6 +81,23 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(sent.slice(before)).toEqual([{ type: "turn" }]);
   });
 
+  it("tells main what each turn spent, once, and a new agent's spend from nothing", () => {
+    const h = hub();
+    const { p, sent } = port();
+    connectHostPort(h, p);
+    const before = sent.length;
+    h.updateUsage({ fields: { costUsd: 0.25 } });
+    h.updateUsage({ fields: { model: "opus" } });
+    h.updateUsage({ fields: { costUsd: 0.75 } });
+    // A switch starts a new agent, whose cost counts from zero.
+    h.updateUsage({ fields: { costUsd: 0.1 } });
+    expect(sent.slice(before)).toEqual([
+      { type: "spent", usd: 0.25 },
+      { type: "spent", usd: 0.5 },
+      { type: "spent", usd: 0.1 },
+    ]);
+  });
+
   it("keeps a card open while main is the only one connected (window hidden or closed)", async () => {
     const h = hub();
     const tab = { send: () => {} };
