@@ -68,7 +68,11 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping Klådler's checks; resolves with it as saved. |
+| `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
+| `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. |
+| `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
+| `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
 
 ## History, usage and feedback
 

@@ -39,3 +39,7 @@ Press **Start** (⌘↵). Klådler saves your edits, then starts a fresh session
 CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells
 Claude to read the handoff and the files under *read first*. The window shows the new session; the one that wrote the
 handoff stays open and in History. If the new session can't start, the sheet says why and stays open.
+
+The new session's chat starts with a banner: which phase's handoff it started from, the file, about how many tokens it
+is, and when. Press **Open** to read the handoff again; it opens in the sheet without anything to edit, and **Close**
+(Esc) closes it.
