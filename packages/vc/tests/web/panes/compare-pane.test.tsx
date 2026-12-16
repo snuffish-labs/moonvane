@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { previousVersion, versionOf } from "../../../src/web/panes/ComparePane";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -48,7 +49,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { push: (m: unknown) => act(() => push(m)) };
 }
 let sock: ReturnType<typeof fakeSocket>;
@@ -57,7 +58,7 @@ const tick = (ms = 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
 
 async function mount(screens: ScreenCard[], waiting: ScreenCard | null) {
   sock = fakeSocket();
-  const view = render(<App />);
+  const view = render(<App session={testSession()} />);
   await tick();
   await sock.push({
     type: "hello",

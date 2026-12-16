@@ -1,4 +1,4 @@
-/** The part of a WebSocket that Connection uses; the session's port in Klådler's window takes the same shape. */
+/** What Connection needs of the session's port: the shape of a WebSocket, which the port takes on. */
 export type Socket = {
   readonly readyState: number;
   send(text: string): void;
@@ -15,28 +15,8 @@ export type KladlerBridge = { connect(): void };
 /** The message the preload posts with the port, once main has sent it. */
 export const PORT_MESSAGE = "kladler:session-port";
 
-const OPEN = 1;
+export const OPEN = 1;
 const CLOSED = 3;
-
-function webSocket(): Socket {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
-  const s: Socket = {
-    get readyState() {
-      return ws.readyState;
-    },
-    send: (text) => ws.send(text),
-    close: () => ws.close(),
-    onopen: null,
-    onmessage: null,
-    onclose: null,
-    onerror: null,
-  };
-  ws.onopen = () => s.onopen?.();
-  ws.onmessage = (e) => s.onmessage?.(e);
-  ws.onclose = () => s.onclose?.();
-  ws.onerror = () => s.onerror?.();
-  return s;
-}
 
 /** Sockets waiting for their port, oldest first: main answers asks in the order they come, one port or null each. */
 const waiting: ((port: MessagePort | null) => void)[] = [];
@@ -94,8 +74,9 @@ function portSocket(bridge: KladlerBridge): Socket {
   return s;
 }
 
-/** The session's socket: the port inside Klådler's window, else vc's WebSocket. */
+/** The session's socket: the port Klådler's main process hands this window. */
 export function dialSession(): Socket {
   const bridge = (window as { kladler?: KladlerBridge }).kladler;
-  return bridge ? portSocket(bridge) : webSocket();
+  if (!bridge) throw new Error("vc's session view runs only in Klådler's window: window.kladler is missing.");
+  return portSocket(bridge);
 }

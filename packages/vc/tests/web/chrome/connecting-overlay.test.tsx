@@ -5,6 +5,7 @@ import { App } from "../../../src/web/App";
 import { formatElapsed } from "../../../src/web/chrome/ConnectingOverlay";
 import { connectingState, initialState, reduce } from "../../../src/web/state/state";
 import "../setup-ui-sdk";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -22,7 +23,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -46,7 +47,7 @@ const body = () => document.querySelector(".body")!;
 describe("connecting overlay", () => {
   it("covers the chat and pane while Claude Code starts, and lifts on subscription", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     expect(overlay()?.textContent).toContain("Starting Claude Code…");
@@ -67,7 +68,7 @@ describe("connecting overlay", () => {
 
   it("a failed start shows the server's reason and a Back to CLI button that asks first", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     await sock.push({ type: "auth", auth: "failed", error: "Claude Code would bill an API key." });
@@ -83,7 +84,7 @@ describe("connecting overlay", () => {
 
   it("a trust question in the chat lifts it, or the start could never finish", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello({ cards: [{ id: "c1", kind: "trust", cwd: "/r" }] }));
     expect(overlay()).toBeNull();

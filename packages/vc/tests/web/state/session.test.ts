@@ -10,7 +10,7 @@ class FakeWS {
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
   constructor() {
     FakeWS.all.push(this);
   }
@@ -34,7 +34,6 @@ const hello = (threadId: string) => ({ type: "hello", threadId, messages: [], ca
 
 beforeEach(() => {
   FakeWS.all = [];
-  vi.stubGlobal("WebSocket", FakeWS);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,7 +41,7 @@ afterEach(() => {
 
 describe("src/web/state/session.ts", () => {
   it("reduces what the session sends into a new snapshot and tells its subscribers", () => {
-    const s = new Session();
+    const s = new Session(() => new FakeWS());
     const seen = vi.fn();
     s.subscribe(seen);
     s.open();
@@ -59,7 +58,7 @@ describe("src/web/state/session.ts", () => {
   });
 
   it("gives each thread its own chat stream, so a switched session never feeds the old chat", () => {
-    const s = new Session();
+    const s = new Session(() => new FakeWS());
     s.open();
     const ws = FakeWS.all[0];
     if (!ws) throw new Error("no socket");
@@ -74,7 +73,7 @@ describe("src/web/state/session.ts", () => {
   });
 
   it("sends over its connection, and connects again after close and open (a StrictMode remount)", () => {
-    const s = new Session();
+    const s = new Session(() => new FakeWS());
     s.open();
     s.close();
     s.open();

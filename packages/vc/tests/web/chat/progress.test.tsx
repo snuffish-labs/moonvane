@@ -6,6 +6,7 @@ import { App } from "../../../src/web/App";
 import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { phaseOf, toolResults, toolStatus, Working } from "../../../src/web/chat/Progress";
 import { initialState, reduce } from "../../../src/web/state/state";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -24,7 +25,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -67,7 +68,7 @@ describe("progress phase and tool status", () => {
 describe("status row and Stop", () => {
   it("shows the phase while busy; Stop and Esc send interrupt", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ busy: true }));
     await tick();
@@ -117,7 +118,7 @@ describe("sent screen", () => {
 
   it("sends the footer's note as the screen's message, before any composer text", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ openScreens: [card] }));
     await tick();
@@ -131,7 +132,7 @@ describe("sent screen", () => {
 
   it("keeps the same frame in view, dimmed, with no Send button", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello({ openScreens: [card] }));
     await tick();
