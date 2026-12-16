@@ -178,6 +178,11 @@ count). CI fails a PR over 1000 lines unless its description has a `Large PR:` l
 Squash-merge only; the PR title becomes the commit, so write it as a plain sentence in the imperative
 ("Add the Spark spinner"), no prefixes.
 
+A PR closes only the issue it finishes. Write `Fixes #N` once, on its own line under *Plan step*, and nowhere else in
+the title, description or commits: GitHub closes every issue that Fixes, Closes or Resolves names, even in a quote or
+a sentence about another PR. An earlier part of a multi-part step writes `Part of #N` instead, and only its last part
+says `Fixes #N`.
+
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
 turn on squash auto-merge; it merges by itself once CI is green. Keep it mergeable: when `main` moves, merge it in,
 fix conflicts and failures yourself. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
