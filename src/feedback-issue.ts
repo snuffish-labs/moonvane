@@ -2,7 +2,9 @@
 // The screenshot goes on the repository's `feedback` branch, since the REST API can't attach an image to an issue.
 
 import { execFile } from "node:child_process";
-import { moreName } from "./feedback.js";
+import { basename } from "node:path";
+import { type FeedbackSent, moreName, parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
+import type { Log } from "./log.js";
 
 /** Where feedback is filed, and the label and branch it uses there. */
 export const FEEDBACK_REPO = "snuffish/kladler";
@@ -105,4 +107,49 @@ export async function fileIssue(
     throw new Error("GitHub made the issue but didn't say where");
   }
   return { number: issue.number, url: issue.html_url };
+}
+
+/** What sending feedback needs from main. */
+type SendDeps = {
+  /** Where sent feedback is kept on this computer. */
+  dir: string;
+  home: string;
+  /** The version line, and the diagnostics with the log's end: each read only when the report asks for it. */
+  version(): Promise<string>;
+  diagnostics(): Promise<string>;
+  /** Files the saved feedback as an issue (`fileIssue` with the user's `gh` sign-in). */
+  file(parts: IssueParts): Promise<{ number: number; url: string }>;
+  log: Log;
+};
+
+/**
+ * Send feedback (`feedback:send`): saves the report the page sent in its own folder, then files it as an issue. A
+ * filing that fails keeps the saved folder and says why, with the error id.
+ */
+export async function sendFeedback(value: unknown, deps: SendDeps): Promise<FeedbackSent> {
+  const { dir, home, log } = deps;
+  const report = parseReport(value);
+  const ctx = {
+    version: report.version ? await deps.version() : "",
+    diagnostics: report.logs ? await deps.diagnostics() : "",
+    home,
+  };
+  const saved = await saveFeedback(dir, report, ctx, new Date());
+  log.info(`feedback saved in ${saved.folder}`);
+  const folder = redact(saved.folder, home);
+  try {
+    const parts = {
+      ...saved,
+      folder: basename(saved.folder),
+      title: titleOf(report, home),
+      png: pngOf(report.marked),
+      more: report.more.map(pngOf),
+    };
+    const issue = await deps.file(parts);
+    log.info(`feedback filed as ${issue.url}`);
+    return { folder, issue };
+  } catch (err) {
+    const id = log.error("filing feedback as an issue", err);
+    return { folder, issue: { error: `${err instanceof Error ? err.message : String(err)} (error id ${id})` } };
+  }
 }
