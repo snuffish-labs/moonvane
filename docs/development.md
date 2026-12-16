@@ -34,7 +34,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 - `npm run check` passes and CI is green.
 - Every behaviour change has a test that fails without it.
 - No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
-- Docs match the code: `docs/architecture.md` for structure, `docs/decisions/` for choices, `plan.md` ticked.
+- Docs match the code: each page AGENTS.md's *Which page a change updates* names for the change, and `plan.md` ticked.
 - For UI: it matches its canvas board, with the mockup-vs-build side-by-side in Mocha and Latte attached and each
   remaining difference under *Follow-ups*; role tokens only, keys shown as key chips, reduced motion handled,
   contrast pairs pass (the contrast test from plan step 1), and `/design-review` run on the side-by-side.
