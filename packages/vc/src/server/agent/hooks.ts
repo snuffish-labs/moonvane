@@ -11,7 +11,37 @@ export type HookConfig = {
   onEdit?: (input: EditInput) => void;
   /** A file edit or a Bash command (GATED_TOOLS) is about to run: `{}` lets it through, a PreToolUse deny stops it with a reason. */
   beforeEdit?: (input: EditInput) => SyncHookJSONOutput | Promise<SyncHookJSONOutput>;
+  /** PreCompact: a `block` decision holds the compact (plan HO4d). */
+  beforeCompact?: (trigger: "manual" | "auto") => SyncHookJSONOutput;
 };
+
+/**
+ * Holds a plan session's first automatic compact, once per session (plan HO4d): `plan()` once Klådler says the session
+ * runs a plan's phase, and `before` is the PreCompact hook's answer. A held compact asks "Hand off or compact?"; the
+ * next automatic one goes through whatever the answer, so work never stops. A manual `/compact` is never held.
+ */
+export function compactHold(ask: () => Promise<boolean>): {
+  plan: () => void;
+  before: (trigger: "manual" | "auto") => SyncHookJSONOutput;
+} {
+  let inPlan = false;
+  let held = false;
+  return {
+    plan: () => {
+      inPlan = true;
+    },
+    before: (trigger) => {
+      if (trigger !== "auto" || !inPlan || held) return {};
+      held = true;
+      // The answer only closes the card: Hand off opens the sheet in the window, and the next compact goes through.
+      void ask();
+      return {
+        decision: "block",
+        reason: "Klådler held this automatic compact once: the user can hand off to a fresh session instead.",
+      };
+    },
+  };
+}
 
 /** What the PreToolUse hook passes on about an edit. */
 export type EditInput = { toolName: string; toolInput: unknown };
@@ -73,6 +103,8 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
   const onEdit = cfg.onEdit;
   const beforeEdit = cfg.beforeEdit;
   if (onStop) hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
+  const beforeCompact = cfg.beforeCompact;
+  if (beforeCompact) hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" ? beforeCompact(input.trigger) : {})] }];
   if (beforeEdit) {
     hooks.PreToolUse = [
       {

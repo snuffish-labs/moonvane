@@ -17,6 +17,7 @@ export function summaryOf(card: Ask): string {
   if (card.kind === "screen") return card.file;
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";
+  if (card.kind === "compact") return "Hand off or compact?";
   return card.questions[0]?.question ?? "Question";
 }
 
@@ -25,6 +26,7 @@ const KIND: Record<Ask["kind"], string> = {
   question: "Question",
   approval: "Approve",
   trust: "Trust",
+  compact: "Compact",
   screen: "Screen",
 };
 
@@ -74,6 +76,7 @@ const CHIP: Record<Ask["kind"], Filter> = {
   question: "questions",
   approval: "approvals",
   trust: "approvals",
+  compact: "approvals",
   screen: "screens",
 };
 
@@ -130,6 +133,8 @@ interface NeedsYouProps {
   sessionName: (sessionId: string) => string;
   /** Shows a session: where a screen in the queue is picked. */
   onShowSession: (sessionId: string) => void;
+  /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
+  onHandOff: (sessionId: string) => void;
   /** The window's clock, for how long each card has waited. */
   now: number;
   /** A sheet is open over the view: its keys are the sheet's. */
@@ -164,6 +169,7 @@ export function NeedsYou(props: NeedsYouProps) {
     undo,
     sessionName,
     onShowSession,
+    onHandOff,
     now,
     covered = false,
     filter,
@@ -281,6 +287,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 answer={(_, a) => answer(item, a)}
                 onSkip={shown.length > 1 ? skip : undefined}
                 onOpen={() => onShowSession(item.sessionId)}
+                onHandOff={() => onHandOff(item.sessionId)}
               />
             )}
             {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}

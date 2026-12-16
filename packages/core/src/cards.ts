@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import type { ApprovalCard, Card, FolderSettings, Question, QuestionCard, TrustCard } from "./protocol.js";
+import type { ApprovalCard, Card, CompactCard, FolderSettings, Question, QuestionCard, TrustCard } from "./protocol.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -195,6 +195,22 @@ export class CardBroker {
         return true;
       };
       this.open(card, settle, () => resolve({ trusted: false, remember: false }));
+    });
+  }
+
+  /**
+   * A plan session's first automatic compact is held (plan HO4d): asks whether to hand off or compact. True lets the
+   * next automatic compact go through; cancel counts as compact, so work never stops on it.
+   */
+  askCompact(): Promise<boolean> {
+    const card: CompactCard = { id: this.newId(), kind: "compact" };
+    return new Promise((resolve) => {
+      const settle = (answer: unknown): boolean => {
+        if (!isObj(answer) || typeof answer.compact !== "boolean") return false;
+        resolve(answer.compact);
+        return true;
+      };
+      this.open(card, settle, () => resolve(true));
     });
   }
 }

@@ -34,7 +34,13 @@ export function Panel(props: {
       {first?.card.kind === "screen" ? (
         <p className="kd-panel-note">A screen waits for your pick: {first.card.file}</p>
       ) : first ? (
-        <CardView key={first.card.id} card={first.card} answer={(_, a) => once(first, a)} />
+        <CardView
+          key={first.card.id}
+          card={first.card}
+          answer={(_, a) => once(first, a)}
+          // The handoff sheet is the window's: Hand off brings the window up on this card's session.
+          onHandOff={() => onOpen(first.card.id)}
+        />
       ) : (
         <p className="kd-panel-note">Nothing needs you.</p>
       )}

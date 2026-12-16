@@ -48,7 +48,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("tells main the open cards, then each card that opens and closes, and nothing else", async () => {
     const h = hub();
     const { p, sent, fromMain } = port();
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     // The open cards, then ready: main opens the window once the session takes its tabs.
     expect(sent).toEqual([{ type: "cards", cards: [] }, { type: "screens", screens: [] }, { type: "ready" }]);
     const result = ask(h);
@@ -66,7 +66,7 @@ describe("server/host-port.ts connectHostPort", () => {
     const h = hub();
     void h.screens.show("first.html", "<p>one</p>");
     const { p, sent } = port();
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     expect(sent[1]).toMatchObject({ type: "screens", screens: [{ file: "first.html", asker: "Main", confidence: null }] });
     void h.screens.show("pick.html", '<div data-choice="a" data-confidence="low">two</div>', undefined, {
       asker: { kind: "subagent", id: "a1", label: "Explore payments" },
@@ -82,10 +82,19 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(sent.at(-1)).toEqual({ type: "screen-closed", id });
   });
 
+  it("hears from main when the session runs a plan's phase", () => {
+    const h = hub();
+    const { p, fromMain } = port();
+    let plan = 0;
+    connectHostPort(h, p, () => plan++);
+    fromMain({ type: "plan" });
+    expect(plan).toBe(1);
+  });
+
   it("tells main the Claude Code session it runs once that has an id, so main can resume it after a crash", () => {
     const h = hub();
     const { p, sent } = port();
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     h.setContext({ returnTo: "cli" });
     h.setContext({ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
     expect(sent.slice(3)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
@@ -94,7 +103,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("tells main when a turn starts and when it ends", () => {
     const h = hub();
     const { p, sent } = port();
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     const before = sent.length;
     h.setBusy(true);
     h.setBusy(false);
@@ -104,7 +113,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("tells main what each turn spent, once, and a new agent's spend from nothing", () => {
     const h = hub();
     const { p, sent } = port();
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     const before = sent.length;
     h.updateUsage({ fields: { costUsd: 0.25 } });
     h.updateUsage({ fields: { model: "opus" } });
@@ -122,7 +131,7 @@ describe("server/host-port.ts connectHostPort", () => {
     const h = hub();
     const tab = { send: () => {} };
     h.connect(tab);
-    connectHostPort(h, port().p);
+    connectHostPort(h, port().p, () => {});
     let settled = false;
     void ask(h).then(() => {
       settled = true;
@@ -137,7 +146,7 @@ describe("server/host-port.ts connectHostPort", () => {
     const { p, fromMain } = port();
     const handle = vi.spyOn(h, "handle");
     const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    connectHostPort(h, p);
+    connectHostPort(h, p, () => {});
     fromMain({ type: "send", text: "hi" });
     fromMain("answer");
     expect(handle).not.toHaveBeenCalled();
@@ -148,7 +157,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("makes a port that comes with a tab message a tab of the session: the Hub's messages as JSON both ways", async () => {
     const h = hub();
     const main = port();
-    connectHostPort(h, main.p);
+    connectHostPort(h, main.p, () => {});
     const tab = tabPort();
     main.fromMain({ type: "tab" }, [tab.p]);
     expect(tab.sent[0]).toMatchObject({ type: "hello" });
@@ -163,7 +172,7 @@ describe("server/host-port.ts connectHostPort", () => {
     const h = hub();
     const disconnect = vi.spyOn(h, "disconnect");
     const main = port();
-    connectHostPort(h, main.p);
+    connectHostPort(h, main.p, () => {});
     const tab = tabPort();
     main.fromMain({ type: "tab" }, [tab.p]);
     expect(disconnect).not.toHaveBeenCalled();
@@ -174,7 +183,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("ignores text from the window that is not JSON, and says so", () => {
     const h = hub();
     const main = port();
-    connectHostPort(h, main.p);
+    connectHostPort(h, main.p, () => {});
     const tab = tabPort();
     main.fromMain({ type: "tab" }, [tab.p]);
     const handle = vi.spyOn(h, "handle");
@@ -188,7 +197,7 @@ describe("server/host-port.ts connectHostPort", () => {
   it("refuses a message over the cap unread, and an oversize field with the Hub's own error", () => {
     const h = hub();
     const main = port();
-    connectHostPort(h, main.p);
+    connectHostPort(h, main.p, () => {});
     const tab = tabPort();
     main.fromMain({ type: "tab" }, [tab.p]);
     const handle = vi.spyOn(h, "handle");

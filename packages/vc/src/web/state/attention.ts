@@ -28,11 +28,12 @@ export function saveAlerts(a: AlertSettings): void {
 type Reason = Card["kind"] | "screen" | "done" | "error";
 
 /** Most urgent first: a batch of events is announced by its most urgent one. */
-const REASONS: Reason[] = ["approval", "question", "trust", "screen", "error", "done"];
+const REASONS: Reason[] = ["approval", "question", "trust", "compact", "screen", "error", "done"];
 const TEXT: Record<Reason, string> = {
   approval: "Claude is waiting for your approval.",
   question: "Claude has a question for you.",
   trust: "Choose whether to trust this folder's settings.",
+  compact: "Hand off or compact? Claude Code held its automatic compact.",
   screen: "A screen is waiting for you.",
   error: "Something went wrong.",
   done: "Claude finished.",

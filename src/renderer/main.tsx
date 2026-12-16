@@ -847,6 +847,7 @@ function App({ views }: { views: SessionViews }) {
           onFilter={setFilter}
           sessionName={sessionName}
           onShowSession={setPicked}
+          onHandOff={(id) => handOff.start(id)}
           now={now}
         />
       )}

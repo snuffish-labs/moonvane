@@ -57,7 +57,13 @@ export function ChatColumn(
         cards={
           <>
             {props.cards.map((card) => (
-              <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
+              <CardView
+                key={card.id}
+                card={card}
+                answer={props.answer}
+                onReview={props.onReview}
+                onHandOff={props.onWriteHandoff}
+              />
             ))}
             <PhaseDoneFor
               watch={props.watchPhases}

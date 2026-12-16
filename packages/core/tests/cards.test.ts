@@ -265,3 +265,17 @@ describe("cards.ts askTrust", () => {
     expect(await no).toEqual({ trusted: false, remember: false });
   });
 });
+
+describe("cards.ts askCompact", () => {
+  it("resolves with whether to compact, refuses another shape, and lets the compact go on when cancelled", async () => {
+    const { b } = broker();
+    const handOff = b.askCompact();
+    expect(b.cards()).toEqual([{ id: "id-1", kind: "compact" }]);
+    expect(b.answer("id-1", { compact: "no" } as never)).toBe(false);
+    b.answer("id-1", { compact: false });
+    expect(await handOff).toBe(false);
+    const gone = b.askCompact();
+    b.cancelAll("gone");
+    expect(await gone).toBe(true);
+  });
+});

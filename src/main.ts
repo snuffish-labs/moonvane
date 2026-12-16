@@ -303,7 +303,11 @@ const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 /** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
 const plans = new PlanRuns(
   join(app.getPath("userData"), "plans.json"),
-  (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  (id, view) => {
+    win?.webContents.send(PLAN_CHANGED, id, view);
+    // The session runs a plan's phase: its host holds the first automatic compact (HO4d).
+    sessions?.process(id)?.postMessage({ type: "plan" });
+  },
   (err) => {
     const id = log.error("following a plan run", err);
     dialog.showErrorBox(
@@ -399,6 +403,8 @@ const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?
 /** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
 function fromHost(id: string, child: SessionProcess, data: unknown): void {
   const msg = hostMsgOf(data);
+  // A host started again (a restart) hears again that its session runs a plan.
+  if (msg?.type === "ready" && plans.view(id)) child.postMessage({ type: "plan" });
   if (msg?.type === "turn") void reviews.turnStarted(id);
   // A restart forks a new process under the same id; the old one may still report a turn as it goes.
   if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)

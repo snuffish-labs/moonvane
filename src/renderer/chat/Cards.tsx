@@ -3,6 +3,7 @@ import type {
   ApprovalAnswer,
   ApprovalCard,
   CardAnswer,
+  CompactAnswer,
   QuestionAnswer,
   QuestionCard,
   TrustAnswer,
@@ -198,6 +199,42 @@ export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (an
   );
 }
 
+/**
+ * A plan session's first automatic compact, held (plan HO4d): Hand off writes a handoff instead, through the handoff
+ * sheet; Compact lets the next automatic compact go through. Claude goes on either way.
+ */
+export function CompactHold({
+  onAnswer,
+  onHandOff,
+}: {
+  onAnswer: (answer: CompactAnswer) => void;
+  onHandOff: () => void;
+}) {
+  return (
+    <Card label="Hand off or compact?" ring="waiting">
+      <p className="kd-card-note">
+        Claude Code was about to compact this plan session on its own. A handoff to a fresh session keeps what the next
+        phase needs, in words you can read; a compact summarises the conversation in place. Claude goes on meanwhile,
+        and the next automatic compact runs.
+      </p>
+      <footer className="kd-card-actions">
+        <Button variant="secondary" onClick={() => onAnswer({ compact: true })}>
+          Compact
+        </Button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            onAnswer({ compact: false });
+            onHandOff();
+          }}
+        >
+          Hand off
+        </Button>
+      </footer>
+    </Card>
+  );
+}
+
 function TrustList({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="kd-trust-list" aria-label={title}>
@@ -218,8 +255,11 @@ export function CardView(props: {
   /** Needs you's: a question's answer row also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
+  /** A held compact's Hand off: the handoff sheet for the card's session. */
+  onHandOff: () => void;
 }) {
   const { card, answer } = props;
+  if (card.kind === "compact") return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} />;
   if (card.kind === "approval")
     return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
