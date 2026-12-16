@@ -79,7 +79,8 @@ describe("the strip and the version fan", () => {
     expect(document.querySelector(".strip.contact-strip")).not.toBeNull();
     const strip = screen.getByRole("toolbar", { name: "Screens by topic" });
     const frames = within(strip).getAllByRole("button").filter((b) => b.classList.contains("strip-frame"));
-    expect(frames.map((f) => f.getAttribute("aria-label"))).toEqual(["01 header, 2 versions, waiting", "02 nav, waiting", "03 empty, sent A"]);
+    const names = ["01 header, 2 versions, waiting", "02 nav, waiting", "03 empty, sent A"];
+    expect(names.map((name) => frames.indexOf(within(strip).getByRole("button", { name })))).toEqual([0, 1, 2]);
     expect(frames.map((f) => f.querySelector(".frame-meta")?.textContent)).toEqual(["01v2", "02", "03✓ A"]);
     expect(frames[1]!.getAttribute("aria-current")).toBe("true");
     expect(frames[0]!.classList.contains("stack")).toBe(true);
@@ -96,7 +97,8 @@ describe("the strip and the version fan", () => {
     await act(settle);
     const fan = screen.getByRole("toolbar", { name: "Versions of header" });
     const versions = within(fan).getAllByRole("button");
-    expect(versions.map((v) => v.getAttribute("aria-label"))).toEqual(["v1 of header, sent B, 2 comments", "v2 of header, waiting"]);
+    const names = ["v1 of header, sent B, 2 comments", "v2 of header, waiting"];
+    expect(names.map((name) => versions.indexOf(within(fan).getByRole("button", { name })))).toEqual([0, 1]);
     expect(versions[0]!.querySelector(".frame-meta")?.textContent).toBe("v1✎2✓ B");
     fireEvent.click(versions[0]!);
     await act(settle);

@@ -37,11 +37,16 @@ export function StateMark({ mark, card }: { mark: ScreenMark; card: ScreenCard }
   return null;
 }
 
-/** Line 1 of a frame: number, version badge, comment count, state. Line 2, when named: the topic name. */
-export function FrameBody({ no, badge, name, mark, card }: { no: string; badge?: string; name?: string; mark: ScreenMark; card: ScreenCard }) {
+/**
+ * Line 1 of a frame: number, version badge, comment count, state. Line 2, when named: the topic name. The frame's name
+ * is `label`, in the frame's own text rather than an aria-label: an aria-label must contain the frame's visible text
+ * (WCAG 2.5.3), and the badge and marks read differently spelled out.
+ */
+export function FrameBody({ label, no, badge, name, mark, card }: { label: string; no: string; badge?: string; name?: string; mark: ScreenMark; card: ScreenCard }) {
   const comments = card.outcome?.commentCount ?? 0;
   return (
     <>
+      <span className="visually-hidden">{label}</span>
       <span className="frame-meta" aria-hidden="true">
         <span className="frame-idx">{no}</span>
         {badge && <span className="ver-badge">{badge}</span>}
@@ -85,9 +90,8 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
         data-topic={topic.number}
         className="strip-frame stack"
         aria-current={isCurrent ? "true" : undefined}
-        aria-label={topicLabel(topic, target, mark)}
       >
-        <FrameBody no={pad(topic.number)} badge={`v${topic.versions.length}`} name={topic.name} mark={mark} card={target} />
+        <FrameBody label={topicLabel(topic, target, mark)} no={pad(topic.number)} badge={`v${topic.versions.length}`} name={topic.name} mark={mark} card={target} />
       </ToolbarButton>
       <PopoverContent className="fan-pop" aria-label={`Versions of ${topic.name}`} side="bottom" align="start" sideOffset={8}>
         <Toolbar className="fan" aria-label={`Versions of ${topic.name}`}>
@@ -98,13 +102,12 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
                 key={v.id}
                 className="strip-frame"
                 aria-current={v.id === current ? "true" : undefined}
-                aria-label={versionLabel(topic, i, m)}
                 onClick={() => {
                   setOpen(false);
                   browse.onOpen(v.id);
                 }}
               >
-                <FrameBody no={`v${i + 1}`} mark={m} card={v} />
+                <FrameBody label={versionLabel(topic, i, m)} no={`v${i + 1}`} mark={m} card={v} />
               </ToolbarButton>
             );
           })}
@@ -144,14 +147,13 @@ export function ContactStrip({ browse, current }: { browse: ScreenBrowse; curren
             data-topic={topic.number}
             className="strip-frame"
             aria-current={card.id === current ? "true" : undefined}
-            aria-label={topicLabel(topic, card, mark)}
             onClick={() => browse.onOpen(card.id)}
           >
-            <FrameBody no={pad(topic.number)} name={topic.name} mark={mark} card={card} />
+            <FrameBody label={topicLabel(topic, card, mark)} no={pad(topic.number)} name={topic.name} mark={mark} card={card} />
           </ToolbarButton>
         );
       })}
-      <ToolbarButton className="mode-off sheet-btn" aria-label="⊞ Sheet" title="Grow the strip into the sheet: every topic and version" onClick={() => browse.onSheet(true)}>
+      <ToolbarButton className="mode-off sheet-btn" title="Grow the strip into the sheet: every topic and version" onClick={() => browse.onSheet(true)}>
         ⊞ Sheet
         <Kbd hotkey={SHEET_KEY} />
       </ToolbarButton>

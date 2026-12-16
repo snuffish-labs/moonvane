@@ -4,8 +4,11 @@ import type { ReactNode } from "react";
 export interface AppPopoverProps {
   /** The trigger button's content. */
   trigger: ReactNode;
-  /** Names the trigger button, and the popover too unless `popupLabel` is given. */
-  label: string;
+  /**
+   * Names the trigger button, and the popover too unless `popupLabel` is given. Leave it off when the trigger's own
+   * text names it: an aria-label must contain the button's visible text, its key chip too (WCAG 2.5.3).
+   */
+  label?: string;
   popupLabel?: string;
   /** Class names for the trigger button. */
   triggerClassName?: string;

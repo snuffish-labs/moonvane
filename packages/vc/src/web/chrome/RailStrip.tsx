@@ -51,12 +51,12 @@ export function RailStrip(props: {
       <span className="spacer" />
       <button
         className={props.backPressed ? "strip-btn strip-back pressed" : "strip-btn strip-back"}
-        aria-label={`Back to ${returnLabel(props.returnTo)}`}
         title={`Back to ${returnLabel(props.returnTo)}`}
         onClick={props.onBack}
         disabled={props.backDisabled}
       >
-        ⟲
+        <span aria-hidden="true">⟲</span>
+        <span className="visually-hidden">Back to {returnLabel(props.returnTo)}</span>
         <Kbd hotkey={hotkeys["app.back"]} />
       </button>
     </nav>

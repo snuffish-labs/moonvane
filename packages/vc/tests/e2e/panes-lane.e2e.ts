@@ -149,11 +149,11 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     // Zoom: the arrow keys move inside the group, Enter presses.
     await bar.getByRole("button", { name: "Zoom out" }).focus();
     await page.keyboard.press("ArrowRight");
-    expect(await focusedName(app)).toBe("Reset zoom (now 100%)");
+    expect(await focusedName(app)).toBe("Reset zoom, now 100%");
     await page.keyboard.press("ArrowRight");
     expect(await focusedName(app)).toBe("Zoom in");
     await page.keyboard.press("Enter");
-    await expect.poll(() => bar.getByRole("button", { name: "Reset zoom (now 110%)" }).count()).toBe(1);
+    await expect.poll(() => bar.getByRole("button", { name: "Reset zoom, now 110%" }).count()).toBe(1);
 
     // Draw tools appear in Draw mode: Box, Pen, Arrow, with the arrows moving between them.
     await page.getByRole("button", { name: "▭ Draw" }).click();

@@ -30,7 +30,7 @@ describe.skipIf(!canRun)("end to end: screen navigation (strip, fan, topic steps
     await expect.poll(() => strip.locator(".strip-frame").count()).toBe(2);
     await page.getByRole("button", { name: /^01 header, 2 versions/ }).click();
     const fan = page.getByRole("toolbar", { name: "Versions of header" });
-    await expect.poll(() => fan.locator(".strip-frame").allTextContents()).toEqual(["v1✓ B", "v2"]);
+    await expect.poll(() => fan.locator(".strip-frame .frame-meta").allTextContents()).toEqual(["v1✓ B", "v2"]);
     await page.keyboard.press("Escape");
     await expect.poll(() => fan.count()).toBe(0);
 

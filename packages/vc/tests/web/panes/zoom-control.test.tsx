@@ -17,7 +17,7 @@ const bar = (zoom: number, onZoom = vi.fn()) =>
 describe("web/panes/ZoomControl.tsx", () => {
   it("the reset button says what it does and what the zoom is now, not just 90%", () => {
     bar(0.9);
-    const reset = screen.getByRole("button", { name: "Reset zoom (now 90%)" });
+    const reset = screen.getByRole("button", { name: "Reset zoom, now 90%" });
     expect(reset.textContent).toBe("90%");
     expect(screen.queryByRole("button", { name: "90%" })).toBeNull();
   });
@@ -31,7 +31,7 @@ describe("web/panes/ZoomControl.tsx", () => {
     expect(onZoom).toHaveBeenLastCalledWith(0.9);
     cleanup();
     bar(1.5, onZoom);
-    fireEvent.click(screen.getByRole("button", { name: "Reset zoom (now 150%)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset zoom, now 150%" }));
     expect(onZoom).toHaveBeenLastCalledWith(1);
   });
 

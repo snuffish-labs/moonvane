@@ -146,7 +146,6 @@ export function ScreenFinder({ browse }: { browse: ScreenBrowse }) {
     );
   return (
     <AppPopover
-      label="⌕ Go to"
       popupLabel="Go to screen"
       triggerClassName={open ? "mode-on" : "mode-off"}
       className="finder-pop"
