@@ -86,6 +86,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
         { keys: modKey(mac, "R"), name: "Rename the session" },
         { keys: modKey(mac, "A", true), name: "Show the subagents" },
+        { keys: modKey(mac, "."), name: "Stop every running subagent, in the subagents panel" },
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
         { keys: "↑ ↓", name: "Step through messages you sent" },
