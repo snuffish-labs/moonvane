@@ -5,7 +5,7 @@
 
 ## Context
 
-On 2026-12-16 Snuffish asked to move through Klådler with only the keyboard, more easily and more fluently, and
+On 2026-12-16 Snuffish asked to move through Klådler with only the keyboard, more fluently, and
 said they are a Neovim user. An audit of `main` found that every view has ⌘ keys, but moving around them is clumsy:
 
 - Picking a view (⌘0, ⌘1–9, ⇧⌘P, ⌘Y) leaves focus on the page's body, so the view's own keys work only in Needs
