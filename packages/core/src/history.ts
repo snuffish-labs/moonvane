@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   getSessionMessages,
   listSessions,
@@ -8,7 +8,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { PROJECTS_ROOT } from "./cwd.js";
-import { SEARCH_MIN, type SessionMatch, type StoredSession } from "./protocol.js";
+import { type RecentFolder, SEARCH_MIN, type SessionMatch, type StoredSession } from "./protocol.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
 const LIST_LIMIT = 300;
@@ -41,6 +41,24 @@ export async function listHistory(list: ListFn = (o) => listSessions(o)): Promis
         : [],
     )
     .sort((a, b) => b.lastModified - a.lastModified);
+}
+
+/**
+ * The folders Claude Code worked in, newest first, one entry each, for starting a session (plan step 5). Folders that
+ * are gone are left out: a session can't start there.
+ */
+export function recentFolders(
+  sessions: readonly StoredSession[],
+  exists: (path: string) => boolean,
+  limit: number,
+): RecentFolder[] {
+  const seen = new Map<string, RecentFolder>();
+  for (const s of [...sessions].sort((a, b) => b.lastModified - a.lastModified)) {
+    if (seen.size >= limit) break;
+    if (seen.has(s.cwd) || !exists(s.cwd)) continue;
+    seen.set(s.cwd, { path: s.cwd, name: basename(s.cwd) || s.cwd, lastUsed: s.lastModified });
+  }
+  return [...seen.values()];
 }
 
 /** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */

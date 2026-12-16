@@ -1,0 +1,130 @@
+/* The New session sheet (⌘N): DESIGN.md's dialog, with a project list, a message box and Start. */
+.kd-sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--dialog), calc(100vw - 2 * var(--space-8)));
+  height: fit-content;
+  max-height: calc(100dvh - 2 * var(--space-8));
+  margin: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-sheet-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--bar-h);
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-sheet-title {
+  margin: 0 auto 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-sheet-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+.kd-projects {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: stretch;
+}
+.kd-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-project:has([data-checked]) {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-project:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+/* The row is the radio: its border and fill show the choice, so the control itself takes no space. */
+.kd-project-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.kd-project-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-project-name {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-project-path {
+  overflow: hidden;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-project .kd-kbd {
+  color: var(--fg-2);
+}
+.kd-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: stretch;
+}
+.kd-sheet-label {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.kd-sheet-message {
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+}
+.kd-sheet-message:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-sheet-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--fg-2);
+}
+.kd-sheet-error {
+  color: var(--error);
+}
+.kd-sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--space-3) var(--space-3);
+}

@@ -127,6 +127,20 @@ describe("the built app", () => {
     await expect.poll(processes).toBe(1);
   }, 60_000);
 
+  it("gives the page the system's folder picker and the folders Claude Code worked in", async () => {
+    const page = await app.firstWindow();
+    // A real picker would wait for a person: answer as if they chose a folder.
+    await app.evaluate(
+      ({ dialog }, folder) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+      },
+      join(home, "picked"),
+    );
+    expect(await page.evaluate("kladler.pickFolder()")).toBe(join(home, "picked"));
+    // This profile's Claude Code has no history yet.
+    expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
+  });
+
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
     const seen: Record<string, string | undefined> = {};
     const server = createServer((req, res) => {

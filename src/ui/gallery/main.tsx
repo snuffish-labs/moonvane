@@ -16,6 +16,7 @@ import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -159,6 +160,29 @@ const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "breathe", name: "Breathe", use: "Launch" },
   { spinner: "ripple", name: "Ripple", use: "Card arrived" },
 ];
+
+/** The ⌘N sheet behind a button: it opens as a dialog, so it would cover the gallery. */
+function GalleryNewSession() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        New session…
+      </Button>
+      <NewSessionSheet
+        open={open}
+        recent={[
+          { path: "~/Projects/shop", name: "shop", lastUsed: 3 },
+          { path: "~/Projects/kladler", name: "kladler", lastUsed: 2 },
+          { path: "~/Projects/payments-api", name: "payments-api", lastUsed: 1 },
+        ]}
+        pickFolder={async () => "~/Projects/new-idea"}
+        onStart={async () => setOpen(false)}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
 
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
   return (
@@ -400,6 +424,10 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-composers">
         <GalleryComposer start="" />
         <GalleryComposer start="! npm run lint" />
+      </div>
+      <h2 className="gallery-caps">NEW SESSION SHEET</h2>
+      <div className="gallery-row">
+        <GalleryNewSession />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">
