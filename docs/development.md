@@ -54,6 +54,12 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
+CI runs these as parallel jobs: Klådler's checks, vc's unit tests, and vc's end-to-end tests split over three
+runners. One job, `check`, gathers their results, and it is the status branch protection requires. A pull request
+that only changes prose (`docs/` apart from the board renders, and Markdown at the root or a package's root) skips the
+builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
+because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
+
 Visual and accessibility gates grow with the UI they check: the contrast test from plan step 1, and screenshots and
 axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step
 2b). CI produces the build's screenshots; matching them to the board is the PR author's job (rule 13 in `AGENTS.md`),
