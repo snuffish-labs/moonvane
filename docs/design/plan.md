@@ -99,7 +99,13 @@ every test green. M1 builds on it.
             the layout in 0d4d. vc's own `Rail` and chat components stay only for its browser page, and go with it
             in 0d5.
       - **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
-        `Card` and `QuestionCard`, answered over the same session; vc's card views go.
+        `Card` and `QuestionCard`, answered over the same session; vc's card views go. Two PRs:
+        - [x] **0d4c3a. Approval and trust cards.** vc's chat slot hands Klådler the open cards as data and an
+          `answer` function; Klådler's `Approval` and `FolderTrust` render them on `Card`. Question cards still
+          render through vc's prompt, which the slot passes as a render function until 0d4c3b.
+        - **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
+          steps, an Other answer, option previews in a sandboxed frame) and renders in the chat; vc's question
+          prompt and card views go from the slot.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
       screens, compare, Live, decisions and the rest, and the renderer lays them out. vc's own App shell goes.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the

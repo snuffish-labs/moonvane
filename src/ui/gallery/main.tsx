@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { Approval, FolderTrust } from "../../renderer/chat/Cards.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
@@ -356,6 +357,20 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onStarter={() => undefined}
           cards={null}
         />
+      </div>
+      <h2 className="gallery-caps">APPROVAL AND TRUST</h2>
+      <div className="gallery-chat">
+        <Approval
+          card={{
+            id: "a",
+            kind: "approval",
+            tool: "Bash",
+            detail: "npm run test -- --reporter=dot",
+            rule: "Bash(npm run test:*)",
+          }}
+          onAnswer={() => undefined}
+        />
+        <FolderTrust card={{ id: "t", kind: "trust", cwd: "~/Projects/shop" }} onAnswer={() => undefined} />
       </div>
       <h2 className="gallery-caps">MESSAGE BOX</h2>
       <div className="gallery-composers">

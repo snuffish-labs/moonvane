@@ -1,6 +1,7 @@
 import { useChat } from "@tanstack/ai-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
 import type { Card, ClientMsg } from "../shared/protocol";
+import type { CardAnswer } from "@kladler/core/protocol";
 import type { LiveAnnotation, ScreenState } from "../shared/frame-protocol";
 import { createToaster, Toast, ToastAction, ToastClose, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { useRailSplit } from "./panes/Splitter";
@@ -158,13 +159,14 @@ function Rail(props: {
     props.setDraft("");
   };
 
+  const answer = (id: string, answer: CardAnswer) => send({ type: "answer", id, answer });
   const cards = state.cards.map((card: Card) =>
     card.kind === "approval" ? (
-      <ApprovalCardView key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
+      <ApprovalCardView key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />
     ) : card.kind === "trust" ? (
-      <TrustCardView key={card.id} card={card} onAnswer={(trusted) => send({ type: "answer", id: card.id, answer: { trusted } })} />
+      <TrustCardView key={card.id} card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />
     ) : (
-      <QuestionPrompt key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
+      <QuestionPrompt key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />
     ),
   );
   const subagents = (
@@ -211,7 +213,9 @@ function Rail(props: {
           removeAttachment: props.attachments.remove,
           focusSignal: props.focusSignal,
           starters: STARTERS,
-          cards,
+          cards: state.cards,
+          answer,
+          question: (card) => <QuestionPrompt key={card.id} card={card} onAnswer={(a) => answer(card.id, a)} />,
           subagents,
         })}
       </div>
