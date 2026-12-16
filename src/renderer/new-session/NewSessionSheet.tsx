@@ -25,7 +25,10 @@ export const MODES: { value: PermissionMode; label: string; note: string }[] = [
   { value: "auto", label: "Auto", note: "A classifier approves most tools without a card. Only risky ones still ask." },
 ];
 
-/** The models a session can start with, as Claude Code's aliases; null keeps the one from the user's settings. */
+/**
+ * The models a session can start with, as Claude Code's aliases; null keeps the one from the user's settings, shown as the
+ * model that is (`defaultModel`) once main knows.
+ */
 export const MODELS: { value: string | null; label: string }[] = [
   { value: null, label: "Default model" },
   { value: "opus", label: "Opus" },
@@ -39,6 +42,8 @@ export type NewSessionProps = {
   open: boolean;
   /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
   recent: RecentFolder[];
+  /** The model a session starts on without a pick, in words (`kladler.claudeDefaultModel()`); null while unknown. */
+  defaultModel: string | null;
   /** The system's folder picker (`kladler.pickFolder()`); null when the user cancels. */
   pickFolder: () => Promise<string | null>;
   /**
@@ -53,7 +58,7 @@ export type NewSessionProps = {
  * The ⌘N sheet (plan step 5, board C-new): pick a project, from the recent ones (1–4) or any folder (⌘O), write the
  * first message if you like, pick a mode and a model, and start (⌘↵). Klådler's window mounts it and owns ⌘N.
  */
-export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: NewSessionProps) {
+export function NewSessionSheet({ open, recent, defaultModel, pickFolder, onStart, onClose }: NewSessionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -177,7 +182,7 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
               >
                 {MODELS.map((m) => (
                   <option key={m.label} value={m.value ?? ""}>
-                    {m.label}
+                    {m.value === null ? (defaultModel ?? m.label) : m.label}
                   </option>
                 ))}
               </select>

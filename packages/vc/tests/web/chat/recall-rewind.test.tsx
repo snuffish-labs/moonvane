@@ -6,6 +6,7 @@ import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { initialState, reduce } from "../../../src/web/state/state";
 import { BASH_FLAG, type ScreenCard } from "../../../src/shared/protocol";
 import { chatProps, stubSocket, testChat, testSession } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();

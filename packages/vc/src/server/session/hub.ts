@@ -214,10 +214,8 @@ export class Hub {
     this.transcript = new Transcript(history);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
-    if (this.busy) {
-      this.busy = false;
-      this.opts.onBusyChanged?.(false);
-    }
+    // Broadcast too: Klådler's Dock reads the turn's end from it, and a busy session left for another never ends one.
+    this.setBusy(false);
     this.records.forgetRoot();
     this.broadcast(this.hello());
   }

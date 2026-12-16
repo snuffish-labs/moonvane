@@ -148,7 +148,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "First",
     keys: [],
-    open: (p) => p.getByText("What should Claude work on?").waitFor(),
+    // The board draws the box being typed in.
+    open: (p) => p.getByRole("textbox", { name: "What should Claude work on?" }).focus(),
     data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" } },
   },
   {

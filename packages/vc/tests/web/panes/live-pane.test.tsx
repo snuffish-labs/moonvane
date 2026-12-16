@@ -5,6 +5,7 @@ import type { LiveCard, ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { appUrl } from "../../../src/web/panes/LivePane";
 import { stubSocket, testSession, testChat } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();
@@ -87,9 +88,10 @@ describe("Live pane", () => {
     expect(container.querySelector(".pane.live")).toBeNull();
   });
 
-  it("the screen's ● Live button carries its key, and L toggles the pane", async () => {
+  it("the View menu's ● Live button carries its key, and L toggles the pane", async () => {
     const { container } = await mount({ screen: card });
-    const button = screen.getByText("● Live").closest("button")!;
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+    const button = (await screen.findByText("● Live")).closest("button")!;
     expect(button.lastElementChild?.className).toBe("kbd");
     expect(button.lastElementChild?.textContent).toBe("L");
     fireEvent.keyDown(document.body, { key: "l", code: "KeyL" });

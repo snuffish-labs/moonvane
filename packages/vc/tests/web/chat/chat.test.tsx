@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { chatProps, stubSocket, testChat, testSession } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();

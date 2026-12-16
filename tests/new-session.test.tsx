@@ -16,6 +16,7 @@ function sheet(over: Partial<Parameters<typeof NewSessionSheet>[0]> = {}) {
   const props = {
     open: true,
     recent,
+    defaultModel: "Opus 5.5 · high" as string | null,
     pickFolder: vi.fn(async () => null as string | null),
     onStart: vi.fn(async () => undefined),
     onClose: vi.fn(),
@@ -73,6 +74,15 @@ describe("NewSessionSheet", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan", "sonnet"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("names the model a session starts on without a pick, once main knows it", () => {
+    sheet();
+    const model = () => (screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).selectedOptions[0];
+    expect(model()?.textContent).toBe("Opus 5.5 · high");
+    cleanup();
+    sheet({ defaultModel: null });
+    expect(model()?.textContent).toBe("Default model");
   });
 
   it("shows why a session didn't start, and can't start without a folder", async () => {

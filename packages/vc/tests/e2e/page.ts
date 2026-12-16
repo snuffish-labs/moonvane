@@ -76,6 +76,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     openAt: async () => "last",
     pickFolder: async () => null,
     claudeDefaultMode: async () => null,
+    claudeDefaultModel: async () => "Opus 5.5 · high",
     start: async () => "1",
     // The Review tab's diff from main and its review point.
     review: { diff: async () => [], reviewed: async () => undefined },

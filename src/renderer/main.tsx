@@ -129,6 +129,17 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
   return recent;
 }
 
+/** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
+function useDefaultModel(onError: (message: string) => void): string | null {
+  const [label, setLabel] = useState<string | null>(null);
+  useEffect(() => {
+    bridge()
+      .claudeDefaultModel()
+      .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
+  }, [onError]);
+  return label;
+}
+
 /** Home's setup checks, read each time home shows (a sign-in or a build may have changed meanwhile). */
 function useSetupChecks(home: boolean, onError: (message: string) => void): ReactNode {
   const [checks, setChecks] = useState<SetupCheck[]>([]);
@@ -151,9 +162,11 @@ function HomeView(props: {
 }) {
   const { covered, now, onStarted, onResume, onError } = props;
   const recent = useRecentFolders(onError);
+  const defaultModel = useDefaultModel(onError);
   return (
     <Home
       covered={covered}
+      defaultModel={defaultModel}
       mac={mac}
       recent={recent}
       now={now}
@@ -178,9 +191,11 @@ function NewSession(props: {
 }) {
   const { onClose, onStarted, onError } = props;
   const recent = useRecentFolders(onError);
+  const defaultModel = useDefaultModel(onError);
   return (
     <NewSessionSheet
       open
+      defaultModel={defaultModel}
       recent={recent}
       pickFolder={bridge().pickFolder}
       onStart={async (cwd, firstMessage, mode, model) => {

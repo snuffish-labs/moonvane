@@ -5,6 +5,7 @@ import type { ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { previousVersion, versionOf } from "../../../src/web/panes/ComparePane";
 import { stubSocket, testSession, testChat } from "../session";
+import "../setup-ui-sdk";
 
 afterEach(() => {
   cleanup();
@@ -76,12 +77,19 @@ async function mount(screens: ScreenCard[], waiting: ScreenCard | null) {
   return view;
 }
 
+/** ⇆ Compare sits in the stage's View menu. */
+async function compare() {
+  fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+  fireEvent.click(await screen.findByText("⇆ Compare"));
+}
 const frames = (c: HTMLElement) => Array.from(c.querySelectorAll("iframe")).map((f) => ({ src: f.getAttribute("src"), hidden: Boolean(f.closest("[hidden]")) }));
 
 describe("compare view", () => {
   it("no Compare button with a single screen", async () => {
     const one = card(1, "layout.html");
     await mount([one], one);
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+    await screen.findByRole("button", { name: /Maximize/ });
     expect(screen.queryByText("⇆ Compare")).toBeNull();
   });
 
@@ -90,7 +98,7 @@ describe("compare view", () => {
     const other = card(2, "colors.html");
     const v2 = card(3, "layout-v2.html");
     const { container } = await mount([v1, other, v2], v2);
-    fireEvent.click(screen.getByText("⇆ Compare"));
+    await compare();
     const visible = frames(container).filter((f) => !f.hidden).map((f) => f.src);
     expect(visible).toEqual([v1.url, v2.url]);
     // The waiting screen's own frame is hidden, not unmounted: its picks survive.
@@ -118,7 +126,7 @@ describe("compare view", () => {
     const v1 = card(1, "layout.html");
     const v2 = card(2, "layout-v2.html");
     await mount([v1, v2], v2);
-    fireEvent.click(screen.getByText("⇆ Compare"));
+    await compare();
     fireEvent.click(screen.getByRole("radio", { name: "Diff" }));
     const asks = () => sent.filter((m) => m.type === "diff-screens");
     expect(asks()).toEqual([{ type: "diff-screens", before: "s1", after: "s2", width: 1280 }]);
@@ -137,7 +145,7 @@ describe("compare view", () => {
     const v1 = card(1, "layout.html");
     const v2 = card(2, "layout-v2.html");
     await mount([v1, v2], v2);
-    fireEvent.click(screen.getByText("⇆ Compare"));
+    await compare();
     fireEvent.click(screen.getByRole("radio", { name: "Diff" }));
     await sock.push({ type: "screen-diff", before: "s1", after: "s2", error: "No Chrome or Chromium found." });
     // ui-sdk's toast region adds its own (empty, hidden) role="alert" announcer to the page.
@@ -158,7 +166,7 @@ describe("compare view: notes on the newer screen", () => {
     const v1 = card(1, "layout.html");
     const v2 = card(2, "layout-v2.html");
     const { container } = await mount([v1, v2], v2);
-    fireEvent.click(screen.getByText("⇆ Compare"));
+    await compare();
     // The hidden screen pane has its own; these are the compare view's.
     const pane = container.querySelector<HTMLElement>(".pane.compare")!;
     const comment = within(pane).getByText("Comment").closest("button")!;

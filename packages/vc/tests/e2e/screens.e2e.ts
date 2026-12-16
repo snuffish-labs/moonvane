@@ -199,6 +199,7 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await expect.poll(() => frame(page).locator(".selected[data-choice]").getAttribute("data-choice")).toBe("a");
     await expect(page.getByText("↳ from headers.html").isVisible()).resolves.toBe(true);
 
+    await viewMenu(page);
     await page.getByRole("button", { name: "⇆ Compare" }).click();
     for (const mode of ["Onion skin", "Swipe", "Side by side"]) await page.getByRole("radio", { name: mode }).click();
     await expect.poll(() => page.locator("iframe.compare-before, iframe.compare-after").count()).toBe(2);

@@ -364,18 +364,6 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                     <Kbd hotkey={editMode ? "Escape" : "E"} />
                   </button>
                 )}
-                {goTo}
-                {onCompare && (
-                  <button className="mode-off" title="Compare this screen with an earlier one" onClick={onCompare}>
-                    ⇆ Compare
-                  </button>
-                )}
-                {onLive && (
-                  <button className="mode-off" title="Your running app, to use and leave notes on" onClick={onLive}>
-                    ● Live
-                    <Kbd hotkey={LIVE_KEY} />
-                  </button>
-                )}
                 {!preview && inbox}
                 {onSurfaces && (
                   <button className="mode-off" title="The surfaces Claude showed (experimental)" onClick={onSurfaces}>
@@ -394,8 +382,20 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                         ☾ Dark
                       </ToolbarButton>
                     </Toolbar>
-                    {(maximizeButton || exportButton) && (
+                    {/* The board's header holds only the screen's own tools; Compare and Live sit here, keys unchanged. */}
+                    {(onCompare || onLive || maximizeButton || exportButton) && (
                       <div className="view-more">
+                        {onCompare && (
+                          <button className="mode-off" title="Compare this screen with an earlier one" onClick={onCompare}>
+                            ⇆ Compare
+                          </button>
+                        )}
+                        {onLive && (
+                          <button className="mode-off" title="Your running app, to use and leave notes on" onClick={onLive}>
+                            ● Live
+                            <Kbd hotkey={LIVE_KEY} />
+                          </button>
+                        )}
                         {maximizeButton}
                         {exportButton}
                       </div>
@@ -407,7 +407,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
             </>
           )}
         </div>
-        {browse && !sheet && <ContactStrip browse={browse} current={screen.id} />}
+        {browse && !sheet && <ContactStrip browse={browse} current={screen.id} finder={goTo} />}
         {sheet && browse && <ContactSheet browse={browse} current={screen.id} />}
         {drawing && (
           <Toolbar className="pane-view draw-row" aria-label="Drawing tools">

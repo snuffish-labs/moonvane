@@ -240,6 +240,7 @@ function GalleryNewSession() {
       </Button>
       <NewSessionSheet
         open={open}
+        defaultModel="Opus 5.5 · high"
         recent={[
           { path: "~/Projects/shop", name: "shop", lastUsed: 3, sessions: 1 },
           { path: "~/Projects/kladler", name: "kladler", lastUsed: 2, sessions: 1 },
@@ -598,6 +599,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <Home
           mac
           covered={false}
+          defaultModel="Opus 5.5 · high"
           now={HOME_NOW}
           recent={[
             { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
