@@ -50,6 +50,7 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
+import { useStatusMessages } from "./window/messages.js";
 import { ageOf, folderName, nameOf, planRows, shortPath } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
@@ -488,7 +489,7 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
   const entries = useRows(sessions, now);
   const [selected, setPicked] = useSelected(sessions, entries, setNotice);
@@ -630,6 +631,7 @@ function App({ views }: { views: SessionViews }) {
       onArchive={onArchive}
       onHandOff={onHandOff}
       notice={notice ?? connection(shown)}
+      messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       sessionMenu={
         shown?.settings && (
