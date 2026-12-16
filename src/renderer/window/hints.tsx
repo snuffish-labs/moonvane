@@ -1,0 +1,129 @@
+// Hints (plan M2 K4, decision 0016, board *Hints* on canvas page J): f in normal mode puts a short label on everything
+// that can be clicked in the window, or in the open sheet only; typing a label clicks it.
+import { useEffect, useRef, useState } from "react";
+import { typing } from "../keys.js";
+
+/** Home row first, so the commonest labels sit under the fingers. */
+const LETTERS = "asdfghjklqwertyuiopzxcvbnm";
+
+const CLICKABLE = [
+  "button:not(:disabled)",
+  "a[href]",
+  "input:not([type='hidden']):not(:disabled)",
+  "textarea:not(:disabled)",
+  "select:not(:disabled)",
+  "summary",
+  "[role='button']",
+  "[role='tab']",
+  "[role='option']",
+  "[role='checkbox']",
+  "[role='radio']",
+  "[role='switch']",
+  "[role='menuitem']",
+].join(", ");
+
+export interface Hint {
+  label: string;
+  el: HTMLElement;
+  x: number;
+  y: number;
+}
+
+/** Labels for n targets: one letter each while they fit, else two letters each, so no label starts another. */
+function labels(n: number): string[] {
+  if (n <= LETTERS.length) return [...LETTERS.slice(0, n)];
+  return Array.from(
+    { length: n },
+    (_, i) => `${LETTERS[Math.floor(i / LETTERS.length)]}${LETTERS[i % LETTERS.length]}`,
+  );
+}
+
+/** What can be clicked and is on screen: in the open sheet if there is one, else anywhere in the window. */
+function hintsFor(root: ParentNode): Hint[] {
+  const shown = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((el) => {
+    const r = el.getBoundingClientRect();
+    const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0;
+    const visible = onScreen && r.top < window.innerHeight && r.left < window.innerWidth;
+    return visible && el.closest("[hidden], [inert]") === null ? [{ el, x: r.left, y: r.top }] : [];
+  });
+  const names = labels(shown.length);
+  return shown.slice(0, LETTERS.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));
+}
+
+/** A text field takes focus, as a click would put the caret there; anything else is clicked. */
+function press(el: HTMLElement): void {
+  if (typing(el)) el.focus();
+  else el.click();
+}
+
+/** f with no modifier, outside a text field. */
+const opensHints = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "f" && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !typing(e.target);
+
+/**
+ * f shows the hints; while they show, keys spell a label, Backspace takes a letter back, and anything else (Esc, a
+ * key no label starts with, a click, the wheel) closes them without clicking. The listeners are added once, before
+ * the Space leader's, so a key typed into a label never reaches the leader or the view, while f under Space (feedback)
+ * is the leader's: it stops the key before it bubbles to the opener here.
+ */
+export function useHints(): { hints: Hint[] | null; typed: string } {
+  const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });
+  const now = useRef(state);
+  useEffect(() => {
+    const set = (next: { hints: Hint[] | null; typed: string }) => {
+      now.current = next;
+      setState(next);
+    };
+    const close = () => now.current.hints && set({ hints: null, typed: "" });
+    const onOpen = (e: KeyboardEvent) => {
+      if (now.current.hints || !opensHints(e)) return;
+      const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.closest("[hidden]") === null);
+      const hints = hintsFor(sheet.at(-1) ?? document);
+      if (hints.length === 0) return;
+      e.preventDefault();
+      set({ hints, typed: "" });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const { hints, typed } = now.current;
+      if (!hints || ["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === "Backspace") return set({ hints, typed: typed.slice(0, -1) });
+      const next = typed + e.key.toLowerCase();
+      const left = hints.filter((h) => h.label.startsWith(next));
+      if (left.length === 0) return close();
+      const hit = left.find((h) => h.label === next);
+      if (!hit) return set({ hints, typed: next });
+      close();
+      press(hit.el);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onOpen);
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("wheel", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onOpen);
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("wheel", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, []);
+  return state;
+}
+
+/** The labels over the window, each at its target's top-left corner, less the letters typed so far. */
+export function HintLayer({ hints, typed }: { hints: readonly Hint[]; typed: string }) {
+  return (
+    <div className="kd-hints" aria-hidden="true">
+      {hints
+        .filter((h) => h.label.startsWith(typed))
+        .map((h) => (
+          <span key={h.label} className="kd-hint" style={{ left: h.x, top: h.y }}>
+            {h.label.slice(typed.length)}
+          </span>
+        ))}
+    </div>
+  );
+}

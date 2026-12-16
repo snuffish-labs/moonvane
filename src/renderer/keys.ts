@@ -72,6 +72,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
         { keys: "Space", name: "Show the keys that can follow, at the view's foot" },
+        { keys: "F", name: "Label what you can click; type a label to click it" },
       ],
     },
     {

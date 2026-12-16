@@ -12,6 +12,10 @@ Space, where keys act, opens a panel at the foot of the view with the keys that 
 SPACE. The next key does what the panel says and closes it; Esc, any other key or a click outside only closes it.
 Space still toggles a focused checkbox, and in a text field it types a space.
 
+F, where keys act, puts a short label on everything you can click in the window, or in the open sheet only, and the
+status bar says HINTS. Type a label to click it; Backspace takes a letter back, and Esc or any other key closes them.
+In the session view, Z maximizes the screen.
+
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
 ## Everywhere
@@ -33,6 +37,7 @@ Space still toggles a focused checkbox, and in a text field it types a space.
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
 | Space | Show the keys that can follow, at the view's foot |
+| F | Label what you can click; type a label to click it |
 
 ## Needs you
 
