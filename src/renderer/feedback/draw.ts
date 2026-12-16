@@ -31,20 +31,9 @@ function role(name: string): string {
   return color;
 }
 
-/**
- * The screenshot with its marks drawn as the feedback view shows them: each box's edge, pen stroke and arrow, and
- * every mark's number in a filled circle. Sizes follow the view's CSS pixels, scaled to the screenshot's own.
- */
-export function drawMarks(img: HTMLImageElement, marks: Mark[]): string {
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const g = canvas.getContext("2d");
-  if (!g) throw new Error("This window can't draw the marks on the screenshot");
-  g.drawImage(img, 0, 0);
-  const k = img.naturalWidth / window.innerWidth;
-  const [pick, primary, onPrimary] = [role("--pick"), role("--primary"), role("--on-primary")];
-  g.strokeStyle = pick;
+/** Each box's edge, pen stroke and arrow on `g` in the pick colour, as the marks show; `k` scales CSS pixels. */
+export function strokeMarks(g: CanvasRenderingContext2D, marks: Mark[], k: number) {
+  g.strokeStyle = role("--pick");
   g.lineWidth = 2 * k;
   g.lineCap = "round";
   g.lineJoin = "round";
@@ -65,6 +54,22 @@ export function drawMarks(img: HTMLImageElement, marks: Mark[]): string {
       line([a, m.to, b]);
     }
   }
+}
+
+/**
+ * The screenshot with its marks drawn as the feedback view shows them: each box's edge, pen stroke and arrow, and
+ * every mark's number in a filled circle. Sizes follow the view's CSS pixels, scaled to the screenshot's own.
+ */
+export function drawMarks(img: HTMLImageElement, marks: Mark[]): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const g = canvas.getContext("2d");
+  if (!g) throw new Error("This window can't draw the marks on the screenshot");
+  g.drawImage(img, 0, 0);
+  const k = img.naturalWidth / window.innerWidth;
+  strokeMarks(g, marks, k);
+  const [primary, onPrimary] = [role("--primary"), role("--on-primary")];
   marks.forEach((m, i) => {
     const [cx, cy] = anchorOf(m);
     g.fillStyle = primary;

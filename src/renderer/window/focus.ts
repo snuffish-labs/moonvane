@@ -129,3 +129,45 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
 export function normalKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
   return leaveField(e, main) || listKey(e, main, lastG);
 }
+
+/** The window's panes from left to right: the sidebar, then the session's chat and screen, else the view itself. */
+function panes(main: HTMLElement): HTMLElement[] {
+  const side = document.querySelector<HTMLElement>(".kd-sidebar");
+  // vc's rail (the chat) and pane (the screen) side by side; a pane nested in another isn't one of its own.
+  const inner = [...main.querySelectorAll<HTMLElement>(".rail, .pane")].filter(
+    (p) => drawn(p) && p.parentElement?.closest(".rail, .pane") === null,
+  );
+  return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
+}
+
+/** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
+function focusIn(pane: HTMLElement): void {
+  const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
+  const first = [...pane.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], textarea, input, iframe")].find(
+    drawn,
+  );
+  const to = marked ?? first;
+  if (to) to.focus();
+  else pane.focus({ preventScroll: true });
+}
+
+/**
+ * h and l under Space: focus the pane left (-1) or right (1) of the one focus is in. Resting on the view after Esc
+ * left its message box, focus counts as in the box's pane; with no target, h goes to the sidebar and l to the first.
+ */
+export function focusPane(main: HTMLElement, step: -1 | 1): void {
+  const all = panes(main);
+  const target = targetIn(main);
+  const from = document.activeElement === main && target ? target : document.activeElement;
+  const at = all.findIndex((p) => p.contains(from));
+  const to = at === -1 ? (step < 0 ? 0 : 1) : Math.min(Math.max(at + step, 0), all.length - 1);
+  const pane = all[Math.min(to, all.length - 1)];
+  if (pane) focusIn(pane);
+}
+
+/** m under Space: the shown session's message box, with the caret at the end as ⌘L puts it. */
+export function focusMessageBox(main: HTMLElement): void {
+  const box = [...main.querySelectorAll<HTMLTextAreaElement>("textarea.kd-composer-box")].find(drawn);
+  box?.focus();
+  box?.setSelectionRange(box.value.length, box.value.length);
+}

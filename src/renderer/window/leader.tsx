@@ -1,0 +1,99 @@
+// The Space leader (plan M2 K3, decision 0016, board *Space leader* on canvas page J): Space in normal mode opens a
+// which-key panel at the foot of the view with the keys that can follow, and the next key acts and closes it.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { type LeaderGroup, typing } from "../keys.js";
+
+/** Space with no modifier in normal mode, outside a sheet, and not on a checkbox, radio or switch, which Space toggles. */
+function opensLeader(e: KeyboardEvent): boolean {
+  if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return false;
+  if (!(e.target instanceof Element)) return true;
+  return (
+    e.target.closest('[role="dialog"]') === null &&
+    !e.target.matches('input, [role="switch"], [role="checkbox"], [role="radio"]')
+  );
+}
+
+/** Keys that only modify the next one: Shift on the way to ? leaves the panel open. */
+const MODIFIERS = ["Shift", "Meta", "Control", "Alt"];
+
+/**
+ * The key after Space as the panel's rows name it: a letter in lower case, as Caps Lock gives N for n. Undefined for
+ * a modifier on its way to a key (Shift for ?), null for a held Space repeating, which is neither.
+ */
+function nextKey(e: KeyboardEvent): string | null | undefined {
+  if (MODIFIERS.includes(e.key)) return undefined;
+  if (e.repeat && e.key === " ") return null;
+  return e.key.length === 1 ? e.key.toLowerCase() : e.key;
+}
+
+/**
+ * Space opens the panel. While it is open, the next key is the leader's alone: it is taken ahead of every other
+ * listener (the view's own single keys among them), acts, and closes the panel. Esc, another key or a click outside
+ * only close it. Returns whether the panel is open, and how to close it.
+ */
+export function useLeader(act: (key: string) => void): [boolean, () => void] {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  // The latest act, so the listeners don't come and go with each render.
+  const acts = useRef(act);
+  acts.current = act;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!open && !opensLeader(e)) return;
+      const key = nextKey(e);
+      if (key === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!open) return setOpen(true);
+      if (key === null) return;
+      close();
+      acts.current(key);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (open && !(e.target instanceof Element && e.target.closest(".kd-leader"))) close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [open, close]);
+  return [open, close];
+}
+
+/** The which-key panel across the foot of the view, over its last rows. */
+export function LeaderPanel({ groups, onClose }: { groups: readonly LeaderGroup[]; onClose: () => void }) {
+  return (
+    <div className="kd-leader" role="dialog" aria-label="Space: what comes next">
+      <div className="kd-leader-head">
+        <span className="kd-leader-space">
+          <Kbd keys="Space" />
+        </span>
+        <span aria-hidden="true">›</span>
+        <span className="kd-leader-title">What next?</span>
+        <span className="kd-leader-hint">A key below, or</span>
+        <button type="button" className="kd-kbd kd-leader-esc" onClick={onClose}>
+          esc
+        </button>
+      </div>
+      <div className="kd-leader-groups">
+        {groups.map((g) => (
+          <section key={g.title} aria-label={g.title}>
+            <h2 className="kd-leader-caps">{g.title}</h2>
+            <ul className="kd-leader-rows">
+              {g.rows.map((r) => (
+                <li key={r.key} className="kd-leader-row" aria-disabled={r.off || undefined}>
+                  <span className="kd-leader-key">{r.key}</span>
+                  <span className="kd-leader-name">{r.name}</span>
+                  {r.also && <Kbd keys={r.also} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

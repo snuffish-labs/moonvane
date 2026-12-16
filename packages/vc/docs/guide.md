@@ -18,6 +18,8 @@ npm start -- --dir ~/Projects/shop -- --permission-mode acceptEdits    # default
 
 A new session in a folder with project settings first asks whether to load them (**Trust and load**, ⌘↵), or to run with your user settings only. The card lists what would load: each hook's event and command, the MCP servers and the project files (`.claude/settings.json`, `.mcp.json`, `CLAUDE.md`, skills and the rest). A folder with none of them starts on your user settings without asking.
 
+A message you send before Claude Code starts, while the card is open or while a remembered answer loads the settings, goes to Claude as soon as it starts. A `!` command is not kept: until Claude Code starts it is refused, with an error that names the card only while one is open.
+
 ## Screens
 
 Claude shows a screen with the `show_screen` tool: an HTML fragment with options, form fields, ranked lists and sliders. The tool usually blocks until you press **Send to Claude**; see [Screens that do not wait](#screens-that-do-not-wait) for the other kind.

@@ -21,6 +21,7 @@ function Box({ history = [], start = "", focus = 0 }: { history?: string[]; star
       attachments={images.attachments}
       onAttach={(files) => void images.attach(files)}
       onRemoveAttachment={images.remove}
+      onReplaceAttachment={(id, file) => void images.replace(id, file)}
       focusSignal={focus}
       value={value}
       onChange={setValue}
@@ -152,6 +153,63 @@ describe("pasted images", () => {
     paste([png(), png(), png(), png(), png()]);
     await waitFor(() => expect(problem).toHaveBeenCalledWith("At most 4 images per message."));
     expect(screen.queryByRole("button", { name: /View Pasted image/ })).toBeNull();
+  });
+
+  it("opens a pasted image to draw on with Pen and Arrow, and sends the drawn image in its place", async () => {
+    // jsdom has no canvas: record the lines drawn, and hand back a PNG of known bytes.
+    const lines: string[] = [];
+    const g = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (target, name) =>
+        name in target
+          ? target[name]
+          : (...args: number[]) => {
+              if (name === "lineTo" || name === "moveTo") lines.push(`${String(name)} ${args.join(",")}`);
+            },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
+      done(new Blob(["drawn"], { type: "image/png" })),
+    );
+    render(<Box />);
+    paste([png("a.png"), png("b.png")]);
+    await screen.findByRole("button", { name: "View Pasted image 2" });
+    const thumb = (n: number) =>
+      screen.getByRole("button", { name: `View Pasted image ${n}` }).querySelector("img")?.src;
+    const before = [thumb(1), thumb(2)];
+    fireEvent.click(screen.getByRole("button", { name: "View Pasted image 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pasted image 1" });
+    // Shown at half its size from the dialog's top left, as jsdom lays nothing out.
+    const img = dialog.querySelector(".kd-image-draw > img") as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 800 });
+    Object.defineProperty(img, "naturalHeight", { value: 600 });
+    img.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+    fireEvent.load(img);
+    const stage = img.parentElement as HTMLElement;
+    const drag = (from: [number, number], to: [number, number]) => {
+      fireEvent.pointerDown(stage, { button: 0, clientX: from[0], clientY: from[1], pointerId: 1 });
+      fireEvent.pointerMove(stage, { clientX: to[0], clientY: to[1], pointerId: 1 });
+      fireEvent.pointerUp(stage, { clientX: to[0], clientY: to[1], pointerId: 1 });
+    };
+    drag([10, 10], [50, 10]);
+    expect(dialog.querySelectorAll("polyline")).toHaveLength(1);
+    // jsdom isn't a Mac, so ⌘ is Ctrl here.
+    fireEvent.keyDown(img, { key: "z", ctrlKey: true });
+    expect(dialog.querySelectorAll("polyline")).toHaveLength(0);
+    fireEvent.keyDown(img, { key: "a" });
+    expect(screen.getByRole("radio", { name: /Arrow/ }).getAttribute("aria-checked")).toBe("true");
+    drag([100, 100], [150, 100]);
+    fireEvent.keyDown(img, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(thumb(1)).toBe("data:image/png;base64,ZHJhd24="));
+    // The arrow in the image's own pixels: its shaft, then its head's two lines meeting at the tip.
+    expect(lines.slice(0, 2)).toEqual(["moveTo 200,200", "lineTo 300,200"]);
+    expect(thumb(1)).not.toBe(before[0]);
+    expect(thumb(2)).toBe(before[1]);
+    // Cancel keeps the image as it was.
+    fireEvent.click(screen.getByRole("button", { name: "View Pasted image 2" }));
+    drag([10, 10], [50, 10]);
+    fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+    expect(thumb(2)).toBe(before[1]);
+    vi.restoreAllMocks();
   });
 
   it("caps the images' total size", () => {

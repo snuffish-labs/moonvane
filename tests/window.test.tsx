@@ -3,7 +3,8 @@ import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SessionState } from "visual-companion/session-view";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
@@ -63,6 +64,8 @@ function win(
       banner={null}
       onSelect={onSelect}
       onTheme={vi.fn()}
+      onSettings={vi.fn()}
+      onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
       {...over}
@@ -312,6 +315,8 @@ describe("the window's normal mode", () => {
         banner={null}
         onSelect={vi.fn()}
         onTheme={vi.fn()}
+        onSettings={vi.fn()}
+        onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
       >
@@ -459,6 +464,319 @@ describe("the window's normal mode", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "one" }));
     fireEvent.keyDown(screen.getByRole("button", { name: "one" }), { key: "j" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "two" }));
+  });
+});
+
+describe("the Space leader", () => {
+  /** The window on `selected` (a session, unless named), with `view` in its main region and `over` for its props. */
+  function leaderWin(view: ReactNode, over: Partial<Parameters<typeof Window>[0]> = {}) {
+    const props = {
+      onSelect: vi.fn(),
+      onShortcuts: vi.fn(),
+      onSettings: vi.fn(),
+      onFeedback: vi.fn(),
+      onTheme: vi.fn(),
+      onReview: vi.fn(),
+    };
+    render(
+      <Window
+        mac={true}
+        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+        waiting={0}
+        pulls={0}
+        review={false}
+        onNext={vi.fn()}
+        onNew={vi.fn()}
+        onPalette={vi.fn()}
+        onRename={vi.fn()}
+        onArchive={vi.fn()}
+        selected="a"
+        meters={null}
+        setup={null}
+        banner={null}
+        onDropFolder={vi.fn()}
+        notice={null}
+        {...props}
+        {...over}
+      >
+        {view}
+      </Window>,
+    );
+    return props;
+  }
+  const press = (key: string, at: Element = document.activeElement ?? document.body) => fireEvent.keyDown(at, { key });
+  const panel = () => screen.queryByRole("dialog", { name: "Space: what comes next" });
+  const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
+
+  it("opens on Space in normal mode, says SPACE, and the next key alone acts and closes it", () => {
+    const props = leaderWin(null);
+    // The view's own single keys (Needs you's S, vc's) listen on the window too; the leader's key never reaches them.
+    const view = vi.fn();
+    window.addEventListener("keydown", view);
+    press(" ", screen.getByRole("main"));
+    expect([panel() !== null, mode()]).toEqual([true, "SPACE"]);
+    expect(
+      within(panel() as HTMLElement)
+        .getAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Go to", "Session", "Window", "More"]);
+    view.mockClear();
+    press("n");
+    expect([props.onSelect.mock.calls, view.mock.calls.length, panel(), mode()]).toEqual([
+      [[NEEDS_YOU]],
+      0,
+      null,
+      "NORMAL",
+    ]);
+    press(" ");
+    press("2");
+    press(" ");
+    press("Shift");
+    press("?");
+    press(" ");
+    press(",");
+    press(" ");
+    press("f");
+    window.removeEventListener("keydown", view);
+    expect(props.onSelect.mock.calls.at(-1)).toEqual(["b"]);
+    expect([props.onShortcuts, props.onSettings, props.onFeedback].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it("closes on Esc, a key it doesn't list or a click outside, without acting", () => {
+    const props = leaderWin(<button type="button">elsewhere</button>);
+    for (const close of [
+      () => press("Escape"),
+      () => press("x"),
+      () => fireEvent.pointerDown(screen.getByText("elsewhere")),
+    ]) {
+      press(" ", screen.getByRole("main"));
+      expect(panel()).not.toBeNull();
+      close();
+      expect(panel()).toBeNull();
+    }
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("stays open while Space is held, and takes a letter the same with Caps Lock on", () => {
+    const props = leaderWin(null);
+    const main = screen.getByRole("main");
+    press(" ", main);
+    fireEvent.keyDown(main, { key: " ", repeat: true });
+    expect(panel()).not.toBeNull();
+    press("N");
+    expect([props.onSelect.mock.calls, panel()]).toEqual([[[NEEDS_YOU]], null]);
+  });
+
+  it("leaves Space to a text field, a checkbox and a sheet", () => {
+    leaderWin(
+      <>
+        <textarea aria-label="Message Claude" />
+        <input type="checkbox" aria-label="Viewed" />
+        <div role="dialog">
+          <button type="button">In the sheet</button>
+        </div>
+      </>,
+    );
+    for (const at of [
+      screen.getByRole("textbox", { name: "Message Claude" }),
+      screen.getByRole("checkbox", { name: "Viewed" }),
+      screen.getByRole("button", { name: "In the sheet" }),
+    ]) {
+      expect(press(" ", at)).toBe(true);
+      expect(panel()).toBeNull();
+    }
+  });
+
+  it("moves focus a pane left or right with h and l, and m goes to the message box", () => {
+    leaderWin(
+      <>
+        <div className="rail">
+          <textarea className="kd-composer-box" aria-label="Message Claude" data-view-focus defaultValue="draft" />
+        </div>
+        <div className="pane">
+          <button type="button">Split</button>
+        </div>
+      </>,
+    );
+    const leader = (key: string) => {
+      press(" ");
+      press(key);
+    };
+    // The session's view starts in its message box, where Space is typed; Esc leaves it for the view, which still
+    // counts as the chat's pane.
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    expect(document.activeElement).toBe(box);
+    expect(press(" ")).toBe(true);
+    press("Escape");
+    leader("l");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Split" }));
+    leader("l");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Split" }));
+    leader("h");
+    expect(document.activeElement).toBe(box);
+    press("Escape");
+    leader("h");
+    expect(document.activeElement?.textContent).toMatch(/^kladler/);
+    leader("m");
+    expect([document.activeElement, (box as HTMLTextAreaElement).selectionStart]).toEqual([box, 5]);
+  });
+
+  it("asks the shown session's subagents to open, and dims the session's keys while none is shown", () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_SUBAGENTS, opened);
+    leaderWin(null);
+    press(" ", screen.getByRole("main"));
+    press("a");
+    expect(opened).toHaveBeenCalledOnce();
+    cleanup();
+    leaderWin(null, { selected: NEEDS_YOU, review: null });
+    press(" ", screen.getByRole("main"));
+    press("a");
+    window.removeEventListener(OPEN_SUBAGENTS, opened);
+    expect(opened).toHaveBeenCalledOnce();
+    press(" ", screen.getByRole("main"));
+    const off = within(panel() as HTMLElement)
+      .getAllByRole("listitem")
+      .filter((r) => r.getAttribute("aria-disabled") === "true")
+      .map((r) => r.textContent?.slice(0, 1));
+    expect(off).toEqual(["r", "a", "m"]);
+  });
+});
+
+describe("hints", () => {
+  // jsdom lays nothing out; hints label only what is on screen, so every element gets a box inside the window.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function hintWin(view: ReactNode) {
+    const onSelect = vi.fn();
+    const onFeedback = vi.fn();
+    render(
+      <Window
+        mac={true}
+        sessions={[entry("a", "kladler")]}
+        waiting={0}
+        pulls={0}
+        review={false}
+        onReview={vi.fn()}
+        onNext={vi.fn()}
+        onNew={vi.fn()}
+        onShortcuts={vi.fn()}
+        onPalette={vi.fn()}
+        onRename={vi.fn()}
+        onArchive={vi.fn()}
+        selected="a"
+        meters={null}
+        setup={null}
+        banner={null}
+        onSelect={onSelect}
+        onTheme={vi.fn()}
+        onSettings={vi.fn()}
+        onFeedback={onFeedback}
+        onDropFolder={vi.fn()}
+        notice={null}
+      >
+        {view}
+      </Window>,
+    );
+    return { onSelect, onFeedback };
+  }
+  const press = (key: string, at: Element = document.activeElement ?? document.body) => fireEvent.keyDown(at, { key });
+  const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
+  const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
+
+  it("labels what can be clicked in the open sheet only, says HINTS, and typing a label clicks it", () => {
+    const clicks = vi.fn();
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <button type="button" onClick={() => clicks("one")}>
+          one
+        </button>
+        <div hidden>
+          <button type="button" onClick={() => clicks("hidden")}>
+            hidden
+          </button>
+        </div>
+        <button type="button" onClick={() => clicks("two")}>
+          two
+        </button>
+      </div>,
+    );
+    press("f", screen.getByRole("main"));
+    expect([labels(), mode()]).toEqual([["a", "s"], "HINTS"]);
+    press("S");
+    expect([clicks.mock.calls, labels(), mode()]).toEqual([[["two"]], [], "NORMAL"]);
+  });
+
+  it("labels the whole window without a sheet, and a session row's label picks it", () => {
+    const { onSelect } = hintWin(<p>stage</p>);
+    press("f", screen.getByRole("main"));
+    expect(labels().length).toBeGreaterThan(3);
+    const row = screen.getByRole("button", { name: /kladler/ });
+    const at = [...document.querySelectorAll<HTMLElement>("button, a[href]")].filter((b) => !b.closest("[hidden]"));
+    press(labels()[at.indexOf(row)] ?? "");
+    expect(onSelect).toHaveBeenCalledWith("a");
+  });
+
+  it("gives two letters each past 26, narrows as you type, and Backspace takes a letter back", () => {
+    const clicks = vi.fn();
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        {Array.from({ length: 30 }, (_, i) => String(i)).map((n) => (
+          <button key={n} type="button" onClick={() => clicks(Number(n))}>
+            {n}
+          </button>
+        ))}
+      </div>,
+    );
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 3)).toEqual(["aa", "as", "ad"]);
+    press("s");
+    // Labels starting with s: the 27th to the 30th, with the typed s taken off.
+    expect(labels()).toEqual(["a", "s", "d", "f"]);
+    press("Backspace");
+    expect(labels()).toHaveLength(30);
+    press("a");
+    press("s");
+    expect(clicks.mock.calls).toEqual([[1]]);
+  });
+
+  it("closes on Esc, a key no label starts with or a click, without clicking", () => {
+    const clicks = vi.fn();
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <button type="button" onClick={clicks}>
+          one
+        </button>
+      </div>,
+    );
+    // The chat scrolling itself as a reply streams in leaves them; the user's own wheel closes them.
+    press("f", screen.getByRole("main"));
+    fireEvent.scroll(screen.getByRole("main"));
+    expect(labels()).toEqual(["a"]);
+    press("Escape");
+    const closers = [() => press("Escape"), () => press("x"), () => fireEvent.pointerDown(document.body)];
+    for (const close of [...closers, () => fireEvent.wheel(document.body)]) {
+      press("f", screen.getByRole("main"));
+      expect(labels()).toEqual(["a"]);
+      close();
+      expect(labels()).toEqual([]);
+    }
+    expect(clicks).not.toHaveBeenCalled();
+  });
+
+  it("leaves f to a text field and to Space f, and Space under hints is not the leader's", () => {
+    const { onFeedback } = hintWin(<textarea aria-label="box" />);
+    press("f", screen.getByRole("textbox", { name: "box" }));
+    expect(labels()).toEqual([]);
+    press(" ", screen.getByRole("main"));
+    press("f");
+    expect([onFeedback.mock.calls.length, labels()]).toEqual([1, []]);
+    press("f", screen.getByRole("main"));
+    press(" ");
+    expect([labels(), screen.queryByRole("dialog", { name: "Space: what comes next" })]).toEqual([[], null]);
   });
 });
 

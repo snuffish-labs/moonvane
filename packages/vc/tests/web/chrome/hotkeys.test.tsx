@@ -68,7 +68,7 @@ describe("keyboard shortcuts", () => {
     expect(rows.at(-1)).toEqual({ group: "Pane", name: "Go to a screen by name or number", keys: "G S" });
   });
 
-  it("F maximizes the screen by hiding the chat, F or Escape restores", async () => {
+  it("Z maximizes the screen by hiding the chat, Z or Escape restores", async () => {
     // A started session with a screen: while Claude Code starts, the connecting overlay holds the view keys.
     const screen = { id: "s1", file: "a.html", index: 1, total: 1, url: "/cap/c/s1" };
     let push: (m: unknown) => void = () => {};
@@ -81,18 +81,20 @@ describe("keyboard shortcuts", () => {
     stubSocket(ws);
     const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     const body = container.querySelector(".body")!;
-    press("f", "KeyF");
+    press("z", "KeyZ");
     expect(body.classList.contains("max")).toBe(false);
     await act(async () =>
       push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [screen], screens: [screen], busy: false, handover: null, stopped: false }),
     );
+    // f is Klådler's hints now (decision 0016), not maximize.
+    press("f", "KeyF");
     expect(body.classList.contains("max")).toBe(false);
-    press("f", "KeyF");
+    press("z", "KeyZ");
     expect(body.classList.contains("max")).toBe(true);
-    press("f", "KeyF");
+    press("z", "KeyZ");
     expect(body.classList.contains("max")).toBe(false);
 
-    press("f", "KeyF");
+    press("z", "KeyZ");
     press("Escape", "Escape");
     expect(body.classList.contains("max")).toBe(false);
   });

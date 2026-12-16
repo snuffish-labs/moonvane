@@ -119,7 +119,7 @@ export class Hub {
     this.screenCtl = new ScreenController(core, this.screens, this.contracts, this.cards);
     this.settings = new SettingsController(core, opts.settings);
     this.switcher = new SessionSwitcher(core, this.screens);
-    this.chat = new ChatController(core);
+    this.chat = new ChatController(core, this.cards);
     this.live = new LiveController(core);
     this.surfaces = new SurfaceController(core);
     this.records = new RecordsView(core);

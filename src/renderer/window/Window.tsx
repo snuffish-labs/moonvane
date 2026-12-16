@@ -3,8 +3,11 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
-import { normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
+import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
+import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { HintLayer, useHints } from "./hints.js";
+import { LeaderPanel, useLeader } from "./leader.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -51,6 +54,10 @@ interface WindowProps {
   onReview: (open: boolean) => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
+  /** ⌘, and Space ,: Settings. */
+  onSettings: () => void;
+  /** Space f: Send feedback, as ⇧⌘F does. */
+  onFeedback: () => void;
   /** ⌘R: rename the selected session. */
   onRename: () => void;
   /** ⌘⌫: archive the selected session. */
@@ -102,6 +109,27 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "k") return p.onPalette;
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
   return session ? () => p.onSelect(session.id) : sessionKey(key, p);
+}
+
+/** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
+const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", y: "y", o: "⇧n", s: "n", r: "⇧r" };
+
+type LeaderProps = KeyProps & Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts">;
+
+/** What the key after Space does (board *Space leader*); undefined for a key the panel doesn't list. */
+function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
+  const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
+  if (as) return keyAction(as, p);
+  if (key === "a" && p.review !== null) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
+  if (key === "m" && main) return () => focusMessageBox(main);
+  if ((key === "h" || key === "l") && main) return () => focusPane(main, key === "h" ? -1 : 1);
+  const rest: Record<string, (() => void) | undefined> = {
+    t: p.onTheme,
+    ",": p.onSettings,
+    f: p.onFeedback,
+    "?": p.onShortcuts,
+  };
+  return rest[key];
 }
 
 /** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
@@ -208,6 +236,9 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
+    onTheme,
+    onSettings,
+    onFeedback,
     notice,
     meters,
     setup,
@@ -217,6 +248,29 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
+  // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
+  const { hints, typed } = useHints();
+  const [leader, closeLeader] = useLeader((key) =>
+    leaderAction(
+      key,
+      {
+        sessions,
+        onSelect,
+        onNext,
+        onNew,
+        onPalette,
+        review,
+        onReview,
+        onRename,
+        onArchive,
+        onTheme,
+        onSettings,
+        onFeedback,
+        onShortcuts,
+      },
+      main.current,
+    )?.(),
+  );
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -248,6 +302,7 @@ export function Window(props: WindowProps) {
   }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
   const shown = sessions.find((s) => s.id === selected);
+  const chip = leader ? "space" : hints ? "hints" : mode;
   return (
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
@@ -268,7 +323,7 @@ export function Window(props: WindowProps) {
               {`waiting ${waiting}`}
             </button>
           )}
-          <button type="button" className="kd-titlebar-theme" aria-label="Switch light or dark" onClick={props.onTheme}>
+          <button type="button" className="kd-titlebar-theme" aria-label="Switch light or dark" onClick={onTheme}>
             <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
               <path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z" />
             </svg>
@@ -351,9 +406,15 @@ export function Window(props: WindowProps) {
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
       </main>
+      {hints && <HintLayer hints={hints} typed={typed} />}
+      {leader && <LeaderPanel groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />}
       <footer className="kd-window-footer">
-        <span className="kd-mode" data-mode={mode} title="Keyboard mode: INSERT while you type, NORMAL where keys act">
-          {mode.toUpperCase()}
+        <span
+          className="kd-mode"
+          data-mode={chip}
+          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show"
+        >
+          {chip.toUpperCase()}
         </span>
         {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
         <span className="kd-window-status">{notice ?? statusWords(shown, sessions.length)}</span>

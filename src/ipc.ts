@@ -206,6 +206,8 @@ export type FeedbackBridge = {
    * wasn't filed, or rejects with why nothing was saved.
    */
   send(report: FeedbackReport): Promise<FeedbackSent>;
+  /** Asks main for what Help › Send feedback… does: `onOpen`'s listeners get the frozen window (Space f). */
+  ask(): void;
 };
 
 export type KladlerBridge = {
