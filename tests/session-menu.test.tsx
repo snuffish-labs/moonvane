@@ -33,6 +33,7 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
       onCompact={vi.fn()}
       onRename={vi.fn()}
       onArchive={vi.fn()}
+      onHandOff={vi.fn()}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
@@ -107,6 +108,7 @@ describe("the session menu", () => {
       onCompact,
       onRename: vi.fn(),
       onArchive: vi.fn(),
+      onHandOff: vi.fn(),
     };
     const { rerender } = render(<SessionMenu {...props} live />);
     fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
@@ -117,9 +119,10 @@ describe("the session menu", () => {
     expect([onReset.mock.calls.length, onCompact.mock.calls.length]).toEqual([1, 1]);
   });
 
-  it("renames and archives from its buttons, with their keys, closing first, also while the session is stopped", () => {
+  it("hands off, renames and archives from its buttons, with their keys, closing first, also while stopped", () => {
     const onRename = vi.fn();
     const onArchive = vi.fn();
+    const onHandOff = vi.fn();
     const props = {
       settings,
       current: null,
@@ -129,6 +132,7 @@ describe("the session menu", () => {
       onCompact: vi.fn(),
       onRename,
       onArchive,
+      onHandOff,
     };
     render(<SessionMenu {...props} mac={false} live={false} />);
     const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
@@ -141,7 +145,12 @@ describe("the session menu", () => {
     const archive = screen.getByRole("button", { name: /^Archive/ });
     expect(archive.textContent).toBe("ArchiveCtrl⌫");
     fireEvent.click(archive);
-    expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
+    fireEvent.click(trigger);
+    const handOff = screen.getByRole("button", { name: /^Hand off/ });
+    expect(handOff.textContent).toBe("Hand off…Ctrl⇧H");
+    fireEvent.click(handOff);
+    expect(screen.queryByRole("button", { name: /^Hand off/ })).toBeNull();
+    expect([onRename, onArchive, onHandOff].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
   });
 
   it("can't change a session that isn't running, and says so", () => {

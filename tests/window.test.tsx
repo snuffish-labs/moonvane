@@ -58,6 +58,7 @@ function win(
       onPalette={onPalette}
       onRename={onRename}
       onArchive={onArchive}
+      onHandOff={vi.fn()}
       selected="a"
       meters={null}
       setup={null}
@@ -250,6 +251,14 @@ describe("the window", () => {
     expect([onRename.mock.calls.length, onArchive.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("opens the handoff sheet for the selected session with ⇧⌘H", () => {
+    const onHandOff = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onHandOff });
+    fireEvent.keyDown(window, { key: "H", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "h", metaKey: true });
+    expect(onHandOff).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the shortcuts sheet with ?, but not while typing or with ⌘", () => {
     const onShortcuts = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), onShortcuts);
@@ -312,6 +321,7 @@ describe("the window's normal mode", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected={selected}
         meters={null}
         setup={null}
@@ -493,6 +503,7 @@ describe("the Space leader", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -689,6 +700,7 @@ describe("hints", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -819,6 +831,7 @@ describe("the command line", () => {
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onArchive={vi.fn()}
+        onHandOff={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
