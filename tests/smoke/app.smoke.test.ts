@@ -282,6 +282,8 @@ describe("the built app", () => {
       .getByText(/only in the installed app/)
       .waitFor();
     expect(existsSync(join(home, ".config", "autostart"))).toBe(false);
+    // Open at launch: home, even with sessions to bring back (the relaunch below checks it).
+    await settings.getByRole("radiogroup", { name: "Open at launch" }).getByText("Home", { exact: true }).click();
     await settings.getByRole("button", { name: "Appearance" }).click();
     await settings.getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
@@ -438,6 +440,7 @@ describe("the built app, launched again", () => {
     expect(JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({
       [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
+    expect(readFileSync(join(home, ".config", "kladler", "settings.json"), "utf8")).toContain('"openAt": "home"');
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
   }, 60_000);
 
@@ -459,6 +462,8 @@ describe("the built app, launched again", () => {
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
     );
     expect(queue).toEqual([]);
+    // Open at launch is Home: the composer shows though a session came back.
+    await page.getByRole("heading", { name: "What should Claude work on?" }).waitFor();
     // A window made at launch takes the saved text size.
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))

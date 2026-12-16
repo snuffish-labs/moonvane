@@ -24,6 +24,7 @@ const bridge: KladlerBridge = {
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
   setupChecks: () => ipcRenderer.invoke("setup:checks"),
+  openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
   needsYou: {
     onQueue(fn) {

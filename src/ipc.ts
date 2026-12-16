@@ -19,7 +19,7 @@ import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { Settings } from "./settings.js";
+import type { OpenAt, Settings } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -110,7 +110,7 @@ export type SettingsSnapshot = Settings & {
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
 export type SettingKey =
-  "theme" | "textSize" | "dockBounce" | "launchAtLogin" | Switch | "model" | "defaultMode" | "usageWarning";
+  "theme" | "textSize" | "openAt" | "dockBounce" | "launchAtLogin" | Switch | "model" | "defaultMode" | "usageWarning";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -188,6 +188,8 @@ export type KladlerBridge = {
   recentFolders(): Promise<RecentFolder[]>;
   /** Home's setup checks (board *First run*): Claude Code found and signed in, vc built, how alerts arrive. */
   setupChecks(): Promise<SetupCheck[]>;
+  /** Settings › General's Open at launch, read once as the window opens. */
+  openAt(): Promise<OpenAt>;
   /**
    * Opens the Settings window, or brings it forward (the palette's Open Settings); with `find`, searching for it (a
    * row's label, plan M2 P2).

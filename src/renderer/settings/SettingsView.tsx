@@ -75,6 +75,16 @@ export const SECTIONS: Section[] = [
       {
         title: "Start",
         rows: [
+          {
+            key: "openAt",
+            label: "Open at launch",
+            note: "What the window shows when Klådler starts.",
+            options: [
+              { value: "home", label: "Home" },
+              { value: "last", label: "Last session" },
+              { value: "needs-you", label: "Needs you" },
+            ],
+          },
           { key: "launchAtLogin", label: "Launch at login", note: "Opens Klådler when you log in.", options: ON_OFF },
         ],
       },
@@ -277,6 +287,7 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
   if (key === "theme") return { value: settings.theme };
   if (key === "textSize") return { value: settings.textSize };
   if (key === "dockBounce") return { value: settings.dockBounce };
+  if (key === "openAt") return { value: settings.openAt };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
