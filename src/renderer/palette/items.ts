@@ -5,6 +5,7 @@ import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { summaryOf } from "../needs-you/NeedsYou.js";
 import { SECTIONS } from "../settings/SettingsView.js";
+import { OPEN_MESSAGES } from "../window/messages.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";
 
@@ -176,6 +177,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
     command("history", "Show History", modKey(c.mac, "Y"), () => c.select(HISTORY)),
     ...review,
+    command(
+      "messages",
+      "Show earlier messages",
+      "Space E",
+      () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
+      "status bar log",
+    ),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
     ...SECTIONS.flatMap((s) =>

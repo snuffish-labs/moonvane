@@ -22,7 +22,7 @@ In the session view, Z maximizes the screen.
 
 : opens the command line in the status bar, and the status bar says COMMAND. It lists the commands that start with
 what you type, each with its ⌘ key: `session` and part of a session's name goes to that session, and the rest are the
-palette's commands (`settings`, `search`, `send-feedback`, `theme` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
+palette's commands (`settings`, `search`, `send-feedback`, `theme`, `messages` and so on). Tab completes, ↑ and ↓ pick, ↵ runs
 and Esc closes; when nothing runs, the line says why.
 
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
@@ -103,5 +103,6 @@ and Esc closes; when nothing runs, the line says why.
 | T | Light or dark |
 | , | Settings |
 | : | Command line |
+| E | Earlier messages |
 | F | Send feedback |
 | ? | Every key |

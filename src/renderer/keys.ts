@@ -177,7 +177,12 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
     },
     {
       title: "More",
-      rows: [row(":", "Command line"), row("f", "Send feedback", modKey(mac, "F", true)), row("?", "Every key")],
+      rows: [
+        row(":", "Command line"),
+        row("e", "Earlier messages"),
+        row("f", "Send feedback", modKey(mac, "F", true)),
+        row("?", "Every key"),
+      ],
     },
   ];
 }

@@ -54,7 +54,8 @@ Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
 A row for the session appears under `SESSIONS` in the sidebar, and its chat opens across the window. When Claude shows
 a screen, the stage opens beside the chat; until then, **Open your app live** (L) at the top opens your running app
-there. The status bar at the bottom says what the session is doing.
+there. The status bar at the bottom says what the session is doing. Click it, or press Space then E, to see
+what it said before.
 
 ## 4. Answer from Needs you
 

@@ -491,6 +491,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        messages={[]}
         setup={null}
         meters={
           <UsageMeters

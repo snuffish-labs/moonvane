@@ -69,6 +69,7 @@ function win(
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      messages={[]}
       {...over}
     >
       <p>stage</p>
@@ -332,6 +333,7 @@ describe("the window's normal mode", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        messages={[]}
       >
         {view}
       </Window>
@@ -510,6 +512,7 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
+        messages={[]}
         {...props}
         {...over}
       >
@@ -711,6 +714,7 @@ describe("hints", () => {
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
+        messages={[]}
       >
         {view}
       </Window>,
@@ -839,6 +843,7 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        messages={[]}
         {...props}
       >
         {view}
