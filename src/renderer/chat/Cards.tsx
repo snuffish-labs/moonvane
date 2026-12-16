@@ -1,7 +1,36 @@
-import type { ApprovalAnswer, ApprovalCard, TrustCard } from "@kladler/core/protocol";
+import type { ApprovalAnswer, ApprovalCard, QuestionAnswer, QuestionCard, TrustCard } from "@kladler/core/protocol";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
+
+/** An AskUserQuestion: its questions one at a time, sent together after the last. */
+export function Question({ card, onAnswer }: { card: QuestionCard; onAnswer: (answer: QuestionAnswer) => void }) {
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [step, setStep] = useState(0);
+  const q = card.questions[step];
+  if (!q) return null;
+  const count = card.questions.length;
+  const answer = (labels: string[]) => {
+    const all = { ...answers, [q.question]: labels.join(", ") };
+    if (step + 1 < count) {
+      setAnswers(all);
+      setStep(step + 1);
+    } else onAnswer({ answers: all });
+  };
+  return (
+    <QuestionView
+      // A new step starts with nothing picked.
+      key={step}
+      session={count > 1 ? `${q.header} · ${step + 1} of ${count}` : q.header}
+      question={q.question}
+      options={q.options}
+      multiSelect={q.multiSelect}
+      other
+      onAnswer={answer}
+    />
+  );
+}
 
 /** A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. */
 export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (answer: ApprovalAnswer) => void }) {

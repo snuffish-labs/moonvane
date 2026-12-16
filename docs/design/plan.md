@@ -103,7 +103,7 @@ every test green. M1 builds on it.
         - [x] **0d4c3a. Approval and trust cards.** vc's chat slot hands Klådler the open cards as data and an
           `answer` function; Klådler's `Approval` and `FolderTrust` render them on `Card`. Question cards still
           render through vc's prompt, which the slot passes as a render function until 0d4c3b.
-        - **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
+        - [x] **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
           steps, an Other answer, option previews in a sandboxed frame) and renders in the chat; vc's question
           prompt and card views go from the slot.
     - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers

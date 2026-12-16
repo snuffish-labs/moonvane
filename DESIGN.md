@@ -139,7 +139,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, Settings window 1120×800 with a 232px section list. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`) and the slash command menu at most 260px (`--menu-h`) before they scroll.
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, Settings window 1120×800 with a 232px section list. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -202,7 +202,11 @@ A card for an `AskUserQuestion` or an approval.
 - Header: 14px waiting ring, then `QUESTION · <session>` in mono `--text-xs` weight 600, `--waiting`.
 - Question text: `--text-lg` weight 600, `--fg`.
 - Options: rows of radio or checkbox, `--radius-1`, 1px `--line-control` edge, inset `--space-2` `--space-3`; label `--text-base` weight 600, description `--text-sm` `--fg-2`. The chosen row's edge is `--primary`. A recommended option says so in its label.
-- Footer: right-aligned Skip (secondary) and Answer (primary, `⌘↵` chip).
+- An option's preview (HTML Claude drew) sits under its text in a sandboxed frame, full width, `--preview-h`
+  (160px) tall, 1px `--line-frame` edge, `--radius-0`; clicking it picks the option.
+- An `AskUserQuestion` ends its options with an Other field (same edge and inset as a row, `--surface` fill); typed
+  text wins over the picks. Several questions go one at a time, the header saying `<header> · 2 of 3`.
+- Footer: right-aligned Skip (secondary, in Needs you only) and Answer (primary, `⌘↵` chip).
 - Answered: the card collapses to one line with `✓` and the chosen label, `--done`.
 
 ### Status pill

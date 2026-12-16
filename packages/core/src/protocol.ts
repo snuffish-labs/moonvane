@@ -76,6 +76,19 @@ export const SUBAGENT_STEPS = 300;
 /** A pasted image: base64 bytes, no data: prefix. */
 export type ImageInput = { mimeType: string; data: string };
 
+/** An AskUserQuestion option's preview frame: sandboxed with no permissions at all. */
+export const PREVIEW_SANDBOX = "";
+
+/** Question previews: no scripts, no network, inline styles and data: images only. */
+export function previewDoc(html: string): string {
+  return (
+    '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">" +
+    "<style>body{margin:0;padding:8px;font:12px system-ui,sans-serif;background:#fff;color:#1d1d1f}</style>" +
+    `</head><body>${html}</body></html>`
+  );
+}
+
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 /** What one message may carry in pasted images; the page checks before sending, the session again on arrival. */

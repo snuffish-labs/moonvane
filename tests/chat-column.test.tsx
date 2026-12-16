@@ -32,9 +32,12 @@ function column(props: Partial<ChatSlotProps> = {}) {
       starters={[]}
       cards={[
         { id: "t", kind: "trust", cwd: "/r" },
-        { id: "q", kind: "question", questions: [] },
+        {
+          id: "q",
+          kind: "question",
+          questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+        },
       ]}
-      question={(card) => <p key={card.id}>vc's question prompt</p>}
       subagents={<p>Two subagents</p>}
       {...handlers}
       {...props}
@@ -51,7 +54,7 @@ describe("ChatColumn", () => {
       "~/project",
       "Map this folder",
       "Load this folder's settings?",
-      "vc's question prompt",
+      "Which page first?",
       "Two subagents",
     ]) {
       expect(screen.getByText(text)).toBeTruthy();

@@ -188,6 +188,28 @@
   line-height: var(--leading-sm);
   color: var(--fg-2);
 }
+.kd-option-preview {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: var(--preview-h);
+  margin-top: var(--space-1);
+  border: var(--rule) solid var(--line-frame);
+  border-radius: var(--radius-0);
+  /* A click on the picture picks the option, like a click on its label. */
+  pointer-events: none;
+}
+.kd-option-other {
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-option-other:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 .kd-question-foot {
   display: flex;
   justify-content: flex-end;
