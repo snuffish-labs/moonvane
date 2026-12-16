@@ -2,6 +2,7 @@
 // The screenshot goes on the repository's `feedback` branch, since the REST API can't attach an image to an issue.
 
 import { execFile } from "node:child_process";
+import { moreName } from "./feedback.js";
 
 /** Where feedback is filed, and the label and branch it uses there. */
 export const FEEDBACK_REPO = "snuffish/kladler";
@@ -35,8 +36,18 @@ export async function ghToken(runGh: Run = run): Promise<string> {
   throw new Error("Klådler can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
 }
 
-/** What the issue is made of: the folder's name, its feedback.md and context.txt, and the marked screenshot. */
-export type IssueParts = { folder: string; summary: string; markdown: string; context: string; png: Buffer };
+/**
+ * What the issue is made of: the folder's name, its title, feedback.md and context.txt, the marked screenshot, and the other
+ * screenshots the user added.
+ */
+export type IssueParts = {
+  folder: string;
+  title: string;
+  markdown: string;
+  context: string;
+  png: Buffer;
+  more: Buffer[];
+};
 
 /** Files the feedback as an issue in `repo` and resolves with its number and page. `api` is GitHub's REST root. */
 export async function fileIssue(
@@ -67,23 +78,29 @@ export async function fileIssue(
     if (typeof sha !== "string") throw new Error(`GitHub didn't say where ${repo}'s default branch is`);
     await call("POST", "/git/refs", { ref: `refs/heads/${BRANCH}`, sha });
   }
-  const path = `feedback/${parts.folder}/screenshot.png`;
-  await call("PUT", `/contents/${path}`, {
-    message: `Add the screenshot for feedback ${parts.folder}`,
-    content: parts.png.toString("base64"),
-    branch: BRANCH,
-  });
-  const shot = `https://github.com/${repo}/blob/${BRANCH}/${path}?raw=true`;
-  const title = parts.summary.split("\n")[0]?.slice(0, 80) ?? parts.folder;
+  /** Stores a screenshot on the branch and resolves with the link that shows it in the issue. */
+  const store = async (name: string, png: Buffer) => {
+    const path = `feedback/${parts.folder}/${name}`;
+    await call("PUT", `/contents/${path}`, {
+      message: `Add ${name} for feedback ${parts.folder}`,
+      content: png.toString("base64"),
+      branch: BRANCH,
+    });
+    return `https://github.com/${repo}/blob/${BRANCH}/${path}?raw=true`;
+  };
+  const shot = await store("screenshot.png", parts.png);
+  const more: string[] = [];
+  for (const [i, png] of parts.more.entries()) more.push(`![Screenshot ${i + 2}](${await store(moreName(i), png)})`);
   const body = [
     `![The window with the marks](${shot})`,
+    ...more,
     "",
     parts.markdown,
     ...(parts.context
       ? ["<details><summary>context.txt</summary>", "", "```", parts.context, "```", "</details>"]
       : []),
   ].join("\n");
-  const issue = await call("POST", "/issues", { title, body, labels: [LABEL] });
+  const issue = await call("POST", "/issues", { title: parts.title, body, labels: [LABEL] });
   if (typeof issue?.number !== "number" || typeof issue.html_url !== "string") {
     throw new Error("GitHub made the issue but didn't say where");
   }

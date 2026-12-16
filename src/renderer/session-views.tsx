@@ -83,6 +83,7 @@ export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
   private reviewers = new Set<(id: string) => void>();
+  private handoffOpeners = new Set<(file: string) => void>();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -129,6 +130,12 @@ export class SessionViews {
   onReview(fn: (id: string) => void): () => void {
     this.reviewers.add(fn);
     return () => this.reviewers.delete(fn);
+  }
+
+  /** Calls `fn` with a handoff's file when a session's banner asks to open the handoff it started from (HO1d). */
+  onOpenHandoff(fn: (file: string) => void): () => void {
+    this.handoffOpeners.add(fn);
+    return () => this.handoffOpeners.delete(fn);
   }
 
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
@@ -182,7 +189,18 @@ export class SessionViews {
         handle: mountSessionView(
           el,
           view.session,
-          (props) => <ChatColumn {...props} onReview={review} />,
+          // The link as it is now: a session keeps the handoff it started from for its whole life.
+          (props) => (
+            <ChatColumn
+              {...props}
+              onReview={review}
+              handoff={view.snap.info.handoff}
+              onOpenHandoff={() => {
+                const file = view.snap.info.handoff?.file;
+                if (file) for (const fn of this.handoffOpeners) fn(file);
+              }}
+            />
+          ),
           // The name as it is now: a task Claude Code names later changes it.
           (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         ),

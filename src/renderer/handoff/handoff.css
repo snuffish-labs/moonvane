@@ -166,3 +166,33 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* The banner at the top of a session started from a handoff (board I · 3). */
+.kd-handoff-banner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+}
+.kd-handoff-banner-icon {
+  flex: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+.kd-handoff-banner-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-handoff-banner-text span {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
