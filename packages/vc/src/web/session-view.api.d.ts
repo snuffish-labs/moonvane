@@ -59,9 +59,16 @@ export declare interface ChatSlotProps {
   subagents: ReactNode;
 }
 
-/** Returns the unmount. */
+/** A mounted session view. */
+export declare interface SessionViewHandle {
+  /** A hidden view stays mounted, its screens and Live loaded, but takes no keys and raises no alerts. */
+  show(visible: boolean): void;
+  unmount(): void;
+}
+
+/** Mounts shown. */
 export declare function mountSessionView(
   el: HTMLElement,
   session: Session,
   chat: (props: ChatSlotProps) => ReactNode,
-): () => void;
+): SessionViewHandle;

@@ -5,7 +5,7 @@ import type { SessionInfo } from "../src/sessions.js";
 // vc's Session dials a process over a port and its view is a whole React app; the fake records what the store does
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
-const mounts = vi.hoisted(() => ({ live: [] as string[], log: [] as string[] }));
+const mounts = vi.hoisted(() => ({ live: [] as string[], log: [] as string[], visible: new Map<string, boolean>() }));
 
 vi.mock("visual-companion/session-view", () => ({
   createSession(id: string) {
@@ -32,9 +32,13 @@ vi.mock("visual-companion/session-view", () => ({
   mountSessionView(_el: HTMLElement, session: { id: string }) {
     mounts.live.push(session.id);
     mounts.log.push(`mount ${session.id}`);
-    return () => {
-      mounts.live = mounts.live.filter((id) => id !== session.id);
-      mounts.log.push(`unmount ${session.id}`);
+    mounts.visible.set(session.id, true);
+    return {
+      show: (visible: boolean) => mounts.visible.set(session.id, visible),
+      unmount: () => {
+        mounts.live = mounts.live.filter((id) => id !== session.id);
+        mounts.log.push(`unmount ${session.id}`);
+      },
     };
   },
 }));
@@ -47,28 +51,38 @@ beforeEach(() => {
   made.clear();
   mounts.live = [];
   mounts.log = [];
+  mounts.visible.clear();
 });
 
 describe("SessionViews", () => {
-  it("mounts only the shown session's view", () => {
+  it("mounts a session's view the first time it is shown, then keeps it hidden behind the shown one", () => {
     const views = new SessionViews();
-    views.sync([info("1", "running"), info("2", "running")]);
-    views.attach(document.createElement("main"));
+    views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
+    const main = document.createElement("main");
+    views.attach(main);
     views.show("1");
     views.show("2");
-    expect(mounts.live).toEqual(["2"]);
-    expect(mounts.log).toEqual(["mount 1", "unmount 1", "mount 2"]);
+    views.show("1");
+    expect(mounts.log).toEqual(["mount 1", "mount 2"]);
+    expect([...mounts.visible]).toEqual([
+      ["1", true],
+      ["2", false],
+    ]);
+    expect([...main.children].map((el) => (el as HTMLElement).hidden)).toEqual([false, true]);
     views.show(null);
-    expect(mounts.live).toEqual([]);
+    expect(mounts.live).toEqual(["1", "2"]);
+    expect([...mounts.visible.values()]).toEqual([false, false]);
   });
 
-  it("unmounts the shown view when its session leaves the list", () => {
+  it("unmounts a session's view when the session leaves the list", () => {
     const views = new SessionViews();
-    views.attach(document.createElement("main"));
+    const main = document.createElement("main");
+    views.attach(main);
     views.sync([info("1", "running")]);
     views.show("1");
     views.sync([]);
     expect(mounts.live).toEqual([]);
+    expect(main.childElementCount).toBe(0);
     expect(made.get("1")?.close).toBeGreaterThan(0);
   });
 
