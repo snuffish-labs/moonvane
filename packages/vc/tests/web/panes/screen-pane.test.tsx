@@ -37,7 +37,7 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     act(() => void window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: location.origin, data: { vc: "screen", ...data } })));
   };
 
-  it("holds the send controls in the floating inspector; Send waits while offline, with the picks kept", () => {
+  it("holds the send controls in the docked inspector; Send waits while offline, with the picks kept", () => {
     const { container, rerender } = pane({ screen: local, nav: { index: 5, total: 5 } });
     expect(container.querySelector(".stage-wrap > .inspector .send")?.textContent).toContain("Send to Claude");
     expect(container.querySelector(".inspector .insp-title")?.textContent).toBe("This screen");

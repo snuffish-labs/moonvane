@@ -68,7 +68,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     const region = page.getByRole("region", { name: "Notifications" });
     await expect.poll(() => region.textContent()).toContain("sub.html");
     // The old toast was a click-only div; now Tab (F6 jumps into the region) reaches its button.
-    // The drawer closed when the screen came: start from the strip's Chat button.
+    // Start from the strip's Chat button, before the drawer.
     await page.locator(".strip-chat").focus();
     await page.keyboard.press("F6");
     let seen = false;
@@ -95,7 +95,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await expect.poll(() => region.count()).toBe(0);
   });
 
-  it("the divider drags across the screen frame, keeps its width px over a reload, double-click resets to 380", async () => {
+  it("the divider drags across the screen frame, keeps its width px over a reload, double-click resets to 360", async () => {
     app = await openApp();
     const { hub, page } = app;
     void hub.screens.show("first.html", PICK("a"));
@@ -126,9 +126,31 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await expect.poll(async () => Math.abs((await railWidth(app!)) - saved)).toBeLessThan(3);
 
     await handle.dblclick();
-    await expect.poll(async () => Math.abs((await railWidth(app!)) - 380)).toBeLessThan(2);
+    await expect.poll(async () => Math.abs((await railWidth(app!)) - 360)).toBeLessThan(2);
     // Not collapsed: the chat is still there and the saved width is the default.
     expect(await page.locator("[data-collapsed]").count()).toBe(0);
-    expect(await page.evaluate(() => localStorage.getItem("vc.railWidth"))).toBe("380");
+    expect(await page.evaluate(() => localStorage.getItem("vc.railWidth"))).toBe("360");
+  });
+
+  it("at 1440px the chat stays beside a new screen and the inspector docks as a 256px column; below 1200px it folds to a chip", async () => {
+    app = await openApp();
+    const { hub, page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    void hub.screens.show("dock.html", PICK("a"));
+    await frame(page).getByText("Split").waitFor();
+    expect(await page.locator(".body.max").count()).toBe(0);
+    const box = (sel: string) => page.locator(sel).first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom };
+    });
+    const [stage, inspector, wrap] = [await box(".stage-wrap > .frame-stage"), await box(".inspector"), await box(".stage-wrap")];
+    expect(Math.round(inspector.width)).toBe(256);
+    expect(inspector.left).toBeGreaterThanOrEqual(stage.right - 1);
+    expect(Math.round(inspector.right)).toBe(Math.round(wrap.right));
+    expect(Math.round(inspector.bottom)).toBe(Math.round(wrap.bottom));
+    expect(await page.getByRole("button", { name: /Send to Claude/ }).isVisible()).toBe(true);
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await expect.poll(() => page.locator(".insp-chip").isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: /Send to Claude/ }).isVisible()).toBe(false);
   });
 });

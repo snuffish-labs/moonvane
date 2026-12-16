@@ -64,14 +64,15 @@ describe("the rail strip and the chat drawer", () => {
     expect(document.querySelector(".drawer-header")?.textContent).toContain("/r");
   });
 
-  it("closes when a screen arrives; a click on Chat opens it again", async () => {
+  it("stays open beside a screen that arrives; a click on Chat closes it and opens it again", async () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
     await sock.push(hello());
-    expect(body().classList.contains("max")).toBe(false);
     await sock.push({ type: "screen", screen: card });
     await tick();
+    expect(body().classList.contains("max")).toBe(false);
+    fireEvent.click(chatButton());
     expect(body().classList.contains("max")).toBe(true);
     fireEvent.click(chatButton());
     expect(body().classList.contains("max")).toBe(false);
@@ -91,6 +92,7 @@ describe("the rail strip and the chat drawer", () => {
 
     await sock.push({ type: "screen", screen: card });
     await tick();
+    fireEvent.click(chatButton());
     await sock.push({ type: "busy", busy: true });
     await sock.push({ type: "busy", busy: false });
     expect(body().classList.contains("max")).toBe(true);

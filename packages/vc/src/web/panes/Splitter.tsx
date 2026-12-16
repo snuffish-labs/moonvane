@@ -1,7 +1,7 @@
 import { createResizableController, Resizable, ResizableHandle, ResizablePanel, type ResizableController } from "@ui-sdk/react/resizable";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-export const RAIL_DEFAULT = 380;
+export const RAIL_DEFAULT = 360;
 export const RAIL_MIN = 260;
 const PANE_MIN = 320;
 const STORE_KEY = "vc.railWidth";
