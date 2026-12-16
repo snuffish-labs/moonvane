@@ -125,6 +125,10 @@ describe("the Settings window", () => {
     expect(checked("JetBrains Mono")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Code font" })).getByText("System"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("codeFont", "system"));
+    const accent = screen.getByRole("radiogroup", { name: "Accent" });
+    expect(within(accent).getByRole("radio", { name: "Mauve" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(accent).getByTitle("Teal"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("accent", "teal"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));

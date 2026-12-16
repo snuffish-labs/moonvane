@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
+import { ACCENT_OPTIONS, AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, type OptOut } from "./Accounts.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
@@ -110,6 +111,12 @@ export const SECTIONS: Section[] = [
               { value: "mocha", label: "Mocha" },
               { value: "latte", label: "Latte" },
             ],
+          },
+          {
+            key: "accent",
+            label: "Accent",
+            note: "Buttons, picks and the Spark. Waiting stays peach in every accent.",
+            options: ACCENT_OPTIONS,
           },
           {
             key: "density",
@@ -410,6 +417,9 @@ const ICONS: Record<string, ReactNode> = {
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
 
+/** Rows drawn with their own control, as the board does, not the segmented one. */
+const OWN_CONTROLS: SettingKey[] = ["dockIcon", "accent"];
+
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
@@ -421,6 +431,7 @@ const AS_IS = [
   "dockIcon",
   "density",
   "codeFont",
+  "accent",
   "reduceMotion",
   "dockBounce",
   "openAt",
@@ -703,6 +714,9 @@ function SettingRow({
           onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
         />
       )}
+      {"value" in current && row.key === "accent" && (
+        <AccentSwatches labelId={labelId} value={value} onPick={(v) => onPick(row.key, v)} />
+      )}
       {"value" in current && row.key === "dockIcon" && (
         <RadioGroup
           className="kd-dock-tiles"
@@ -723,7 +737,7 @@ function SettingRow({
           ))}
         </RadioGroup>
       )}
-      {"value" in current && row.options !== ON_OFF && row.key !== "dockIcon" && (
+      {"value" in current && row.options !== ON_OFF && !OWN_CONTROLS.includes(row.key) && (
         <RadioGroup
           className="kd-segmented"
           aria-labelledby={labelId}

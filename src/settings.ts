@@ -21,6 +21,9 @@ export type Density = (typeof DENSITIES)[number];
 /** JetBrains Mono, bundled; or the system's own monospace font. */
 export const CODE_FONTS = ["jetbrains-mono", "system"] as const;
 export type CodeFont = (typeof CODE_FONTS)[number];
+/** Catppuccin's, as the board draws them; mauve is the stylesheet's own. */
+export const ACCENTS = ["mauve", "pink", "blue", "teal", "green", "peach", "red"] as const;
+export type Accent = (typeof ACCENTS)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
@@ -54,6 +57,7 @@ export type Settings = {
   reduceMotion: ReduceMotion;
   density: Density;
   codeFont: CodeFont;
+  accent: Accent;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -89,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: "system",
   density: "comfortable",
   codeFont: "jetbrains-mono",
+  accent: "mauve",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -126,6 +131,7 @@ export async function readSettings(file: string): Promise<Settings> {
     reduceMotion = DEFAULT_SETTINGS.reduceMotion,
     density = DEFAULT_SETTINGS.density,
     codeFont = DEFAULT_SETTINGS.codeFont,
+    accent = DEFAULT_SETTINGS.accent,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -151,6 +157,7 @@ export async function readSettings(file: string): Promise<Settings> {
     reduceMotion: reduceMotionOf(reduceMotion),
     density: densityOf(density),
     codeFont: codeFontOf(codeFont),
+    accent: accentOf(accent),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -223,6 +230,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
   if (key === "density") return { density: densityOf(value) };
   if (key === "codeFont") return { codeFont: codeFontOf(value) };
+  if (key === "accent") return { accent: accentOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
@@ -240,12 +248,18 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
 }
 
 /**
- * The style main puts into every window for Settings' Density and Code font, or null for the stylesheet's own.
- * Each takes a token: Compact `--density-compact` (fine pointers only, so touch targets don't shrink), System
- * `--font-mono-system`.
+ * The style main puts into every window for Settings' Density, Code font and Accent, or null for the stylesheet's
+ * own. Each takes tokens: Compact `--density-compact` (fine pointers only, so touch targets don't shrink), System
+ * `--font-mono-system`, an accent its `--accent-<name>` set (one colour for links, picks and the primary fill).
  */
-export function lookCss(look: Pick<Settings, "density" | "codeFont">): string | null {
+export function lookCss(look: Pick<Settings, "density" | "codeFont" | "accent">): string | null {
+  const a = look.accent;
   const rules = [
+    a === "mauve"
+      ? ""
+      : `html:root { --accent: var(--accent-${a}); --pick: var(--accent-${a}); --primary: var(--accent-${a}); ` +
+        `--primary-hover: var(--primary-${a}-hover); --primary-active: var(--primary-${a}-active); ` +
+        `--pick-surface: var(--pick-surface-${a}); }`,
     look.density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : "",
     look.codeFont === "system" ? "html:root { --font-mono: var(--font-mono-system); }" : "",
   ].filter(Boolean);
@@ -317,6 +331,12 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function accentOf(value: unknown): Accent {
+  const known = ACCENTS.find((a) => a === value);
+  if (!known) throw new Error(`Accent must be one of ${ACCENTS.join(", ")}`);
   return known;
 }
 
