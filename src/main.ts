@@ -423,6 +423,20 @@ function showTray(waiting: readonly Waiting[]): void {
   if (process.platform !== "darwin") tray.setContextMenu(trayMenu);
 }
 
+/** Puts the Spark in the menu bar, or takes it out, as Settings › Needs you & alerts has it. */
+function applyStatusRing(): void {
+  if (!settings.statusRing) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  tray = new Tray(trayIcon());
+  tray.on("click", () => showPanel());
+  if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
+  showTray(needsYou.waiting);
+}
+
 let trayMenu: Menu | null = null;
 let panel: BrowserWindow | null = null;
 
@@ -502,8 +516,8 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
     return;
   // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
   // (UNErrorDomain error 1), so the bounce is what reaches the user there.
-  if (first) app.dock?.bounce("informational");
-  if (!Notification.isSupported()) return;
+  if (first && settings.dockBadge) app.dock?.bounce("informational");
+  if (!settings.notifications || !Notification.isSupported()) return;
   const notice = noticeFor(card);
   const n = new Notification({
     title: notice.title,
@@ -525,7 +539,7 @@ const needsYou = new NeedsYou(
       notices.delete(card.id);
     },
     changed(waiting, sending) {
-      app.setBadgeCount(waiting.length);
+      app.setBadgeCount(settings.dockBadge ? waiting.length : 0);
       // An answered card's notice would offer a second, different answer while the first waits in the outbox.
       for (const { card } of sending) {
         notices.get(card.id)?.close();
@@ -856,6 +870,8 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
+  if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? needsYou.waiting.length : 0);
+  if (change.statusRing !== undefined) applyStatusRing();
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
 }
 
@@ -1024,14 +1040,11 @@ app.whenReady().then(async () => {
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
     applyJump();
-    tray = new Tray(trayIcon());
-    tray.on("click", () => showPanel());
-    if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
+    applyStatusRing();
     // Made hidden once the window has its page, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
       panel ??= createPanel();
     });
-    showTray(needsYou.waiting);
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

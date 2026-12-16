@@ -271,6 +271,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     Advanced, Accounts).
     - ✓ **S5a.** Keyboard: ⌥⌘J from any app on or off, and the window's own keys listed and found by the search.
       Rebinding stays in the Ideas list.
+    - ✓ **S5b.** Needs you & alerts: notifications, the badge on the app icon (and the Dock bounce), and the menu-bar
+      status ring, each on or off.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
