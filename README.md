@@ -1,4 +1,4 @@
-# Klådler
+# KLÅDler
 
 A standalone desktop app around Visual Companion (`vc`, in [`packages/vc`](packages/vc)):
 vc's app in its own window, with its approval and question cards as notifications you can answer while the
