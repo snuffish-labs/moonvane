@@ -118,7 +118,8 @@ function NextSession(props: { next: Next; defaultModel: string | null; tokens: s
 function testsText(tests: HandoffChecks["tests"]): string {
   if (tests === null) return "none run";
   const count = tests.count === null ? "" : `${tests.count} `;
-  return `${count}${tests.passed ? "passed" : "failed"} · ${ageOf(Math.max(0, Date.now() - tests.at))}`;
+  const age = Number.isFinite(tests.at) ? ` · ${ageOf(Math.max(0, Date.now() - tests.at))}` : "";
+  return `${count}${tests.passed ? "passed" : "failed"}${age}`;
 }
 
 /** The pull request's row; none when nothing could tell, as with no Azure DevOps sign-in or `gh`. */

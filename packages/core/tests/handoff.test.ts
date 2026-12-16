@@ -130,6 +130,15 @@ describe("the handoff file", () => {
     expect(readHandoff(handoffMarkdown(failed))).toEqual(failed);
   });
 
+  it("keeps a test command over several lines, and a run without a time, on the checks' one line", () => {
+    const tests = { passed: true, count: null, at: Number.NaN, command: "npm test \\\n- Branch: main" };
+    const md = handoffMarkdown({ ...handoff, checks: { ...handoff.checks, tests } });
+    expect(readHandoff(md).checks).toMatchObject({
+      branch: "checkout/payments",
+      tests: { passed: true, count: null, at: Number.NaN, command: "npm test \\ - Branch: main" },
+    });
+  });
+
   it("reads one written before Klådler checked tests and the pull request", () => {
     const old = handoffMarkdown(handoff).replace(/- Tests: .*\n- Pull request: .*\n/, "");
     expect(readHandoff(old).checks).toMatchObject({ tokens: 612_000, tests: null, pull: null });

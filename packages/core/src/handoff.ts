@@ -192,22 +192,25 @@ const CHECKS = "Klådler's checks";
 const NONE = "None.";
 const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
 
-/** "passed · 212 · 2026-12-16T21:04:00.000Z · npm test": the command last, since it may hold anything. */
+/**
+ * "passed · 212 · 2026-12-16T21:04:00.000Z · npm test": the command last, since it may hold anything, on one line so
+ * a command over several lines can't add lines to the checks. A run without a time has none.
+ */
 const testsText = (t: TestRun) =>
   [
     t.passed ? "passed" : "failed",
     ...(t.count === null ? [] : [t.count]),
-    new Date(t.at).toISOString(),
-    t.command,
+    ...(Number.isFinite(t.at) ? [new Date(t.at).toISOString()] : []),
+    t.command.replace(/\s+/g, " ").trim(),
   ].join(" · ");
 
 function testsOf(text: string): TestRun | null {
-  const m = /^(passed|failed) · (?:(\d+) · )?(\S+) · (.+)$/.exec(text);
+  const m = /^(passed|failed)(?: · (\d+))?(?: · (\d{4}-\d\d-\d\dT\S+))? · (.+)$/.exec(text);
   if (!m) return null;
   return {
     passed: m[1] === "passed",
     count: m[2] === undefined ? null : Number(m[2]),
-    at: Date.parse(m[3] ?? ""),
+    at: m[3] === undefined ? Number.NaN : Date.parse(m[3]),
     command: m[4] ?? "",
   };
 }
