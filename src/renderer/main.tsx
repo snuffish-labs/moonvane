@@ -34,6 +34,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
+const spendByDay = bridge().spendByDay;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -191,6 +192,7 @@ function App({ views }: { views: SessionViews }) {
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
           now={now}
+          spendByDay={spendByDay}
         />
       }
     >

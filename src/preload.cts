@@ -31,6 +31,7 @@ const bridge: KladlerBridge = {
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
+  spendByDay: () => ipcRenderer.invoke("usage:days"),
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),

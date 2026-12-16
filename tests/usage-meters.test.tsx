@@ -8,6 +8,7 @@ import { UsageMeters } from "../src/renderer/usage/UsageMeters.js";
 afterEach(cleanup);
 
 const NOW = 1_800_000_000_000;
+const noDays = () => Promise.resolve([]);
 const inHours = (h: number) => NOW / 1000 + h * 3600;
 
 const spent = (costUsd: number, turns: number, rateLimits: UsageInfo["rateLimits"] = []): UsageInfo => ({
@@ -19,7 +20,7 @@ const spent = (costUsd: number, turns: number, rateLimits: UsageInfo["rateLimits
 });
 
 describe("UsageMeters", () => {
-  it("shows the plan's windows in the footer and opens their reset times and each session's use", () => {
+  it("shows the plan's windows in the footer and opens their reset times and each session's use", async () => {
     const sessions = [
       {
         id: "1",
@@ -31,7 +32,7 @@ describe("UsageMeters", () => {
       { id: "2", name: "shop", usage: spent(1.25, 5) },
       { id: "3", name: "idle", usage: EMPTY_USAGE },
     ];
-    render(<UsageMeters sessions={sessions} now={NOW} />);
+    render(<UsageMeters sessions={sessions} now={NOW} spendByDay={noDays} />);
     const trigger = screen.getByRole("button", { name: /^Usage and limits/ });
     expect(trigger.textContent).toBe("Usage and limits:5h 42% wk — ");
     fireEvent.click(trigger);
@@ -39,12 +40,41 @@ describe("UsageMeters", () => {
     expect(screen.getByText("Resets in 2h 10m")).toBeTruthy();
     const rows = screen.getAllByRole("row").map((r) => r.textContent);
     expect(rows).toEqual(["shop1.5k tokens≈$1.25", "kladler1.5k tokens≈$0.40"]);
+    expect(await screen.findByText("Nothing spent this week.")).toBeTruthy();
   });
 
   it("says when no plan limits have been reported and no turns have run", () => {
-    render(<UsageMeters sessions={[{ id: "1", name: "a", usage: EMPTY_USAGE }]} now={NOW} />);
+    render(<UsageMeters sessions={[{ id: "1", name: "a", usage: EMPTY_USAGE }]} now={NOW} spendByDay={noDays} />);
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
     expect(screen.getByText(/No plan limits reported yet/)).toBeTruthy();
     expect(screen.getByText("No turns yet.")).toBeTruthy();
+  });
+});
+
+describe("UsageMeters by day", () => {
+  it("lists the week's spend from main, today and yesterday by name", async () => {
+    const today = new Date(NOW);
+    const day = (ago: number) => {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const spendByDay = () =>
+      Promise.resolve([
+        { day: day(0), usd: 4.29 },
+        { day: day(1), usd: 11.8 },
+      ]);
+    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
+    expect(await screen.findByText("Today")).toBeTruthy();
+    expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["Today≈$4.29", "Yesterday≈$11.80"]);
+  });
+
+  it("says why the spend by day can't be shown", async () => {
+    const spendByDay = () => Promise.reject(new Error("spend.json is not a map of day to dollars"));
+    render(<UsageMeters sessions={[]} now={NOW} spendByDay={spendByDay} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read the spend by day: spend.json is not a map of day to dollars",
+    );
   });
 });

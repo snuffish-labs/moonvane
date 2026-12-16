@@ -56,6 +56,7 @@ import {
   staysInWindow,
   vcHost,
 } from "./shell.js";
+import { spendFile } from "./spend.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -94,6 +95,7 @@ const SESSION_RESTART = "session:restart";
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -134,6 +136,8 @@ async function askProjectDir(): Promise<string | null> {
 
 /** In the profile, beside the logs' folder: the sessions open when Klådler last ran (plan M2). */
 const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
+/** What sessions spent each day, for the usage popover. */
+const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -186,6 +190,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
           if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+          // The popover reads the same file, so a failure here shows there.
+          if (msg?.type === "spent")
+            spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
         });
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
@@ -383,6 +390,14 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
     frame === win.webContents.mainFrame &&
     staysInWindow(frame.url, appUrl)
   );
+}
+
+/** The usage popover's spend per day (plan M2 "Cost and usage"). */
+function serveUsage(appUrl: string): void {
+  ipcMain.handle(USAGE_DAYS, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${USAGE_DAYS} is only for Klådler's page`);
+    return spend.days(Date.now());
+  });
 }
 
 /** What each session changed, for the Review tab (plan step 6). */
@@ -718,6 +733,7 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
+    serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);
