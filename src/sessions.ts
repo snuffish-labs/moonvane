@@ -9,8 +9,10 @@ export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
   cwd: string;
-  /** The name the user gave it (Rename, ⌘R); absent, the window names it after its folder. */
+  /** The name the user gave it (Rename, ⌘R); absent, the window names it after what it is about, or its folder. */
   title?: string;
+  /** What it is about, as Claude Code names its session (title, summary or first prompt); absent until it has one. */
+  task?: string;
   state: "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
@@ -146,6 +148,14 @@ export class Sessions {
     const entry = this.entry(id);
     const { title: _old, ...info } = entry.info;
     entry.info = { ...info, ...titled(title) };
+    this.changed();
+  }
+
+  /** Says what a session is about, as Claude Code's session for it is named now; a gone session is left be. */
+  describe(id: string, task: string): void {
+    const entry = this.entries.get(id);
+    if (!entry || entry.info.task === task) return;
+    entry.info = { ...entry.info, task };
     this.changed();
   }
 

@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory, sessionTitle } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -70,7 +70,7 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { type ReviewScope, Reviews } from "./review.js";
-import { Sessions } from "./sessions.js";
+import { type SessionProcess, Sessions } from "./sessions.js";
 import {
   archiveChange,
   changeOf,
@@ -266,6 +266,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
+        describeFrom(all, id, child);
         child.on("message", (data) => {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
@@ -1161,6 +1162,30 @@ function serveSettings(): void {
       await pushSettings();
     });
   });
+}
+
+/**
+ * Names session `id`'s sidebar row after what its Claude Code session is about: once the process says which session
+ * that is, and after each turn, whose spend comes as it ends, when Claude Code has written the prompt and may have
+ * named the session anew.
+ */
+function describeFrom(all: Sessions, id: string, child: SessionProcess): void {
+  let claude: string | null = null;
+  child.on("message", (data) => {
+    const msg = hostMsgOf(data);
+    if (msg?.type === "session") claude = msg.id;
+    if (claude && (msg?.type === "session" || msg?.type === "spent")) describeSession(all, id, claude);
+  });
+}
+
+/** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
+function describeSession(all: Sessions, id: string, claude: string): void {
+  const cwd = all.list().find((s) => s.id === id)?.cwd;
+  if (!cwd) return;
+  sessionTitle(claude, cwd).then(
+    (task) => task && all.describe(id, task),
+    (err: unknown) => log.error(`reading what session ${id} is about`, err),
+  );
 }
 
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */

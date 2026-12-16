@@ -3,7 +3,7 @@ import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ageOf, folderName, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
 import { HISTORY, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
@@ -276,7 +276,14 @@ describe("a session row's status", () => {
     expect([59_000, 120_000, 3 * 3_600_000 + 5, 26 * 3_600_000].map(ageOf)).toEqual(["now", "2m", "3h", "1d"]);
   });
 
-  it("names the session by its folder and shortens the home folder to ~", () => {
+  it("names the session by the name it was given, else what it is about, else its folder", () => {
+    const cwd = "/Users/snuffish/Projects/kladler";
+    expect(nameOf({ cwd, title: "Payments", task: "Fix sheet height" })).toBe("Payments");
+    expect(nameOf({ cwd, task: "Fix sheet height" })).toBe("Fix sheet height");
+    expect(nameOf({ cwd })).toBe("kladler");
+  });
+
+  it("shortens the home folder to ~", () => {
     expect(folderName("/Users/snuffish/Projects/kladler")).toBe("kladler");
     expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");
     expect(shortPath("/home/snuffish")).toBe("~");
