@@ -8,6 +8,7 @@ import {
   type SettingMsg,
 } from "visual-companion/session-view";
 import type { SessionInfo } from "../sessions.js";
+import { bridge } from "./bridge.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
 import { Starting } from "./window/Starting.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
@@ -183,7 +184,7 @@ export class SessionViews {
           view.session,
           (props) => <ChatColumn {...props} onReview={review} />,
           // The name as it is now: a task Claude Code names later changes it.
-          (props) => <Starting key={props.sessionKey} {...props} name={nameOf(view.snap.info)} />,
+          (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         ),
       };
     }
