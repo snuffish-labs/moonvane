@@ -276,7 +276,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     window wins), opening a popover with reset times and each session's tokens and estimated spend.
   - ✓ **U2.** The limit banner, across the window under the title bar: at a refused window, sessions pause until it resets; reading, reviewing and answering
     still work.
-  - **U3.** The warning threshold in Settings, and spend per day kept by main across launches.
+  - **U3a.** The warning threshold in Settings.
+  - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of

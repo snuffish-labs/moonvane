@@ -296,7 +296,19 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         footer={["Ready", "3 sessions"]}
-        meters={<UsageMeters sessions={usageSample} now={HOME_NOW} />}
+        meters={
+          <UsageMeters
+            sessions={usageSample}
+            now={HOME_NOW}
+            spendByDay={() =>
+              Promise.resolve([
+                { day: "2026-12-16", usd: 4.29 },
+                { day: "2026-12-15", usd: 11.8 },
+                { day: "2026-12-12", usd: 2.05 },
+              ])
+            }
+          />
+        }
         banner={null}
       >
         <p className="gallery-window-stage">The selected session's view</p>
