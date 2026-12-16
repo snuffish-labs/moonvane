@@ -288,7 +288,8 @@ describe("the built app", () => {
     await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
-    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
+    // Main writes settings.json before it sets the theme, so wait for the theme too.
+    await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
     await expect.poll(() => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(false);
     // Text size scales every window, the main one too, and stays for the relaunch below.
     await settings.getByText("Large", { exact: true }).click();
