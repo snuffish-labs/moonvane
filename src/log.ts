@@ -53,3 +53,11 @@ export function openLog(dir: string, name: string, maxBytes: number): Log {
 export function withErrorId(message: string, id: string): string {
   return `${message}\n\nError id ${id}. It is in the log: Help › Reveal logs.`;
 }
+
+/**
+ * A catch for a promise nothing waits on: the error goes to the log under `context`, and its message with the id to
+ * `show`, so it reaches the user where it belongs rather than as an unhandled rejection.
+ */
+export function shownWith(log: Log, context: string, show: (text: string) => void): (err: unknown) => void {
+  return (err) => show(withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)));
+}

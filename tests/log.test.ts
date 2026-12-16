@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openLog, withErrorId } from "../src/log.js";
+import { openLog, shownWith, withErrorId } from "../src/log.js";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "kladler-log-"));
 
@@ -17,6 +17,19 @@ describe("log.ts", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z info started$/);
     expect(lines[1]).toMatch(/ warn vc said something on stderr$/);
+  });
+
+  it("catches a promise nothing waits on: logs its error under an id and shows the message with that id", async () => {
+    const log = openLog(fresh(), "main", 10_000);
+    const shown: string[] = [];
+    await Promise.reject(new Error("no browser")).catch(
+      shownWith(log, "opening https://example.com/", (t) => shown.push(t)),
+    );
+    const id = /\[([0-9a-f]{6})\] opening https:\/\/example\.com\/: Error: no browser/.exec(
+      readFileSync(log.path, "utf8"),
+    )?.[1];
+    expect(id).toBeDefined();
+    expect(shown).toEqual([withErrorId("no browser", id ?? "")]);
   });
 
   it("logs an error with its stack under a short id, and returns the id", () => {
