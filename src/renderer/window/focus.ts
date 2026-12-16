@@ -56,7 +56,7 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
  * Esc in a text field outside a sheet leaves it, as Esc leaves insert mode: focus goes to the view's target, or to
  * the main region when the field is the target (the message box). A field that used Esc itself prevents it.
  */
-export function leaveField(e: KeyboardEvent, main: HTMLElement | null): boolean {
+function leaveField(e: KeyboardEvent, main: HTMLElement | null): boolean {
   if (e.key !== "Escape" || e.defaultPrevented || !main || !typing(e.target)) return false;
   if (!(e.target instanceof HTMLElement) || e.target.closest('[role="dialog"]')) return false;
   const target = targetIn(main);
@@ -82,4 +82,50 @@ export function useKeyMode(): KeyMode {
     };
   }, []);
   return mode;
+}
+
+/** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-history-row"`). */
+const LIST = "[data-nav-list]";
+
+/** How long after a first g a second one still means the top, as vc's own gg in the chat. */
+const GG_MS = 800;
+
+/** The rows of a list that can take focus, in the order they are drawn. */
+function rowsOf(list: Element): HTMLElement[] {
+  const rows = list.querySelectorAll<HTMLElement>(list.getAttribute("data-nav-list") ?? "");
+  return [...rows].filter((r) => !(r instanceof HTMLButtonElement && r.disabled) && drawn(r));
+}
+
+/** Where a key moves in a list of `count` rows from row `at` (-1 when focus is not on a row yet); null for other keys. */
+function step(key: string, at: number, count: number, afterG: boolean): number | null {
+  if (key === "j" || key === "ArrowDown") return Math.min(at + 1, count - 1);
+  if (key === "k" || key === "ArrowUp") return Math.max(at - 1, 0);
+  if (key === "G") return count - 1;
+  if (key === "g" && afterG) return 0;
+  return null;
+}
+
+/**
+ * j/k (and the arrows), gg and G in the list focus is in (plan M2 K2): the sidebar, History, the pull requests. From
+ * the view itself, with no row focused yet, they go to its first list. ↵ is the row's own: it presses the button.
+ * `lastG` holds when a lone g was pressed, for gg.
+ */
+function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !(e.target instanceof HTMLElement)) return false;
+  const list = e.target.closest(LIST) ?? (e.target === main ? main.querySelector(LIST) : null);
+  if (!list) return false;
+  const rows = rowsOf(list);
+  const at = rows.indexOf(e.target);
+  const afterG = e.key === "g" && e.timeStamp - lastG.at < GG_MS;
+  lastG.at = e.key === "g" && !afterG ? e.timeStamp : 0;
+  const to = step(e.key, at, rows.length, afterG);
+  if (to === null || rows.length === 0) return false;
+  e.preventDefault();
+  rows[to]?.focus();
+  return true;
+}
+
+/** The window's normal-mode keys, before its ⌘ keys: Esc out of a field, then j/k, gg and G in a list. */
+export function normalKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
+  return leaveField(e, main) || listKey(e, main, lastG);
 }

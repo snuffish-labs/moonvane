@@ -402,6 +402,64 @@ describe("the window's normal mode", () => {
     fireEvent.keyDown(box, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("main"));
   });
+
+  it("walks the sidebar with j/k and the arrows, to its ends with gg and G", () => {
+    render(shown("a", null));
+    const nav = screen.getByRole("navigation", { name: "Sessions" });
+    const row = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
+    act(() => row("Needs you").focus());
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? window, { key });
+    const at = () => document.activeElement?.textContent?.split("⌘")[0];
+    press("j");
+    expect(at()).toBe("New session");
+    press("ArrowDown");
+    press("j");
+    expect(at()).toBe("kladler");
+    press("k");
+    press("ArrowUp");
+    expect(at()).toBe("New session");
+    press("G");
+    expect(at()).toBe("History");
+    press("g");
+    press("g");
+    expect(at()).toBe("Needs you0");
+  });
+
+  it("goes from the view itself to its list's first row, and leaves keys typed in a field alone", () => {
+    render(
+      shown(
+        HISTORY,
+        <>
+          <input aria-label="Search" />
+          <ul data-nav-list=".row">
+            <li>
+              <button type="button" className="row">
+                one
+              </button>
+            </li>
+            <li>
+              <button type="button" className="row" disabled>
+                busy
+              </button>
+            </li>
+            <li>
+              <button type="button" className="row">
+                two
+              </button>
+            </li>
+          </ul>
+        </>,
+      ),
+    );
+    const search = screen.getByRole("textbox", { name: "Search" });
+    act(() => search.focus());
+    expect(fireEvent.keyDown(search, { key: "j" })).toBe(true);
+    act(() => screen.getByRole("main").focus());
+    fireEvent.keyDown(screen.getByRole("main"), { key: "j" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "one" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "one" }), { key: "j" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "two" }));
+  });
 });
 
 describe("a session row's status", () => {

@@ -180,6 +180,7 @@ export function NeedsYou(props: NeedsYouProps) {
   };
   useEffect(() => {
     if (covered) return;
+    const inList = (t: EventTarget | null) => t instanceof Element && t.closest("[data-nav-list]") !== null;
     const go = (to: Waiting | undefined) => {
       if (to && to !== current) onOpen(to.card.id);
     };
@@ -203,8 +204,8 @@ export function NeedsYou(props: NeedsYouProps) {
         e.target.closest("button, input, textarea, select, a, label")
       )
         return;
-      // A held key would undo one answer after another, or run through the cards.
-      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+      // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
+      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || inList(e.target)) return;
       e.preventDefault();
       act();
     };

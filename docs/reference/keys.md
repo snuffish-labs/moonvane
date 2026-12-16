@@ -26,6 +26,8 @@ in it: the open card, the first or picked row, or the message box.
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | Esc | Leave the text field |
+| J / K | Move through the list: the sidebar, History, pull requests |
+| gg / G | Go to the list's first or last row |
 
 ## Needs you
 

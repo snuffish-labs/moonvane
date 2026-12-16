@@ -499,7 +499,7 @@ export function HistoryView({
             No {NOUN[scope]} matches “{query.trim()}”.
           </p>
         )}
-        <ul className="kd-history-list">
+        <ul className="kd-history-list" data-nav-list=".kd-history-row">
           {rows.map((row, i) => (
             <li
               key={rowKey(row)}

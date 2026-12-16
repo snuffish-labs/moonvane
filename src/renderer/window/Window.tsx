@@ -4,7 +4,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
-import { leaveField, useKeyMode, useViewFocus } from "./focus.js";
+import { normalKey, useKeyMode, useViewFocus } from "./focus.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -215,11 +215,12 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
+  const lastG = useRef({ at: 0 });
   const mode = useKeyMode();
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (leaveField(e, main.current)) return;
+      if (normalKey(e, main.current, lastG.current)) return;
       if (opensShortcuts(e)) {
         e.preventDefault();
         return onShortcuts();
@@ -275,7 +276,7 @@ export function Window(props: WindowProps) {
         </div>
       </header>
       {banner}
-      <nav className="kd-sidebar" aria-label="Sessions">
+      <nav className="kd-sidebar" aria-label="Sessions" data-nav-list=".kd-sidebar-entry, .kd-session">
         <button
           type="button"
           className="kd-sidebar-entry"

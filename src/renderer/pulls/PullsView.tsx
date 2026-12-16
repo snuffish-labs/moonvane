@@ -437,7 +437,7 @@ export function PullsView({
   return (
     <section className="kd-pulls" aria-label="Pull requests">
       <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
-      <div className="kd-pulls-main">
+      <div className="kd-pulls-main" data-nav-list=".kd-pulls-row">
         {inbox.state === "signed-out" && (
           <>
             <p className="kd-pulls-note">

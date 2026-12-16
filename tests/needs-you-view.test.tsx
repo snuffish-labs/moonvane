@@ -133,6 +133,10 @@ describe("Needs you", () => {
     // A focused option takes no text, so its keys are still shortcuts.
     const option = document.body.appendChild(Object.assign(document.createElement("input"), { type: "radio" }));
     fireEvent.keyDown(option, { key: "s" });
+    // In the sidebar's list, j and k walk its rows instead.
+    const sidebar = document.body.appendChild(document.createElement("nav"));
+    sidebar.dataset.navList = "button";
+    fireEvent.keyDown(sidebar.appendChild(document.createElement("button")), { key: "j" });
     expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 

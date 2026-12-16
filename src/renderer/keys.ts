@@ -69,6 +69,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
         { keys: "Esc", name: "Leave the text field" },
+        { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
+        { keys: "gg / G", name: "Go to the list's first or last row" },
       ],
     },
     {
