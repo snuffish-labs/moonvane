@@ -15,6 +15,10 @@
     },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
+    "packages/azure-devops": {
+      "entry": ["src/sync.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
     }
   },
   "ignoreWorkspaces": ["packages/vc"],

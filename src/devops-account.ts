@@ -9,7 +9,7 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 export type DevOpsSignIn = { kind: "token"; token: string } | { kind: "cli" };
 
 /** Who the sign-in is, and the organizations it reaches. */
-export type DevOpsAccount = { name: string; email: string; organizations: string[] };
+export type DevOpsAccount = { id: string; name: string; email: string; organizations: string[] };
 
 /** The part of Electron's `safeStorage` the file uses. */
 export type Crypt = {
@@ -115,7 +115,11 @@ const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
 /** One GET to Azure DevOps, as JSON. It answers a refused sign-in with a sign-in page, not a 401, so that is checked. */
 async function getJson(url: string, auth: string, get: typeof fetch): Promise<Record<string, unknown>> {
-  const res = await get(url, { headers: { Authorization: auth, Accept: "application/json" } });
+  // Main waits on this before each sync, so a stalled connection must end.
+  const res = await get(url, {
+    headers: { Authorization: auth, Accept: "application/json" },
+    signal: AbortSignal.timeout(60_000),
+  });
   const json = res.headers.get("content-type")?.includes("application/json");
   if (res.status === 401 || res.status === 203 || (res.ok && !json)) {
     throw new Error(
@@ -130,8 +134,8 @@ async function getJson(url: string, auth: string, get: typeof fetch): Promise<Re
 
 /** Who `auth` signs in as, and the organizations they are a member of, A to Z. */
 export async function whoAmI(auth: string, get: typeof fetch = fetch): Promise<DevOpsAccount> {
-  const { displayName, emailAddress, publicAlias } = await getJson(PROFILE, auth, get);
-  if (typeof displayName !== "string" || typeof publicAlias !== "string") {
+  const { id, displayName, emailAddress, publicAlias } = await getJson(PROFILE, auth, get);
+  if (typeof id !== "string" || typeof displayName !== "string" || typeof publicAlias !== "string") {
     throw new Error("Azure DevOps sent a profile without a name");
   }
   const { value } = await getJson(`${ACCOUNTS}?memberId=${encodeURIComponent(publicAlias)}&api-version=7.1`, auth, get);
@@ -140,5 +144,5 @@ export async function whoAmI(auth: string, get: typeof fetch = fetch): Promise<D
     .map((a: unknown) => (typeof a === "object" && a !== null ? (a as Record<string, unknown>).accountName : null))
     .filter((n): n is string => typeof n === "string")
     .sort((a, b) => a.localeCompare(b));
-  return { name: displayName, email: typeof emailAddress === "string" ? emailAddress : "", organizations };
+  return { id, name: displayName, email: typeof emailAddress === "string" ? emailAddress : "", organizations };
 }

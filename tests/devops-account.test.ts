@@ -87,10 +87,16 @@ describe("who the sign-in is", () => {
     const get = (async (url: string, init: RequestInit) => {
       asked.push(url);
       expect((init.headers as Record<string, string>).Authorization).toBe("Basic x");
-      if (url.includes("/profile/")) return json({ displayName: "Sam", emailAddress: "sam@x.se", publicAlias: "a b" });
+      if (url.includes("/profile/"))
+        return json({ id: "u-sam", displayName: "Sam", emailAddress: "sam@x.se", publicAlias: "a b" });
       return json({ count: 2, value: [{ accountName: "shop" }, { accountName: "infra" }] });
     }) as typeof fetch;
-    expect(await whoAmI("Basic x", get)).toEqual({ name: "Sam", email: "sam@x.se", organizations: ["infra", "shop"] });
+    expect(await whoAmI("Basic x", get)).toEqual({
+      id: "u-sam",
+      name: "Sam",
+      email: "sam@x.se",
+      organizations: ["infra", "shop"],
+    });
     expect(asked[1]).toContain("memberId=a%20b");
   });
 

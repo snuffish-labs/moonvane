@@ -1,0 +1,133 @@
+import { EventEmitter } from "node:events";
+import type { SyncRequest } from "@kladler/azure-devops/protocol";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DevOpsSync, SYNC_EVERY, type SyncChild, type Synced, syncReplyOf } from "../src/devops-sync.js";
+
+/** Stands in for the utilityProcess: records what main sends, and lets a test answer or end it. */
+class FakeChild extends EventEmitter {
+  sent: SyncRequest[] = [];
+  killed = false;
+  postMessage(msg: SyncRequest) {
+    this.sent.push(msg);
+  }
+  kill() {
+    this.killed = true;
+    return true;
+  }
+  reply(data: unknown) {
+    this.emit("message", data);
+  }
+}
+
+const req: SyncRequest = { type: "sync", auth: "Bearer t", me: "me", organizations: ["shop"] };
+
+function sync(ask: () => Promise<SyncRequest> = async () => req) {
+  const children: FakeChild[] = [];
+  const synced: Synced[] = [];
+  const failed: string[] = [];
+  const s = new DevOpsSync(
+    () => {
+      const c = new FakeChild();
+      children.push(c);
+      return c as unknown as SyncChild;
+    },
+    ask,
+    { synced: (r) => synced.push(r), failed: (e) => failed.push(e) },
+  );
+  return { s, children, synced, failed };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("the Azure DevOps sync", () => {
+  it("syncs once the process is ready, then again every few minutes", async () => {
+    const { s, children, synced } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    child.reply({ type: "ready" });
+    await vi.waitFor(() => expect(child.sent).toEqual([req]));
+    child.reply({ type: "synced", pulls: [], failures: [] });
+    expect(synced).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY);
+    expect(child.sent).toHaveLength(2);
+  });
+
+  it("never sends a second request while one is on its way", async () => {
+    const { s, children } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    child.reply({ type: "ready" });
+    await s.sync();
+    await s.sync();
+    expect(child.sent).toHaveLength(1);
+  });
+
+  it("says why a request couldn't be made, and tries again later", async () => {
+    let calls = 0;
+    const { s, children, failed } = sync(async () => {
+      calls++;
+      throw new Error("Run az login, then try again.");
+    });
+    s.start();
+    (children[0] as FakeChild).reply({ type: "ready" });
+    await vi.waitFor(() => expect(failed).toEqual(["Run az login, then try again."]));
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY);
+    expect(calls).toBe(2);
+  });
+
+  it("starts a dead process again, and says so", async () => {
+    const { s, children, failed } = sync();
+    s.start();
+    (children[0] as FakeChild).emit("exit", 1);
+    expect(failed[0]).toMatch(/stopped \(exit code 1\)/);
+    expect(s.running).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(children).toHaveLength(2);
+  });
+
+  it("stops for good at Sign out", async () => {
+    const { s, children, failed } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    s.stop();
+    child.emit("exit", 0);
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY * 2);
+    expect(child.killed).toBe(true);
+    expect(children).toHaveLength(1);
+    expect(failed).toEqual([]);
+  });
+
+  it("says why the process can't start, without throwing", () => {
+    const failed: string[] = [];
+    const s = new DevOpsSync(
+      () => {
+        throw new Error("The Azure DevOps sync is not built");
+      },
+      async () => req,
+      { synced: () => undefined, failed: (e) => failed.push(e) },
+    );
+    expect(() => s.start()).not.toThrow();
+    expect(failed).toEqual(["The Azure DevOps sync is not built"]);
+    expect(s.running).toBe(false);
+  });
+
+  it("drops a late answer from a stopped process, and ends one that sends nonsense", async () => {
+    const { s, children, synced, failed } = sync();
+    s.start();
+    const first = children[0] as FakeChild;
+    s.stop();
+    first.reply({ type: "synced", pulls: [], failures: [] });
+    expect(synced).toEqual([]);
+    s.start();
+    const second = children[1] as FakeChild;
+    second.reply({ type: "what" });
+    expect(failed[0]).toMatch(/sync sent/);
+    expect(second.killed).toBe(true);
+  });
+});
+
+it("takes only the sync process's own replies", () => {
+  expect(syncReplyOf({ type: "ready" })).toEqual({ type: "ready" });
+  expect(() => syncReplyOf({ type: "synced", pulls: null })).toThrow(/sync sent/);
+});

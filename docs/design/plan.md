@@ -328,8 +328,10 @@ Post.
    - ✓ **R1.** Settings › Accounts signs in to Azure DevOps with a personal access token (kept by main, encrypted
      with `safeStorage`, never sent to a page) or the Azure CLI's own sign-in, and shows who you are, the
      organizations you can reach, and Sign out.
-   - **R2.** `packages/azure-devops` and its sync process: main forks it with the sign-in and restarts it if it dies;
-     it lists the open PRs where you review or are the author in the organizations and repos picked in Accounts.
+   - ✓ **R2.** `packages/azure-devops` and its sync process: main forks it with the sign-in and restarts it if it dies;
+     it lists the open PRs where you review or are the author in every organization the sign-in reaches, every 5
+     minutes, and Accounts says how the last sync went. Picking organizations and repos waits until the inbox shows
+     them.
    - **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
      review, yours, with build and policy status; the app-area contract is written here, for it.
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.

@@ -94,9 +94,14 @@ export type SettingsBridge = {
 /** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
 export type DevOpsState =
   | { state: "signed-out" }
-  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount }
+  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount; sync: DevOpsSyncNote | null }
   /** `via` is null when the kept sign-in itself can't be read. */
   | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
+
+/** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
+ * couldn't run at all. */
+export type DevOpsSyncNote =
+  { at: string; pulls: number; failures: { organization: string; error: string }[] } | { error: string };
 
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
 export type DevOpsBridge = {

@@ -33,6 +33,8 @@ jobs:
       - run: npm test
       - name: Core typecheck, tests and build
         run: npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run core:build
+      - name: Azure DevOps typecheck and tests
+        run: npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops
       - name: vc typecheck, unit tests and build
         working-directory: packages/vc
         run: npm run typecheck && npm test && npm run build

@@ -9,7 +9,8 @@ afterEach(cleanup);
 const signedIn: DevOpsState = {
   state: "signed-in",
   via: "token",
-  account: { name: "Sam Lind", email: "sam@x.se", organizations: ["infra", "shop"] },
+  account: { id: "u-sam", name: "Sam Lind", email: "sam@x.se", organizations: ["infra", "shop"] },
+  sync: null,
 };
 
 function devOps(now: DevOpsState, signIn: DevOpsBridge["signIn"] = async () => signedIn) {
@@ -64,5 +65,21 @@ describe("Settings › Accounts", () => {
     bridge.account.mockResolvedValue(signedIn);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Sam Lind")).toBeTruthy();
+  });
+
+  it("says how the last sync of pull requests went, organization failures included", async () => {
+    devOps({
+      ...signedIn,
+      sync: { at: "2026-12-16T07:40:00Z", pulls: 12, failures: [{ organization: "infra", error: "refused" }] },
+    } as DevOpsState);
+    expect(
+      await screen.findByText(/^12 open pull requests where you review or are the author\. Synced at/),
+    ).toBeTruthy();
+    expect(screen.getByText("infra: refused")).toBeTruthy();
+  });
+
+  it("says why a sync couldn't run", async () => {
+    devOps({ ...signedIn, sync: { error: "Run az login, then try again." } } as DevOpsState);
+    expect(await screen.findByText("Run az login, then try again.")).toBeTruthy();
   });
 });

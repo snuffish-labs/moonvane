@@ -64,6 +64,16 @@ jobs:
           cat "$home/out"
           # Outside Klådler the host refuses to start; reaching that line proves its packaged dependencies load.
           grep -q 'runs only inside Klådler' "$home/out"
+      # The Azure DevOps sync is packaged beside vc; outside Klådler it refuses to start, which proves it loads.
+      - name: Packaged Azure DevOps sync loads
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+          RES: ${{ matrix.resources }}
+        run: |
+          out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/azure-devops/dist/sync.js" 2>&1 || true)
+          echo "$out"
+          grep -q "runs only as Klådler's utilityProcess" <<< "$out"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
