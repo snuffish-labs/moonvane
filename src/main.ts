@@ -661,6 +661,7 @@ const needsYou = new NeedsYou(
   },
   (sessionId, data) =>
     log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+  () => settings.undoWindow * 1000,
 );
 
 /** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */

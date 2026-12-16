@@ -1,7 +1,9 @@
 import type { Card, MainMsg } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardPort } from "../src/card-watcher.js";
-import { NeedsYou, OUTBOX_MS, type Waiting } from "../src/needs-you.js";
+import { NeedsYou, type Waiting } from "../src/needs-you.js";
+
+const OUTBOX_MS = 8000;
 
 /** A session's utilityProcess, driven by hand. */
 class FakePort implements CardPort {
@@ -29,7 +31,7 @@ class FakePort implements CardPort {
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
 const ids = (q: readonly Waiting[]) => q.map((w) => `${w.sessionId}/${w.card.id}`);
 
-function needsYou() {
+function needsYou(outboxMs = OUTBOX_MS) {
   const log: string[] = [];
   const bad: string[] = [];
   let queue: readonly Waiting[] = [];
@@ -44,6 +46,7 @@ function needsYou() {
       },
     },
     (sessionId) => bad.push(sessionId),
+    () => outboxMs,
   );
   return { q, log, bad, queue: () => ids(queue), sending: () => ids(sending) };
 }
@@ -167,9 +170,9 @@ describe("the outbox", () => {
   });
 
   const msg = (id: string) => ({ type: "answer" as const, id, answer: { decision: "allow" as const } });
-  function held() {
+  function held(outboxMs = OUTBOX_MS) {
     vi.useFakeTimers();
-    const n = needsYou();
+    const n = needsYou(outboxMs);
     const port = new FakePort();
     n.q.watch("s1", port);
     port.card("x");
@@ -179,7 +182,7 @@ describe("the outbox", () => {
 
   it("holds an answer 8s with its card out of the waiting list, then sends it", () => {
     const { q, port, queue, sending } = held();
-    expect(q.hold("s1", msg("x"))).toBe(true);
+    expect(q.hold("s1", msg("x"))).toBe(OUTBOX_MS);
     expect([queue(), sending()]).toEqual([["s1/y"], ["s1/x"]]);
     expect(q.next()?.card.id).toBe("y");
     vi.advanceTimersByTime(OUTBOX_MS - 1);
@@ -187,6 +190,14 @@ describe("the outbox", () => {
     vi.advanceTimersByTime(1);
     expect(port.sent).toEqual([msg("x")]);
     expect(sending()).toEqual([]);
+  });
+
+  it("sends at once, with no undo, when the undo window is off", () => {
+    const { q, port, sending } = held(0);
+    expect(q.hold("s1", msg("x"))).toBe(0);
+    expect(port.sent).toEqual([msg("x")]);
+    expect(sending()).toEqual([]);
+    expect(q.undo("x")).toBe(false);
   });
 
   it("takes an answer back before it leaves, and not after", () => {
@@ -203,8 +214,8 @@ describe("the outbox", () => {
 
   it("refuses a card that no longer waits, and drops a held answer whose card closes", () => {
     const { q, port, sending } = held();
-    expect(q.hold("s1", msg("gone"))).toBe(false);
-    expect(q.hold("s2", msg("x"))).toBe(false);
+    expect(q.hold("s1", msg("gone"))).toBeNull();
+    expect(q.hold("s2", msg("x"))).toBeNull();
     q.hold("s1", msg("x"));
     port.closed("x");
     expect(sending()).toEqual([]);

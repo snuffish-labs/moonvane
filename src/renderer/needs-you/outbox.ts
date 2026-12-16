@@ -4,7 +4,7 @@ import type { Waiting } from "../../needs-you.js";
 
 type Outbox = {
   /** Puts an answer in main's outbox; false when the card no longer waits. */
-  hold: (item: Waiting, answer: CardAnswer) => Promise<boolean>;
+  hold: (item: Waiting, answer: CardAnswer) => Promise<number | null>;
   /** Takes an answer back; false when it has left already. */
   undo: (cardId: string) => Promise<boolean>;
 };
@@ -28,10 +28,14 @@ export function useOutbox(outbox: Outbox, sessionName: (id: string) => string, o
     (item: Waiting, answer: CardAnswer) => {
       const where = latest.current.sessionName(item.sessionId);
       latest.current.outbox.hold(item, answer).then(
-        (held) =>
-          held
-            ? setSaid(`Your answer goes to ${where} in 8 seconds. U undoes it.`)
-            : failed(`Not sent: the card in ${where} was already answered or closed.`),
+        (wait) =>
+          wait === null
+            ? failed(`Not sent: the card in ${where} was already answered or closed.`)
+            : setSaid(
+                wait === 0
+                  ? `Your answer went to ${where}.`
+                  : `Your answer goes to ${where} in ${wait / 1000} seconds. U undoes it.`,
+              ),
         (err: unknown) => failed(`Not sent: ${err instanceof Error ? err.message : String(err)}`),
       );
     },

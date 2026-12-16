@@ -237,7 +237,7 @@ describe("Needs you", () => {
 });
 
 describe("the window's side of the outbox", () => {
-  function outbox(held: boolean | Error = true, undone = true) {
+  function outbox(held: number | null | Error = 8000, undone = true) {
     const hold = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
       if (held instanceof Error) throw held;
       return held;
@@ -255,8 +255,14 @@ describe("the window's side of the outbox", () => {
     expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
   });
 
+  it("says the answer went at once when the undo window is off", async () => {
+    const { hook } = outbox(0);
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hook.result.current.said).toBe("Your answer went to session 1.");
+  });
+
   it("says why, here and in the footer, when main didn't take the answer", async () => {
-    const gone = outbox(false);
+    const gone = outbox(null);
     await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
     expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
     const refused = outbox(new Error("Klådler got an answer it can't read."));
@@ -272,7 +278,7 @@ describe("the window's side of the outbox", () => {
     });
     expect([back, undo.mock.calls]).toEqual([true, [["t"]]]);
     expect(hook.result.current.said).toBe("Undone. The card is open again.");
-    const late = outbox(true, false);
+    const late = outbox(8000, false);
     await act(async () => {
       back = await late.hook.result.current.undo("t");
     });
