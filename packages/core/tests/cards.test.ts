@@ -222,9 +222,21 @@ describe("cards.ts askTrust", () => {
     const yes = b.askTrust("/repo", settings);
     expect(b.cards()).toEqual([{ id: "id-1", kind: "trust", cwd: "/repo", settings }]);
     b.answer("id-1", { trusted: true });
-    expect(await yes).toBe(true);
+    expect(await yes).toEqual({ trusted: true, remember: false });
     const no = b.askTrust("/repo", settings);
     b.cancelAll("gone");
-    expect(await no).toBe(false);
+    expect(await no).toEqual({ trusted: false, remember: false });
+  });
+
+  it("passes on 'remember for this folder' only with a yes, and refuses a remember that isn't a boolean", async () => {
+    const { b } = broker();
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    const yes = b.askTrust("/repo", settings);
+    expect(b.answer("id-1", { trusted: true, remember: "yes" } as never)).toBe(false);
+    b.answer("id-1", { trusted: true, remember: true });
+    expect(await yes).toEqual({ trusted: true, remember: true });
+    const no = b.askTrust("/repo", settings);
+    b.answer("id-2", { trusted: false, remember: true });
+    expect(await no).toEqual({ trusted: false, remember: false });
   });
 });

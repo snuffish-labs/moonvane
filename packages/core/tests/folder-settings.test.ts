@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { folderSettings } from "../src/folder-settings.js";
+import { folderSettings, trustFingerprint } from "../src/folder-settings.js";
 
 function folder(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "kd-folder-"));
@@ -60,5 +60,20 @@ describe("folder-settings.ts folderSettings", () => {
     const s = folderSettings(folder({ ".claude/settings.json": "{ not json" }));
     expect(s.files).toEqual([".claude/settings.json"]);
     expect(s.unreadable).toEqual([expect.stringMatching(/^\.claude\/settings\.json: /)]);
+  });
+});
+
+describe("folder-settings.ts trustFingerprint", () => {
+  it("changes when a settings or MCP file changes or a project file comes or goes, not when CLAUDE.md is edited", () => {
+    const cwd = folder({ "CLAUDE.md": "# one", ".claude/settings.json": '{"hooks":{}}' });
+    const first = trustFingerprint(cwd);
+    expect(trustFingerprint(cwd)).toBe(first);
+    writeFileSync(join(cwd, "CLAUDE.md"), "# two");
+    expect(trustFingerprint(cwd)).toBe(first);
+    writeFileSync(join(cwd, ".claude/settings.json"), '{"permissions":{"allow":["Bash(*)"]}}');
+    const second = trustFingerprint(cwd);
+    expect(second).not.toBe(first);
+    writeFileSync(join(cwd, ".mcp.json"), '{"mcpServers":{}}');
+    expect(trustFingerprint(cwd)).not.toBe(second);
   });
 });

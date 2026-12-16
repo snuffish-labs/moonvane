@@ -63,9 +63,17 @@ describe("FolderTrust", () => {
     expect(screen.getByText(".mcp.json")).toBeTruthy();
     expect(screen.getByText(/Couldn't read \.claude\/settings\.local\.json/)).toBeTruthy();
     fireEvent.click(button("User settings only"));
-    expect(onAnswer).toHaveBeenLastCalledWith(false);
+    expect(onAnswer).toHaveBeenLastCalledWith({ trusted: false });
     fireEvent.click(button(/^Trust and load/));
-    expect(onAnswer).toHaveBeenLastCalledWith(true);
+    expect(onAnswer).toHaveBeenLastCalledWith({ trusted: true });
+  });
+
+  it("asks to remember the folder only when its box is ticked", () => {
+    const onAnswer = vi.fn();
+    render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Remember for this folder, until its settings change" }));
+    fireEvent.keyDown(button("User settings only"), { key: "Enter", metaKey: true });
+    expect(onAnswer).toHaveBeenLastCalledWith({ trusted: true, remember: true });
   });
 
   it("trusts on ⌘↵ only while focus is in the card", () => {
@@ -74,7 +82,7 @@ describe("FolderTrust", () => {
     fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.keyDown(button("User settings only"), { key: "Enter", metaKey: true });
-    expect(onAnswer).toHaveBeenCalledWith(true);
+    expect(onAnswer).toHaveBeenCalledWith({ trusted: true });
   });
 });
 

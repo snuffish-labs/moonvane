@@ -94,3 +94,16 @@ export function connectHostPort(hub: Hub, port: HostPort): void {
   });
   port.postMessage({ type: "ready" });
 }
+
+/**
+ * The folders the user trusted for good (plan M2, S3), as Klådler's main process passes them in `KLADLER_TRUSTED`: a
+ * JSON object of folder to settings fingerprint. None when unset; anything else is a bug in main and throws.
+ */
+export function rememberedTrustOf(env: string | undefined): Map<string, string> {
+  if (env === undefined) return new Map();
+  const data: unknown = JSON.parse(env);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("KLADLER_TRUSTED is not an object");
+  const entries = Object.entries(data);
+  if (entries.some(([, v]) => typeof v !== "string")) throw new Error("KLADLER_TRUSTED holds a fingerprint that isn't text");
+  return new Map(entries as [string, string][]);
+}

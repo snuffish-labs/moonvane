@@ -5,6 +5,7 @@ import type {
   CardAnswer,
   QuestionAnswer,
   QuestionCard,
+  TrustAnswer,
   TrustCard,
 } from "@kladler/core/protocol";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -96,21 +97,22 @@ export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (an
 }
 
 /** A folder with project settings, before its hooks, skills and permissions load: what would load, then the answer. */
-export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (trusted: boolean) => void }) {
+export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (answer: TrustAnswer) => void }) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
   const box = useRef<HTMLDivElement>(null);
+  const [remember, setRemember] = useState(false);
   // ⌘↵ only while focus is in the card: in the message box it adds a line.
   useEffect(() => {
     const el = box.current;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        onAnswer(true);
+        onAnswer(remember ? { trusted: true, remember } : { trusted: true });
       }
     };
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
-  }, [onAnswer]);
+  }, [onAnswer, remember]);
   return (
     <div ref={box} className="kd-card-keys">
       <Card label="Load this folder's settings?" ring="waiting">
@@ -150,11 +152,19 @@ export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (tr
           </p>
         ))}
         <p className="kd-card-note">Your user settings load either way.</p>
+        <label className="kd-trust-remember">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Remember for this folder, until its settings change
+        </label>
         <footer className="kd-card-actions">
-          <Button variant="secondary" onClick={() => onAnswer(false)}>
+          <Button variant="secondary" onClick={() => onAnswer({ trusted: false })}>
             User settings only
           </Button>
-          <Button variant="primary" kbd="⌘↵" onClick={() => onAnswer(true)}>
+          <Button
+            variant="primary"
+            kbd="⌘↵"
+            onClick={() => onAnswer(remember ? { trusted: true, remember } : { trusted: true })}
+          >
             Trust and load
           </Button>
         </footer>
@@ -175,6 +185,6 @@ function TrustList({ title, children }: { title: string; children: ReactNode }) 
 /** Any open card, by its kind: in the chat and in Needs you. */
 export function CardView({ card, answer }: { card: AnyCard; answer: (id: string, answer: CardAnswer) => void }) {
   if (card.kind === "approval") return <Approval card={card} onAnswer={(a) => answer(card.id, a)} />;
-  if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />;
+  if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
   return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
 }
