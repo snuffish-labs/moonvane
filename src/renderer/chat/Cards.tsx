@@ -13,7 +13,7 @@ export function Approval({ card, onAnswer }: { card: ApprovalCard; onAnswer: (an
       <pre className="kd-card-detail">{card.detail}</pre>
       {card.rule && (
         <p className="kd-card-note">
-          Always saves <code>{card.rule}</code> for this session only.
+          Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
         </p>
       )}
       {denying && (

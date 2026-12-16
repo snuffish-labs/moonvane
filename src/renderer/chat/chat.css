@@ -600,7 +600,7 @@
   line-height: var(--leading-sm);
   color: var(--fg-2);
 }
-.kd-card-note code {
+.kd-card-rule {
   font-family: var(--font-mono);
   color: var(--fg);
 }
