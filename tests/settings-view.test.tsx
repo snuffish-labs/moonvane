@@ -81,6 +81,7 @@ describe("the Settings window", () => {
       "Accounts",
       "Projects",
       "Keyboard",
+      "Visual Companion",
       "Advanced",
       "Klådler · About",
     ]);
@@ -251,6 +252,29 @@ describe("the Settings window", () => {
     expect(checked("Once")).toEqual([true]);
     fireEvent.click(screen.getByText("Until seen"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockBounce", "until-seen"));
+  });
+
+  it("sets the theme and options layout screens open in under Visual Companion, in vc's own store", async () => {
+    localStorage.clear();
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Visual Companion" }));
+    expect(screen.getByText("Saved as you change · kept by Visual Companion in this app")).toBeTruthy();
+    expect(checked("Like the app")).toEqual([true]);
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Columns" }));
+    await waitFor(() => expect(checked("Dark")).toEqual([true]));
+    expect(localStorage.getItem("vc.screenTheme")).toBe("dark");
+    expect(localStorage.getItem("vc.optionsLayout")).toBe("columns");
+    fireEvent.click(screen.getByRole("radio", { name: "Like the app" }));
+    await waitFor(() => expect(localStorage.getItem("vc.screenTheme")).toBeNull());
+    // vc keeps these; nothing goes to Klådler's settings.json.
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("finds Visual Companion's rows in the search", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "screen theme");
+    expect(screen.getByRole("heading", { name: "Visual Companion" })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Screen theme" })).toBeTruthy();
   });
 
   it("reveals the logs and copies diagnostics from Advanced, saying when the copy worked or why it failed", async () => {
