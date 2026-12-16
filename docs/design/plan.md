@@ -338,7 +338,8 @@ Post.
      review, yours, with build and policy status; the app-area contract is written here, for it.
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
-     - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
+     - ✓ **R3b.** The inbox view (⇧⌘P), the sidebar's Pull requests entry and its count (waiting on you and updated
+       since your review), the picked pull request's reviewers and votes, and Open in Azure DevOps.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
