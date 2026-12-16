@@ -1,7 +1,7 @@
 // The open pull requests where you review or are the author, across organizations (plan M3, R2). Azure DevOps lists
 // pull requests per project, so this lists each organization's projects first.
 
-import type { Checks, Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import type { Checks, Policy, Pull, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
 
 const API = "api-version=7.1";
 const TIMEOUT_MS = 60_000;
@@ -44,6 +44,18 @@ const branch = (ref: unknown) => text(ref, "a branch").replace(/^refs\/heads\//,
 /** Azure DevOps' own id for the build policy type. */
 const BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241";
 
+/** A policy's name: a build policy's own name when it has one, else its type's, as Azure DevOps shows them. */
+function policyName(config: Json): string {
+  const settings = isObject(config.settings) ? config.settings : {};
+  const type = isObject(config.type) ? config.type : {};
+  if (typeof settings.displayName === "string" && settings.displayName !== "") return settings.displayName;
+  return typeof type.displayName === "string" ? type.displayName : "Policy";
+}
+
+/** Where a policy evaluation stands: approved passes, queued and running wait on a build, rejected and broken fail. */
+const policyState = (status: unknown): Policy["state"] =>
+  status === "approved" ? "passed" : status === "queued" || status === "running" ? "running" : "failed";
+
 /** A pull request's checks from its policy evaluations. */
 export function checksOf(evaluations: Json[]): Checks {
   const applying = evaluations
@@ -64,6 +76,11 @@ export function checksOf(evaluations: Json[]): Checks {
   return {
     build,
     policies: { passed: blocking.filter((e) => e.status === "approved").length, required: blocking.length },
+    list: applying.map((e) => ({
+      name: policyName(e.config),
+      state: policyState(e.status),
+      blocking: e.config.isBlocking === true,
+    })),
   };
 }
 

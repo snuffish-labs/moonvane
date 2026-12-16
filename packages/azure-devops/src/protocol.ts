@@ -16,12 +16,20 @@ export type Vote = 10 | 5 | 0 | -5 | -10;
 
 export type Reviewer = { id: string; name: string; vote: Vote; required: boolean };
 
+/** One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. */
+export type Policy = { name: string; state: "passed" | "failed" | "running"; blocking: boolean };
+
 /**
  * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build
- * policy), and how many blocking policies pass of those that apply. An error when Azure DevOps wouldn't say.
+ * policy), how many blocking policies pass of those that apply, and each of them. An error when Azure DevOps wouldn't
+ * say.
  */
 export type Checks =
-  | { build: "passed" | "failed" | "running" | "none"; policies: { passed: number; required: number } }
+  | {
+      build: "passed" | "failed" | "running" | "none";
+      policies: { passed: number; required: number };
+      list: Policy[];
+    }
   | { error: string };
 
 /** One open pull request where you review or are the author. */

@@ -418,7 +418,15 @@ const pullSample = (
     { id: "me", name: "Sam K", vote, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
-  checks: { build: "passed", policies: { passed: 1, required: 2 } },
+  checks: {
+    build: "passed",
+    policies: { passed: 1, required: 2 },
+    list: [
+      { name: "Build", state: "passed", blocking: true },
+      { name: "Work item linking", state: "passed", blocking: false },
+      { name: "Minimum number of reviewers", state: "failed", blocking: true },
+    ],
+  },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   group,
   firstRead: null,

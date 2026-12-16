@@ -57,16 +57,33 @@ function BuildTag({ checks }: { checks: InboxPull["checks"] }) {
   );
 }
 
-/** The preview's checks: the build, the blocking policies that pass, or why Azure DevOps wouldn't say. */
+/** A policy's mark in the preview's checklist, as on the board. */
+const POLICY_MARKS = { passed: "✓", running: "◌", failed: "○" } as const;
+
+/** The preview's policies: each one that applies and where it stands, or why Azure DevOps wouldn't say. */
 function Checks({ checks }: { checks: InboxPull["checks"] }) {
   if ("error" in checks) return <p className="kd-pulls-error">Couldn't read the checks: {checks.error}</p>;
-  const build = { passed: "Build passed", failed: "Build failed", running: "Build running", none: "No build policy" };
+  if (checks.list.length === 0) return <p className="kd-pulls-note">No branch policies apply.</p>;
   const { passed, required } = checks.policies;
   return (
-    <p className="kd-pulls-note">
-      {build[checks.build]}
-      {required > 0 && ` · ${passed} of ${required} required policies pass`}
-    </p>
+    <>
+      <ul className="kd-pulls-policies">
+        {checks.list.map((p, i) => (
+          // One evaluation per policy; two policies may share a name, so the order keeps them apart.
+          // biome-ignore lint/suspicious/noArrayIndexKey: the list is one sync's answer and is never reordered.
+          <li key={i} data-state={p.state}>
+            <span aria-hidden="true">{POLICY_MARKS[p.state]}</span>
+            {p.name}
+            {!p.blocking && <span className="kd-pulls-note"> · optional</span>}
+          </li>
+        ))}
+      </ul>
+      {required > 0 && (
+        <p className="kd-pulls-note">
+          {passed} of {required} required policies pass
+        </p>
+      )}
+    </>
   );
 }
 
