@@ -280,6 +280,16 @@ describe("the built app", () => {
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
     expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
     await expect.poll(() => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(false);
+    // Text size scales every window, the main one too, and stays for the relaunch below.
+    await settings.getByText("Large", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
+    expect(
+      new Set(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().map((w) => w.webContents.getZoomFactor()),
+        ),
+      ),
+    ).toEqual(new Set([1.15]));
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
@@ -423,6 +433,10 @@ describe("the built app, launched again", () => {
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
     );
     expect(queue).toEqual([]);
+    // A window made at launch takes the saved text size.
+    expect(
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()),
+    ).toBe(1.15);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {

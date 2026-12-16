@@ -86,7 +86,7 @@ describe("the Settings window", () => {
     expect(onAbout).toHaveBeenCalledOnce();
   });
 
-  it("shows the theme in Appearance and saves a pick as it is made", async () => {
+  it("shows the theme and text size in Appearance and saves a pick as it is made", async () => {
     const onChange = view();
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();
     expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
@@ -94,6 +94,9 @@ describe("the Settings window", () => {
     );
     fireEvent.click(screen.getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
+    expect(checked("Default")).toEqual([true]);
+    fireEvent.click(screen.getByText("Large"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {

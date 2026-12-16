@@ -79,6 +79,7 @@ import {
   type Settings,
   themeSource,
   writeSettings,
+  zoomFactor,
 } from "./settings.js";
 import {
   devOpsSyncPath,
@@ -376,6 +377,7 @@ function createWindow(url: string): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      zoomFactor: zoomFactor(settings.textSize),
       // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
       // the moment it is shown again.
       backgroundThrottling: false,
@@ -521,6 +523,7 @@ function createPanel(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      zoomFactor: zoomFactor(settings.textSize),
     },
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -994,6 +997,7 @@ function openSettings(find?: string): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      zoomFactor: zoomFactor(settings.textSize),
     },
   });
   w.once("ready-to-show", () => w.show());
@@ -1034,7 +1038,7 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-/** Writes Klådler's settings with `change`, and applies the theme and ⌥⌘J. Call it in `inTurn`. */
+/** Writes Klådler's settings with `change`, and applies the theme, text size and ⌥⌘J. Call it in `inTurn`. */
 async function saveSettings(change: Partial<Settings>): Promise<void> {
   const next = { ...settings, ...change };
   // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
@@ -1047,6 +1051,9 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
   if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? needsYou.waiting.length : 0);
   if (change.statusRing !== undefined) applyStatusRing();
+  if (change.textSize !== undefined) {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+  }
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
 }
 

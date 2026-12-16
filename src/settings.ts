@@ -7,12 +7,17 @@ import { SWITCHES, type Switch } from "./switches.js";
 export const THEMES = ["system", "mocha", "latte"] as const;
 export type Theme = (typeof THEMES)[number];
 
+export const TEXT_SIZES = ["small", "default", "large"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
 export type Settings = {
   /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
   theme: Theme;
+  /** Scales every window, its chat, panes and vc's screens with it (Settings › Appearance). */
+  textSize: TextSize;
   /**
    * Folders whose project settings the user trusted for good, by the fingerprint of those settings then (core's
    * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
@@ -26,6 +31,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  textSize: "default",
   trustedFolders: {},
   systemJump: true,
   notifications: true,
@@ -49,6 +55,7 @@ export async function readSettings(file: string): Promise<Settings> {
   const read = data as Record<string, unknown>;
   const {
     theme = DEFAULT_SETTINGS.theme,
+    textSize = DEFAULT_SETTINGS.textSize,
     trustedFolders = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     archivedSessions = [],
@@ -62,6 +69,7 @@ export async function readSettings(file: string): Promise<Settings> {
   return {
     ...switches,
     theme: themeOf(theme),
+    textSize: textSizeOf(textSize),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     usageWarning: usageWarningOf(usageWarning),
     archivedSessions: archivedOf(archivedSessions, file),
@@ -87,6 +95,7 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
  */
 export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
   if (key === "theme") return { theme: themeOf(value) };
+  if (key === "textSize") return { textSize: textSizeOf(value) };
   // The window's rows pick strings; the file keeps a boolean.
   const on = SWITCHES.find((s) => s === key);
   if (on) {
@@ -110,6 +119,11 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
   return theme === "mocha" ? "dark" : theme === "latte" ? "light" : "system";
 }
 
+/** The zoom factor Electron's `webContents.setZoomFactor` takes for a text size. */
+export function zoomFactor(size: TextSize): number {
+  return size === "small" ? 0.9 : size === "large" ? 1.15 : 1;
+}
+
 function trustedFoldersOf(value: unknown, file: string): Record<string, string> {
   const ok =
     typeof value === "object" &&
@@ -130,6 +144,12 @@ function archivedOf(value: unknown, file: string): string[] {
 function themeOf(value: unknown): Theme {
   const known = THEMES.find((t) => t === value);
   if (!known) throw new Error(`The theme must be one of ${THEMES.join(", ")}`);
+  return known;
+}
+
+function textSizeOf(value: unknown): TextSize {
+  const known = TEXT_SIZES.find((t) => t === value);
+  if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
   return known;
 }
 
