@@ -18,7 +18,7 @@ describe("SessionRow", () => {
         age="2m"
         path="~/src/kladler"
         selected
-        index={1}
+        kbd="⌘1"
         onSelect={onSelect}
       />,
     );
