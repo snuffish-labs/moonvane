@@ -193,11 +193,16 @@ export function NeedsYou(props: NeedsYouProps) {
         if (newest !== undefined) undo(newest);
       },
     };
-    // ↵ opens the session of a screen; on a card, Enter stays the focused button's.
-    const screen = current?.card.kind === "screen" ? current : undefined;
-    if (screen) keys.Enter = () => onShowSession(screen.sessionId);
+    // ↵ opens the open card's session; on a button, a field or an option, Enter stays theirs.
+    if (current) keys.Enter = () => onShowSession(current.sessionId);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
+      if (
+        e.key === "Enter" &&
+        e.target instanceof Element &&
+        e.target.closest("button, input, textarea, select, a, label")
+      )
+        return;
       // A held key would undo one answer after another, or run through the cards.
       if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       e.preventDefault();
@@ -212,7 +217,7 @@ export function NeedsYou(props: NeedsYouProps) {
         <h1 id="kd-needs-title" className="kd-needs-title">
           Needs you
         </h1>
-        <span className="kd-needs-order">oldest first</span>
+        <span className="kd-needs-order">least sure first, then oldest</span>
       </header>
       <p className="kd-needs-said" aria-live="polite">
         {said}
@@ -260,9 +265,28 @@ export function NeedsYou(props: NeedsYouProps) {
             {item.card.kind === "screen" ? (
               <ScreenView screen={item.card} onOpen={() => onShowSession(item.sessionId)} />
             ) : (
-              <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
+              <CardView
+                card={item.card}
+                keys={!covered}
+                answer={(_, a) => answer(item, a)}
+                onSkip={shown.length > 1 ? skip : undefined}
+                onOpen={() => onShowSession(item.sessionId)}
+              />
             )}
-            {shown.length > 1 && (
+            {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}
+            {item.card.kind !== "screen" && item.card.kind !== "question" && (
+              <div className="kd-needs-actions">
+                <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
+                  Open
+                </Button>
+                {shown.length > 1 && (
+                  <Button variant="secondary" kbd="S" onClick={skip}>
+                    Skip
+                  </Button>
+                )}
+              </div>
+            )}
+            {item.card.kind === "screen" && shown.length > 1 && (
               <div className="kd-needs-actions">
                 <Button variant="secondary" kbd="S" onClick={skip}>
                   Skip

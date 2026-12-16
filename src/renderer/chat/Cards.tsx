@@ -19,8 +19,11 @@ export function Question(props: {
   onAnswer: (answer: QuestionAnswer) => void;
   /** Needs you's keys (1–9, ⇧R, ⌘↵ from anywhere in the window). */
   keys?: boolean;
+  /** Needs you's Skip and Open, in the answer row. */
+  onSkip?: (() => void) | undefined;
+  onOpen?: (() => void) | undefined;
 }) {
-  const { card, onAnswer, keys = false } = props;
+  const { card, onAnswer, keys = false, onSkip, onOpen } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -44,6 +47,8 @@ export function Question(props: {
       other
       keys={keys}
       onAnswer={answer}
+      {...(onSkip ? { onSkip } : {})}
+      {...(onOpen ? { onOpen } : {})}
     />
   );
 }
@@ -210,10 +215,21 @@ export function CardView(props: {
   onReview?: () => void;
   /** Needs you's: a question takes 1–9, ⇧R and ⌘↵ from anywhere in the window. */
   keys?: boolean;
+  /** Needs you's: a question's answer row also holds Skip and Open. */
+  onSkip?: (() => void) | undefined;
+  onOpen?: (() => void) | undefined;
 }) {
   const { card, answer } = props;
   if (card.kind === "approval")
     return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
-  return <Question card={card} keys={props.keys ?? false} onAnswer={(a) => answer(card.id, a)} />;
+  return (
+    <Question
+      card={card}
+      keys={props.keys ?? false}
+      onSkip={props.onSkip}
+      onOpen={props.onOpen}
+      onAnswer={(a) => answer(card.id, a)}
+    />
+  );
 }
