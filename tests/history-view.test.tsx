@@ -3,7 +3,7 @@ import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge } from "../src/ipc.js";
-import { HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
+import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
   cleanup();
@@ -142,5 +142,23 @@ describe("History", () => {
     fireEvent.mouseEnter(screen.getByRole("button", { name: /Fix the Safari export button/ }));
     expect(pane().textContent).toContain("Started with");
     expect(history.preview).toHaveBeenCalledTimes(2);
+  });
+
+  it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
+    const writeText = vi.fn(async (_: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<HistoryView history={fakeHistory()} mac now={NOW} onReopened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to CLI" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Copied. Paste it in a terminal to go on there."),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      `cd '/Users/snuffish/Projects/kladler' && claude --resume ${sessions[0]?.sessionId}`,
+    );
+    const odd = { ...(sessions[1] as StoredSession), cwd: "/tmp/it's $HOME" };
+    expect(cliCommand(odd)).toBe(`cd '/tmp/it'\\''s $HOME' && claude --resume ${odd.sessionId}`);
+    writeText.mockRejectedValueOnce(new Error("Not allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to CLI" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Couldn't copy the command: Not allowed"));
   });
 });
