@@ -7,8 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 
 afterEach(cleanup);
+
+const VIM = vimOf(DEFAULT_SETTINGS);
 
 const idle: SessionState = {
   connected: true,
@@ -68,6 +71,7 @@ function win(
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      vim={VIM}
       {...over}
     >
       <p>stage</p>
@@ -319,6 +323,7 @@ describe("the window's normal mode", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
       >
         {view}
       </Window>
@@ -496,6 +501,7 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
         {...props}
         {...over}
       >
@@ -696,6 +702,7 @@ describe("hints", () => {
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
       >
         {view}
       </Window>,
@@ -823,6 +830,7 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        vim={VIM}
         {...props}
       >
         {view}
@@ -916,6 +924,82 @@ describe("the command line", () => {
     typeLine("theme");
     key("Enter");
     expect(props.onTheme).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Settings › Vim in the window", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const withVim = (vim: Partial<typeof VIM>) =>
+    win(
+      true,
+      [entry("a", "kladler"), entry("b", "dotfiles")],
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      {
+        vim: { ...VIM, ...vim },
+      },
+    );
+  const press = (key: string, at: Element = document.activeElement ?? document.body) => fireEvent.keyDown(at, { key });
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".kd-sidebar-entry, .kd-session")];
+  const chip = () => screen.queryByTitle(/Keyboard mode/);
+  const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
+
+  it("with Vim keys off, Space, f, :, j and G do nothing, the arrows still move, and the mode chip goes", () => {
+    withVim({ vimKeys: false });
+    const main = screen.getByRole("main");
+    for (const key of [" ", "f", ":"]) press(key, main);
+    expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox"), chip()]).toEqual([
+      null,
+      [],
+      null,
+      null,
+    ]);
+    const [first, second] = rows();
+    act(() => first?.focus());
+    press("j");
+    press("G");
+    expect(document.activeElement).toBe(first);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("hides the mode chip on Hide while the keys still act", () => {
+    withVim({ modeChip: false });
+    press(" ", screen.getByRole("main"));
+    expect([chip(), screen.queryByRole("dialog", { name: "Space: what comes next" }) !== null]).toEqual([null, true]);
+  });
+
+  it("hands hint letters out from the home row, or from a with Alphabet", () => {
+    withVim({});
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 4)).toEqual(["a", "s", "d", "f"]);
+    cleanup();
+    withVim({ hintLetters: "alphabet" });
+    press("f", screen.getByRole("main"));
+    expect(labels().slice(0, 4)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("stops at a list's ends, or wraps past them with Wrap at the ends", () => {
+    withVim({});
+    act(() => rows()[0]?.focus());
+    press("k");
+    expect(document.activeElement).toBe(rows()[0]);
+    cleanup();
+    withVim({ listWrap: true });
+    act(() => rows()[0]?.focus());
+    press("k");
+    expect(document.activeElement).toBe(rows().at(-1));
+    press("ArrowDown");
+    expect(document.activeElement).toBe(rows()[0]);
   });
 });
 

@@ -2,6 +2,7 @@ import type { FileDiff } from "../../src/diff.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
 import type { SessionInfo } from "../../src/sessions.js";
+import { DEFAULT_SETTINGS, vimOf } from "../../src/settings.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -87,6 +88,10 @@ export function installBridge(data: BridgeData): void {
     },
     onWorkingSpinner: (fn) => {
       fn("twinkle");
+      return () => {};
+    },
+    onVimKeys: (fn) => {
+      fn(vimOf(DEFAULT_SETTINGS));
       return () => {};
     },
     settings: {

@@ -59,10 +59,11 @@ const opensLine = (e: KeyboardEvent) =>
 /**
  * : opens the line. It listens on the document as the key goes down, after the window's own capture listeners: a :
  * the Space leader or the hints took never gets here, and no listener in the page that stops the key can keep it from
- * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. Returns whether
- * the line is open, how to open it (Space :), and how to close it.
+ * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. With Settings › Vim's
+ * Vim keys off (`on` false), : opens nothing. Returns whether the line is open, how to open it (Space :), and how to
+ * close it.
  */
-export function useCommandLine(): [boolean, () => void, () => void] {
+export function useCommandLine(on: boolean): [boolean, () => void, () => void] {
   const [open, setOpen] = useState(false);
   const back = useRef<Element | null>(null);
   const show = useCallback(() => {
@@ -75,7 +76,7 @@ export function useCommandLine(): [boolean, () => void, () => void] {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!opensLine(e)) return;
+      if (!on || !opensLine(e)) return;
       e.preventDefault();
       show();
     };
@@ -87,7 +88,7 @@ export function useCommandLine(): [boolean, () => void, () => void] {
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keydown", onPassed);
     };
-  }, [show]);
+  }, [show, on]);
   return [open, show, close];
 }
 

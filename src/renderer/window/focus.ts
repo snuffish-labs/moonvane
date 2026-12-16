@@ -1,6 +1,7 @@
 // Where focus goes in the window's normal mode (plan M2 K1, decision 0016): into the view you pick, and back out of a
 // text field on Esc.
 import { type RefObject, useEffect, useState } from "react";
+import type { VimSettings } from "../../settings.js";
 import { typing } from "../keys.js";
 
 /** The element a view wants focus on when it is shown: its open card, first row or message box. */
@@ -96,10 +97,29 @@ function rowsOf(list: Element): HTMLElement[] {
   return [...rows].filter((r) => !(r instanceof HTMLButtonElement && r.disabled) && drawn(r));
 }
 
-/** Where a key moves in a list of `count` rows from row `at` (-1 when focus is not on a row yet); null for other keys. */
-function step(key: string, at: number, count: number, afterG: boolean): number | null {
-  if (key === "j" || key === "ArrowDown") return Math.min(at + 1, count - 1);
-  if (key === "k" || key === "ArrowUp") return Math.max(at - 1, 0);
+/** Which way a key moves in a list: the arrows always, j and k with the Vim keys on; 0 for any other key. */
+function direction(key: string, vimKeys: boolean): -1 | 0 | 1 {
+  if (key === "ArrowDown" || (vimKeys && key === "j")) return 1;
+  if (key === "ArrowUp" || (vimKeys && key === "k")) return -1;
+  return 0;
+}
+
+/** One row on from `at` (-1 when no row has focus yet), stopping at the ends or, with `wrap`, going round them. */
+function moveBy(by: -1 | 1, at: number, count: number, wrap: boolean): number {
+  const to = at + by;
+  if (to >= 0 && to < count) return to;
+  if (wrap && at !== -1) return to < 0 ? count - 1 : 0;
+  return to < 0 ? 0 : count - 1;
+}
+
+/**
+ * Where a key moves in a list of `count` rows from row `at` (-1 when focus is not on a row yet); null for other keys.
+ * With Settings › Vim's Vim keys off only the arrows move, and its Wrap at the ends goes round the ends.
+ */
+function step(key: string, at: number, count: number, afterG: boolean, vim: VimSettings): number | null {
+  const by = direction(key, vim.vimKeys);
+  if (by !== 0) return moveBy(by, at, count, vim.listWrap);
+  if (!vim.vimKeys) return null;
   if (key === "G") return count - 1;
   if (key === "g" && afterG) return 0;
   return null;
@@ -110,7 +130,7 @@ function step(key: string, at: number, count: number, afterG: boolean): number |
  * the view itself, with no row focused yet, they go to its first list. ↵ is the row's own: it presses the button.
  * `lastG` holds when a lone g was pressed, for gg.
  */
-function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
+function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }, vim: VimSettings): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !(e.target instanceof HTMLElement)) return false;
   const list = e.target.closest(LIST) ?? (e.target === main ? main.querySelector(LIST) : null);
   if (!list) return false;
@@ -118,7 +138,7 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
   const at = rows.indexOf(e.target);
   const afterG = e.key === "g" && e.timeStamp - lastG.at < GG_MS;
   lastG.at = e.key === "g" && !afterG ? e.timeStamp : 0;
-  const to = step(e.key, at, rows.length, afterG);
+  const to = step(e.key, at, rows.length, afterG, vim);
   if (to === null || rows.length === 0) return false;
   e.preventDefault();
   rows[to]?.focus();
@@ -126,8 +146,13 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
 }
 
 /** The window's normal-mode keys, before its ⌘ keys: Esc out of a field, then j/k, gg and G in a list. */
-export function normalKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
-  return leaveField(e, main) || listKey(e, main, lastG);
+export function normalKey(
+  e: KeyboardEvent,
+  main: HTMLElement | null,
+  lastG: { at: number },
+  vim: VimSettings,
+): boolean {
+  return leaveField(e, main) || listKey(e, main, lastG, vim);
 }
 
 /** The window's panes from left to right: the sidebar, then the session's chat and screen, else the view itself. */

@@ -102,6 +102,23 @@ const bridge: KladlerBridge = {
       ipcRenderer.off("look:spinner-changed", listener);
     };
   },
+  onVimKeys(fn, onError) {
+    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
+    let current = true;
+    const listener = (_e: unknown, vim: Parameters<typeof fn>[0]) => {
+      current = false;
+      fn(vim);
+    };
+    ipcRenderer.on("keys:vim-changed", listener);
+    ipcRenderer.invoke("keys:vim").then(
+      (vim: Parameters<typeof fn>[0]) => current && fn(vim),
+      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+    );
+    return () => {
+      current = false;
+      ipcRenderer.off("keys:vim-changed", listener);
+    };
+  },
   feedback: {
     onOpen(fn) {
       const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);
