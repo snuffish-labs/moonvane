@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { shortcutGroups } from "../src/renderer/keys.js";
+import { type ShortcutScope, shortcutGroups } from "../src/renderer/keys.js";
 import { ShortcutsSheet } from "../src/renderer/shortcuts/ShortcutsSheet.js";
 import "./setup-ui-sdk.js";
 
@@ -15,10 +15,12 @@ const session = [
   { group: "Pane", name: "Show or hide the Live pane", keys: "L" },
 ];
 
-function sheet(mac = true, onClose = vi.fn()) {
-  render(<ShortcutsSheet groups={shortcutGroups(mac, session)} onClose={onClose} />);
+function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere") {
+  render(<ShortcutsSheet groups={shortcutGroups(mac, session)} scope={scope} onClose={onClose} />);
   return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 }
+
+const tab = (name: string) => screen.getByRole("radio", { name });
 
 const rowsOf = (title: string) =>
   within(screen.getByRole("region", { name: title }))
@@ -26,40 +28,57 @@ const rowsOf = (title: string) =>
     .map((t) => `${t.textContent} ${t.nextElementSibling?.textContent}`);
 
 describe("the shortcuts sheet", () => {
-  it("lists the window's keys by where they work, with the session view's keys in their columns", () => {
+  it("shows one scope at a time, with a tab for each, the session view's keys in theirs", () => {
     sheet();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
       "Everywhere",
       "Needs you",
       "Session",
       "Screen and changes",
       "After Space",
     ]);
+    expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Everywhere"]);
     expect(rowsOf("Everywhere")).toContain("Start a session ⌘N");
-    expect(rowsOf("Session")).toContain("Focus the message box ⌘L");
-    expect(rowsOf("Session")).toContain("Back to CLI ⇧⌘E");
+    fireEvent.click(tab("Session"));
+    expect(rowsOf("Session")).toEqual(expect.arrayContaining(["Focus the message box ⌘L", "Back to CLI ⇧⌘E"]));
+    fireEvent.click(tab("Screen and changes"));
     expect(rowsOf("Screen and changes")).toEqual(
       expect.arrayContaining(["Show or hide the Live pane L", "Mark the file viewed V"]),
     );
+    fireEvent.click(tab("After Space"));
     expect(rowsOf("After Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
+  });
+
+  it("opens on the scope of the view behind it", () => {
+    sheet(true, vi.fn(), "Needs you");
+    expect(tab("Needs you").getAttribute("aria-checked")).toBe("true");
+    expect(rowsOf("Needs you")).toContain("Skip to the next card S");
+    expect(screen.queryByRole("region", { name: "Everywhere" })).toBeNull();
   });
 
   it("names Ctrl off a Mac", () => {
     sheet(false);
     expect(rowsOf("Everywhere")).toContain("Start a session CtrlN");
+    fireEvent.click(tab("Session"));
     expect(rowsOf("Session")).toContain("Show the Review tab, or the session Ctrl⇧R");
   });
 
-  it("finds a shortcut by its name or its keys, and says when none matches", () => {
+  it("finds a shortcut in every scope by its name or its keys, and says when none matches", () => {
     const dialog = sheet();
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
     fireEvent.change(find, { target: { value: "live" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Screen and changes");
+    expect(screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
     fireEvent.change(find, { target: { value: "⇧⌘N" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home: what should Claude work on?"]);
     fireEvent.change(find, { target: { value: "zebra" } });
     expect(screen.queryAllByRole("term")).toEqual([]);
     expect(dialog.textContent).toContain("No shortcut matches “zebra”.");
+    fireEvent.click(tab("Needs you"));
+    expect((find as HTMLInputElement).value).toBe("");
+    expect(rowsOf("Needs you")).toContain("Go to the filters /");
   });
 
   it("opens with the search focused, so typing finds", async () => {

@@ -1,7 +1,17 @@
-/* The ? sheet: the dialog (.kd-sheet in components.css) with a search and the keys in two columns of groups. */
-.kd-keys-find {
+/* The ? sheet: the dialog (.kd-sheet in components.css) with a search and scope tabs over one scrolling column. */
+.kd-keys-sheet {
+  /* As tall as a sheet gets, so switching scopes doesn't move the tabs. */
+  height: calc(100dvh - 2 * var(--space-8));
+}
+.kd-keys-top {
+  display: flex;
   flex: none;
-  align-self: stretch;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-keys-find {
   height: var(--control-md);
   padding: 0 var(--space-2);
   border: var(--rule) solid var(--line-control);
@@ -19,14 +29,21 @@
   outline-offset: var(--focus-offset);
 }
 .kd-keys {
-  flex: none;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3) var(--space-4);
-  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  overflow-y: scroll;
 }
-.kd-keys-group {
-  min-width: 0;
+/* A classic scrollbar, always drawn, so a long scope shows there is more below (macOS hides overlay ones). */
+.kd-keys::-webkit-scrollbar {
+  width: var(--space-2);
+}
+.kd-keys::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-1);
+  background: var(--line-control);
 }
 .kd-keys-title {
   margin: 0 0 var(--space-1);
@@ -41,7 +58,7 @@
 .kd-keys-row {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-1) 0;
   border-bottom: var(--rule) solid var(--line);
   font-size: var(--text-sm);
@@ -50,6 +67,9 @@
 .kd-keys-row dt {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-keys-row dd {
   flex: none;
@@ -61,4 +81,9 @@
   color: var(--fg-3);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
+}
+.kd-keys-foot {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--rule) solid var(--line);
 }

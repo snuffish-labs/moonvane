@@ -30,7 +30,7 @@ import { FeedbackView } from "./feedback/FeedbackView.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
-import { modKey, shortcutGroups } from "./keys.js";
+import { modKey, type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -270,19 +270,27 @@ function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   return s ? nameOf(s.info) : `Session ${id}`;
 }
 
+/** The `?` sheet's scope for the view behind it: its keys first. */
+function scopeOf(selected: string | null, session: string | null, reviewing: boolean): ShortcutScope {
+  if (selected === NEEDS_YOU) return "Needs you";
+  if (session === null) return "Everywhere";
+  return reviewing ? "Screen and changes" : "Session";
+}
+
 /** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
 type Overlay = "shortcuts" | "palette" | null;
 
 function Overlays(props: {
   open: Overlay;
+  scope: ShortcutScope;
   onClose: () => void;
   palette: Omit<PaletteContext, "records">;
   onError: (message: string) => void;
 }) {
-  const { open, onClose, palette, onError } = props;
+  const { open, scope, onClose, palette, onError } = props;
   // Read on each open, so a key rebound in the session view shows.
   if (open === "shortcuts")
-    return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={onClose} />;
+    return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} scope={scope} onClose={onClose} />;
   if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
   return null;
 }
@@ -607,6 +615,7 @@ function App({ views }: { views: SessionViews }) {
       <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
       <Overlays
         open={overlay}
+        scope={scopeOf(selected, session, reviewing)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         palette={{
