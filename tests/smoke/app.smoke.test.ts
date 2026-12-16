@@ -334,6 +334,18 @@ describe("the built app", () => {
     await settings.close();
   }, 30_000);
 
+  it("switches light or dark from the title bar, saved as Settings' theme", async () => {
+    const page = (await app.windows()).find((w) => w.url() === "app://kladler/");
+    if (!page) throw new Error("No main window");
+    const file = join(home, ".config", "kladler", "settings.json");
+    const flip = page.getByRole("button", { name: "Switch light or dark" });
+    await flip.click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "mocha"');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("dark");
+    await flip.click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
+  });
+
   it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
     const page = await app.firstWindow();
     const opened = app.waitForEvent("window");

@@ -35,7 +35,7 @@ describe("UsageMeters", () => {
     ];
     render(<UsageMeters sessions={sessions} now={NOW} spendByDay={noDays} warnAt={null} />);
     const trigger = screen.getByRole("button", { name: /^Usage and limits/ });
-    expect(trigger.textContent).toBe("Usage and limits:5h 42% wk — ");
+    expect(trigger.textContent).toBe("Usage and limits:5h limit 42%week —");
     fireEvent.click(trigger);
     expect(screen.getByRole("meter", { name: "5-hour limit used" }).getAttribute("aria-valuenow")).toBe("42");
     expect(screen.getByText("Resets in 2h 10m")).toBeTruthy();

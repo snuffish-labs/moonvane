@@ -9,8 +9,10 @@ export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
   cwd: string;
-  /** The name the user gave it (Rename, ⌘R); absent, the window names it after its folder. */
+  /** The name the user gave it (Rename, ⌘R); absent, the window names it after what it is about, or its folder. */
   title?: string;
+  /** What it is about, as Claude Code names its session (title, summary or first prompt); absent until it has one. */
+  task?: string;
   state: "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
@@ -149,6 +151,14 @@ export class Sessions {
     this.changed();
   }
 
+  /** Says what a session is about, as Claude Code's session for it is named now; a gone session is left be. */
+  describe(id: string, task: string): void {
+    const entry = this.entries.get(id);
+    if (!entry || entry.info.task === task) return;
+    entry.info = { ...entry.info, task };
+    this.changed();
+  }
+
   /**
    * Archive (⌘⌫): ends a session's process and takes it out of the list. Its conversation stays in Claude Code's
    * history, so History can reopen it. Resolves once it has left the list.
@@ -212,9 +222,16 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd, title } = entry.info;
+    const { id, cwd, title, task } = entry.info;
     entry.stopping = false;
-    entry.info = { id, cwd, state: "starting", startedAt: Date.now(), ...titled(title ?? null) };
+    entry.info = {
+      id,
+      cwd,
+      state: "starting",
+      startedAt: Date.now(),
+      ...titled(title ?? null),
+      ...(task === undefined ? {} : { task }),
+    };
     let child: SessionProcess;
     try {
       // Once it has a session of its own, a restart resumes that, not the one it started from.

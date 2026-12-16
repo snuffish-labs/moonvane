@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory, sessionTitle } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -70,11 +70,12 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { type ReviewScope, Reviews } from "./review.js";
-import { Sessions } from "./sessions.js";
+import { type SessionProcess, Sessions } from "./sessions.js";
 import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
+  otherTheme,
   readSettings,
   type Settings,
   themeSource,
@@ -168,6 +169,8 @@ const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
+/** The title bar's light or dark switch (src/ipc.ts's toggleTheme). */
+const THEME_TOGGLE = "theme:toggle";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -263,6 +266,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
+        describeFrom(all, id, child);
         child.on("message", (data) => {
           const msg = hostMsgOf(data);
           if (msg?.type === "turn") void reviews.turnStarted(id);
@@ -854,6 +858,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     }
     openSettings(find);
   });
+  handle(THEME_TOGGLE, () =>
+    inTurn(async () => {
+      await saveSettings({ theme: otherTheme(nativeTheme.shouldUseDarkColors) });
+      await pushSettings();
+    }),
+  );
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
@@ -1152,6 +1162,34 @@ function serveSettings(): void {
       await pushSettings();
     });
   });
+}
+
+/**
+ * Names session `id`'s sidebar row after what its Claude Code session is about: once the process says which session
+ * that is, and after each turn, whose spend comes as it ends, when Claude Code has written the prompt and may have
+ * named the session anew.
+ */
+function describeFrom(all: Sessions, id: string, child: SessionProcess): void {
+  let claude: string | null = null;
+  let asked = 0;
+  child.on("message", (data) => {
+    const msg = hostMsgOf(data);
+    if (msg?.type === "session") claude = msg.id;
+    if (!claude || (msg?.type !== "session" && msg?.type !== "spent")) return;
+    const n = ++asked;
+    // Two reads can overlap (the session's context and a turn's end): only the one asked last names the row.
+    describeSession(all, id, claude, () => n === asked);
+  });
+}
+
+/** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
+function describeSession(all: Sessions, id: string, claude: string, latest: () => boolean): void {
+  const cwd = all.list().find((s) => s.id === id)?.cwd;
+  if (!cwd) return;
+  sessionTitle(claude, cwd).then(
+    (task) => task && latest() && all.describe(id, task),
+    (err: unknown) => log.error(`reading what session ${id} is about`, err),
+  );
 }
 
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */

@@ -10,6 +10,7 @@ import {
   listHistory,
   recentFolders,
   searchHistory,
+  sessionTitle,
   toUIMessages,
 } from "../src/history.js";
 
@@ -60,6 +61,20 @@ describe("history.ts", () => {
     expect(out.map((s) => s.title)).toEqual(["New one", "Old one"]);
     expect(out[0]).toMatchObject({ cwd: "/b", gitBranch: "main" });
     expect(out[1]).toMatchObject({ gitBranch: null });
+  });
+
+  it("sessionTitle names a live session as History will, and has none before its transcript does", async () => {
+    const info = vi.fn(async (id: string) =>
+      id === ID
+        ? ({ sessionId: ID, customTitle: "", summary: "Fix sheet height", lastModified: 1 } as SDKSessionInfo)
+        : id === ID2
+          ? ({ sessionId: ID2, summary: "", lastModified: 1 } as SDKSessionInfo)
+          : undefined,
+    );
+    expect(await sessionTitle(ID, "/a", info)).toBe("Fix sheet height");
+    expect(await sessionTitle(ID2, "/a", info)).toBeNull();
+    expect(await sessionTitle("gone", "/a", info)).toBeNull();
+    expect(info).toHaveBeenCalledWith(ID, { dir: "/a" });
   });
 
   it("findInTranscript matches conversation text in any case, never tool output, harness text or subagent turns", () => {

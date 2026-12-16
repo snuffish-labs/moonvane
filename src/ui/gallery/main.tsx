@@ -308,7 +308,12 @@ function GalleryRename() {
         Rename…
       </Button>
       {open && (
-        <RenameSheet name="Fix the login" folder="shop" rename={async () => undefined} onClose={() => setOpen(false)} />
+        <RenameSheet
+          name="Fix the login"
+          unnamed="shop"
+          rename={async () => undefined}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );
@@ -466,6 +471,8 @@ function WindowSample() {
         pulls={pullsCount(inboxSample)}
         review={false}
         onReview={() => undefined}
+        onTheme={() => undefined}
+        onDropFolder={() => undefined}
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
@@ -474,7 +481,7 @@ function WindowSample() {
         onArchive={() => undefined}
         selected={selected}
         onSelect={setSelected}
-        footer={["Ready", "3 sessions"]}
+        notice={null}
         meters={
           <UsageMeters
             sessions={usageSample}
@@ -622,6 +629,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             ],
           }}
           current="claude-opus-5-5"
+          context={{ percent: 41 }}
           live
           change={() => undefined}
           onReset={() => undefined}
@@ -637,10 +645,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           waiting={[
             {
               sessionId: "2",
+              since: HOME_NOW - 2 * 60_000,
               card: { id: "pa", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
             },
             {
               sessionId: "1",
+              since: HOME_NOW - 2 * 60_000,
               card: { id: "pb", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
             },
           ]}
@@ -654,6 +664,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         queue={[
           {
             sessionId: "1",
+            since: HOME_NOW - 2 * 60_000,
             card: {
               id: "t",
               kind: "trust",
@@ -663,10 +674,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           },
           {
             sessionId: "2",
+            since: HOME_NOW - 2 * 60_000,
             card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
           },
           {
             sessionId: "2",
+            since: HOME_NOW - 2 * 60_000,
             card: {
               id: "q",
               kind: "question",
@@ -687,6 +700,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         sending={[
           {
             sessionId: "1",
+            since: HOME_NOW - 2 * 60_000,
             card: { id: "s", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
           },
         ]}
@@ -696,6 +710,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         answer={() => undefined}
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
+        now={HOME_NOW}
         filter={needsFilter}
         onFilter={setNeedsFilter}
       />

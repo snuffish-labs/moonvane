@@ -15,7 +15,7 @@ body,
     "title title"
     "banner banner"
     "side main"
-    "foot foot";
+    "side foot";
   height: 100%;
   background: var(--surface);
   color: var(--fg);
@@ -24,41 +24,126 @@ body,
 
 /* The window is moved by its title bar: the system's own bar is hidden (hiddenInset on macOS). */
 .kd-titlebar {
+  --titlebar-inset: var(--space-4);
   grid-area: title;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 0 var(--space-3) 0 var(--space-4);
+  padding: 0 var(--space-3) 0 var(--titlebar-inset);
   border-bottom: var(--rule) solid var(--line);
   -webkit-app-region: drag;
   user-select: none;
 }
 /* Room for the traffic lights, which macOS draws over the bar's left end. */
 .kd-titlebar[data-inset] {
-  padding-left: calc(var(--space-4) + var(--space-16));
+  --titlebar-inset: calc(var(--space-4) + var(--space-16));
 }
 .kd-titlebar button {
   -webkit-app-region: no-drag;
 }
-.kd-titlebar-tabs {
+/* As wide as the sidebar under it, so the breadcrumb starts over the selected view. */
+.kd-titlebar-name {
+  flex: none;
+  width: calc(var(--sidebar) - var(--titlebar-inset) - var(--space-3));
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+/* The breadcrumb and the end take what is left in equal parts, so the search sits in the middle. */
+.kd-crumb,
+.kd-titlebar-end {
   display: flex;
-  gap: var(--space-1);
-  min-inline-size: 0;
-  margin: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-crumb {
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  white-space: nowrap;
+}
+.kd-crumb-place {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+.kd-crumb-title,
+.kd-crumb-back {
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.kd-crumb-back {
   padding: 0;
   border: 0;
-  -webkit-app-region: no-drag;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
-.kd-titlebar-tabs [aria-pressed="true"] {
-  background: var(--surface-high);
-  color: var(--fg);
+.kd-crumb-back:hover {
+  text-decoration: underline;
+}
+.kd-titlebar-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--search);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg-3);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-titlebar-search > span {
+  flex: 1;
+}
+.kd-titlebar-search svg,
+.kd-titlebar-theme svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 .kd-titlebar-end {
-  margin-left: auto;
-  -webkit-app-region: no-drag;
+  justify-content: flex-end;
 }
-.kd-titlebar-name {
-  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+.kd-titlebar-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-sm);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--waiting-surface);
+  color: var(--waiting);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  cursor: pointer;
+}
+.kd-titlebar-theme {
+  display: grid;
+  place-items: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-titlebar-search:hover,
+.kd-titlebar-theme:hover {
+  background: var(--surface-high);
+}
+.kd-titlebar button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-sidebar {
@@ -120,9 +205,42 @@ body,
   flex-direction: column;
   overflow-y: auto;
 }
-/* History sits at the sidebar's foot, under the sessions. */
+/* SESSIONS while there are none: a dashed place to drop a folder. */
+.kd-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--space-3);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: center;
+}
+.kd-sidebar-empty[data-over] {
+  border-color: var(--focus);
+  background: var(--surface-raised);
+}
+.kd-sidebar-empty svg {
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: 1.4;
+}
+.kd-sidebar-empty-title {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* History sits at the sidebar's foot, under the sessions, and the usage under it. */
 .kd-sidebar-history {
   margin-top: var(--space-2);
+}
+.kd-sidebar-foot {
+  display: flex;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--rule) solid var(--line);
 }
 /* The row is as wide as the sidebar, less its border. */
 .kd-sidebar .kd-session {
@@ -139,12 +257,17 @@ body,
   grid-area: foot;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   padding: 0 var(--space-3);
   border-top: var(--rule) solid var(--line);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-window-status {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-window-stage,
 .kd-window-review {
@@ -156,7 +279,23 @@ body,
   .kd-window {
     grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
   }
-  .kd-sidebar-caps {
+  .kd-titlebar-name {
+    width: auto;
+  }
+  .kd-sidebar-caps,
+  .kd-sidebar-empty {
+    display: none;
+  }
+  /* On the rail the usage stacks its two figures, without their names. */
+  .kd-sidebar-foot {
+    padding: var(--space-2) var(--space-1);
+  }
+  .kd-sidebar-foot .kd-usage-trigger {
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+  }
+  .kd-sidebar-foot .kd-usage-name {
     display: none;
   }
   .kd-sidebar-entry {

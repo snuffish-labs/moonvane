@@ -1,4 +1,4 @@
-// Klådler's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, footer), Needs you
+// Klådler's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, status bar), Needs you
 // (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
 // chat slot (0d4c2c2).
 
@@ -61,9 +61,28 @@ function useNow(): number {
   return now;
 }
 
-/** The footer's word for the shown session: its process may be gone, which its row's Stopped also says. */
-function footerState(shown: SessionSnapshot | undefined): string {
-  if (!shown || shown.connected) return "Ready";
+/** The title bar's light or dark switch; main saves it as Settings' theme. */
+function switchTheme(notice: (message: string) => void): void {
+  bridge()
+    .toggleTheme()
+    .catch((err: unknown) => notice(`Couldn't switch light or dark: ${errorText(err)}`));
+}
+
+/** A folder dropped on the sidebar's "No sessions yet": a session starts there, and shows once it runs. */
+function startDropped(folder: File, started: (id: string) => void, notice: (message: string) => void): void {
+  const path = bridge().pathOf(folder);
+  if (!path) {
+    notice("That isn't a folder on this computer.");
+    return;
+  }
+  bridge()
+    .start(path)
+    .then(started, (err: unknown) => notice(`Couldn't start a session in ${path}: ${errorText(err)}`));
+}
+
+/** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
+function connection(shown: SessionSnapshot | undefined): string | null {
+  if (!shown || shown.connected) return null;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -152,8 +171,6 @@ function NewSession(props: {
   );
 }
 
-const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
-
 /** Sidebar entries that show a view of the window's own instead of a session. */
 const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
 
@@ -214,15 +231,15 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   if (!session) return null;
   return (
     <RenameSheet
-      name={nameOf(session)}
-      folder={folderName(session.cwd)}
+      name={session.title ?? ""}
+      unnamed={session.task ?? folderName(session.cwd)}
       rename={(title) => bridge().rename(session.id, title)}
       onClose={onClose}
     />
   );
 }
 
-/** Archive (⌘⌫): main ends the session and drops it from the list; the footer says where it went. */
+/** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it went. */
 function archive(session: SessionInfo, notice: (text: string) => void): void {
   bridge()
     .archive(session.id)
@@ -296,7 +313,7 @@ function App({ views }: { views: SessionViews }) {
   jump.current = next;
   useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
   const now = useNow();
-  // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
+  // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.
   const started = (id: string, firstMessage: string) => {
     setStarting(false);
@@ -329,7 +346,7 @@ function App({ views }: { views: SessionViews }) {
   // ⌘R and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => setRenaming(shown?.info ?? null);
   const onArchive = () => shown && archive(shown.info, setNotice);
-  // The session menu's changes; one the session can't take goes to the footer, and vc's own refusals to its toast.
+  // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
       views.configure(id, msg);
@@ -362,13 +379,15 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
+      onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
+      onTheme={() => switchTheme(setNotice)}
       onRename={onRename}
       onArchive={onArchive}
-      footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
+      notice={notice ?? connection(shown)}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       sessionMenu={
         shown?.settings && (
@@ -376,6 +395,7 @@ function App({ views }: { views: SessionViews }) {
             mac={mac}
             settings={shown.settings}
             current={shown.usage.model}
+            context={shown.usage.context}
             live={shown.info.state === "running" && shown.connected}
             change={(msg) => configure(shown.info.id, msg)}
             onReset={() => {
@@ -433,6 +453,7 @@ function App({ views }: { views: SessionViews }) {
           filter={filter}
           onFilter={setFilter}
           sessionName={sessionName}
+          now={now}
         />
       )}
       {session !== null && (reviewing || reviewOpened === session) && (

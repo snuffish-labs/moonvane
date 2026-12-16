@@ -43,9 +43,9 @@ export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 }
 
-/** A session's name: the one the user gave it, else its folder's. */
-export function nameOf(info: Pick<SessionInfo, "cwd" | "title">): string {
-  return info.title ?? folderName(info.cwd);
+/** A session's name: the one the user gave it, else what Claude Code says it is about, else its folder's. */
+export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task">): string {
+  return info.title ?? info.task ?? folderName(info.cwd);
 }
 
 /** A session's row from main's view of its process and, once it runs, its own state. */

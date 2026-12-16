@@ -26,6 +26,7 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
       mac
       settings={{ ...settings, ...over }}
       current="claude-opus-5-5"
+      context={null}
       live={live}
       change={change}
       onReset={vi.fn()}
@@ -39,15 +40,16 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
 }
 
 describe("the session menu", () => {
-  it("names the model, effort and mode in effect", () => {
-    expect(menuLabel(settings, null)).toBe("Opus 5.5 · Ask");
-    expect(menuLabel({ ...settings, model: "sonnet", effort: "low", mode: "plan" }, null)).toBe(
-      "Sonnet 5.5 · low · Plan",
+  it("names the model, effort and context in effect, and the mode only when it isn't Ask", () => {
+    expect(menuLabel(settings, null, null)).toBe("Opus 5.5");
+    expect(menuLabel({ ...settings, effort: "high" }, null, { percent: 41.4 })).toBe("Opus 5.5 · high · ctx 41%");
+    expect(menuLabel({ ...settings, model: "sonnet", effort: "low", mode: "plan" }, null, { percent: 7 })).toBe(
+      "Sonnet 5.5 · low · Plan · ctx 7%",
     );
   });
 
   it("says when the mode is the user's own default, which the session doesn't report", () => {
-    expect(menuLabel({ ...settings, mode: null }, null)).toBe("Opus 5.5 · Your default mode");
+    expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5 · Your default mode");
     menu(true, { mode: null });
     const modes = screen.getByRole("radiogroup", { name: "Mode" });
     expect(within(modes).queryByRole("radio", { checked: true })).toBeNull();
@@ -99,6 +101,7 @@ describe("the session menu", () => {
       mac: true,
       settings,
       current: null,
+      context: null,
       change: vi.fn(),
       onReset,
       onCompact,
@@ -120,6 +123,7 @@ describe("the session menu", () => {
     const props = {
       settings,
       current: null,
+      context: null,
       change: vi.fn(),
       onReset: vi.fn(),
       onCompact: vi.fn(),
@@ -162,7 +166,7 @@ describe("the Rename sheet", () => {
   it("starts from the session's name and closes once main has the new one", async () => {
     const rename = vi.fn(async () => undefined);
     const onClose = vi.fn();
-    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    render(<RenameSheet name="shop" unnamed="Fix sheet height" rename={rename} onClose={onClose} />);
     const box = screen.getByRole("textbox", { name: "Name" });
     expect(box).toHaveProperty("value", "shop");
     fireEvent.change(box, { target: { value: "Fix the login" } });
@@ -171,12 +175,19 @@ describe("the Rename sheet", () => {
     expect(rename).toHaveBeenCalledWith("Fix the login");
   });
 
+  it("starts empty for a session not renamed yet, offering the name it has without one", () => {
+    render(<RenameSheet name="" unnamed="Fix sheet height" rename={vi.fn()} onClose={vi.fn()} />);
+    const box = screen.getByRole("textbox", { name: "Name" });
+    expect([box.getAttribute("value"), box.getAttribute("placeholder")]).toEqual(["", "Fix sheet height"]);
+    expect(screen.getByText("Leave it empty to call it Fix sheet height again.")).toBeTruthy();
+  });
+
   it("stays open and says why when main can't rename it", async () => {
     const onClose = vi.fn();
     const rename = async () => {
       throw new Error("No session 3");
     };
-    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    render(<RenameSheet name="shop" unnamed="shop" rename={rename} onClose={onClose} />);
     fireEvent.submit(screen.getByRole("textbox", { name: "Name" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't rename the session: No session 3");
     expect(onClose).not.toHaveBeenCalled();

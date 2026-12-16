@@ -5,7 +5,7 @@ import electron = require("electron");
 
 import type { KladlerBridge } from "./ipc.js";
 
-const { ipcRenderer } = electron;
+const { ipcRenderer, webUtils } = electron;
 
 const bridge: KladlerBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
@@ -16,6 +16,7 @@ const bridge: KladlerBridge = {
     return () => ipcRenderer.off("sessions:changed", listener);
   },
   start: (cwd, mode) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null }),
+  pathOf: (file) => webUtils.getPathForFile(file),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
@@ -46,6 +47,7 @@ const bridge: KladlerBridge = {
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
+  toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     screens: () => ipcRenderer.invoke("history:screens"),

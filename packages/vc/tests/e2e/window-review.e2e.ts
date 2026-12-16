@@ -28,7 +28,8 @@ describe.skipIf(!canRun)("end to end: the window's Review tab", () => {
     expect(await focusInView(app)).toBe(false);
     // A mark on the review's element: it survives only if the element does.
     await page.evaluate(`document.querySelector(".kd-review").dataset.mark = "kept"`);
-    await page.getByRole("button", { name: "Session", exact: true }).click();
+    // The breadcrumb's session name goes back to the session.
+    await page.getByRole("navigation", { name: "Where you are" }).getByRole("button").click();
     await expect.poll(() => page.locator(".kd-window-stage > .kd-window-stage").isVisible()).toBe(true);
     expect(await page.locator(".kd-review").isVisible()).toBe(false);
     // The view turns its keys back on in its next render, so press until it has.

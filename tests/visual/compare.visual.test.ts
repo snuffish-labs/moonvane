@@ -152,6 +152,7 @@ const BOARDS: { board: string; key: string | null; open: (page: Page) => Promise
       waiting: [
         {
           sessionId: "1",
+          since: Date.now() - 2 * 60_000,
           card: {
             id: "q",
             kind: "question",
@@ -174,6 +175,7 @@ const BOARDS: { board: string; key: string | null; open: (page: Page) => Promise
         },
         {
           sessionId: "2",
+          since: Date.now() - 60_000,
           card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
         },
       ],
