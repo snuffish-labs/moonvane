@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -100,6 +100,19 @@ describe("snapshot", () => {
     const reviewed = await snapshot(cwd);
     writeFileSync(join(cwd, "c.txt"), "c\n");
     expect((await diffSince(cwd, reviewed)).map((f) => f.path)).toEqual(["c.txt"]);
+  });
+
+  it("sees a same-size edit made in the second the index was written", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    // Without ctime, only the index being as new as the file tells git to look again.
+    git(cwd, "config", "core.trustctime", "false");
+    const then = new Date(2026, 0, 1);
+    utimesSync(join(cwd, "a.txt"), then, then);
+    git(cwd, "update-index", "--refresh");
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    utimesSync(join(cwd, "a.txt"), then, then);
+    utimesSync(join(cwd, ".git", "index"), then, then);
+    expect((await diffSince(cwd, "HEAD")).map((f) => f.path)).toEqual(["a.txt"]);
   });
 
   it("leaves what the user staged as it was", async () => {

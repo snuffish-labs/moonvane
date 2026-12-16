@@ -1,4 +1,12 @@
-import type { ApprovalAnswer, ApprovalCard, QuestionAnswer, QuestionCard, TrustCard } from "@kladler/core/protocol";
+import type {
+  Card as AnyCard,
+  ApprovalAnswer,
+  ApprovalCard,
+  CardAnswer,
+  QuestionAnswer,
+  QuestionCard,
+  TrustCard,
+} from "@kladler/core/protocol";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
@@ -162,4 +170,11 @@ function TrustList({ title, children }: { title: string; children: ReactNode }) 
       <ul>{children}</ul>
     </section>
   );
+}
+
+/** Any open card, by its kind: in the chat and in Needs you. */
+export function CardView({ card, answer }: { card: AnyCard; answer: (id: string, answer: CardAnswer) => void }) {
+  if (card.kind === "approval") return <Approval card={card} onAnswer={(a) => answer(card.id, a)} />;
+  if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />;
+  return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
 }

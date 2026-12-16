@@ -73,6 +73,15 @@ body {
   gap: var(--space-4);
   max-width: var(--composer);
 }
+.gallery-window {
+  height: calc(var(--space-16) * 5);
+  border: var(--rule) solid var(--line-control);
+}
+.gallery-window-stage {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--fg-2);
+}
 
 .gallery-review {
   height: calc(var(--space-16) * 5);

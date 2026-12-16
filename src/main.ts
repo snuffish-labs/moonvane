@@ -202,6 +202,10 @@ function createWindow(url: string): BrowserWindow {
     height: 900,
     title: "Klådler",
     show: false,
+    // Klådler draws its own title bar (plan step 2b); on macOS the traffic lights sit inside its 40px bar.
+    ...(process.platform === "darwin"
+      ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
+      : {}),
     webPreferences: {
       preload: join(root, "dist", "preload.cjs"),
       contextIsolation: true,
@@ -394,7 +398,20 @@ function setMenu(): void {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      // The View menu without Reset Zoom: its ⌘0 (Ctrl0) opens Needs you, and a menu's key wins over the page's.
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
       { role: "windowMenu" },
       { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
     ]),

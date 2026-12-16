@@ -1,14 +1,7 @@
-import type { Card } from "@kladler/core/protocol";
 import type { ChatSlotProps } from "visual-companion/session-view";
-import { Approval, FolderTrust, Question } from "./Cards.js";
+import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
-
-function CardView({ card, answer }: Pick<ChatSlotProps, "answer"> & { card: Card }) {
-  if (card.kind === "approval") return <Approval card={card} onAnswer={(a) => answer(card.id, a)} />;
-  if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />;
-  return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
-}
 
 /**
  * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
