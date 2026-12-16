@@ -130,10 +130,14 @@ every test green. M1 builds on it.
         tests and the docs screenshots still talk to:
         - [x] **0d5c3a. The launcher.** `bin/vc`, `install.sh`, `--open`, `--dev` and its reloads, and the old
           `desktop/` shell (it ran `bin/vc`), with the launcher in Klådler's packaging.
-        - **0d5c3b. The page.** vc's `main.tsx`, `index.html` and app build, the app port's page, assets and `/ws`,
-          and the page's WebSocket fallback; vc's page tests and `docs:screenshots` talk to a fake session port,
-          and the e2e harness serves `dist/renderer` itself. Screen frames and Live keep their listeners.
-      - **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
+        - **0d5c3b. The page.** Three PRs, server first, so the page never loses its only way to a session:
+          - [x] **0d5c3b1. The app port.** The app port, its page, assets and `/ws` go, and the host runs only with
+            Klådler's port; the e2e harness and `docs:screenshots` serve `dist/renderer` themselves. Screen frames
+            and Live keep their listeners.
+          - [x] **0d5c3b2. The page's entry.** vc's `main.tsx`, `index.html` and app build, and the page's WebSocket
+            fallback; vc's page tests give the session a fake socket instead of stubbing `WebSocket`.
+          - [x] **0d5c3b3. vc's own chat.** The chat column and cards vc's view draws when Klådler passes no chat slot.
+      - [x] **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
 
 ## M1 · Daily driver
 
@@ -171,6 +175,9 @@ changed.
 
 - Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
 - Dock badge and one bounce.
+  ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
+  routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
+  view and the ⌘0/⌘J keys join it with step 2's window.
 
 ### 5. Starting a session
 
@@ -178,9 +185,14 @@ changed.
 
 ### 6. Reviewing Claude's changes
 
-- Review tab per session (⇧⌘R) on top of `git diff`: file list and a unified diff with syntax colours.
-- Line comments as drafts; Approve / Request changes sends them to the session as one message.
-- The in-chat approval card opens this view.
+- ✓ **6a. The diff.** `snapshot` and `diffSince` in the core: any point in a session as a git tree, untracked files
+  included and the user's index untouched, and the diff from it as files, hunks and numbered lines
+  ([decision 0009](../decisions/0009-diff-snapshots.md)).
+- **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager: main snapshots at session start,
+  each turn and each review, and the renderer asks for a scope over typed IPC. File list and a unified diff with
+  syntax colours.
+- **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
+  in-chat approval card opens this view.
 
 ### 7. Logs and crashes
 

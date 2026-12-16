@@ -1,19 +1,6 @@
 /** A line that opens or closes a fenced block: three or more backticks, then an optional language. */
 const FENCE = /^ {0,3}(`{3,})\s*([^`\s]*)[^`]*$/;
 
-/** True when the text ends inside a ``` block that is not closed yet, so Enter should add a line. */
-export function insideOpenFence(textBeforeCaret: string): boolean {
-  let open: number | null = null;
-  for (const line of textBeforeCaret.split("\n")) {
-    const m = FENCE.exec(line);
-    if (!m) continue;
-    const ticks = m[1]!.length;
-    if (open === null) open = ticks;
-    else if (ticks >= open && !m[2]) open = null;
-  }
-  return open !== null;
-}
-
 export type Segment = { kind: "text"; text: string } | { kind: "code"; lang: string | null; code: string };
 
 /**

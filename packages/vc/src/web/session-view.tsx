@@ -20,16 +20,15 @@ export function createSession(): Session {
 }
 
 /**
- * vc's session view (chat, cards and panes) rendered into `el`: vc's own page mounts it, and so does Klådler's
- * renderer (plan 0d4b), which imports it as `visual-companion/session-view` and passes the window's `session` and
- * its own chat column (`chat`, plan 0d4c2c2).
+ * vc's session view (cards and panes) rendered into `el` by Klådler's renderer (plan 0d4b), which imports it as
+ * `visual-companion/session-view` and passes the window's `session` and its own chat column (`chat`, plan 0d4c2c2).
  */
-export function mountSessionView(el: HTMLElement, session?: Session, chat?: ChatSlot): void {
+export function mountSessionView(el: HTMLElement, session: Session, chat: ChatSlot): void {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
   createRoot(el).render(
     <StrictMode>
-      <App {...(session ? { session } : {})} chat={chat} />
+      <App session={session} chat={chat} />
     </StrictMode>,
   );
 }

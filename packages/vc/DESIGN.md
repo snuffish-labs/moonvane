@@ -2,7 +2,7 @@
 
 vc's panes wear **Mocka**, Klådler's look: the [Catppuccin](https://catppuccin.com) palettes, **Mocha** when the system is dark and **Latte** when it is light, with mauve as the brand. Peach (Mocha) or amber (Latte) means *look here*, blue means *working*, green means *done*. The whole window is in one mode at a time; the pane is told apart from the chat by surface step, not by flipping light and dark.
 
-The role values are not defined here. They come from Klådler's tokens, [`src/ui/tokens.css`](../../src/ui/tokens.css) at the repository root, which `src/web/main.tsx` imports before `app.css`; Klådler's [`DESIGN.md`](../../DESIGN.md) is the full spec (every role in both modes, the AA adjustments, the contrast table). `app.css` adds only what vc alone uses (`--on-primary-disabled`, `--strip-frame-w`, `--finder-w`) and maps ui-sdk's `--ui-*` roles onto Mocka's. Replaced the Contact sheet look (dark chrome around a light table) on 2026-12-15, plan step 3a. Read this before you change the look of `src/web`.
+The role values are not defined here. They come from Klådler's tokens, [`src/ui/tokens.css`](../../src/ui/tokens.css) at the repository root, which `src/web/session-view.tsx` imports before `app.css`; Klådler's [`DESIGN.md`](../../DESIGN.md) is the full spec (every role in both modes, the AA adjustments, the contrast table). `app.css` adds only what vc alone uses (`--on-primary-disabled`, `--strip-frame-w`, `--finder-w`) and maps ui-sdk's `--ui-*` roles onto Mocka's. Replaced the Contact sheet look (dark chrome around a light table) on 2026-12-15, plan step 3a. Read this before you change the look of `src/web`.
 
 ## Rules
 
@@ -100,6 +100,5 @@ The desktop has no full-width bar. Agreed in Visual Companion as `redesign-app-s
 
 ## Checking a change
 
-- **Screenshot every visible change.** Shoot the affected part headless against `dist/web` (as `CLAUDE.md` says) at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.
-- **Compare against the mockup when one exists.** `scripts/chrome-fixture.ts` serves the build with demo data on its own ports, for a vc compare (vc refuses to compare its own app). The agreed mockups for this design are `chrome-desktop-v2.html` and `chrome-phone.html` under `~/.cache/agent-artifacts/visual-companion/.visual-companion/8d0ff607-9553-4239-882f-58b2c57d9cd6/content/`.
+- **Screenshot every visible change.** Shoot the affected part headless in Klådler's page, `dist/renderer` with a session bridged in (as `scripts/screenshots.ts` does) at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.
 - **Regenerate the docs images** with `npm run docs:screenshots` after a chrome change.

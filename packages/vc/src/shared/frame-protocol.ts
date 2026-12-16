@@ -171,9 +171,6 @@ export function screenOrigin(url: string, base = typeof location === "undefined"
   return new URL(url, base).origin;
 }
 
-// Question previews live in the core, so Klådler's question card frames them the same way.
-export { PREVIEW_SANDBOX, previewDoc } from "@kladler/core/protocol";
-
 // ---- The Live pane: the user's own app, framed through the live port with the live runtime added.
 // The app's scripts share the page with that runtime, so they could post these too; the pane accepts
 // them only from the live frame's window and the live origin, and checks every field (`liveMessage`).

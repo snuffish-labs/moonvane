@@ -1,6 +1,6 @@
 # Skills
 
-vc loads its own plugin, `vc`, into every session it starts, so these commands exist only in vc. Type `/vc:` in the composer to see them. If the plugin does not load, vc prints a warning in the terminal it was started from, and the `/vc:` commands are missing.
+vc loads its own plugin, `vc`, into every session it starts, so these commands exist only in vc. Type `/vc:` in the composer to see them. If the plugin does not load, vc writes a warning to Klådler's vc log, and the `/vc:` commands are missing.
 
 | Command | Use it for | Ends with | Edits project files |
 | --- | --- | --- | --- |

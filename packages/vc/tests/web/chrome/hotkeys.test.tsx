@@ -3,9 +3,9 @@ import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
-import { Session } from "../../../src/web/state/session";
 import { useKeyLabel } from "../../../src/web/chrome/Hotkeys";
 import "../setup-ui-sdk";
+import { stubSocket, testSession, testChat } from "../session";
 
 const mac = detectPlatform() === "mac";
 /** Mod is Cmd on macOS and Ctrl elsewhere. */
@@ -25,7 +25,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("? opens the cheat sheet with every app shortcut, Escape closes it", () => {
-    render(<App session={new Session()} />);
+    render(<App session={testSession()} chat={testChat} />);
     pressQuestion();
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
     for (const name of ["Focus the message box", "Scroll the chat to the top", "Narrow the chat", "Back to CLI"]) {
@@ -46,7 +46,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("the Back to CLI dialog suspends the page's shortcuts while it is open", () => {
-    render(<App session={new Session()} />);
+    render(<App session={testSession()} chat={testChat} />);
     press("E", "KeyE", { ...mod, shiftKey: true });
     expect(screen.getByText("Stop here and continue in the terminal?")).toBeTruthy();
 
@@ -70,8 +70,8 @@ describe("keyboard shortcuts", () => {
       this.close = () => {};
       push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     });
-    vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
-    const { container } = render(<App />);
+    stubSocket(ws);
+    const { container } = render(<App session={testSession()} chat={testChat} />);
     const body = container.querySelector(".body")!;
     press("f", "KeyF");
     expect(body.classList.contains("max")).toBe(false);
@@ -90,7 +90,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Esc Esc leaves a text field; one Esc keeps it focused", () => {
-    const { container } = render(<App session={new Session()} />);
+    const { container } = render(<App session={testSession()} chat={testChat} />);
     const field = document.createElement("textarea");
     container.append(field);
     field.focus();
@@ -105,7 +105,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Escape while recording cancels the recording and the sheet stays open", () => {
-    render(<App session={new Session()} />);
+    render(<App session={testSession()} chat={testChat} />);
     pressQuestion();
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
     fireEvent.click(change);
@@ -119,7 +119,7 @@ describe("keyboard shortcuts", () => {
   });
 
   it("records a new binding, rejects one in use and saves the rebinding", () => {
-    render(<App session={new Session()} />);
+    render(<App session={testSession()} chat={testChat} />);
     pressQuestion();
     const change = screen.getByRole("button", { name: "Change shortcut for Back to CLI" });
 

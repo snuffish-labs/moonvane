@@ -1,0 +1,187 @@
+// What a session changed in its folder, read from git for the review view (plan step 6a). A point in time is a
+// tree id from `snapshot`, so every review scope (this turn, since my review, the whole session) is one
+// tree-to-tree diff, and untracked files count like any other ([decision 0009](../../../docs/decisions/0009-diff-snapshots.md)).
+
+import { execFile } from "node:child_process";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
+
+export type DiffLine = {
+  kind: "context" | "add" | "del";
+  text: string;
+  /** Line number on the old side; absent on an added line. */
+  old?: number;
+  /** Line number on the new side; absent on a removed line. */
+  new?: number;
+  /** git's "\ No newline at end of file" follows this line. */
+  noNewline?: true;
+};
+
+export type Hunk = {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  /** The text after the second `@@`: git's guess at the enclosing function. */
+  section: string;
+  lines: DiffLine[];
+};
+
+export type FileDiff = {
+  path: string;
+  /** The path before a rename. */
+  oldPath?: string;
+  status: "added" | "deleted" | "modified" | "renamed";
+  binary: boolean;
+  added: number;
+  removed: number;
+  hunks: Hunk[];
+};
+
+// Byte limit for one diff; git's output past it is an error, not a silent cut.
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
+function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      ["-C", cwd, "-c", "core.quotePath=false", ...args],
+      { encoding: "utf8", maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
+      (err, out, stderr) => {
+        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+        else resolve(out);
+      },
+    );
+  });
+}
+
+/**
+ * The folder as it is now, untracked files included and ignored ones left out, as a git tree id. Uses a copy of
+ * the index, so what the user has staged is untouched; the new blobs land in the repository's object store.
+ */
+export async function snapshot(cwd: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "kladler-snapshot-"));
+  try {
+    const index = join(dir, "index");
+    const real = (await git(cwd, ["rev-parse", "--git-path", "index"])).trim();
+    // A repository with nothing staged yet has no index file; git then starts from an empty one.
+    await copyFile(isAbsolute(real) ? real : join(cwd, real), index).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== "ENOENT") throw err;
+    });
+    const env = { GIT_INDEX_FILE: index };
+    await git(cwd, ["add", "--all", "--", "."], env);
+    return (await git(cwd, ["write-tree"], env)).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** What changed from `base` (a commit, or a tree from `snapshot`) to the folder as it is now. */
+export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> {
+  if (base.startsWith("-")) throw new Error(`Not a git revision: ${base}`);
+  const now = await snapshot(cwd);
+  return parseDiff(await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--find-renames", base, now, "--"]));
+}
+
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+
+// Every line inside a hunk starts with " ", "+", "-" or "\\", so a line starting "diff --git " or "@@" is always a
+// header, whatever the file's own text looks like.
+function parseDiff(text: string): FileDiff[] {
+  const sections: string[][] = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("diff --git ")) sections.push([line]);
+    else sections.at(-1)?.push(line);
+  }
+  return sections.map(parseFile);
+}
+
+function parseFile([header = "", ...rest]: string[]): FileDiff {
+  const file: FileDiff = {
+    path: headerPath(header.slice("diff --git ".length)),
+    status: "modified",
+    binary: false,
+    added: 0,
+    removed: 0,
+    hunks: [],
+  };
+  let hunk: Hunk | undefined;
+  const next = { old: 0, new: 0 };
+  for (const line of rest) {
+    const match = HUNK.exec(line);
+    if (match) {
+      hunk = startHunk(match);
+      file.hunks.push(hunk);
+      next.old = hunk.oldStart;
+      next.new = hunk.newStart;
+    } else if (hunk) addLine(file, hunk, line, next);
+    else readMeta(file, line);
+  }
+  return file;
+}
+
+function addLine(file: FileDiff, hunk: Hunk, line: string, next: { old: number; new: number }): void {
+  const text = line.slice(1);
+  if (line.startsWith("\\")) {
+    const last = hunk.lines.at(-1);
+    if (last) last.noNewline = true;
+  } else if (line.startsWith("+")) {
+    hunk.lines.push({ kind: "add", text, new: next.new++ });
+    file.added++;
+  } else if (line.startsWith("-")) {
+    hunk.lines.push({ kind: "del", text, old: next.old++ });
+    file.removed++;
+  } else if (line.startsWith(" ")) hunk.lines.push({ kind: "context", text, old: next.old++, new: next.new++ });
+}
+
+function startHunk([, oldStart, oldLines, newStart, newLines, section]: RegExpExecArray): Hunk {
+  return {
+    oldStart: Number(oldStart),
+    oldLines: oldLines === undefined ? 1 : Number(oldLines),
+    newStart: Number(newStart),
+    newLines: newLines === undefined ? 1 : Number(newLines),
+    section: section ?? "",
+    lines: [],
+  };
+}
+
+function readMeta(file: FileDiff, line: string): void {
+  if (line.startsWith("new file mode")) file.status = "added";
+  else if (line.startsWith("deleted file mode")) file.status = "deleted";
+  else if (line.startsWith("rename from ")) {
+    file.status = "renamed";
+    file.oldPath = unquote(line.slice("rename from ".length));
+  } else if (line.startsWith("rename to ")) file.path = unquote(line.slice("rename to ".length));
+  else if (line.startsWith("Binary files ")) file.binary = true;
+}
+
+// `a/<path> b/<path>`, quoted when the path has quotes or control characters. Only renames have two different
+// paths, and their `rename from` and `rename to` lines win, so taking the new side is enough here.
+function headerPath(rest: string): string {
+  if (rest.endsWith('"')) return unquote(rest.slice(rest.lastIndexOf(' "') + 1)).slice(2);
+  if (rest.startsWith('"')) return rest.slice(rest.indexOf('" ') + 2).slice(2);
+  return rest.slice((rest.length + 1) / 2 + 2);
+}
+
+const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+
+// git's C-style quoting; octal escapes are UTF-8 bytes, so the text is rebuilt as bytes.
+function unquote(path: string): string {
+  if (!path.startsWith('"')) return path;
+  const bytes: number[] = [];
+  const chars = Array.from(path.slice(1, -1));
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i] ?? "";
+    if (ch !== "\\") {
+      bytes.push(...Buffer.from(ch));
+      continue;
+    }
+    const next = chars[++i] ?? "";
+    if (/[0-7]/.test(next)) {
+      bytes.push(Number.parseInt(chars.slice(i, i + 3).join(""), 8));
+      i += 2;
+    } else bytes.push(ESCAPES[next] ?? next.charCodeAt(0));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}

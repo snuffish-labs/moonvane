@@ -8,6 +8,7 @@ import type { ScreenCard, ServerMsg } from "../../../src/shared/protocol";
 import { screenDraftKey } from "../../../src/web/state/screen-draft";
 import { settle } from "@ui-sdk/core/testing";
 import "../setup-ui-sdk";
+import { stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -77,14 +78,14 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
 describe("Inbox in the pane (D4)", () => {
   it("shows a count with two screens, lists them with the asker, and opens the one picked; its draft survives", async () => {
     const sock = fakeSocket();
-    const { container } = render(<App />);
+    const { container } = render(<App session={testSession()} chat={testChat} />);
     await tick();
     const a = card("a", Date.now() - 120_000);
     const b = card("b", Date.now(), { kind: "subagent", id: "t1", label: "Explore the header" });
@@ -111,7 +112,7 @@ describe("Inbox in the pane (D4)", () => {
 
   it("a new screen opens when the open one is untouched", async () => {
     const sock = fakeSocket();
-    const { container } = render(<App />);
+    const { container } = render(<App session={testSession()} chat={testChat} />);
     await tick();
     const a = card("a", 1);
     await sock.push(helloMsg([a]));

@@ -38,8 +38,8 @@ export const KLADLER_LIVE_HEADER = "x-kladler-live";
 /**
  * Who may use the live port. Host must name it (no DNS rebinding); a browser request from another
  * site (Origin not the live origin, or Sec-Fetch-Site cross-site) is refused, so no page can reach the
- * user's app through vc with the app's own Origin. The pane frames it from vc's app port: same-site. Klådler's page
- * (`app://`) is cross-site to it, so its frame load is let in by `kladlerKey` in KLADLER_LIVE_HEADER instead.
+ * user's app through vc with the app's own Origin. Klådler's page (`app://`) is cross-site to it, so its frame load
+ * is let in by `kladlerKey` in KLADLER_LIVE_HEADER.
  */
 export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: number, kladlerKey?: string): boolean {
   const host = headers.host;

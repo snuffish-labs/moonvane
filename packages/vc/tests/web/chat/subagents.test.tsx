@@ -5,6 +5,7 @@ import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";
 import type { SubagentInfo } from "../../../src/shared/protocol";
 import { initialState, reduce } from "../../../src/web/state/state";
+import { stubSocket, testSession, testChat } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -23,7 +24,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -40,7 +41,6 @@ const hello = (over: Record<string, unknown> = {}) => ({
   stopped: false,
   ...over,
 });
-const agui = (chunk: Record<string, unknown>) => ({ type: "agui", chunk: { timestamp: 1, ...chunk } });
 
 const agent = (over: Partial<SubagentInfo> = {}): SubagentInfo => ({
   id: "task1",
@@ -79,7 +79,7 @@ describe("subagents state", () => {
 describe("subagent indicator and viewer", () => {
   it("the bar shows running subagents and opens the viewer; Escape closes it", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ subagents: [agent()] }));
     await tick();
@@ -101,26 +101,9 @@ describe("subagent indicator and viewer", () => {
     expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
   });
 
-  it("the Agent tool line names the subagent and opens the viewer on it, with its result", async () => {
-    const s = fakeSocket();
-    render(<App />);
-    await tick();
-    await s.push(hello({ subagents: [agent({ status: "completed", endedAt: Date.now(), result: "Auth is in src/auth.ts" })] }));
-    await tick();
-    await s.push(agui({ type: "RUN_STARTED", runId: "r1", threadId: "t1" }));
-    await s.push(agui({ type: "TOOL_CALL_START", toolCallId: "call1", toolCallName: "Agent" }));
-    await s.push(agui({ type: "TOOL_CALL_END", toolCallId: "call1", toolCallName: "Agent", input: { description: "Find auth code", subagent_type: "Explore", prompt: "..." } }));
-    await tick();
-    const line = screen.getByRole("button", { name: /▸ Agent · Explore · Find auth code/ });
-    fireEvent.click(line);
-    const dialog = screen.getByRole("dialog", { name: "Subagents" });
-    expect(within(dialog).getByText("Auth is in src/auth.ts")).toBeTruthy();
-    expect(within(dialog).getAllByText(/^Done/)).toHaveLength(2);
-  });
-
   it("Stop in the bar and the viewer stops that subagent; pinned steps go with a note, and clear once it reached Claude", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello({ subagents: [agent({ droppedSteps: 2 })] }));
     await tick();

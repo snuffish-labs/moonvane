@@ -7,16 +7,14 @@ import { newSecret } from "../../src/server/http/auth.js";
 import { CompareBrowser, resolveChrome, type ShootFn } from "../../src/server/screens/browser.js";
 import { AppServer } from "../../src/server/http/http.js";
 import { Hub, type HubOptions } from "../../src/server/session/hub.js";
-import { connectTab, type TabPort } from "../../src/server/host-port.js";
 import { diffScreens } from "../../src/server/screens/screen-diff.js";
 import { cropDrawings } from "../../src/server/screens/drawings.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "../server/helpers.js";
+import { bridgeSession, PAGE, servePage } from "./page.js";
 
 export const ROOT = join(import.meta.dirname, "..", "..");
-/** Klådler's page (`npm run build` at the repository root), which shows vc's session view with Klådler's chat and cards. */
-const PAGE = join(ROOT, "..", "..", "dist", "renderer");
 const BUILT = existsSync(join(PAGE, "index.html")) && existsSync(join(ROOT, "dist", "runtime", "runtime.js"));
 
 /** The Chrome the end-to-end tests drive; null skips them locally. In CI a missing Chrome or build is an error. */
@@ -64,8 +62,9 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
     diffScreens: (before, after, width) => diffScreens({ shoot: shots.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) }, before, after, width),
     ...opts,
   });
-  server = new AppServer({ hub, screenCap: newSecret(), webDist: PAGE, runtimeDist: join(ROOT, "dist", "runtime") });
-  await server.listen(0);
+  const site = await servePage();
+  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(ROOT, "dist", "runtime"), pageOrigin: site.origin });
+  await server.listen();
   // The Live pane as main.ts wires it; the origin card is answered by `askOrigin` (allow by default).
   hub.live.configure({
     proxy: server.live,
@@ -78,7 +77,7 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
   // Klådler's sidebar takes 240px (plan 2b1), so the session view gets the 1440px the tests were written for.
   const page = await (await browser()).newPage({ viewport: { width: 1680, height: 900 } });
   await bridgeSession(page, hub);
-  await page.goto(server.url);
+  await page.goto(`${site.origin}/`);
   await page.waitForLoadState("networkidle");
   return {
     hub,
@@ -91,42 +90,9 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
       await shots.close();
       hub.stop();
       await server!.close();
+      await site.close();
     },
   };
-}
-
-/**
- * Klådler's preload in a plain browser: `kladler.connect()` hands the page a port whose other end is a tab of the Hub,
- * as main's session port does (`connectTab`), carried over a Playwright binding instead of Electron's IPC.
- */
-async function bridgeSession(page: Page, hub: Hub): Promise<void> {
-  // One tab per connect(): a reload connects again, and the earlier tab closes.
-  let current: { message: (text: string) => void; close: () => void } | null = null;
-  await page.exposeBinding("__kladlerToHub", (_source, text: string) => current?.message(text));
-  await page.exposeBinding("__kladlerConnect", () => {
-    current?.close();
-    let onMessage: (e: { data: unknown }) => void = () => {};
-    let onClose: () => void = () => {};
-    const tab: TabPort = {
-      // A message the Hub sends while the test closes the page has nowhere to go.
-      postMessage: (text) => void page.evaluate(`window.__kladlerPort?.postMessage(${JSON.stringify(text)})`).catch(() => {}),
-      on: ((event: "message" | "close", fn: never) => {
-        if (event === "message") onMessage = fn;
-        else onClose = fn;
-      }) as TabPort["on"],
-      start() {},
-    };
-    connectTab(hub, tab);
-    current = { message: (text) => onMessage({ data: text }), close: () => onClose() };
-  });
-  await page.addInitScript(`window.kladler = {
-    connect() {
-      const channel = new MessageChannel();
-      window.__kladlerPort = channel.port1;
-      channel.port1.onmessage = (e) => window.__kladlerToHub(e.data);
-      window.__kladlerConnect().then(() => window.postMessage({ type: "kladler:session-port", port: channel.port2 }, location.origin, [channel.port2]));
-    },
-  };`);
 }
 
 /** The live screen frame (the first iframe in the pane). */

@@ -85,6 +85,30 @@ describe("the built app", () => {
     expect(sockets).toEqual([]);
   });
 
+  it("gives the page the Needs you queue: the queue now first, ⌘J's next card, and an answer to a gone card", async () => {
+    const page = await app.firstWindow();
+    // A string script: tests typecheck without the DOM lib. A new session's first card asks whether to trust the folder.
+    const got = await page.evaluate(`new Promise((resolve) => {
+      const off = window.kladler.needsYou.onQueue(async (queue) => {
+        off();
+        const next = await window.kladler.needsYou.next();
+        const answered = await window.kladler.needsYou.answer("nowhere", { type: "answer", id: "gone", answer: { decision: "allow" } });
+        resolve({ queue, next, answered });
+      });
+    })`);
+    const { queue, next, answered } = got as {
+      queue: { sessionId: string; card: { id: string; kind: string } }[];
+      next: unknown;
+      answered: boolean;
+    };
+    expect(queue.map((w) => w.card.kind)).toEqual(["trust"]);
+    expect(next).toEqual({ sessionId: queue[0]?.sessionId, cardId: queue[0]?.card.id });
+    expect(answered).toBe(false);
+    await expect(page.evaluate(`window.kladler.needsYou.answer("s", { type: "nonsense" })`)).rejects.toThrow(
+      /can't read/,
+    );
+  });
+
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
     const seen: Record<string, string | undefined> = {};
     const server = createServer((req, res) => {
@@ -120,7 +144,9 @@ describe("the built app", () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
     expect(logs).toMatch(/\/\.config\/kladler\/logs$/);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
-    expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(" info Visual Companion: http://127.0.0.1:");
+    expect(readFileSync(join(logs, "vc.log"), "utf8")).toContain(
+      " info Visual Companion: screens on http://127.0.0.1:",
+    );
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()
         ?.items.find((item) => item.role === "help")

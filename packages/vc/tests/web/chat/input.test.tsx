@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../setup-ui-sdk";
@@ -7,6 +7,7 @@ import { App } from "../../../src/web/App";
 import { lastUserImages } from "../../../src/web/state/chat-connection";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { appendQuote, quoteBlock } from "../../../src/web/chat/Quote";
+import { chatProps, stubSocket, testChat, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -25,7 +26,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -56,7 +57,7 @@ describe("Markdown replies", () => {
 describe("usage meter", () => {
   it("shows context and the fullest plan limit, with details on click", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello);
     await s.push({
@@ -94,56 +95,52 @@ describe("quotes", () => {
   });
 });
 
-describe("pasted images", () => {
-  it("a pasted image shows as a thumbnail and goes out with the message", async () => {
+const png = () => new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+
+describe("attached images", () => {
+  it("an attached image waits in the column and goes out with the message", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push(hello);
     await tick();
-    const box = screen.getByLabelText("Message Claude");
-    const file = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
-    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "" } });
+    act(() => chatProps().attach([png()]));
     await tick(50);
-    expect(screen.getByAltText("Pasted image 1")).toBeTruthy();
-
-    fireEvent.change(box, { target: { value: "what is this" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    expect(chatProps().attachments).toHaveLength(1);
+    act(() => chatProps().send("what is this"));
     await tick();
-    const sent = s.sent.find((m) => m.type === "send")!;
-    expect(sent.text).toBe("what is this");
-    expect(sent.images).toEqual([{ mimeType: "image/png", data: "iVBORw==" }]);
-    expect(screen.queryByAltText("Pasted image 1")).toBeNull();
+    const sent = s.sent.find((m) => m.type === "send");
+    expect(sent?.text).toBe("what is this");
+    expect(sent?.images).toEqual([{ mimeType: "image/png", data: "iVBORw==" }]);
+    expect(chatProps().attachments).toEqual([]);
   });
 
-  it("Enter while a screen waits sends the pasted image with the screen and clears it", async () => {
+  it("Send while a screen waits sends the attached image with the screen and clears it", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();
-    const box = screen.getByLabelText("Message Claude");
-    const file = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
-    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "" } });
+    act(() => chatProps().attach([png()]));
     await tick(50);
-    fireEvent.change(box, { target: { value: "like this" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    act(() => chatProps().setDraft("like this"));
+    act(() => chatProps().send("like this"));
     // No frame answers the collect in jsdom, so the pane falls back after its 1.5 s wait.
     await vi.waitFor(() => expect(s.sent.find((m) => m.type === "screen-submit")).toBeTruthy(), { timeout: 3000 });
     expect(s.sent.find((m) => m.type === "screen-submit")).toMatchObject({ id: "s1", result: { message: "like this" }, images: [{ mimeType: "image/png", data: "iVBORw==" }] });
-    expect(screen.queryByAltText("Pasted image 1")).toBeNull();
+    await tick();
+    expect(chatProps().attachments).toEqual([]);
   });
 
   it("a second Send while the screen's picks are on their way sends nothing more", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} chat={testChat} />);
     await tick();
     await s.push({ ...hello, openScreens: [{ id: "s1", file: "a.html", url: "/cap/c/s1", index: 1, total: 1 }] });
     await tick();
-    const box = screen.getByLabelText("Message Claude");
-    fireEvent.change(box, { target: { value: "like this" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    fireEvent.keyDown(box, { key: "Enter" });
+    act(() => chatProps().setDraft("like this"));
+    act(() => chatProps().send("like this"));
+    act(() => chatProps().send("like this"));
     await vi.waitFor(() => expect(s.sent.find((m) => m.type === "screen-submit")).toBeTruthy(), { timeout: 3000 });
     await tick(50);
     expect(s.sent.filter((m) => m.type === "screen-submit")).toHaveLength(1);

@@ -13,6 +13,8 @@ import {
   app,
   BrowserWindow,
   dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   MessageChannelMain,
@@ -23,9 +25,10 @@ import {
   type UtilityProcess,
   utilityProcess,
 } from "electron";
-import { CardWatcher, hostMsgOf } from "./card-watcher.js";
+import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
+import { NeedsYou, type Waiting } from "./needs-you.js";
 import {
   onWindowClose,
   opensExternally,
@@ -66,6 +69,11 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
 const SESSION_CONNECT = "session:connect";
 const SESSION_PORT = "session:port";
+/** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
+const NEEDS_YOU_GET = "needs-you:get";
+const NEEDS_YOU_QUEUE = "needs-you:queue";
+const NEEDS_YOU_ANSWER = "needs-you:answer";
+const NEEDS_YOU_NEXT = "needs-you:next";
 
 /**
  * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
@@ -112,8 +120,9 @@ function startVc(host: string, cwd: string, extra: string[]): Promise<void> {
     env: { ...process.env, KLADLER_PAGE_ORIGIN: PAGE_ORIGIN, KLADLER_LIVE_KEY: liveKey },
   });
   vc = child;
-  // Before the first message: the session posts its open cards as soon as it listens.
-  watchCards(child);
+  // Before the first message: the session posts its open cards as soon as it listens. Until sessions have ids of
+  // their own (plan step 2), the one session is named by its folder.
+  needsYou.watch(cwd, child);
   child.once("spawn", () => log.info(`vc started in ${cwd} (pid ${child.pid})`));
   const vcLog = openLog(app.getPath("logs"), "vc", LOG_BYTES);
   if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => vcLog.info(line));
@@ -227,42 +236,77 @@ function clearNotices(): void {
   notices.clear();
 }
 
-function watchCards(child: UtilityProcess): void {
-  const w = new CardWatcher(
-    child,
-    {
-      opened(card) {
-        if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-          return;
-        // An unsigned dev build gets no notifications on macOS (UNErrorDomain error 1), so the Dock bounces too.
-        app.dock?.bounce("informational");
-        if (!Notification.isSupported()) return;
-        const notice = noticeFor(card);
-        const n = new Notification({
-          title: notice.title,
-          body: notice.body,
-          actions: notice.actions.map((text) => ({ type: "button" as const, text })),
-        });
-        n.on("failed", (_e, error) => log.error("notification failed", error));
-        n.on("click", () => showWindow());
-        n.on("action", (_e, index) => {
-          const open = w.card(card.id);
-          const msg = open ? answerFor(open, index) : null;
-          if (!msg || !w.answer(msg)) showWindow();
-        });
-        notices.set(card.id, n);
-        n.show();
-      },
-      closed(id) {
-        notices.get(id)?.close();
-        notices.delete(id);
-      },
-      count(n) {
-        app.setBadgeCount(n);
-      },
+/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
+function notify({ sessionId, card }: Waiting, first: boolean): void {
+  if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
+    return;
+  // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
+  // (UNErrorDomain error 1), so the bounce is what reaches the user there.
+  if (first) app.dock?.bounce("informational");
+  if (!Notification.isSupported()) return;
+  const notice = noticeFor(card);
+  const n = new Notification({
+    title: notice.title,
+    body: notice.body,
+    actions: notice.actions.map((text) => ({ type: "button" as const, text })),
+  });
+  n.on("failed", (_e, error) => log.error("notification failed", error));
+  n.on("click", () => showWindow());
+  n.on("action", (_e, index) => {
+    const open = needsYou.card(sessionId, card.id);
+    const msg = open ? answerFor(open, index) : null;
+    if (!msg || !needsYou.answer(sessionId, msg)) showWindow();
+  });
+  notices.set(card.id, n);
+  n.show();
+}
+
+const needsYou = new NeedsYou(
+  {
+    opened: notify,
+    closed({ card }) {
+      notices.get(card.id)?.close();
+      notices.delete(card.id);
     },
-    (data) => log.warn(`ignored a message from vc's session: ${JSON.stringify(data).slice(0, 200)}`),
+    changed(queue) {
+      app.setBadgeCount(queue.length);
+      win?.webContents.send(NEEDS_YOU_QUEUE, queue);
+    },
+  },
+  (sessionId, data) =>
+    log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+);
+
+/** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
+function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean {
+  const frame = e.senderFrame;
+  return (
+    win !== null &&
+    frame !== null &&
+    e.sender === win.webContents &&
+    frame === win.webContents.mainFrame &&
+    staysInWindow(frame.url, appUrl)
   );
+}
+
+/** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
+function serveNeedsYou(appUrl: string): void {
+  const refuse = (e: IpcMainInvokeEvent, what: string) => {
+    log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
+    throw new Error(`Klådler refused ${what}: it may come only from its window.`);
+  };
+  ipcMain.handle(NEEDS_YOU_GET, (e) => (fromPage(e, appUrl) ? needsYou.queue : refuse(e, "the Needs you queue")));
+  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    const answer = answerMsgOf(msg);
+    if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
+    return needsYou.answer(sessionId, answer);
+  });
+  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "the next card");
+    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
+    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
+  });
 }
 
 /**
@@ -271,10 +315,8 @@ function watchCards(child: UtilityProcess): void {
  */
 function connectSession(appUrl: string): void {
   ipcMain.on(SESSION_CONNECT, (e) => {
-    const frame = e.senderFrame;
-    const fromPage = win !== null && e.sender === win.webContents && frame === win.webContents.mainFrame;
-    if (!fromPage || !frame || !staysInWindow(frame.url, appUrl) || !vc) {
-      log.warn(`refused a session port to ${frame?.url ?? "a frame that is gone"}`);
+    if (!fromPage(e, appUrl) || !vc) {
+      log.warn(`refused a session port to ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
       e.sender.postMessage(SESSION_PORT, null);
       return;
@@ -319,6 +361,7 @@ app.whenReady().then(async () => {
     // The window loads the page from Klådler itself once the session takes its tabs.
     await startVc(host, projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), vcPassThrough(argv));
     connectSession(PAGE_URL);
+    serveNeedsYou(PAGE_URL);
     win = createWindow(PAGE_URL);
   } catch (err) {
     const id = log.error("starting vc", err);
