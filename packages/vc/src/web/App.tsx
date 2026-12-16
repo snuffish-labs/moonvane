@@ -537,7 +537,6 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
     { enabled: inApp && (maximized || (sheetOpen && screenView)), preventDefault: false },
   );
   useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: visible && !state.handover && !state.stopped });
-  useHotkey(hotkeys["app.shortcuts"], () => setShowShortcuts(true), { enabled: visible });
   useHotkey(
     hotkeys["field.leave"],
     () => {
@@ -554,13 +553,14 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
   const onFrameKey = (e: KeyboardEvent) => {
     if (!inApp || showShortcuts || confirming) return;
     if (e.key === "Escape") return void (maximized && setMaximized(false));
+    // ? is Klådler's shortcuts sheet, which listens on the page's window: hand it the key the frame passed up.
+    if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", shiftKey: e.shiftKey }));
     const views: [AppHotkey, () => void, boolean][] = [
       [hotkeys["layout.maximize"], () => setMaximized((m) => !m), !phone],
       [hotkeys["screen.back"], () => stepScreen(-1), state.screens.length > 0],
       [hotkeys["screen.forward"], () => stepScreen(1), state.screens.length > 0],
       [hotkeys["screen.back.arrow"], () => stepScreen(-1), state.screens.length > 0],
       [hotkeys["screen.forward.arrow"], () => stepScreen(1), state.screens.length > 0],
-      [hotkeys["app.shortcuts"], () => setShowShortcuts(true), true],
     ];
     // The pane's own keys: Live on and off, from the screen frame or the live frame alike; the inbox list.
     if (matchesKeyboardEvent(e, LIVE_KEY)) return setLiveOpen("toggle");

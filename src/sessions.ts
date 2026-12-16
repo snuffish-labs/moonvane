@@ -98,6 +98,17 @@ export class Sessions {
       .map((e) => ({ cwd: e.info.cwd, resume: e.resume, mode: e.mode }));
   }
 
+  /**
+   * History's Reopen: the session already going on with the Claude Code session `resume` (started again if it
+   * stopped), or a new one resuming it in `cwd`. Resolves with its id once it runs.
+   */
+  async reopen(cwd: string, resume: string): Promise<string> {
+    const entry = [...this.entries.values()].find((e) => e.resume === resume);
+    if (!entry) return this.start(cwd, null, resume);
+    if (entry.info.state === "stopped") await this.restart(entry.info.id);
+    return entry.info.id;
+  }
+
   /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
   stop(id: string): Promise<void> {
     const entry = this.entry(id);

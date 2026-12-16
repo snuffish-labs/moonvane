@@ -10,7 +10,7 @@ import { release } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { listHistory, recentFolders } from "@kladler/core";
+import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg } from "@kladler/core/protocol";
 import {
   app,
@@ -103,6 +103,10 @@ const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+/** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
+const HISTORY_LIST = "history:list";
+const HISTORY_SEARCH = "history:search";
+const HISTORY_REOPEN = "history:reopen";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -110,6 +114,10 @@ const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_ANSWER = "needs-you:answer";
 const NEEDS_YOU_NEXT = "needs-you:next";
+const NEEDS_YOU_HOLD = "needs-you:hold";
+const NEEDS_YOU_UNDO = "needs-you:undo";
+/** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
+const QUIT_FLUSH_MS = 3000;
 
 /**
  * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
@@ -375,9 +383,14 @@ const needsYou = new NeedsYou(
       notices.get(card.id)?.close();
       notices.delete(card.id);
     },
-    changed(queue) {
-      app.setBadgeCount(queue.length);
-      win?.webContents.send(NEEDS_YOU_QUEUE, queue);
+    changed(waiting, sending) {
+      app.setBadgeCount(waiting.length);
+      // An answered card's notice would offer a second, different answer while the first waits in the outbox.
+      for (const { card } of sending) {
+        notices.get(card.id)?.close();
+        notices.delete(card.id);
+      }
+      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
     },
   },
   (sessionId, data) =>
@@ -452,12 +465,28 @@ function serveNeedsYou(appUrl: string): void {
     log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
     throw new Error(`Klådler refused ${what}: it may come only from its window.`);
   };
-  ipcMain.handle(NEEDS_YOU_GET, (e) => (fromPage(e, appUrl) ? needsYou.queue : refuse(e, "the Needs you queue")));
-  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+  ipcMain.handle(NEEDS_YOU_GET, (e) =>
+    fromPage(e, appUrl) ? { waiting: needsYou.waiting, sending: needsYou.sending } : refuse(e, "the Needs you queue"),
+  );
+  const answerOf = (sessionId: unknown, msg: unknown) => {
     const answer = answerMsgOf(msg);
     if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
-    return needsYou.answer(sessionId, answer);
+    return { sessionId, answer };
+  };
+  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    const a = answerOf(sessionId, msg);
+    return needsYou.answer(a.sessionId, a.answer);
+  });
+  ipcMain.handle(NEEDS_YOU_HOLD, (e, sessionId: unknown, msg: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    const a = answerOf(sessionId, msg);
+    return needsYou.hold(a.sessionId, a.answer);
+  });
+  ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
+    if (!fromPage(e, appUrl)) return refuse(e, "an undo");
+    if (typeof cardId !== "string") throw new Error("Klådler got an undo it can't read.");
+    return needsYou.undo(cardId);
   });
   ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
     if (!fromPage(e, appUrl)) return refuse(e, "the next card");
@@ -506,11 +535,32 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(HISTORY_LIST, () => listHistory());
+  handle(HISTORY_SEARCH, (arg) => {
+    const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+      throw new Error("A history search is a query and the session ids to look in");
+    }
+    return searchHistory(query, ids);
+  });
+  handle(HISTORY_REOPEN, async (id) => {
+    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+    // The folder comes from Claude Code's own history, not from the page.
+    const stored = (await listHistory()).find((s) => s.sessionId === id);
+    if (!stored) throw new Error("That session is no longer in Claude Code's history");
+    return sessions.reopen(projectFolder(stored.cwd, app.getPath("home")), id);
+  });
 }
 
 let sessions: Sessions | null = null;
 
-app.on("before-quit", () => {
+app.on("before-quit", (e) => {
+  // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
+  if (needsYou.sending.length > 0) {
+    e.preventDefault();
+    void needsYou.flush(QUIT_FLUSH_MS).then(() => app.quit());
+    return;
+  }
   quitting = true;
   clearNotices();
   sessions?.stopAll();

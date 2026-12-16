@@ -113,7 +113,7 @@ describe("the rail strip and the chat drawer", () => {
     expect(document.querySelector(".latest-line")).toBeNull();
   });
 
-  it("the ⋯ menu holds Alerts, Export, History and the shortcuts, each with its key where it has one", async () => {
+  it("the ⋯ menu holds Alerts, Export, History and the shortcuts, with no key: ? is Klådler's own sheet", async () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} />);
     await tick();
@@ -125,7 +125,7 @@ describe("the rail strip and the chat drawer", () => {
     expect(menu.textContent).toContain("⇩ Export");
     expect(menu.textContent).toContain("☰ History");
     const shortcuts = screen.getByRole("button", { name: /Keyboard shortcuts/ });
-    expect(shortcuts.lastElementChild?.classList.contains("kbd")).toBe(true);
+    expect(shortcuts.querySelector(".kbd")).toBeNull();
   });
 
   it("hands the chat column vc's starter chips for an empty chat", async () => {

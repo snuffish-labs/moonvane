@@ -3,9 +3,12 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { modKey, opensShortcuts, windowKey } from "../keys.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
+/** The sidebar entry below the sessions, selected like one. */
+export const HISTORY = "history";
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -23,13 +26,15 @@ interface WindowProps {
   sessions: readonly SessionEntry[];
   /** How many cards wait in Needs you. */
   waiting: number;
-  /** A session's id, or NEEDS_YOU. */
+  /** A session's id, NEEDS_YOU or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
   onNext: () => void;
   /** ⌘N: the New session sheet. */
   onNew: () => void;
+  /** `?`: the shortcuts sheet. */
+  onShortcuts: () => void;
   /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
@@ -43,18 +48,13 @@ interface WindowProps {
   children: ReactNode;
 }
 
-/** The key pressed with ⌘ on a Mac, or Ctrl elsewhere, "⇧" first with Shift ("⇧r"); null for anything else. */
-function windowKey(e: KeyboardEvent, mac: boolean): string | null {
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
-}
-
-/** What a window key does: ⌘0 Needs you, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
+/** What a window key does: ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
 function keyAction(
   key: string,
   p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview">,
 ): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
+  if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
   const review = p.review;
@@ -76,6 +76,7 @@ export function Window(props: WindowProps) {
     onSelect,
     onNext,
     onNew,
+    onShortcuts,
     review,
     onReview,
     footer,
@@ -83,9 +84,12 @@ export function Window(props: WindowProps) {
     banner,
     children,
   } = props;
-  const mod = mac ? "⌘" : "Ctrl";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (opensShortcuts(e)) {
+        e.preventDefault();
+        return onShortcuts();
+      }
       const key = windowKey(e, mac);
       const act = key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, onNew, review, onReview });
       if (!act) return;
@@ -94,7 +98,7 @@ export function Window(props: WindowProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, review, onReview]);
+  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, review, onReview]);
 
   return (
     <div className="kd-window">
@@ -106,7 +110,7 @@ export function Window(props: WindowProps) {
             <Button variant="quiet" aria-pressed={!review} onClick={() => onReview(false)}>
               Session
             </Button>
-            <Button variant="quiet" aria-pressed={review} kbd={mac ? "⇧⌘R" : "Ctrl⇧R"} onClick={() => onReview(true)}>
+            <Button variant="quiet" aria-pressed={review} kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
               Review
             </Button>
           </fieldset>
@@ -123,7 +127,7 @@ export function Window(props: WindowProps) {
           <StatusRing state={waiting > 0 ? "waiting" : "idle"} size={14} />
           <span className="kd-sidebar-entry-name">Needs you</span>
           <span className="kd-sidebar-count">{waiting}</span>
-          <Kbd keys={`${mod}0`} />
+          <Kbd keys={modKey(mac, "0")} />
         </button>
         <button type="button" className="kd-sidebar-entry" onClick={onNew}>
           {/* The same 14px box as Needs you's ring, so the two names line up. */}
@@ -131,7 +135,7 @@ export function Window(props: WindowProps) {
             <path d="M7 2v10M2 7h10" />
           </svg>
           <span className="kd-sidebar-entry-name">New session</span>
-          <Kbd keys={`${mod}N`} />
+          <Kbd keys={modKey(mac, "N")} />
         </button>
         <h2 className="kd-sidebar-caps">Sessions</h2>
         <div className="kd-sidebar-list">
@@ -144,11 +148,25 @@ export function Window(props: WindowProps) {
               age={s.age}
               path={s.path}
               selected={s.id === selected}
-              {...(i < 9 ? { kbd: `${mod}${i + 1}` } : {})}
+              {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               onSelect={() => onSelect(s.id)}
             />
           ))}
         </div>
+        <button
+          type="button"
+          className="kd-sidebar-entry kd-sidebar-history"
+          aria-current={selected === HISTORY || undefined}
+          onClick={() => onSelect(HISTORY)}
+        >
+          {/* A clock in the same 14px box as Needs you's ring. */}
+          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+            <circle cx="7" cy="7" r="5.5" fill="none" />
+            <path d="M7 4v3l2 1.5" fill="none" />
+          </svg>
+          <span className="kd-sidebar-entry-name">History</span>
+          <Kbd keys={modKey(mac, "Y")} />
+        </button>
       </nav>
       <main className="kd-window-main">{children}</main>
       <footer className="kd-window-footer">

@@ -1,0 +1,95 @@
+// Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
+
+/** One row of the shortcuts sheet. */
+export interface Shortcut {
+  keys: string;
+  name: string;
+}
+
+/** A column of the shortcuts sheet: where its keys work. */
+export interface ShortcutGroup {
+  title: string;
+  rows: Shortcut[];
+}
+
+/** A session key from vc's view, as `sessionShortcuts()` gives it. */
+export interface SessionKey extends Shortcut {
+  group: string;
+}
+
+/** The key pressed with ⌘ on a Mac, or Ctrl elsewhere, "⇧" first with Shift ("⇧r"); null for anything else. */
+export function windowKey(e: KeyboardEvent, mac: boolean): string | null {
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
+}
+
+/** `?` with no ⌘, Ctrl or Alt, and not typed into a text field: single keys never act while typing. */
+export function opensShortcuts(e: KeyboardEvent): boolean {
+  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const t = e.target;
+  return !(t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+}
+
+/** The chip for a ⌘ (Ctrl) key: ⌘N and ⇧⌘R on a Mac, CtrlN and Ctrl⇧R elsewhere. */
+export function modKey(mac: boolean, key: string, shift = false): string {
+  if (mac) return `${shift ? "⇧" : ""}⌘${key}`;
+  return `Ctrl${shift ? "⇧" : ""}${key}`;
+}
+
+/** vc's groups by the sheet's column: the chat and layout keys act on the session, the screen and pane keys on screens. */
+const SESSION_GROUPS = ["Chat", "Layout", "App"];
+const SCREEN_GROUPS = ["Screen", "Pane"];
+
+/** Every key the window has, by where it works, with the session view's keys (vc's, as the user bound them). */
+export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): ShortcutGroup[] {
+  const of = (groups: string[]) =>
+    session.filter((k) => groups.includes(k.group)).map(({ keys, name }) => ({ keys, name }));
+  return [
+    {
+      title: "Everywhere",
+      rows: [
+        { keys: modKey(mac, "N"), name: "Start a session" },
+        { keys: modKey(mac, "0"), name: "Show Needs you" },
+        { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
+        { keys: modKey(mac, "Y"), name: "Show History" },
+        { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
+        { keys: modKey(mac, ","), name: "Open Settings" },
+        { keys: "?", name: "Show keyboard shortcuts" },
+      ],
+    },
+    {
+      title: "Needs you",
+      rows: [
+        { keys: modKey(mac, "↵"), name: "Answer the open card: allow, trust and load, or send" },
+        { keys: "↵", name: "Deny, from the note" },
+      ],
+    },
+    {
+      title: "Session",
+      rows: [
+        { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
+        { keys: "↵", name: "Send the message" },
+        { keys: "↑ ↓", name: "Step through messages you sent" },
+        ...of(SESSION_GROUPS),
+      ],
+    },
+    {
+      title: "Screen and changes",
+      rows: [
+        ...of(SCREEN_GROUPS),
+        { keys: "V", name: "Mark the file viewed" },
+        { keys: modKey(mac, "↵"), name: "Approve the changes" },
+        { keys: modKey(mac, "↵", true), name: "Request changes" },
+      ],
+    },
+  ];
+}
+
+/** The groups with only the rows whose name or keys hold `query` (any case); a group left empty goes. */
+export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...groups];
+  return groups
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => `${r.name} ${r.keys}`.toLowerCase().includes(q)) }))
+    .filter((g) => g.rows.length > 0);
+}

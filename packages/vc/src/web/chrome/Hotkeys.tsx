@@ -11,6 +11,7 @@ import {
   type Hotkey,
   type PlatformHotkeys,
   type RecorderRejection,
+  formatForDisplay,
   resolvePlatformHotkey,
 } from "@tanstack/react-hotkeys";
 import { useState, type ReactNode } from "react";
@@ -41,7 +42,7 @@ export const appHotkeys = defineAppHotkeys({
   // preventDefault off: a prevented first Escape no longer closes ui-sdk popups (the composer's / menu).
   "field.leave": { hotkey: ["Escape", "Escape"], meta: { name: "Leave the text field (unfocus it)", group: "App" }, options: { timeout: DOUBLE_ESC_MS, preventDefault: false } },
   "app.back": { hotkey: "Mod+Shift+E", meta: { name: "Back to CLI", group: "App" } },
-  "app.shortcuts": { hotkey: "?", meta: { name: "Show keyboard shortcuts", group: "App" } },});
+});
 
 declare module "@tanstack/react-hotkeys" {
   interface Register {
@@ -95,16 +96,42 @@ const KEY_SYMBOLS: Record<string, string> = { Shift: "⇧" };
  * The platform label for a hotkey, packed tight as the key chips show it: Ctrl⇧E and Alt← on
  * Windows and Linux, ⇧⌘E on macOS, and sequence steps apart (G G).
  */
+function keyLabel(hotkey: Hotkey | PlatformHotkeys<Hotkey>, format: typeof formatForDisplay): string {
+  // A binding can differ per platform; show the one for this platform.
+  const binding = resolvePlatformHotkey(hotkey);
+  if (!binding) return "";
+  const parts = format(binding, { parts: true }) as string[] | string[][];
+  const chord = (keys: string[]) => keys.map((k) => KEY_SYMBOLS[k] ?? k).join("");
+  return parts.length > 0 && Array.isArray(parts[0]) ? (parts as string[][]).map(chord).join(" ") : chord(parts as string[]);
+}
+
+/** `keyLabel` with the provider's display options. */
 export function useKeyLabel(): (hotkey: Hotkey | PlatformHotkeys<Hotkey>) => string {
   const format = useFormatForDisplay();
-  return (hotkey) => {
-    // A binding can differ per platform; show the one for this platform.
-    const binding = resolvePlatformHotkey(hotkey);
-    if (!binding) return "";
-    const parts = format(binding, { parts: true }) as string[] | string[][];
-    const chord = (keys: string[]) => keys.map((k) => KEY_SYMBOLS[k] ?? k).join("");
-    return parts.length > 0 && Array.isArray(parts[0]) ? (parts as string[][]).map(chord).join(" ") : chord(parts as string[]);
-  };
+  return (hotkey) => keyLabel(hotkey, format);
+}
+
+/** One row of Klådler's shortcuts sheet: a session key, as the user bound it. */
+export interface SessionShortcut {
+  group: string;
+  name: string;
+  keys: string;
+}
+
+/**
+ * The session's keys for Klådler's `?` sheet (plan M2 S4), read outside React: the app hotkeys with the user's
+ * rebindings (an unassigned one is left out), then the pane's fixed keys under "Pane".
+ */
+export function sessionShortcuts(): SessionShortcut[] {
+  const custom: CustomHotkeys<typeof appHotkeys> = loadCustom();
+  const ids = Object.keys(appHotkeys) as (keyof typeof appHotkeys)[];
+  const rows = ids.flatMap((id) => {
+    const bound = id in custom ? custom[id] : appHotkeys[id].hotkey;
+    const meta: { name?: string; group?: string } | undefined = appHotkeys[id].meta;
+    const row = { group: meta?.group ?? "Other", name: meta?.name ?? id, keys: bound ? keyLabel(bound, formatForDisplay) : "" };
+    return bound ? [row] : [];
+  });
+  return [...rows, ...PANE_KEYS.map(({ key, name }) => ({ group: "Pane", name, keys: keyLabel(key, formatForDisplay) }))];
 }
 
 /**

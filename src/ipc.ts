@@ -1,7 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import type { AnswerMsg, PermissionMode, RecentFolder, SessionMatch, StoredSession } from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
@@ -12,10 +12,17 @@ import type { DaySpend } from "./spend.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
-  /** Calls `fn` with the queue now, then after each change, until the returned function is called. */
-  onQueue(fn: (queue: Waiting[]) => void): () => void;
-  /** Answers a card in its session; false when the card is gone (answered elsewhere first). */
+  /**
+   * Calls `fn` now, then after each change, until the returned function is called: the cards still waiting, and the
+   * answered ones in the outbox.
+   */
+  onQueue(fn: (waiting: Waiting[], sending: Waiting[]) => void): () => void;
+  /** Answers a card in its session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /** Puts an answer in main's outbox, to leave after OUTBOX_MS; false when the card no longer waits. */
+  hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /** Takes an answer back out of the outbox; false when it has left already. */
+  undo(cardId: string): Promise<boolean>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
 };
@@ -30,6 +37,17 @@ export type ReviewBridge = {
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+};
+
+/** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
+export type HistoryBridge = {
+  /** Every project's sessions, newest first. */
+  list(): Promise<StoredSession[]>;
+  /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
+  search(query: string, ids: string[]): Promise<SessionMatch[]>;
+  /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
+   * with that session's id once it runs. */
+  reopen(sessionId: string): Promise<string>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
@@ -68,6 +86,7 @@ export type KladlerBridge = {
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
   needsYou: NeedsYouBridge;
+  history: HistoryBridge;
   review: ReviewBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;

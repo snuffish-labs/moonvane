@@ -5,6 +5,7 @@
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { sessionShortcuts } from "visual-companion/session-view";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
@@ -18,15 +19,19 @@ import "./usage/usage.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
-import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { shortcutGroups } from "./keys.js";
+import { type Filter, fits, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
+import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
-import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
+import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
@@ -63,10 +68,12 @@ function useUsageWarning(onError: (message: string) => void): number | null {
   return warnAt;
 }
 
-/** Every session's open cards, as main's Needs you queue has them. */
-function useQueue(): readonly Waiting[] {
-  const [queue, setQueue] = useState<readonly Waiting[]>([]);
-  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
+type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
+
+/** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
+function useQueue(): Queue {
+  const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [] });
+  useEffect(() => bridge().needsYou.onQueue((waiting, sending) => setQueue({ waiting, sending })), []);
   return queue;
 }
 
@@ -126,14 +133,23 @@ function NewSession(props: {
   );
 }
 
+const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
+
+/** Sidebar entries that show a view of the window's own instead of a session. */
+const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY;
+
+/** What the sidebar shows as selected: what the user picked while it is there, else the first session. */
+function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id: string) => void] {
+  const [picked, setPicked] = useState<string | null>(null);
+  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
+  return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
+}
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
-  const [picked, setPicked] = useState<string | null>(null);
-  // What the user picked while it is there; else the first session.
-  const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
-  const selected = there ? picked : (sessions[0]?.info.id ?? null);
+  const [selected, setPicked] = useSelected(sessions);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
   // The session whose chat asked for its Review tab on This turn, until that view has switched.
@@ -146,27 +162,42 @@ function App({ views }: { views: SessionViews }) {
         setReviewing(true);
         setAskTurn(id);
       }),
-    [views],
+    [views, setPicked],
   );
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
   const warnAt = useUsageWarning(setNotice);
-  const session = selected === NEEDS_YOU ? null : selected;
+  const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
-  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
-  const showing = selected === NEEDS_YOU ? shownCard(queue, openCard)?.card.id : undefined;
-  const next = useCallback(() => {
-    void bridge()
-      .needsYou.next(showing)
-      .then((to) => {
-        if (!to) return;
-        setOpenCard(to.cardId);
-        setPicked(NEEDS_YOU);
-      });
-  }, [showing]);
+  const sessionName = (id: string) => {
+    const s = sessions.find((x) => x.info.id === id);
+    return s ? folderName(s.info.cwd) : `Session ${id}`;
+  };
+  const outbox = useOutbox(
+    {
+      hold: (item, a: CardAnswer) =>
+        bridge().needsYou.hold(item.sessionId, { type: "answer", id: item.card.id, answer: a }),
+      undo: (cardId) => bridge().needsYou.undo(cardId),
+    },
+    sessionName,
+    setNotice,
+  );
+  const [filter, setFilter] = useState<Filter>("all");
+  // A card the filter hides opens under All, rather than another card opening in its place.
+  const reveal = (card: Waiting["card"]) => {
+    if (!fits(card, filter)) setFilter("all");
+    setOpenCard(card.id);
+  };
+  const next = () => {
+    const to = nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
+    if (!to) return;
+    reveal(to.card);
+    setPicked(NEEDS_YOU);
+  };
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -202,7 +233,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       sessions={entries}
-      waiting={queue.length}
+      waiting={queue.waiting.length}
       selected={selected}
       onSelect={setPicked}
       onNext={next}
@@ -210,9 +241,10 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
+      onShortcuts={() => setShortcuts(true)}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
-      footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       meters={
         <UsageMeters
@@ -223,18 +255,23 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
+      {selected === HISTORY && <HistoryView history={bridge().history} now={now} onReopened={setPicked} />}
       {selected === NEEDS_YOU && (
         <NeedsYou
-          queue={queue}
+          queue={queue.waiting}
+          sending={queue.sending}
+          said={outbox.said}
           open={openCard}
           onOpen={setOpenCard}
-          answer={(item, a: CardAnswer) =>
-            bridge().needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer: a })
-          }
-          sessionName={(id) => {
-            const s = sessions.find((x) => x.info.id === id);
-            return s ? nameOf(s.info) : `Session ${id}`;
+          answer={outbox.put}
+          undo={(id) => {
+            const item = queue.sending.find((w) => w.card.id === id);
+            void outbox.undo(id).then((back) => back && item && reveal(item.card));
           }}
+          covered={starting || shortcuts}
+          filter={filter}
+          onFilter={setFilter}
+          sessionName={sessionName}
         />
       )}
       {session !== null && (reviewing || reviewOpened === session) && (
@@ -254,6 +291,10 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === null && <HomeView covered={starting} now={now} onStarted={started} onError={setNotice} />}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
+      {/* Read on each open, so a key rebound in the session view shows. */}
+      {shortcuts && (
+        <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={() => setShortcuts(false)} />
+      )}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>

@@ -242,6 +242,12 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 - **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
+  - ✓ **H1.** History (⌘Y, at the sidebar's foot): Claude Code's past sessions in every project, searched by title,
+    folder and transcript, and Reopen (in the window's session already going on with it, else a new one resuming
+    it in its folder).
+  - **P1.** The palette (⌘K): Needs you, sessions, the window's commands and every Settings row.
+  - **H2.** History, the rest: preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
+    This project), Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
@@ -257,7 +263,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **S3a.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
     folder's settings ([decision 0011](../decisions/0011-remembered-trust.md)).
   - ✓ **S3b.** Permissions › Trusted folders: the remembered folders, with Forget.
-  - **S4.** The `?` shortcuts sheet.
+  - ✓ **S4.** The `?` shortcuts sheet: the window's keys and the session view's (as the user bound them), by
+    where they work, with search. Rebinding stays in vc's own sheet (the session's ⌨) until Settings › Keyboard.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
@@ -271,6 +278,14 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     turns amber, as it does when the plan warns.
   - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
+  - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;
+    closing the window sends what is waiting.
+  - **N2. Filters and keys.**
+    - ✓ **N2a.** Chips All, Questions, Approvals (trust prompts count as approvals) with counts; J/K open the next
+      and previous card, S skips round. The Screens chip comes when screens join the queue.
+    - **N2b.** 1–9 picks an option in the open card, ↵ opens a folded row, ⇧R accepts the recommended option, /
+      focuses the filters.
+  - **N3. From anywhere.** ⌥⌘J (system-wide) to the next waiting card; the menu-bar status ring with its answer panel.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).
