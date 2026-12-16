@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
 import type { PullThread, ThreadStatus } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
@@ -9,9 +10,13 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { FileDiffView, isChanged, isViewed, type Spot, STATUS, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { PostSheet } from "./PostSheet.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
+
+/** ⌘↵ (Ctrl+Enter off the Mac) opens Post. */
+const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -111,6 +116,7 @@ export function PullReview({
   diff,
   lines,
   threads,
+  post,
   onBack,
 }: {
   pull: InboxPull;
@@ -123,6 +129,8 @@ export function PullReview({
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
+  /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
+  post: (pull: Ref, comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -136,6 +144,7 @@ export function PullReview({
   const [drafts, setDraftsNow] = useState<PullDraft[]>([]);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
+  const [posting, setPosting] = useState(false);
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
@@ -192,6 +201,11 @@ export function PullReview({
 
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const onKeyDown = (e: KeyboardEvent) => {
+    if (isPostKey(e)) {
+      e.preventDefault();
+      setPosting(true);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -323,13 +337,67 @@ export function PullReview({
           </section>
         </div>
       )}
-      {drafts.length > 0 && (
-        <footer className="kd-review-foot">
+      <PostFoot
+        pull={pull}
+        drafts={drafts}
+        posting={posting}
+        setPosting={setPosting}
+        post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
+        setDrafts={setDrafts}
+        refocus={refocus}
+      />
+    </section>
+  );
+}
+
+/** The review's foot: how many drafts you have, and Post… with its sheet while open. */
+function PostFoot({
+  pull,
+  drafts,
+  posting,
+  setPosting,
+  post,
+  setDrafts,
+  refocus,
+}: {
+  pull: InboxPull;
+  drafts: PullDraft[];
+  posting: boolean;
+  setPosting: (open: boolean) => void;
+  post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
+  setDrafts: (next: PullDraft[]) => void;
+  refocus: () => void;
+}) {
+  // Post sends the drafts written on this push; ones from an earlier push may point at other code now.
+  const current = drafts.filter((d) => d.head === pull.head);
+  return (
+    <>
+      <footer className="kd-review-foot kd-pull-foot">
+        {drafts.length > 0 && (
           <span className="kd-review-drafts">
             {drafts.length === 1 ? "1 draft comment" : `${drafts.length} draft comments`} · only you see them
           </span>
-        </footer>
+        )}
+        <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
+          Post…
+        </Button>
+      </footer>
+      {posting && (
+        <PostSheet
+          pull={pull}
+          comments={current.map(({ path, line, removed, text }) => ({ path, line, removed, text }))}
+          older={drafts.length - current.length}
+          post={post}
+          onPosted={(n) => {
+            const gone = new Set(current.slice(0, n));
+            setDrafts(drafts.filter((d) => !gone.has(d)));
+          }}
+          onClose={() => {
+            setPosting(false);
+            refocus();
+          }}
+        />
       )}
-    </section>
+    </>
   );
 }
