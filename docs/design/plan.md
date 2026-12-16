@@ -279,7 +279,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     since its ⌘R would win over the page's.
   - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
     hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
-  - **SM4b.** Stop all (⌘.) and the bar's waiting count ("1 waiting": an agent's question in Needs you).
+  - ✓ **SM4b.** Stop all (⌘. in the panel, where vc's own ⌘. Stop Claude is paused) and the bar's waiting count
+    ("1 waiting"): an approval or question card says which subagent asked (`agent`, from the SDK's `agentID`), waits
+    in the chat and Needs you like any other, and is denied when that subagent is stopped.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest

@@ -25,7 +25,7 @@ export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
           <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
         ))}
       />
-      <Subagents slot={props.subagents} />
+      <Subagents slot={props.subagents} cards={props.cards} />
       <Composer
         value={props.draft}
         onChange={props.setDraft}

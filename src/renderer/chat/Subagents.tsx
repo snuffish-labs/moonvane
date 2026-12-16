@@ -1,7 +1,7 @@
 // The subagents bar and panel (plan M2 SM4, docs/design/README.md "Subagents"): what each agent Claude started is
 // doing, from the session's own reports, with Stop and a note to Claude about one agent.
 
-import type { SubagentInfo, SubagentStep } from "@kladler/core/protocol";
+import type { Card, SubagentInfo, SubagentStep } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { useEffect, useRef, useState } from "react";
 import type { SubagentSlot } from "visual-companion/session-view";
@@ -58,8 +58,14 @@ function lastTool(s: SubagentInfo): string | null {
 }
 
 /** The strip above the message box while agents run: how many, the newest and its tool now. */
-function Bar(props: { running: SubagentInfo[]; onOpen: (id: string) => void; onStop?: (id: string) => void }) {
-  const { running, onOpen, onStop } = props;
+function Bar(props: {
+  running: SubagentInfo[];
+  /** How many cards agents asked are waiting for the user. */
+  waiting: number;
+  onOpen: (id: string) => void;
+  onStop?: (id: string) => void;
+}) {
+  const { running, waiting, onOpen, onStop } = props;
   const now = useNow(true);
   const newest = running.at(-1);
   if (!newest) return null;
@@ -67,9 +73,10 @@ function Bar(props: { running: SubagentInfo[]; onOpen: (id: string) => void; onS
   return (
     <div className="kd-agents-bar">
       <button type="button" className="kd-agents-open" onClick={() => onOpen(newest.id)}>
-        <StatusRing state="working" size={12} />
+        <StatusRing state={waiting > 0 ? "waiting" : "working"} size={12} />
         <span className="kd-agents-count">
           {running.length === 1 ? "1 agent running" : `${running.length} agents running`}
+          {waiting > 0 && ` · ${waiting} waiting`}
         </span>
         <span className="kd-agents-now">
           {agentTitle(newest)}
@@ -220,11 +227,15 @@ function AgentLog(props: {
 /** Every agent of the session, newest first, beside the chosen one's work. */
 function Panel(props: {
   slot: SubagentSlot;
+  /** The agents with a card waiting for the user. */
+  asking: ReadonlySet<string>;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** Stops every running agent; undefined when none runs or the session can't take it. */
+  onStopAll: (() => void) | undefined;
   onClose: () => void;
 }) {
-  const { slot, selected, onSelect, onClose } = props;
+  const { slot, asking, selected, onSelect, onStopAll, onClose } = props;
   const list = slot.list;
   const now = useNow(list.some((s) => s.status === "running"));
   const current = list.find((s) => s.id === selected) ?? list.at(-1);
@@ -241,9 +252,23 @@ function Panel(props: {
   return slot.overlay(
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet kd-agents" aria-label="Subagents">
+      <DialogContent
+        className="kd-sheet kd-agents"
+        aria-label="Subagents"
+        onKeyDown={(e) => {
+          // Only in the panel: on the session view, vc's ⌘. stops Claude's whole turn.
+          if (windowKey(e.nativeEvent, mac) !== "." || !onStopAll) return;
+          e.preventDefault();
+          onStopAll();
+        }}
+      >
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">Subagents</h2>
+          {onStopAll && (
+            <Button variant="secondary" kbd={modKey(mac, ".")} onClick={onStopAll}>
+              Stop all
+            </Button>
+          )}
           <Button variant="quiet" kbd="Esc" onClick={onClose}>
             Close
           </Button>
@@ -259,10 +284,12 @@ function Panel(props: {
                 aria-current={s.id === current?.id || undefined}
                 onClick={() => onSelect(s.id)}
               >
-                <StatusRing state={STATUS[s.status].ring} size={12} />
+                <StatusRing state={asking.has(s.id) ? "waiting" : STATUS[s.status].ring} size={12} />
                 <span className="kd-agents-item-text">
                   <span className="kd-agents-item-name">{agentTitle(s)}</span>
-                  <span className="kd-agent-meta">{agentStats(s, now)}</span>
+                  <span className="kd-agent-meta">
+                    {asking.has(s.id) ? `Waiting for you · ${agentStats(s, now)}` : agentStats(s, now)}
+                  </span>
                 </span>
               </button>
             ))}
@@ -286,12 +313,22 @@ function Panel(props: {
 }
 
 /**
- * The bar while agents run, and the panel it opens; ⇧⌘A opens the panel too, but only from the session shown, since
- * every session's view stays mounted behind it.
+ * The bar while agents run, and the panel it opens; ⇧⌘A opens the panel, but only from the session shown, since every
+ * session's view stays mounted behind it. In the panel, ⌘. stops every running agent. An agent's card waits in the chat and
+ * in Needs you like any other; here it counts as waiting.
  */
-export function Subagents({ slot }: { slot: SubagentSlot }) {
+export function Subagents({ slot, cards }: { slot: SubagentSlot; cards: readonly Card[] }) {
   const [open, setOpen] = useState<{ id: string | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const running = slot.list.filter((s) => s.status === "running");
+  const asking = new Set(cards.flatMap((c) => ("agent" in c && c.agent ? [c.agent] : [])));
+  const { stop } = slot;
+  const stopAll =
+    stop && running.length > 0
+      ? () => {
+          for (const s of running) stop(s.id);
+        }
+      : undefined;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) !== "⇧a" || root.current?.closest("[hidden]") !== null) return;
@@ -304,12 +341,20 @@ export function Subagents({ slot }: { slot: SubagentSlot }) {
   return (
     <div ref={root} className="kd-agents-slot">
       <Bar
-        running={slot.list.filter((s) => s.status === "running")}
+        running={running}
+        waiting={running.filter((s) => asking.has(s.id)).length}
         onOpen={(id) => setOpen({ id })}
-        {...(slot.stop ? { onStop: slot.stop } : {})}
+        {...(stop ? { onStop: stop } : {})}
       />
       {open && (
-        <Panel slot={slot} selected={open.id} onSelect={(id) => setOpen({ id })} onClose={() => setOpen(null)} />
+        <Panel
+          slot={slot}
+          asking={asking}
+          selected={open.id}
+          onSelect={(id) => setOpen({ id })}
+          onStopAll={stopAll}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );
