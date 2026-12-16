@@ -453,7 +453,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 - D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
   `src/settings.ts`, the IPC page against the shared IPC module.
 - ✓ D6a. A getting-started tutorial (`docs/guide/getting-started.md`): from a fresh clone to a reviewed change.
-- D6b. One how-to per M1 view, with pictures from `npm run compare`.
+- ✓ D6b. How-tos in `docs/guide/`: start a session, answer from Needs you, review Claude's changes.
+- D6c. Pictures in the guide, made by a script from the build (as vc's `docs:screenshots` does), so they can be
+  made again when a view changes.
 - ✓ D7a. A decision index with each record's status (`docs/decisions/README.md`), and a docs check that a folder's
   README.md under `docs/` links every page beside it.
 - D7b. vc's old plans in `packages/vc/docs/plans` kept as history or
