@@ -10,8 +10,13 @@ import "./shortcuts.css";
  * The `?` sheet (plan M2 S4): the window's keys one scope at a time, opening on the scope of the view behind it, with
  * a search over every scope's names and keys. Klådler's window mounts it while open, so each open starts afresh.
  */
-export function ShortcutsSheet(props: { groups: readonly ShortcutGroup[]; scope: ShortcutScope; onClose: () => void }) {
-  const { groups, onClose } = props;
+export function ShortcutsSheet(props: {
+  groups: readonly ShortcutGroup[];
+  scope: ShortcutScope;
+  onRebind: () => void;
+  onClose: () => void;
+}) {
+  const { groups, onRebind, onClose } = props;
   const [scope, setScope] = useState<ShortcutGroup["title"]>(props.scope);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
@@ -22,6 +27,9 @@ export function ShortcutsSheet(props: { groups: readonly ShortcutGroup[]; scope:
       <DialogContent className="kd-sheet kd-keys-sheet" aria-label="Keyboard shortcuts" initialFocus=".kd-keys-find">
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">Keyboard shortcuts</h2>
+          <Button variant="quiet" onClick={onRebind}>
+            Rebind in Settings
+          </Button>
           <Button variant="quiet" kbd="Esc" onClick={onClose}>
             Close
           </Button>
