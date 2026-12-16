@@ -9,6 +9,8 @@ import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
 export const NEEDS_YOU = "needs-you";
 /** The sidebar entry below the sessions, selected like one. */
 export const HISTORY = "history";
+/** The sidebar entry for the Azure DevOps pull request inbox, selected like one. */
+export const PULLS = "pulls";
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -26,7 +28,9 @@ interface WindowProps {
   sessions: readonly SessionEntry[];
   /** How many cards wait in Needs you. */
   waiting: number;
-  /** A session's id, NEEDS_YOU or HISTORY. */
+  /** How many pull requests want something from you. */
+  pulls: number;
+  /** A session's id, NEEDS_YOU, PULLS or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
@@ -75,9 +79,13 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   return undefined;
 }
 
-/** What a window key does: ⌘K the palette, ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⌘1–9 a session. */
+/**
+ * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⌘Y History, ⌘J the next card, ⌘N a new
+ * session, ⌘1–9 a session.
+ */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
+  if (key === "⇧p") return () => p.onSelect(PULLS);
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
@@ -95,6 +103,7 @@ export function Window(props: WindowProps) {
     mac,
     sessions,
     waiting,
+    pulls,
     selected,
     onSelect,
     onNext,
@@ -175,6 +184,23 @@ export function Window(props: WindowProps) {
           </svg>
           <span className="kd-sidebar-entry-name">New session</span>
           <Kbd keys={modKey(mac, "N")} />
+        </button>
+        <button
+          type="button"
+          className="kd-sidebar-entry"
+          aria-current={selected === PULLS || undefined}
+          onClick={() => onSelect(PULLS)}
+        >
+          {/* A branch and its merge, in the same 14px box as Needs you's ring. */}
+          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+            <circle cx="3.5" cy="3" r="1.5" fill="none" />
+            <circle cx="3.5" cy="11" r="1.5" fill="none" />
+            <circle cx="10.5" cy="11" r="1.5" fill="none" />
+            <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" fill="none" />
+          </svg>
+          <span className="kd-sidebar-entry-name">Pull requests</span>
+          {pulls > 0 && <span className="kd-sidebar-count">{pulls}</span>}
+          <Kbd keys={modKey(mac, "P", true)} />
         </button>
         <h2 className="kd-sidebar-caps">Sessions</h2>
         <div className="kd-sidebar-list">

@@ -172,14 +172,15 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
 }
 
 /**
- * Which past sessions History lists: every one, those that showed screens or recorded decisions, the last shown
- * session's folder's, or the archived ones.
+ * What History lists: past sessions with their screens and decision records (All), only the sessions, only the screens,
+ * only the records, the last shown session's folder's sessions, or the archived ones.
  */
-type Scope = "all" | "screens" | "decisions" | "project" | "archived";
+type Scope = "all" | "sessions" | "screens" | "decisions" | "project" | "archived";
 
 /** The filters History offers, in order; `title` explains one that isn't obvious. */
 const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "all", label: "All" },
+  { value: "sessions", label: "Sessions" },
   { value: "screens", label: "Screens", title: "Sessions that showed screens" },
   { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
   { value: "project", label: "This project" },
@@ -304,6 +305,7 @@ function useRecords(
 /** What a scope's rows are, for "No … matches". */
 const NOUN: Record<Scope, string> = {
   all: "session",
+  sessions: "session",
   screens: "screen",
   decisions: "decision",
   project: "session",
@@ -316,6 +318,22 @@ const rowKey = ({ session, screen, decision }: HistoryRow) =>
 
 /** A screen's name as History shows it: its file name without `.html`. */
 const screenName = (file: string) => file.replace(/\.html$/i, "");
+
+/** The filters with something under them, All always. */
+function offeredScopes(
+  live: readonly PastSession[],
+  archived: ReadonlySet<string> | null,
+  project: string | null,
+): ReadonlySet<Scope> {
+  const offered = new Set<Scope>(["all"]);
+  for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
+    if (live.some((s) => keeps(s, project)) || (scope === "project" && project !== null)) offered.add(scope);
+  }
+  if (archived?.size) offered.add("archived");
+  // Sessions alone differs from All only once screens or records mix in.
+  if (offered.has("screens") || offered.has("decisions")) offered.add("sessions");
+  return offered;
+}
 
 /**
  * The filters with something under them, the scope History shows (all when the chosen one has nothing left), and the
@@ -334,21 +352,32 @@ function listed(
   },
 ): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
   const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
-  const offered = new Set<Scope>(["all"]);
-  for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
-    if (live.some((s) => keeps(s, by.project)) || (scope === "project" && by.project !== null)) offered.add(scope);
-  }
-  if (archived?.size) offered.add("archived");
+  const offered = offeredScopes(live, archived, by.project);
   const scope = offered.has(by.chosen) ? by.chosen : "all";
-  if (scope === "screens") return { offered, scope, rows: screenRows(live, by.screens, by.query) };
-  if (scope === "decisions") return { offered, scope, rows: decisionRows(live, by.decisions, by.query) };
+  const screens = scope === "all" || scope === "screens" ? screenRows(live, by.screens, by.query) : [];
+  const decisions = scope === "all" || scope === "decisions" ? decisionRows(live, by.decisions, by.query) : [];
+  if (scope === "screens" || scope === "decisions") return { offered, scope, rows: [...screens, ...decisions] };
   const keeps = IN_SCOPE[scope];
   const pool =
     scope === "archived"
       ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
       : live.filter((s) => keeps?.(s, by.project) ?? true);
-  return { offered, scope, rows: historyRows(pool, by.query, by.matches) };
+  const rows = historyRows(pool, by.query, by.matches);
+  return { offered, scope, rows: scope === "all" ? newestFirst([...rows, ...screens, ...decisions]) : rows };
 }
+
+/**
+ * When a row's session ran, or its screen was shown or its record dated, in ms. A record arrives with any clone, so one
+ * whose date doesn't parse goes by its session.
+ */
+function rowTime({ session, screen, decision }: HistoryRow): number {
+  if (screen) return screen.at;
+  const dated = decision ? Date.parse(decision.date) : Number.NaN;
+  return Number.isNaN(dated) ? session.lastModified : dated;
+}
+
+/** All's rows: sessions, screens and records together, newest first. */
+const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));
 
 /** A record's own line: the screen's name, or the decision's number and topic (and why it no longer holds). */
 function RecordName({ row }: { row: HistoryRow }) {

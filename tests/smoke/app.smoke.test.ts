@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -240,6 +240,24 @@ describe("the built app", () => {
     // A rule from the CLI, for the Permissions section to list and remove.
     const claude = join(home, ".claude", "settings.json");
     writeFileSync(claude, JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }));
+    // A past session in another folder, so Projects lists it; the session's own folder keeps its trusted settings.
+    const project = join(home, "past-project");
+    mkdirSync(project);
+    const transcripts = join(home, ".claude", "projects", project.replace(/[/.]/g, "-"));
+    const past = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a22";
+    mkdirSync(transcripts, { recursive: true });
+    writeFileSync(
+      join(transcripts, `${past}.jsonl`),
+      `${JSON.stringify({
+        type: "user",
+        message: { role: "user", content: "hello" },
+        cwd: project,
+        sessionId: past,
+        timestamp: new Date().toISOString(),
+        uuid: "11111111-1d2a-4e5f-8a6b-7c8d9e0f1a22",
+        parentUuid: null,
+      })}\n`,
+    );
     const opened = app.waitForEvent("window");
     await app.evaluate(({ Menu }) => {
       for (const item of Menu.getApplicationMenu()?.items ?? []) {
@@ -266,6 +284,19 @@ describe("the built app", () => {
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
+    // Projects reads Claude Code's history in main, for the Settings window only.
+    await expect(page.evaluate("kladler.settings.projects()")).rejects.toThrow(/only for the Settings window/);
+    await settings.getByRole("button", { name: "Projects" }).click();
+    await settings.getByText(/^Projects · \d+$/).waitFor();
+    // A project's own mode goes to its local file; the window can't name a folder that isn't a project.
+    await expect(settings.evaluate(`kladler.settings.setProject("${home}", "model", "opus")`)).rejects.toThrow(
+      /not one of your projects/,
+    );
+    await settings.getByRole("button", { name: "Change past-project" }).click();
+    await settings.getByRole("radiogroup", { name: "Permission mode" }).getByText("Accept edits").click();
+    const local = join(project, ".claude", "settings.local.json");
+    await expect.poll(() => existsSync(local) && readFileSync(local, "utf8")).toContain('"defaultMode": "acceptEdits"');
+    await settings.getByText("Accept edits in .claude/settings.local.json").waitFor();
     // Keyboard › off lets go of ⌥⌘J for other apps; on takes it back.
     const held = () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"));
     await settings.getByRole("button", { name: "Keyboard" }).click();

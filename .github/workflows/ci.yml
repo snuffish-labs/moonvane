@@ -43,7 +43,8 @@ jobs:
         run: |
           node node_modules/electron/install.js
           xvfb-run -a npm run test:smoke
-      # Screenshots of the component gallery in Mocha and Latte, and axe over it: serious or critical issues fail.
+      # Screenshots of the component gallery and each Settings section in Mocha and Latte, and axe over them:
+      # serious or critical issues fail. The Settings page comes from `npm run build`'s dist/renderer.
       - name: Visual and accessibility checks
         run: |
           npm run gallery

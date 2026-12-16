@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import type { Card } from "@kladler/core/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HistoryBridge } from "../src/ipc.js";
 import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
 import { Palette } from "../src/renderer/palette/Palette.js";
+import { pastRecords, usePastRecords } from "../src/renderer/palette/records.js";
 import { HISTORY, NEEDS_YOU } from "../src/renderer/window/Window.js";
 import "./setup-ui-sdk.js";
 
@@ -21,6 +23,8 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     ],
     session: "1",
     sessionName: (id) => (id === "2" ? "dotfiles" : `Session ${id}`),
+    records: [],
+    reopen: vi.fn(),
     openCard: vi.fn(),
     select: vi.fn(),
     newSession: vi.fn(),
@@ -54,6 +58,59 @@ describe("the palette", () => {
     const none = paletteItems(context({ session: null, mac: false }));
     expect(none.some((i) => i.label === "Show the Review tab")).toBe(false);
     expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
+  });
+
+  it("lists past sessions' screens and decision records after the sessions, each reopening its session", () => {
+    const shop = {
+      sessionId: "s-shop",
+      title: "Pick the checkout layout",
+      cwd: "/w/shop",
+      lastModified: 1,
+      gitBranch: null,
+      screens: 1,
+      decisions: 1,
+    };
+    const records = pastRecords(
+      [shop],
+      [
+        { sessionId: "s-shop", file: "checkout-v2.html", at: 2 },
+        // A session Claude Code no longer lists can't be reopened, so its screen isn't offered.
+        { sessionId: "gone", file: "lost.html", at: 3 },
+      ],
+      [{ sessionId: "s-shop", id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" }],
+    );
+    const c = context({ records });
+    const items = paletteItems(c).filter((i) => i.group === "Screens and decisions");
+    expect(items.map((i) => [i.label, i.detail])).toEqual([
+      ["checkout-v2", "Pick the checkout layout"],
+      ["0004 Cart (superseded)", "Pick the checkout layout"],
+    ]);
+    items[1]?.run();
+    expect(c.reopen).toHaveBeenCalledWith("s-shop");
+    expect(findItems(paletteItems(c), "cart").map((i) => i.label)).toEqual(["0004 Cart (superseded)"]);
+  });
+
+  it("reads past sessions' screens and records as it opens, and says when it can't", async () => {
+    const shop = {
+      sessionId: "s-shop",
+      title: "Pick the checkout layout",
+      cwd: "/w/shop",
+      lastModified: 1,
+      gitBranch: null,
+      screens: 1,
+      decisions: 0,
+    };
+    const history = {
+      list: vi.fn(async () => [shop]),
+      screens: vi.fn(async () => [{ sessionId: "s-shop", file: "checkout-v2.html", at: 2 }]),
+      decisions: vi.fn(async () => []),
+    } as unknown as HistoryBridge;
+    const onError = vi.fn();
+    const { result } = renderHook(() => usePastRecords(history, onError));
+    await waitFor(() => expect(result.current.map((r) => r.label)).toEqual(["checkout-v2"]));
+    const broken = { ...history, decisions: vi.fn(async () => Promise.reject(new Error("git is gone"))) };
+    renderHook(() => usePastRecords(broken as HistoryBridge, onError));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't read past screens and decisions: git is gone"));
   });
 
   it("lists every Settings row last, under its section, and opens Settings searching for that row", () => {
