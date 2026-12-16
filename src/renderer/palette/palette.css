@@ -44,6 +44,11 @@
   background: var(--surface-high);
   color: var(--fg);
 }
+/* As Needs you's filter chips count theirs: quieter than the name, digits that don't jump as you type. */
+.kd-palette-count {
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
 .kd-palette-tabs > .kd-kbd {
   margin-left: auto;
 }
