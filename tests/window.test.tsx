@@ -28,7 +28,14 @@ const entry = (id: string, name: string): SessionEntry => ({
   path: `~/Projects/${name}`,
 });
 
-function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview = vi.fn(), onNew = vi.fn()) {
+function win(
+  mac: boolean,
+  sessions: SessionEntry[],
+  onNext = vi.fn(),
+  onReview = vi.fn(),
+  onNew = vi.fn(),
+  onShortcuts = vi.fn(),
+) {
   const onSelect = vi.fn();
   render(
     <Window
@@ -39,6 +46,7 @@ function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview 
       onReview={onReview}
       onNext={onNext}
       onNew={onNew}
+      onShortcuts={onShortcuts}
       selected="a"
       meters={null}
       banner={null}
@@ -112,6 +120,18 @@ describe("the window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Session" }));
     expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
     expect(screen.getByRole("button", { name: /Review/ }).textContent).toBe("Review⇧⌘R");
+  });
+
+  it("opens the shortcuts sheet with ?, but not while typing or with ⌘", () => {
+    const onShortcuts = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), onShortcuts);
+    const box = document.body.appendChild(document.createElement("textarea"));
+    fireEvent.keyDown(box, { key: "?", shiftKey: true });
+    fireEvent.keyDown(window, { key: "?", shiftKey: true, metaKey: true });
+    expect(onShortcuts).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(onShortcuts).toHaveBeenCalledOnce();
+    box.remove();
   });
 
   it("selects a session by clicking its row", () => {
