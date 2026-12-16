@@ -434,9 +434,9 @@ describe("the built app, launched again", () => {
     );
     expect(queue).toEqual([]);
     // A window made at launch takes the saved text size.
-    expect(
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()),
-    ).toBe(1.15);
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
+      .toBe(1.15);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {

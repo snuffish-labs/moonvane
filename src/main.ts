@@ -377,7 +377,6 @@ function createWindow(url: string): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      zoomFactor: zoomFactor(settings.textSize),
       // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
       // the moment it is shown again.
       backgroundThrottling: false,
@@ -523,7 +522,6 @@ function createPanel(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      zoomFactor: zoomFactor(settings.textSize),
     },
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -923,6 +921,11 @@ app.on("before-quit", (e) => {
   devOpsSync.stop();
 });
 
+// Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
+// window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
+app.on("browser-window-created", (_, w) => {
+  w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+});
 app.on("activate", () => showWindow());
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
@@ -997,7 +1000,6 @@ function openSettings(find?: string): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      zoomFactor: zoomFactor(settings.textSize),
     },
   });
   w.once("ready-to-show", () => w.show());
