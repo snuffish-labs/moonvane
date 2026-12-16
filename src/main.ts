@@ -106,6 +106,7 @@ const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
@@ -665,6 +666,8 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  // The session menu's Reset: read each time, since the CLI or Settings may have changed the file.
+  handle(CLAUDE_MODE, async () => (await readClaudeDefaults(claudeSettingsFile())).defaultMode);
   handle(HISTORY_LIST, () => listHistory());
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};

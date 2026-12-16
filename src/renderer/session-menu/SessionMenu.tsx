@@ -6,6 +6,7 @@ import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
+import { Button } from "../../ui/components/Button.js";
 
 const MODE_NAMES: Record<string, string> = {
   default: "Ask",
@@ -54,6 +55,20 @@ export function menuLabel(s: SessionSettings, current: string | null): string {
   return [model, s.effort, mode].filter(Boolean).join(" · ");
 }
 
+/**
+ * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
+ * mode Klådler doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ */
+export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
+  const msgs: SettingMsg[] = [
+    { type: "set-model", model: null },
+    { type: "set-effort", effort: null },
+  ];
+  const mode = defaultMode ?? "default";
+  if (!PERMISSION_MODES.some((m) => m === mode)) return { msgs, kept: mode };
+  return { msgs: [...msgs, { type: "set-mode", mode }], kept: null };
+}
+
 /** One row of choices, segmented. */
 function Choice(props: {
   name: string;
@@ -98,8 +113,12 @@ export function SessionMenu(props: {
   /** Off while the session isn't running: it can't take a change. */
   live: boolean;
   change: (msg: SettingMsg) => void;
+  /** Back to the user's own Claude Code settings. */
+  onReset: () => void;
+  /** Sends /compact, which summarises the conversation so far to free context. */
+  onCompact: () => void;
 }) {
-  const { settings, current, live, change } = props;
+  const { settings, current, live, change, onReset, onCompact } = props;
   const models = [
     { value: DEFAULT, label: "Default" },
     ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
@@ -145,6 +164,14 @@ export function SessionMenu(props: {
         <p className="kd-session-menu-note">
           {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
         </p>
+        <div className="kd-session-menu-actions">
+          <Button variant="secondary" disabled={!live} onClick={onReset}>
+            Reset to my settings
+          </Button>
+          <Button variant="secondary" disabled={!live} onClick={onCompact}>
+            Compact context
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

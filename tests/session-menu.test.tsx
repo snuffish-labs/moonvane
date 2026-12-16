@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { SessionSettings } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { menuLabel, SessionMenu } from "../src/renderer/session-menu/SessionMenu.js";
+import { menuLabel, resetTo, SessionMenu } from "../src/renderer/session-menu/SessionMenu.js";
 
 afterEach(cleanup);
 
@@ -19,7 +19,16 @@ const settings: SessionSettings = {
 
 function menu(live = true, over: Partial<SessionSettings> = {}) {
   const change = vi.fn();
-  render(<SessionMenu settings={{ ...settings, ...over }} current="claude-opus-5-5" live={live} change={change} />);
+  render(
+    <SessionMenu
+      settings={{ ...settings, ...over }}
+      current="claude-opus-5-5"
+      live={live}
+      change={change}
+      onReset={vi.fn()}
+      onCompact={vi.fn()}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
   return change;
 }
@@ -78,10 +87,33 @@ describe("the session menu", () => {
     expect([...efforts.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Default", "low"]);
   });
 
+  it("resets and compacts from its buttons, only while the session runs", () => {
+    const onReset = vi.fn();
+    const onCompact = vi.fn();
+    const props = { settings, current: null, change: vi.fn(), onReset, onCompact };
+    const { rerender } = render(<SessionMenu {...props} live />);
+    fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to my settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compact context" }));
+    rerender(<SessionMenu {...props} live={false} />);
+    expect(screen.getByRole("button", { name: "Compact context" })).toHaveProperty("disabled", true);
+    expect([onReset.mock.calls.length, onCompact.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it("can't change a session that isn't running, and says so", () => {
     const change = menu(false);
     fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
     expect(change).not.toHaveBeenCalled();
     expect(screen.getByText(/isn't running/)).toBeTruthy();
+  });
+
+  it("resets to Claude Code's own model, effort and default mode, and keeps a mode Klådler doesn't set", () => {
+    const clear = [
+      { type: "set-model", model: null },
+      { type: "set-effort", effort: null },
+    ];
+    expect(resetTo("plan")).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
+    expect(resetTo(null)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
+    expect(resetTo("bypassPermissions")).toEqual({ msgs: clear, kept: "bypassPermissions" });
   });
 });

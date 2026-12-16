@@ -73,6 +73,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     // The New session sheet: its one recent folder is the Hub's, and "starting" it gives back the Hub's session.
     recentFolders: async () => [{ path: ${JSON.stringify(hub.context.cwd)}, name: "project", lastUsed: Date.now() }],
     pickFolder: async () => null,
+    claudeDefaultMode: async () => null,
     start: async () => "1",
     // The Review tab's diff from main and its review point.
     review: { diff: async () => [], reviewed: async () => undefined },
