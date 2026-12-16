@@ -18,8 +18,11 @@ const bridge: KladlerBridge = {
   start: (cwd, mode) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null }),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
+  rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
+  archive: (id) => ipcRenderer.invoke("session:archive", id),
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
+  claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>[0];
@@ -34,12 +37,20 @@ const bridge: KladlerBridge = {
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     hold: (sessionId, msg) => ipcRenderer.invoke("needs-you:hold", sessionId, msg),
     undo: (cardId) => ipcRenderer.invoke("needs-you:undo", cardId),
+    open: (cardId) => ipcRenderer.invoke("needs-you:open", cardId),
+    onJump(fn) {
+      const listener = (_e: unknown, cardId: string | null) => fn(cardId);
+      ipcRenderer.on("needs-you:jump", listener);
+      return () => ipcRenderer.off("needs-you:jump", listener);
+    },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
   },
+  openSettings: () => ipcRenderer.invoke("settings:open"),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
+    continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
   onUsageWarning(fn, onError) {

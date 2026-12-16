@@ -7,32 +7,36 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { release } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
-import type { MainMsg } from "@kladler/core/protocol";
+import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   MessageChannelMain,
   Notification,
+  nativeImage,
   nativeTheme,
   type OpenDialogOptions,
   protocol,
+  screen,
   session,
   shell,
+  Tray,
   utilityProcess,
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
-import { answerFor, noticeFor } from "./cards.js";
-import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import { answerFor, noticeFor, trayEntries } from "./cards.js";
+import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
 import type { SettingsSnapshot } from "./ipc.js";
@@ -49,6 +53,7 @@ import {
   PAGE_CSP,
   PAGE_ORIGIN,
   PAGE_URL,
+  PANEL_URL,
   pageFile,
   projectFolder,
   SETTINGS_URL,
@@ -92,6 +97,8 @@ const SESSIONS_CHANGED = "sessions:changed";
 const SESSION_START = "session:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+const SESSION_RENAME = "session:rename";
+const SESSION_ARCHIVE = "session:archive";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
@@ -103,10 +110,14 @@ const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
+const HISTORY_CONTINUE = "history:continue";
+/** The palette's Open Settings: the same window as the menu's Settings…. */
+const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -116,6 +127,10 @@ const NEEDS_YOU_ANSWER = "needs-you:answer";
 const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
+const NEEDS_YOU_JUMP = "needs-you:jump";
+const NEEDS_YOU_OPEN = "needs-you:open";
+/** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
+const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
 
@@ -244,7 +259,7 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume)));
+  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title)));
   resumed.forEach((r, i) => {
     if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
   });
@@ -332,7 +347,11 @@ function createWindow(url: string): BrowserWindow {
       w.hide();
     }
   });
-  w.on("closed", () => (win = null));
+  w.on("closed", () => {
+    win = null;
+    // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
+    panel?.destroy();
+  });
   // Showing the window answers nothing; the user answers in the card there.
   w.on("focus", () => clearNotices());
   void w.loadURL(url);
@@ -344,6 +363,130 @@ function showWindow(): void {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+}
+
+/** Brings the window forward from another app on Needs you, open on `cardId` or where ⌥⌘J lands. */
+function jumpTo(cardId: string | null): void {
+  // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
+  if (process.platform === "darwin") app.focus({ steal: true });
+  showWindow();
+  win?.webContents.send(NEEDS_YOU_JUMP, cardId);
+}
+
+/** Answers a card with one of its notice's buttons, from a notification or the menu bar; else the window answers. */
+function answerFromOutside(sessionId: string, cardId: string, index: number): void {
+  const open = needsYou.card(sessionId, cardId);
+  const msg = open ? answerFor(open, index) : null;
+  if (!msg || !needsYou.answer(sessionId, msg)) jumpTo(cardId);
+}
+
+let tray: Tray | null = null;
+
+/**
+ * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
+ * its black glyph as it is, so it gets the app icon, which reads on both.
+ */
+function trayIcon(): Electron.NativeImage {
+  const icons = join(root, "assets", "icons");
+  if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
+  return nativeImage.createFromPath(join(icons, "icon.png")).resize({ height: 22 });
+}
+
+/** The menu-bar status ring: the Spark, the count of waiting cards, and a menu to answer them while minimised. */
+function showTray(waiting: readonly Waiting[]): void {
+  if (!tray) return;
+  const name = (id: string) => {
+    const cwd = sessions?.list().find((s) => s.id === id)?.cwd;
+    return cwd ? basename(cwd) : `Session ${id}`;
+  };
+  // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
+  tray.setTitle(waiting.length > 0 ? String(waiting.length) : "");
+  tray.setToolTip(waiting.length > 0 ? `Klådler · ${waiting.length} waiting` : "Klådler · nothing waits");
+  const cards = trayEntries(waiting, name).map((e) => ({
+    // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
+    label: process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&"),
+    submenu: [
+      ...e.answers.map((label, index) => ({ label, click: () => answerFromOutside(e.sessionId, e.cardId, index) })),
+      ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
+      { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
+    ],
+  }));
+  trayMenu = Menu.buildFromTemplate([
+    ...(cards.length > 0 ? cards : [{ label: "Nothing needs you", enabled: false }]),
+    { type: "separator" },
+    { label: "Answer in a panel", click: () => showPanel() },
+    { label: "Open Klådler", click: () => showWindow() },
+  ]);
+  // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
+  if (process.platform !== "darwin") tray.setContextMenu(trayMenu);
+}
+
+let trayMenu: Menu | null = null;
+let panel: BrowserWindow | null = null;
+
+/** The answer panel (DESIGN.md: 400×480) under the Spark, or near the pointer where the tray has no bounds. */
+function showPanel(): void {
+  if (!panel) panel = createPanel();
+  const { width, height } = panel.getBounds();
+  const spark = tray?.getBounds();
+  const at =
+    spark && spark.width > 0
+      ? { x: spark.x + spark.width / 2, y: spark.y + spark.height }
+      : screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(at).workArea;
+  const x = Math.min(Math.max(Math.round(at.x - width / 2), area.x), area.x + area.width - width);
+  const y = Math.min(Math.max(Math.round(at.y), area.y), area.y + area.height - height);
+  panel.setPosition(x, y);
+  // As for ⌥⌘J: without the app's focus the panel never gets the keys, so it would never blur and go.
+  if (process.platform === "darwin") app.focus({ steal: true });
+  panel.show();
+  panel.focus();
+}
+
+function createPanel(): BrowserWindow {
+  const w = new BrowserWindow({
+    width: 400,
+    height: 480,
+    show: false,
+    frame: false,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    webPreferences: {
+      preload: join(root, "dist", "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e) => e.preventDefault());
+  // A panel, not a window: it goes when the user looks elsewhere.
+  w.on("blur", () => w.hide());
+  w.on("closed", () => (panel = null));
+  void w.loadURL(PANEL_URL);
+  return w;
+}
+
+/** Only the panel's own page. */
+function fromPanel(e: IpcMainInvokeEvent): boolean {
+  return (
+    panel !== null &&
+    e.sender === panel.webContents &&
+    e.senderFrame === panel.webContents.mainFrame &&
+    e.senderFrame.url === PANEL_URL
+  );
+}
+
+/** Holds ⌥⌘J for the whole system; false when another app holds it already. */
+function holdJump(): boolean {
+  return globalShortcut.isRegistered(JUMP_KEY) || globalShortcut.register(JUMP_KEY, () => jumpTo(null));
+}
+
+/** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
+function applyJump(): void {
+  if (settings.systemJump && !holdJump())
+    log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
 }
 
 function clearNotices(): void {
@@ -367,11 +510,7 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   });
   n.on("failed", (_e, error) => log.error("notification failed", error));
   n.on("click", () => showWindow());
-  n.on("action", (_e, index) => {
-    const open = needsYou.card(sessionId, card.id);
-    const msg = open ? answerFor(open, index) : null;
-    if (!msg || !needsYou.answer(sessionId, msg)) showWindow();
-  });
+  n.on("action", (_e, index) => answerFromOutside(sessionId, card.id, index));
   notices.set(card.id, n);
   n.show();
 }
@@ -391,6 +530,8 @@ const needsYou = new NeedsYou(
         notices.delete(card.id);
       }
       win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      showTray(waiting);
     },
   },
   (sessionId, data) =>
@@ -454,6 +595,14 @@ function serveReview(appUrl: string): void {
 }
 
 /** A session id the page sent, checked where it enters. */
+/** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
+async function pastSession(id: unknown): Promise<StoredSession> {
+  if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+  const stored = (await listHistory()).find((s) => s.sessionId === id);
+  if (!stored) throw new Error("That session is no longer in Claude Code's history");
+  return stored;
+}
+
 function idOf(arg: unknown): string {
   if (typeof arg !== "string") throw new Error("A session id must be a string");
   return arg;
@@ -466,7 +615,9 @@ function serveNeedsYou(appUrl: string): void {
     throw new Error(`Klådler refused ${what}: it may come only from its window.`);
   };
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
-    fromPage(e, appUrl) ? { waiting: needsYou.waiting, sending: needsYou.sending } : refuse(e, "the Needs you queue"),
+    fromPage(e, appUrl) || fromPanel(e)
+      ? { waiting: needsYou.waiting, sending: needsYou.sending }
+      : refuse(e, "the Needs you queue"),
   );
   const answerOf = (sessionId: unknown, msg: unknown) => {
     const answer = answerMsgOf(msg);
@@ -474,7 +625,7 @@ function serveNeedsYou(appUrl: string): void {
     return { sessionId, answer };
   };
   ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
+    if (!fromPage(e, appUrl) && !fromPanel(e)) return refuse(e, "an answer");
     const a = answerOf(sessionId, msg);
     return needsYou.answer(a.sessionId, a.answer);
   });
@@ -482,6 +633,11 @@ function serveNeedsYou(appUrl: string): void {
     if (!fromPage(e, appUrl)) return refuse(e, "an answer");
     const a = answerOf(sessionId, msg);
     return needsYou.hold(a.sessionId, a.answer);
+  });
+  ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
+    if (!fromPanel(e)) return refuse(e, "opening the window");
+    panel?.hide();
+    jumpTo(typeof cardId === "string" ? cardId : null);
   });
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e, appUrl)) return refuse(e, "an undo");
@@ -526,6 +682,16 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RENAME, (arg) => {
+    const { id, title } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof title !== "string") throw new Error("A session's name must be a string");
+    sessions.rename(idOf(id), title);
+  });
+  // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
+  handle(SESSION_ARCHIVE, async (id) => {
+    await needsYou.flush(QUIT_FLUSH_MS, idOf(id));
+    await sessions.archive(idOf(id));
+  });
   handle(FOLDERS_PICK, async () => {
     const options: OpenDialogOptions = {
       title: "Start a session in",
@@ -535,6 +701,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(SETTINGS_OPEN, () => openSettings());
+  // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
+  handle(CLAUDE_MODE, (cwd) => {
+    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
+    return readDefaultMode(claudeSettingsFile(), cwd);
+  });
   handle(HISTORY_LIST, () => listHistory());
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -544,11 +716,12 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return searchHistory(query, ids);
   });
   handle(HISTORY_REOPEN, async (id) => {
-    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
-    // The folder comes from Claude Code's own history, not from the page.
-    const stored = (await listHistory()).find((s) => s.sessionId === id);
-    if (!stored) throw new Error("That session is no longer in Claude Code's history");
-    return sessions.reopen(projectFolder(stored.cwd, app.getPath("home")), id);
+    const past = await pastSession(id);
+    return sessions.reopen(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
+  });
+  handle(HISTORY_CONTINUE, async (id) => {
+    const past = await pastSession(id);
+    return sessions.continueFrom(projectFolder(past.cwd, app.getPath("home")), past.sessionId);
   });
 }
 
@@ -558,7 +731,11 @@ app.on("before-quit", (e) => {
   // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
   if (needsYou.sending.length > 0) {
     e.preventDefault();
-    void needsYou.flush(QUIT_FLUSH_MS).then(() => app.quit());
+    // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+    void needsYou
+      .flush(QUIT_FLUSH_MS)
+      .then(() => settingsQueue)
+      .then(() => app.quit());
     return;
   }
   quitting = true;
@@ -567,6 +744,7 @@ app.on("before-quit", (e) => {
 });
 
 app.on("activate", () => showWindow());
+app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
 
 /** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
@@ -665,12 +843,17 @@ function inTurn(work: () => Promise<void>): Promise<void> {
   return done;
 }
 
-/** Writes Klådler's settings with `change`, and applies the theme. Call it in `inTurn`. */
+/** Writes Klådler's settings with `change`, and applies the theme and ⌥⌘J. Call it in `inTurn`. */
 async function saveSettings(change: Partial<Settings>): Promise<void> {
   const next = { ...settings, ...change };
+  // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
+  if (change.systemJump === true && !holdJump()) {
+    throw new Error("Another app holds this key, so Klådler can't take it. Free it there, then turn this on again.");
+  }
   await writeSettings(settingsFile(), next);
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
+  if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
 }
 
@@ -751,12 +934,11 @@ function setMenu(): void {
           ]
         : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
       { role: "editMenu" },
-      // The View menu without Reset Zoom and Force Reload: their ⌘0 and ⇧⌘R (Ctrl elsewhere) open Needs you and the
-      // Review tab, and a menu's key wins over the page's.
+      // The View menu without Reload, Reset Zoom and Force Reload: their ⌘R, ⌘0 and ⇧⌘R (Ctrl elsewhere) rename the
+      // session, open Needs you and the Review tab, and a menu's key wins over the page's.
       {
         label: "View",
         submenu: [
-          { role: "reload" },
           { role: "toggleDevTools" },
           { type: "separator" },
           { role: "zoomIn" },
@@ -801,6 +983,15 @@ app.whenReady().then(async () => {
     serveReview(PAGE_URL);
     serveUsage(PAGE_URL);
     win = createWindow(PAGE_URL);
+    applyJump();
+    tray = new Tray(trayIcon());
+    tray.on("click", () => showPanel());
+    if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
+    // Made hidden once the window has its page, so the first click shows a page that has loaded.
+    win.webContents.once("did-finish-load", () => {
+      panel ??= createPanel();
+    });
+    showTray(needsYou.waiting);
   } catch (err) {
     const id = log.error("starting vc", err);
     dialog.showErrorBox(

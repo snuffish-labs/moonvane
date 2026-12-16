@@ -1,6 +1,6 @@
 import type { Card, QuestionCard } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { answerFor, MAX_NOTICE_ACTIONS, noticeFor } from "../src/cards.js";
+import { answerFor, MAX_NOTICE_ACTIONS, noticeFor, trayEntries } from "../src/cards.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 0): QuestionCard => ({
@@ -96,5 +96,33 @@ describe("cards.ts answerFor", () => {
         0,
       ),
     ).toBeNull();
+  });
+});
+
+describe("cards.ts trayEntries", () => {
+  it("lists each waiting card under its session with the answers one click gives, oldest first", () => {
+    const trust: Card = {
+      id: "t1",
+      kind: "trust",
+      cwd: "/r",
+      settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
+    };
+    const waiting = [
+      { sessionId: "1", card: approval },
+      { sessionId: "2", card: question() },
+      { sessionId: "1", card: trust },
+    ];
+    expect(trayEntries(waiting, (id) => (id === "1" ? "kladler" : "dotfiles"))).toEqual([
+      { sessionId: "1", cardId: "a1", label: "kladler: Bash: npm test", answers: ["Allow", "Deny"] },
+      { sessionId: "2", cardId: "q1", label: "dotfiles: Which layout?", answers: ["Rail left", "Rail right"] },
+      { sessionId: "1", cardId: "t1", label: "kladler: Trust this folder?", answers: [] },
+    ]);
+  });
+
+  it("shows a multi-line command on one line", () => {
+    const multi: Card = { ...approval, detail: "npm test\n  && rm -rf build" };
+    expect(trayEntries([{ sessionId: "1", card: multi }], () => "kladler")[0]?.label).toBe(
+      "kladler: Bash: npm test && rm -rf build",
+    );
   });
 });

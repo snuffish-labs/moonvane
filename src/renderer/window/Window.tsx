@@ -3,7 +3,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey, opensShortcuts, windowKey } from "../keys.js";
+import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -35,32 +35,55 @@ interface WindowProps {
   onNew: () => void;
   /** `?`: the shortcuts sheet. */
   onShortcuts: () => void;
+  /** ⌘K: the palette. */
+  onPalette: () => void;
   /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
+  /** ⌘R: rename the selected session. */
+  onRename: () => void;
+  /** ⌘⌫: archive the selected session. */
+  onArchive: () => void;
   /** The footer's two ends: the app's state, and how many sessions run. */
   footer: [string, string];
   /** The usage meters, between the footer's two ends. */
   meters: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
+  /** The shown session's menu, at the title bar's end; nothing outside a session. */
+  sessionMenu?: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
 }
 
-/** What a window key does: ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⇧⌘R the Review tab, ⌘1–9 a session. */
-function keyAction(
-  key: string,
-  p: Pick<WindowProps, "sessions" | "onSelect" | "onNext" | "onNew" | "review" | "onReview">,
-): (() => void) | undefined {
+/** Whether a key went to a sheet or popover, which covers the session the window's keys act on. */
+const inDialog = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[role="dialog"]') !== null;
+
+type KeyProps = Pick<
+  WindowProps,
+  "sessions" | "onSelect" | "onNext" | "onNew" | "onPalette" | "review" | "onReview" | "onRename" | "onArchive"
+>;
+
+/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive. */
+function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
+  const review = p.review;
+  if (review === null) return undefined;
+  if (key === "⇧r") return () => p.onReview(!review);
+  if (key === "r") return p.onRename;
+  if (key === "backspace") return p.onArchive;
+  return undefined;
+}
+
+/** What a window key does: ⌘K the palette, ⌘0 Needs you, ⌘Y History, ⌘J the next card, ⌘N a new session, ⌘1–9 a session. */
+function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
-  const review = p.review;
-  if (key === "⇧r" && review !== null) return () => p.onReview(!review);
+  if (key === "k") return p.onPalette;
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
-  return session && (() => p.onSelect(session.id));
+  return session ? () => p.onSelect(session.id) : sessionKey(key, p);
 }
 
 /**
@@ -77,8 +100,11 @@ export function Window(props: WindowProps) {
     onNext,
     onNew,
     onShortcuts,
+    onPalette,
     review,
     onReview,
+    onRename,
+    onArchive,
     footer,
     meters,
     banner,
@@ -91,14 +117,26 @@ export function Window(props: WindowProps) {
         return onShortcuts();
       }
       const key = windowKey(e, mac);
-      const act = key === null ? undefined : keyAction(key, { sessions, onSelect, onNext, onNew, review, onReview });
+      // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
+      if (key === null || (key === "backspace" && (typing(e.target) || inDialog(e.target)))) return;
+      const act = keyAction(key, {
+        sessions,
+        onSelect,
+        onNext,
+        onNew,
+        onPalette,
+        review,
+        onReview,
+        onRename,
+        onArchive,
+      });
       if (!act) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, review, onReview]);
+  }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
   return (
     <div className="kd-window">
@@ -115,6 +153,7 @@ export function Window(props: WindowProps) {
             </Button>
           </fieldset>
         )}
+        {props.sessionMenu && <div className="kd-titlebar-end">{props.sessionMenu}</div>}
       </header>
       {banner}
       <nav className="kd-sidebar" aria-label="Sessions">

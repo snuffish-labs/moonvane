@@ -118,15 +118,15 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     await expect.poll(() => dialog.count()).toBe(0);
   });
 
-  it("on desktop, with no top bar, the Subagents viewer and History start at the window's top edge", async () => {
+  it("on desktop, with no top bar, ⇧⌘A opens the Subagents panel and History starts at the window's top edge", async () => {
     app = await openApp();
     const { page } = app;
     app.hub.updateSubagent(agent);
-    await page.getByRole("button", { name: /1 agent running/ }).click();
-    const panel = page.locator(".history.subagents");
+    await page.getByRole("button", { name: /1 agent running/ }).waitFor();
+    await page.keyboard.press("ControlOrMeta+Shift+A");
+    const panel = page.getByRole("dialog", { name: "Subagents" });
     await expect.poll(() => panel.count()).toBe(1);
     expect(await page.locator(".app > .bar").count()).toBe(0);
-    expect((await panel.boundingBox())!.y).toBe(0);
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "subagents-desktop.png") });
     await page.keyboard.press("Escape");
     await fromMore(page, /History/);

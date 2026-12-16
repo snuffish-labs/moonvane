@@ -123,7 +123,7 @@ export class Hub {
     this.live = new LiveController(core);
     this.surfaces = new SurfaceController(core);
     this.records = new RecordsView(core);
-    this.subagentCtl = new SubagentController(core, (id) => this.status.subagent(id));
+    this.subagentCtl = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
     this.contracts.supersedeHint = (c) => this.records.supersedes(c);
   }
 

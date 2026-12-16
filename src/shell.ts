@@ -3,6 +3,7 @@
 import { statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
+import type { SessionStart } from "./sessions.js";
 
 /**
  * vc's session host module: in `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's
@@ -37,13 +38,10 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode"]);
 /**
  * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode from the New
  * session sheet in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
- * ran in place of the flags that start it from somewhere (plan 7b).
+ * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  */
-export function sessionArgs(
-  extra: readonly string[],
-  { resume, mode }: { resume: string | null; mode: PermissionMode | null },
-): string[] {
-  const drop = new Set([...(resume ? START_FLAGS : []), ...(mode ? ["--permission-mode"] : [])]);
+export function sessionArgs(extra: readonly string[], { resume, mode, from }: SessionStart): string[] {
+  const drop = new Set([...(resume || from ? START_FLAGS : []), ...(mode ? ["--permission-mode"] : [])]);
   const out: string[] = [];
   for (let i = 0; i < extra.length; i++) {
     const arg = extra[i] ?? "";
@@ -51,7 +49,8 @@ export function sessionArgs(
     if (!drop.has(flag)) out.push(arg);
     else if (TAKES_VALUE.has(flag) && !arg.includes("=")) i++;
   }
-  return [...out, ...(resume ? ["--resume", resume] : []), ...(mode ? ["--permission-mode", mode] : [])];
+  const origin = resume ? ["--resume", resume] : from ? ["--fork", from] : [];
+  return [...out, ...origin, ...(mode ? ["--permission-mode", mode] : [])];
 }
 
 /** A permission mode from the page, checked where it enters main; null asks for the user's own default. */
@@ -68,6 +67,14 @@ export const PAGE_URL = `${PAGE_ORIGIN}/`;
 const SETTINGS_PATH = "/settings.html";
 /** The Settings window's page (plan M2), a second entry of the same build. */
 export const SETTINGS_URL = `${PAGE_ORIGIN}${SETTINGS_PATH}`;
+const PANEL_PATH = "/panel.html";
+/** The menu-bar answer panel's page (plan M2, N3b2), a third entry. */
+export const PANEL_URL = `${PAGE_ORIGIN}${PANEL_PATH}`;
+const PAGES: Record<string, string> = {
+  "/": "index.html",
+  [SETTINGS_PATH]: "settings.html",
+  [PANEL_PATH]: "panel.html",
+};
 
 /**
  * The page's policy, as vc's own server sends it, but its frames are any loopback port: vc's screens and the Live
@@ -98,7 +105,7 @@ export function pageFile(webDist: string, url: string): { path: string; type: st
   }
   if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
   const [, name] = /^\/assets\/(\w[\w.-]*)$/.exec(u.pathname) ?? [];
-  const page = u.pathname === "/" ? "index.html" : u.pathname === SETTINGS_PATH ? "settings.html" : null;
+  const page = PAGES[u.pathname] ?? null;
   const path = page ? join(webDist, page) : name ? join(webDist, "assets", name) : null;
   const type = path ? PAGE_TYPES[extname(path)] : undefined;
   return path && type ? { path, type } : null;

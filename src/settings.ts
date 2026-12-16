@@ -17,11 +17,13 @@ export type Settings = {
    * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
    */
   trustedFolders: Record<string, string>;
+  /** Whether ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. */
+  systemJump: boolean;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
   usageWarning: number | null;
 };
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system", trustedFolders: {}, usageWarning: 80 };
+export const DEFAULT_SETTINGS: Settings = { theme: "system", trustedFolders: {}, systemJump: true, usageWarning: 80 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
 export async function readSettings(file: string): Promise<Settings> {
@@ -37,11 +39,14 @@ export async function readSettings(file: string): Promise<Settings> {
   const {
     theme = DEFAULT_SETTINGS.theme,
     trustedFolders = {},
+    systemJump = DEFAULT_SETTINGS.systemJump,
     usageWarning = DEFAULT_SETTINGS.usageWarning,
   } = data as Record<string, unknown>;
+  if (typeof systemJump !== "boolean") throw new Error(`${file}: "systemJump" is not true or false`);
   return {
     theme: themeOf(theme),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
+    systemJump,
     usageWarning: usageWarningOf(usageWarning),
   };
 }
@@ -59,6 +64,11 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
  */
 export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
   if (key === "theme") return { theme: themeOf(value) };
+  // The window's rows pick strings; the file keeps a boolean.
+  if (key === "systemJump") {
+    if (value !== "on" && value !== "off") throw new Error(`systemJump must be on or off, not ${String(value)}`);
+    return { systemJump: value === "on" };
+  }
   // The Settings row's values are text, "off" or a percentage.
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "forgetFolder") {

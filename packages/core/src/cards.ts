@@ -109,6 +109,11 @@ export class CardBroker {
     return !this.answer(id, answer) && known && this.has(id) ? "That answer is incomplete." : null;
   }
 
+  /** Denies the approvals and questions one subagent asked (by its task id), once it was stopped. */
+  cancelAgent(agent: string, reason: string): void {
+    for (const p of this.cards()) if ("agent" in p && p.agent === agent) this.close(p.id, (x) => x.cancel(reason));
+  }
+
   /** Denies every approval and question, declines trust. Returns how many cards were open. */
   cancelAll(reason: string): number {
     const ids = [...this.pending.keys()];
@@ -120,8 +125,9 @@ export class CardBroker {
     if (this.autoAllowed.has(toolName) && opts.mcpServer?.source === "sdk") {
       return Promise.resolve({ behavior: "allow", updatedInput: input });
     }
-    if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal);
-    return this.askApproval(toolName, input, opts.suggestions, opts.signal);
+    const agent = opts.agentID ? { agent: opts.agentID } : {};
+    if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
+    return this.askApproval(toolName, input, opts.suggestions, opts.signal, agent);
   };
 
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
@@ -135,6 +141,7 @@ export class CardBroker {
     input: Record<string, unknown>,
     suggestions: PermissionUpdate[] | undefined,
     signal: AbortSignal,
+    agent: { agent?: string } = {},
   ): Promise<PermissionResult> {
     const rule = sessionRule(suggestions);
     const card: ApprovalCard = {
@@ -143,6 +150,7 @@ export class CardBroker {
       tool,
       detail: approvalDetail(input),
       rule: rule?.text ?? null,
+      ...agent,
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): boolean => {
@@ -155,9 +163,13 @@ export class CardBroker {
     });
   }
 
-  private askQuestion(input: Record<string, unknown>, signal: AbortSignal): Promise<PermissionResult> {
+  private askQuestion(
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+    agent: { agent?: string },
+  ): Promise<PermissionResult> {
     const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
-    const card: QuestionCard = { id: this.newId(), kind: "question", questions };
+    const card: QuestionCard = { id: this.newId(), kind: "question", questions, ...agent };
     return new Promise((resolve) => {
       const settle = (answer: unknown): boolean => {
         const result = questionResult(answer, questions, input);

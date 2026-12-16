@@ -12,8 +12,16 @@ export type ApprovalCard = {
   detail: string;
   /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
   rule: string | null;
+  /** The subagent that asked (its task id, as `SubagentInfo.id`); absent when the main thread did. */
+  agent?: string;
 };
-export type QuestionCard = { id: string; kind: "question"; questions: Question[] };
+export type QuestionCard = {
+  id: string;
+  kind: "question";
+  questions: Question[];
+  /** As ApprovalCard's. */
+  agent?: string;
+};
 /** What a folder's project settings would load (core's `folderSettings`), shown on the trust card. */
 export type FolderSettings = {
   /** Project files present, relative to the folder: settings, `.mcp.json`, CLAUDE.md, skills, agents, commands. */

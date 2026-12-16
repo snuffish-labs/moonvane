@@ -14,7 +14,13 @@ import { Card } from "../../ui/components/Card.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
 
 /** An AskUserQuestion: its questions one at a time, sent together after the last. */
-export function Question({ card, onAnswer }: { card: QuestionCard; onAnswer: (answer: QuestionAnswer) => void }) {
+export function Question(props: {
+  card: QuestionCard;
+  onAnswer: (answer: QuestionAnswer) => void;
+  /** Needs you's keys (1–9, ⇧R, ⌘↵ from anywhere in the window). */
+  keys?: boolean;
+}) {
+  const { card, onAnswer, keys = false } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -36,6 +42,7 @@ export function Question({ card, onAnswer }: { card: QuestionCard; onAnswer: (an
       options={q.options}
       multiSelect={q.multiSelect}
       other
+      keys={keys}
       onAnswer={answer}
     />
   );
@@ -201,10 +208,12 @@ export function CardView(props: {
   answer: (id: string, answer: CardAnswer) => void;
   /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
   onReview?: () => void;
+  /** Needs you's: a question takes 1–9, ⇧R and ⌘↵ from anywhere in the window. */
+  keys?: boolean;
 }) {
   const { card, answer } = props;
   if (card.kind === "approval")
     return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
-  return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
+  return <Question card={card} keys={props.keys ?? false} onAnswer={(a) => answer(card.id, a)} />;
 }

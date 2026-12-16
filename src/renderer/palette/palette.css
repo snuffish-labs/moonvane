@@ -1,0 +1,75 @@
+/* The palette (⌘K): the dialog (.kd-sheet) at --palette wide, near the top, a search and the results under it. */
+.kd-palette {
+  width: min(var(--palette), calc(100vw - 2 * var(--space-8)));
+  margin-top: var(--space-16);
+}
+.kd-palette-find {
+  flex: none;
+  height: var(--bar-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--rule) solid var(--line);
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.kd-palette-find::placeholder {
+  color: var(--fg-3);
+}
+.kd-palette-find:focus-visible {
+  outline: none;
+}
+.kd-palette-list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) 0 var(--space-2);
+  overflow-y: auto;
+}
+.kd-palette-group {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-palette-item[aria-selected="true"] {
+  background: var(--surface-high);
+}
+.kd-palette-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-palette-label {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-palette-detail {
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-palette-note {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}

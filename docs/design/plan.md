@@ -245,9 +245,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **H1.** History (⌘Y, at the sidebar's foot): Claude Code's past sessions in every project, searched by title,
     folder and transcript, and Reopen (in the window's session already going on with it, else a new one resuming
     it in its folder).
-  - **P1.** The palette (⌘K): Needs you, sessions, the window's commands and every Settings row.
+  - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
+    word, ↑ ↓ ↵.
+  - **P2.** Every Settings row in the palette, opening Settings at that row.
   - **H2.** History, the rest: preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
-    This project), Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
+    This project), ✓ Continue in a new session (⌘↵), Back to CLI, Archive; screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
@@ -267,7 +269,21 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     where they work, with search. Rebinding stays in vc's own sheet (the session's ⌨) until Settings › Keyboard.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
+    - ✓ **S5a.** Keyboard: ⌥⌘J from any app on or off, and the window's own keys listed and found by the search.
+      Rebinding stays in the Ideas list.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
+  - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
+    from Claude's next reply, and a refused change snaps back.
+  - ✓ **SM2.** Reset to my settings (Claude Code's own model and effort, and its `defaultMode` unless it is one
+    Klådler doesn't set), Compact context (sends `/compact`, as the chat's slash menu does).
+  - ✓ **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main: the name lasts across launches, and an archived session
+    leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
+    since its ⌘R would win over the page's.
+  - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
+    hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
+  - ✓ **SM4b.** Stop all (⌘. in the panel, where vc's own ⌘. Stop Claude is paused) and the bar's waiting count
+    ("1 waiting"): an approval or question card says which subagent asked (`agent`, from the SDK's `agentID`), waits
+    in the chat and Needs you like any other, and is denied when that subagent is stopped.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest
@@ -277,15 +293,23 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **U3a.** The warning level in Settings › Needs you & alerts (Off, 50, 80 or 90%, default 80): a meter past it
     turns amber, as it does when the plan warns.
   - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
-- **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
+- ✓ **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
   - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;
     closing the window sends what is waiting.
-  - **N2. Filters and keys.**
+  - ✓ **N2. Filters and keys.**
     - ✓ **N2a.** Chips All, Questions, Approvals (trust prompts count as approvals) with counts; J/K open the next
       and previous card, S skips round. The Screens chip comes when screens join the queue.
-    - **N2b.** 1–9 picks an option in the open card, ↵ opens a folded row, ⇧R accepts the recommended option, /
-      focuses the filters.
-  - **N3. From anywhere.** ⌥⌘J (system-wide) to the next waiting card; the menu-bar status ring with its answer panel.
+    - ✓ **N2b.** 1–9 picks an option in the open question (each shows its number), ⇧R the recommended one, ⌘↵
+      answers from anywhere in the view; ↵ opens a focused folded row; / focuses the filters.
+  - ✓ **N3. From anywhere.**
+    - ✓ **N3a.** ⌥⌘J (Ctrl+Alt+J elsewhere), held system-wide, brings the window forward on the next waiting card;
+      the `?` sheet lists it and Needs you's single keys.
+    - ✓ **N3b.** The menu-bar status ring with a panel to answer while minimised.
+      - ✓ **N3b1.** The menu-bar Spark with the count of waiting cards (beside it on macOS, in the tooltip
+        elsewhere) and a menu: each card under its session with the answers one click gives (as its notification
+        has), and Open in Needs you.
+      - ✓ **N3b2.** The answer panel: the oldest card itself, answered in a small window under the Spark (a click
+        on macOS, Answer in a panel in the menu elsewhere), with how many more wait and Open Klådler.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).

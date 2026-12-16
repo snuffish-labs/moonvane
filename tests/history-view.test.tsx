@@ -34,10 +34,11 @@ function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: 
       return matches;
     }),
     reopen: vi.fn(async () => "3"),
+    continueFrom: vi.fn(async () => "4"),
   };
 }
 
-const names = () => screen.queryAllByRole("button").map((b) => b.querySelector(".kd-history-name")?.textContent);
+const names = () => [...document.querySelectorAll(".kd-history-name")].map((n) => n.textContent);
 
 describe("History", () => {
   it("keeps the sessions whose title, folder or transcript holds the query", () => {
@@ -53,7 +54,7 @@ describe("History", () => {
   it("lists past sessions newest first with folder, branch and age, and reopens one", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(<HistoryView history={history} now={NOW} onReopened={onReopened} />);
+    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     const first = screen.getByRole("button", { name: /Fix the Safari export button/ });
     expect(first.textContent).toContain("kladler · main · 2h");
@@ -66,7 +67,7 @@ describe("History", () => {
   it("searches the transcripts once typing pauses and shows where the words were", async () => {
     vi.useFakeTimers();
     const history = fakeHistory([{ sessionId: sessions[1]?.sessionId ?? "", snippet: "…brew install zsh…" }]);
-    render(<HistoryView history={history} now={NOW} onReopened={vi.fn()} />);
+    render(<HistoryView history={history} mac now={NOW} onReopened={vi.fn()} />);
     await act(async () => {});
     const find = screen.getByRole("searchbox", { name: "Search titles and transcripts" });
     fireEvent.change(find, { target: { value: "z" } });
@@ -81,13 +82,28 @@ describe("History", () => {
     expect(screen.getByText("…brew install zsh…")).toBeTruthy();
   });
 
+  it("continues a past session in a new one with its button or ⌘↵", async () => {
+    const history = fakeHistory();
+    const onReopened = vi.fn();
+    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
+    const row = await screen.findByRole("button", { name: /Tidy the dotfiles/ });
+    fireEvent.keyDown(row, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(onReopened).toHaveBeenCalledWith("4"));
+    const buttons = screen.getAllByRole("button", { name: /^Continue in a new session/ });
+    expect(buttons[0]?.textContent).toBe("Continue in a new session⌘↵");
+    fireEvent.click(buttons[0] as HTMLElement);
+    await waitFor(() => expect(history.continueFrom).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(history.continueFrom).mock.calls).toEqual([[sessions[1]?.sessionId], [sessions[0]?.sessionId]]);
+    expect(history.reopen).not.toHaveBeenCalled();
+  });
+
   it("says why a session can't be reopened, and stays", async () => {
     const history = fakeHistory();
     history.reopen = vi.fn(async () => {
       throw new Error("That session is no longer in Claude Code's history");
     });
     const onReopened = vi.fn();
-    render(<HistoryView history={history} now={NOW} onReopened={onReopened} />);
+    render(<HistoryView history={history} mac now={NOW} onReopened={onReopened} />);
     fireEvent.click(await screen.findByRole("button", { name: /Tidy the dotfiles/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't reopen the session: That session is no longer in Claude Code's history",

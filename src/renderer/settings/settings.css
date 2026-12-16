@@ -161,3 +161,16 @@ body {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+/* Keyboard: each shortcut a row, its name then its key chip. */
+dl.kd-settings-rows {
+  margin: 0;
+}
+.kd-settings-keyname {
+  flex: 1;
+  min-width: 0;
+}
+.kd-settings-key {
+  flex: none;
+  margin: 0;
+  color: var(--fg-2);
+}
