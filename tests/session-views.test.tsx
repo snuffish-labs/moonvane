@@ -6,6 +6,10 @@ import type { SessionInfo } from "../src/sessions.js";
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
 const sent = vi.hoisted(() => [] as unknown[]);
+/** How the fake session answers a settings change: with the settings it then reports, or not at all. */
+const reply = vi.hoisted(() => ({
+  settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
+}));
 const mounts = vi.hoisted(() => ({
   chats: new Map<string, (props: object) => { props: { onReview: () => void } }>(),
   live: [] as string[],
@@ -17,23 +21,34 @@ vi.mock("visual-companion/session-view", () => ({
   createSession(id: string) {
     const calls = { open: 0, close: 0 };
     made.set(id, calls);
+    const listeners = new Set<() => void>();
+    let state = {
+      connected: false,
+      unreachable: false,
+      busy: false,
+      stopped: false,
+      cards: [],
+      inbox: [],
+      context: null,
+      settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
+    };
     return {
       id,
       open: () => calls.open++,
       close: () => calls.close++,
-      send: (m: unknown) => sent.push({ id, ...(m as object) }),
-      subscribe: () => () => undefined,
-      getSnapshot: () => ({
-        state: {
-          connected: false,
-          unreachable: false,
-          busy: false,
-          stopped: false,
-          cards: [],
-          inbox: [],
-          context: null,
-        },
-      }),
+      send: (m: Record<string, unknown>) => {
+        sent.push({ id, ...m });
+        if (m.type === "send") return;
+        const next = reply.settings(m, { ...state.settings });
+        if (next === null) return;
+        state = { ...state, settings: next };
+        for (const fn of [...listeners]) fn();
+      },
+      subscribe: (fn: () => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      getSnapshot: () => ({ state }),
     };
   },
   mountSessionView(
@@ -60,6 +75,11 @@ const { SessionViews } = await import("../src/renderer/session-views.js");
 const info = (id: string, state: SessionInfo["state"]): SessionInfo => ({ id, cwd: `/p/${id}`, state, startedAt: 1 });
 
 beforeEach(() => {
+  // Takes every change, as vc does when the agent accepts it.
+  reply.settings = (m, settings) => {
+    const field = String(m.type).slice(4);
+    return { ...settings, [field]: m[field] };
+  };
   made.clear();
   sent.length = 0;
   mounts.live = [];
@@ -118,6 +138,26 @@ describe("SessionViews", () => {
     views.send("1", "Looks good");
     expect(sent).toEqual([{ id: "1", type: "send", text: "Looks good" }]);
     expect(() => views.send("2", "Hello")).toThrow("isn't running");
+  });
+
+  it("makes several changes in turn, and stops at the first the session doesn't take", async () => {
+    const views = new SessionViews();
+    views.sync([info("1", "running")]);
+    const reset = [
+      { type: "set-model", model: null },
+      { type: "set-effort", effort: null },
+      { type: "set-mode", mode: "default" },
+    ] as const;
+    await views.configureInTurn("1", reset);
+    expect(sent.map((m) => (m as { type: string }).type)).toEqual(["set-model", "set-effort", "set-mode"]);
+    sent.length = 0;
+    // vc reports its settings after a refusal too, unchanged.
+    reply.settings = (_m, settings) => settings;
+    const pick = [{ type: "set-model", model: "opus" }, ...reset.slice(1)] as const;
+    await expect(views.configureInTurn("1", pick)).rejects.toThrow("The session kept its model");
+    expect(sent).toHaveLength(1);
+    reply.settings = () => null;
+    await expect(views.configureInTurn("1", reset, 10)).rejects.toThrow("didn't answer");
   });
 
   it("changes a running session's settings, and refuses one that isn't running", () => {

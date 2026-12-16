@@ -92,8 +92,11 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
-  /** Claude Code's own `permissions.defaultMode`, or null when unset: what the session menu's Reset goes back to. */
-  claudeDefaultMode(): Promise<string | null>;
+  /**
+   * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
+   * sets one: what the session menu's Reset goes back to.
+   */
+  claudeDefaultMode(cwd: string): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   review: ReviewBridge;

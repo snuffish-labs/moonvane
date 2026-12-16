@@ -36,7 +36,7 @@ import {
 } from "electron";
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
-import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
+import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
 import type { SettingsSnapshot } from "./ipc.js";
@@ -666,8 +666,11 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
-  // The session menu's Reset: read each time, since the CLI or Settings may have changed the file.
-  handle(CLAUDE_MODE, async () => (await readClaudeDefaults(claudeSettingsFile())).defaultMode);
+  // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
+  handle(CLAUDE_MODE, (cwd) => {
+    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
+    return readDefaultMode(claudeSettingsFile(), cwd);
+  });
   handle(HISTORY_LIST, () => listHistory());
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};

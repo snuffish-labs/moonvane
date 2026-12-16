@@ -36,6 +36,32 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.approval === b.approval &&
   a.settings === b.settings;
 
+/** The session's next report of its settings, which it sends after every change, taken or not. */
+function nextSettings(session: Session, timeoutMs: number): Promise<SessionSettings | null> {
+  const before = session.getSnapshot().state.settings;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      off();
+      reject(new Error("The session didn't answer the change"));
+    }, timeoutMs);
+    const off = session.subscribe(() => {
+      const now = session.getSnapshot().state.settings;
+      if (now === before) return;
+      clearTimeout(timer);
+      off();
+      resolve(now);
+    });
+  });
+}
+
+/** Whether the reported settings hold the change. */
+function took(msg: SettingMsg, s: SessionSettings | null): boolean {
+  if (!s) return false;
+  if (msg.type === "set-model") return s.model === msg.model;
+  if (msg.type === "set-effort") return s.effort === msg.effort;
+  return s.mode === msg.mode;
+}
+
 interface View {
   session: Session;
   snap: SessionSnapshot;
@@ -118,6 +144,22 @@ export class SessionViews {
     if (!view) throw new Error(`No session ${id}`);
     if (view.snap.info.state !== "running") throw new Error("The session isn't running");
     view.session.send(msg);
+  }
+
+  /**
+   * Makes several changes one after another, each once the session has reported the one before it in effect, and
+   * stops at the first the session didn't take: vc runs changes side by side, so a refused model could otherwise
+   * leave the effort and mode changed without it.
+   */
+  async configureInTurn(id: string, msgs: readonly SettingMsg[], timeoutMs = 10_000): Promise<void> {
+    for (const msg of msgs) {
+      const view = this.views.get(id);
+      if (!view) throw new Error(`No session ${id}`);
+      const reported = nextSettings(view.session, timeoutMs);
+      this.configure(id, msg);
+      const settings = await reported;
+      if (!took(msg, settings)) throw new Error(`The session kept its ${msg.type.slice(4)}`);
+    }
   }
 
   /** A view mounts once its stage is in the page, so its divider measures the space it has. */

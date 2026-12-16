@@ -231,7 +231,7 @@ describe("the built app", () => {
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
     // The session menu's Reset reads the same mode back from Claude Code's file.
-    expect(await page.evaluate("kladler.claudeDefaultMode()")).toBe("plan");
+    expect(await page.evaluate(`kladler.claudeDefaultMode(${JSON.stringify(join(home, "project"))})`)).toBe("plan");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: "Remove Bash(npm test)" }).click();
     await expect

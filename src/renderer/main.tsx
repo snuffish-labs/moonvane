@@ -231,11 +231,23 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
   const shown = sessions.find((s) => s.info.id === selected);
   // The session menu's changes; one the session can't take goes to the footer, and vc's own refusals to its toast.
-  const configure = (id: string, msgs: SettingMsg[]) => {
+  const configure = (id: string, msg: SettingMsg) => {
     try {
-      for (const msg of msgs) views.configure(id, msg);
+      views.configure(id, msg);
     } catch (err) {
       setNotice(`Couldn't change the session: ${errorText(err)}`);
+    }
+  };
+  // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
+  const reset = async (id: string, cwd: string) => {
+    try {
+      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd));
+      await views.configureInTurn(id, msgs);
+      setNotice(
+        kept ? `Reset, but your default mode, ${kept}, isn't one Klådler sets; the mode stays as it was.` : null,
+      );
+    } catch (err) {
+      setNotice(`Couldn't reset the session: ${errorText(err)}`);
     }
   };
   return (
@@ -261,20 +273,10 @@ function App({ views }: { views: SessionViews }) {
             settings={shown.settings}
             current={shown.usage.model}
             live={shown.info.state === "running" && shown.connected}
-            change={(msg) => configure(shown.info.id, [msg])}
+            change={(msg) => configure(shown.info.id, msg)}
             onReset={() => {
-              const id = shown.info.id;
-              bridge()
-                .claudeDefaultMode()
-                .then(
-                  (mode) => {
-                    const { msgs, kept } = resetTo(mode);
-                    configure(id, msgs);
-                    if (kept)
-                      setNotice(`Your default mode, ${kept}, isn't one Klådler sets; the mode stays as it was.`);
-                  },
-                  (err: unknown) => setNotice(`Couldn't read your Claude Code settings: ${errorText(err)}`),
-                );
+              const { id, cwd } = shown.info;
+              void reset(id, cwd);
             }}
             onCompact={() => {
               try {
