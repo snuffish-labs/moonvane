@@ -79,6 +79,7 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
     },
     url: `https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/${over.id}`,
     me: "me",
+    askedAs: "me",
     firstRead: null,
     ...over,
   };

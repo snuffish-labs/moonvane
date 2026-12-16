@@ -25,7 +25,8 @@ export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls
   const grouped = pulls.map((p): GroupedPull => {
     // Your id as the pull request's organization knows you.
     if (p.author.id === p.me) return { ...p, group: "yours" };
-    const vote = p.reviewers.find((r) => r.id === p.me)?.vote ?? 0;
+    // A PR that asks only your team stops waiting once the team's vote is in.
+    const vote = p.reviewers.find((r) => r.id === p.askedAs)?.vote ?? 0;
     if (vote === 0) return { ...p, group: "waiting" };
     const key = pullKey(p);
     const before = seen[key];

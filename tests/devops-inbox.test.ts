@@ -8,6 +8,7 @@ import { groupPulls, readSeen, writeSeen } from "../src/devops-inbox.js";
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   organization: "shop",
   me: "me",
+  askedAs: "me",
   project: "Payments",
   projectId: "p1",
   repository: "web",
@@ -40,13 +41,26 @@ describe("the inbox's groups", () => {
   });
 
   it("knows you in each pull request by your id in its organization", () => {
-    const guest = { me: "guest-7", reviewers: [{ id: "guest-7", name: "Sam", vote: 10 as const, required: false }] };
+    const guest = {
+      me: "guest-7",
+      askedAs: "guest-7",
+      reviewers: [{ id: "guest-7", name: "Sam", vote: 10 as const, required: false }],
+    };
     const { pulls } = groupPulls(
       [pull(1, { ...guest, author: { id: "guest-7", name: "Sam" } }), pull(2, guest)],
       {},
       [],
     );
     expect(pulls.map((p) => p.group)).toEqual(["yours", "reviewed"]);
+  });
+
+  it("counts the team's vote for a PR that asks only your team", () => {
+    const team = (vote: Vote) => ({
+      askedAs: "t-web",
+      reviewers: [{ id: "t-web", name: "Web", vote, required: true }],
+    });
+    const { pulls } = groupPulls([pull(1, team(0)), pull(2, team(10))], {}, []);
+    expect(pulls.map((p) => p.group)).toEqual(["waiting", "reviewed"]);
   });
 
   it("marks one updated once its branch moves after your vote, and waiting again when the vote is reset", () => {

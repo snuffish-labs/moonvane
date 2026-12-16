@@ -1,7 +1,7 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull, SyncFailure } from "@kladler/azure-devops/protocol";
 import type { FirstRead } from "@kladler/core";
 import type {
   AnswerMsg,
@@ -152,8 +152,7 @@ export type DevOpsState =
 
 /** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
  * couldn't run at all. */
-export type DevOpsSyncNote =
-  { at: string; pulls: number; failures: { organization: string; error: string }[] } | { error: string };
+export type DevOpsSyncNote = { at: string; pulls: number; failures: SyncFailure[] } | { error: string };
 
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
 export type DevOpsBridge = {
@@ -236,8 +235,8 @@ export type Inbox =
       /** When the last good sync answered, ISO. */
       at: string;
       pulls: InboxPull[];
-      /** Organizations that failed in it; their pull requests are missing. */
-      failures: { organization: string; error: string }[];
+      /** Organizations that failed in it; their pull requests are missing, or some of them if `partial`. */
+      failures: SyncFailure[];
       /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
       error: string | null;
     };

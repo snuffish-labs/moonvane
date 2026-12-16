@@ -17,10 +17,16 @@ const pr = (id: number, created: string, extra: Record<string, unknown> = {}) =>
   ...extra,
 });
 
-/** You in shop's directory: a member of team "t-web" and group "g-all", unless the token can't read identities. */
-function identities(url: string, groups: "ok" | "refused") {
+type Groups = "ok" | "refused" | "unknown";
+
+/**
+ * You in shop's directory, directly a member of team "t-web" and group "g-all"; or a token that can't read
+ * identities, or an identity the directory doesn't know. Only direct membership is answered.
+ */
+function identities(url: string, groups: Groups) {
   if (groups === "refused") return new Response("", { status: 401 });
-  if (url.includes("identityIds=me")) return json({ value: [{ id: "me", memberOf: ["d-web", "d-all"] }] });
+  if (url.includes("identityIds=me&queryMembership=Direct&"))
+    return json({ value: groups === "unknown" ? [] : [{ id: "me", memberOf: ["d-web", "d-all"] }] });
   return json({ value: url.includes("descriptors=d-web,d-all") ? [{ id: "t-web" }, { id: "g-all" }] : [] });
 }
 
@@ -34,7 +40,7 @@ function evaluations(url: string) {
  * Azure DevOps as two organizations: shop knows you as "me", in team "t-web", and has one project with PRs; infra
  * refuses the sign-in. `groups` answers the identities API, or fails as a token without Identity (Read) does.
  */
-function devOps(asked: string[] = [], groups: "ok" | "refused" = "ok", open = shopPulls) {
+function devOps(asked: string[] = [], groups: Groups = "ok", open = shopPulls) {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     asked.push(url);
@@ -70,14 +76,16 @@ describe("a sync", () => {
     const asked: string[] = [];
     const reply = await sync(devOps(asked));
     if (reply.type !== "synced") throw new Error("no sync");
-    expect(reply.pulls.map((p) => [p.id, p.me])).toEqual([
-      [2, "me"],
-      [3, "me"],
-      [1, "me"],
+    expect(reply.pulls.map((p) => [p.id, p.me, p.askedAs])).toEqual([
+      [2, "me", null],
+      [3, "me", "t-web"],
+      [1, "me", "me"],
     ]);
-    expect(reply.failures).toEqual([{ organization: "infra", error: "Azure DevOps refused the sign-in" }]);
+    expect(reply.failures).toEqual([
+      { organization: "infra", error: "Azure DevOps refused the sign-in", partial: false },
+    ]);
     expect(reply.trace).toEqual([
-      "shop: signed in as Sam (me), in 2 teams and groups",
+      "shop: signed in as me, in 2 teams and groups",
       "shop: 1 projects, 4 open pull requests, 3 yours or asking you",
     ]);
     expect(reply.pulls.find((p) => p.id === 1)?.checks).toEqual({
@@ -116,7 +124,31 @@ describe("a sync", () => {
       organization: "shop",
       error:
         "Couldn't read your teams, so PRs that ask only a team of yours are missing (Azure DevOps refused the sign-in). Give the token Identity (Read).",
+      partial: true,
     });
+  });
+
+  it("says the team PRs are missing when the directory doesn't know your identity", async () => {
+    const reply = await sync(devOps([], "unknown"));
+    if (reply.type !== "synced") throw new Error("no sync");
+    expect(reply.pulls.map((p) => p.id)).toEqual([2, 1]);
+    expect(reply.failures[0]).toMatchObject({ organization: "shop", partial: true });
+    expect(reply.failures[0]?.error).toContain("Azure DevOps doesn't know identity me");
+  });
+
+  it("asks for at most 15 groups at a time, so the address stays short", async () => {
+    const asked: string[] = [];
+    const descriptors = Array.from({ length: 20 }, (_, i) => `d-${i}`);
+    const get = devOps(asked);
+    const many = (async (input: string | URL | Request, init?: RequestInit) =>
+      String(input).includes("identityIds=me")
+        ? json({ value: [{ id: "me", memberOf: descriptors }] })
+        : get(input, init)) as typeof fetch;
+    await sync(many);
+    const sizes = asked
+      .filter((u) => u.includes("descriptors="))
+      .map((u) => (new URL(u).searchParams.get("descriptors") ?? "").split(",").length);
+    expect(sizes).toEqual([15, 5]);
   });
 });
 

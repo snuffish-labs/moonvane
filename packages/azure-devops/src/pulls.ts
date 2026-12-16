@@ -2,7 +2,17 @@
 // (plan M3, R2). Azure DevOps lists pull requests per project, so this lists each organization's projects first, and
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
-import type { Checks, Policy, Pull, PullStats, Reviewer, SyncReply, SyncRequest, Vote } from "./protocol.js";
+import type {
+  Checks,
+  Policy,
+  Pull,
+  PullStats,
+  Reviewer,
+  SyncFailure,
+  SyncReply,
+  SyncRequest,
+  Vote,
+} from "./protocol.js";
 import { pullStats } from "./stats.js";
 
 const API = "api-version=7.1";
@@ -104,7 +114,7 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
 }
 
 /** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
-export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "me"> {
+export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "me" | "askedAs"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -133,30 +143,34 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
   };
 }
 
-/** How many descriptors go in one identities request, so its address stays short. */
-const DESCRIPTORS_PER_ASK = 40;
+/**
+ * How many descriptors go in one identities request. A descriptor is about 90 characters once encoded, and the
+ * address must stay under IIS's 2048-character query limit.
+ */
+const DESCRIPTORS_PER_ASK = 15;
 /** Pull requests per page when listing a project's open ones. */
 const PAGE = 500;
 
 /**
  * Who the sign-in is in `org`: its own identity id there (an organization backed by another directory knows a guest
  * by another id than the profile's), and the ids of every team and group it belongs to, since a pull request often
- * asks a team, not you, for a review. Without the PAT's Identity (Read) scope the groups can't be read: then only
+ * asks a team, not you, for a review. Only direct membership counts: expanded, it holds every broad group (Project
+ * Valid Users, Contributors), and a PR that asks one of those isn't asking you. Without the PAT's Identity (Read) scope the groups can't be read: then only
  * pull requests that name you count, and the failure says so.
  */
 async function whoIn(org: string, base: string, auth: string, get: typeof fetch) {
   const connection = await getJson(`${base}/_apis/connectionData`, auth, get);
   const user = isObject(connection.authenticatedUser) ? connection.authenticatedUser : {};
   const id = text(user.id, "your identity");
-  const name = typeof user.providerDisplayName === "string" ? user.providerDisplayName : id;
   const vssps = `https://vssps.dev.azure.com/${encodeURIComponent(org)}/_apis/identities`;
   try {
     const [self] = await list(
-      `${vssps}?identityIds=${encodeURIComponent(id)}&queryMembership=Expanded&${API}`,
+      `${vssps}?identityIds=${encodeURIComponent(id)}&queryMembership=Direct&${API}`,
       auth,
       get,
     );
-    const memberOf = Array.isArray(self?.memberOf) ? self.memberOf.filter((d) => typeof d === "string") : [];
+    if (!self) throw new Error(`Azure DevOps doesn't know identity ${id}`);
+    const memberOf = Array.isArray(self.memberOf) ? self.memberOf.filter((d) => typeof d === "string") : [];
     const groups: string[] = [];
     for (let i = 0; i < memberOf.length; i += DESCRIPTORS_PER_ASK) {
       const descriptors = memberOf
@@ -167,9 +181,9 @@ async function whoIn(org: string, base: string, auth: string, get: typeof fetch)
         if (typeof g.id === "string") groups.push(g.id);
       }
     }
-    return { id, name, groups, groupsError: null };
+    return { id, groups, groupsError: null };
   } catch (err) {
-    return { id, name, groups: [], groupsError: err instanceof Error ? err.message : String(err) };
+    return { id, groups: [], groupsError: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -183,7 +197,10 @@ async function activePulls(at: string, auth: string, get: typeof fetch): Promise
   }
 }
 
-const reviewerIds = (p: Json) => (Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map((r) => r.id) : []);
+const reviewerIds = (p: Json): string[] =>
+  Array.isArray(p.reviewers)
+    ? p.reviewers.filter(isObject).flatMap((r) => (typeof r.id === "string" ? [r.id] : []))
+    : [];
 
 /**
  * The open pull requests in one organization that you wrote or that ask you, or a team you're in, for a review, each
@@ -194,18 +211,19 @@ async function organizationPulls(
   req: SyncRequest,
   get: typeof fetch,
   trace: string[],
-  failures: { organization: string; error: string }[],
+  failures: SyncFailure[],
 ): Promise<Pull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const me = await whoIn(org, base, req.auth, get);
-  trace.push(`${org}: signed in as ${me.name} (${me.id}), in ${me.groups.length} teams and groups`);
+  trace.push(`${org}: signed in as ${me.id}, in ${me.groups.length} teams and groups`);
   if (me.groupsError) {
     failures.push({
       organization: org,
       error: `Couldn't read your teams, so PRs that ask only a team of yours are missing (${me.groupsError}). Give the token Identity (Read).`,
+      partial: true,
     });
   }
-  const asks = new Set([me.id, ...me.groups]);
+  const groups = new Set(me.groups);
   const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
   const found = new Map<string, { pull: Omit<Pull, "checks" | "stats">; projectId: string }>();
   let read = 0;
@@ -215,8 +233,10 @@ async function organizationPulls(
     read += open.length;
     for (const p of open) {
       const author = isObject(p.createdBy) ? p.createdBy.id : null;
-      if (author !== me.id && !reviewerIds(p).some((r) => typeof r === "string" && asks.has(r))) continue;
-      const pull = { ...pullOf(org, p), me: me.id };
+      const ids = reviewerIds(p);
+      const askedAs = ids.includes(me.id) ? me.id : (ids.find((r) => groups.has(r)) ?? null);
+      if (author !== me.id && askedAs === null) continue;
+      const pull = { ...pullOf(org, p), me: me.id, askedAs: author === me.id ? null : askedAs };
       found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
     }
   }
@@ -248,13 +268,13 @@ async function statsOf(repoUrl: string, pull: Omit<Pull, "checks" | "stats">, au
 /** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */
 export async function syncPulls(req: SyncRequest, get: typeof fetch): Promise<SyncReply> {
   const pulls: Pull[] = [];
-  const failures: { organization: string; error: string }[] = [];
+  const failures: SyncFailure[] = [];
   const trace: string[] = [];
   for (const organization of req.organizations) {
     try {
       pulls.push(...(await organizationPulls(organization, req, get, trace, failures)));
     } catch (err) {
-      failures.push({ organization, error: err instanceof Error ? err.message : String(err) });
+      failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
     }
   }
   pulls.sort((a, b) => b.created.localeCompare(a.created));

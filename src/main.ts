@@ -10,6 +10,7 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { SyncFailure } from "@kladler/azure-devops/protocol";
 import type { FirstRead, FirstReadRequest } from "@kladler/core";
 import {
   historyPreview,
@@ -1291,12 +1292,11 @@ const inboxFailed = (error: string): Inbox =>
 /** Each pull request with its first read as it stands now. */
 const withReads = (pulls: GroupedPull[]): InboxPull[] => pulls.map((p) => ({ ...p, firstRead: firstReads.stateOf(p) }));
 
+/** Organizations whose pull requests didn't come at all: what was known of them is kept. */
+const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
+
 async function syncedInbox(result: Synced): Promise<Inbox> {
-  const grouped = groupPulls(
-    result.pulls,
-    await readSeen(seenFile()),
-    result.failures.map((f) => f.organization),
-  );
+  const grouped = groupPulls(result.pulls, await readSeen(seenFile()), unread(result.failures));
   await writeSeen(seenFile(), grouped.seen);
   const pulls = withReads(grouped.pulls);
   return { state: "synced", at: result.at.toISOString(), pulls, failures: result.failures, error: null };
@@ -1370,10 +1370,7 @@ const firstReads = new FirstReads(
 /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  firstReads.want(
-    next.pulls,
-    next.failures.map((f) => f.organization),
-  );
+  firstReads.want(next.pulls, unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 
