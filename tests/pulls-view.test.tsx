@@ -33,6 +33,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
     { id: "me", name: "Sam K", vote: 0, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
+  stats: { files: 9, added: 312, removed: 48 },
   checks: { build: "passed", policies: { passed: 1, required: 2 }, list: [] },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   group,
@@ -158,6 +159,23 @@ describe("the pull request inbox", () => {
     expect(within(preview).getByRole("link", { name: "Open in DevOps ↗" }).getAttribute("href")).toBe(
       "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/2",
     );
+  });
+
+  it("shows each row's size, and why it can't be counted in the preview", () => {
+    view(
+      synced([
+        pull(1, "waiting"),
+        pull(2, "waiting", { stats: { error: "Pull request 2 has no iteration to count yet" } }),
+      ]),
+    );
+    expect(within(screen.getByRole("button", { name: /Change 1/ })).getByText("+312 −48 · 9 files")).toBeTruthy();
+    const second = screen.getByRole("button", { name: /Change 2/ });
+    expect(within(second).queryByText(/files/)).toBeNull();
+    fireEvent.click(second);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(
+      within(preview).getByText("Couldn't count the changes: Pull request 2 has no iteration to count yet"),
+    ).toBeTruthy();
   });
 
   it("tags each row with its build, and lists the policies or why the checks can't be read in the preview", () => {

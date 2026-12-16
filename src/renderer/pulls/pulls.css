@@ -148,7 +148,14 @@
   background: var(--waiting-surface);
   color: var(--waiting);
 }
-/* The build sits at the end of the row's second line. */
+
+.kd-pulls-size {
+  flex: none;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* The size, then the build, sit at the end of the row's second line. */
+.kd-pulls-meta + .kd-pulls-size,
 .kd-pulls-meta + .kd-pulls-tag {
   margin-left: auto;
 }
