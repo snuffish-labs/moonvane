@@ -108,7 +108,7 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("launchAtLogin", "off"));
   });
 
-  it("opens the section a find names, as the shortcuts sheet's Rebind in Settings asks", () => {
+  it("opens the section a find names, as the shortcuts sheet's Keyboard settings button asks", () => {
     view(undefined, undefined, undefined, undefined, undefined, "Keyboard");
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Keyboard"]);
     expect((screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement).value).toBe("");

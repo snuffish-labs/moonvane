@@ -15,8 +15,15 @@ const session = [
   { group: "Pane", name: "Show or hide the Live pane", keys: "L" },
 ];
 
-function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onRebind = vi.fn()) {
-  render(<ShortcutsSheet groups={shortcutGroups(mac, session)} scope={scope} onRebind={onRebind} onClose={onClose} />);
+function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onKeyboardSettings = vi.fn()) {
+  render(
+    <ShortcutsSheet
+      groups={shortcutGroups(mac, session)}
+      scope={scope}
+      onKeyboardSettings={onKeyboardSettings}
+      onClose={onClose}
+    />,
+  );
   return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 }
 
@@ -86,11 +93,11 @@ describe("the shortcuts sheet", () => {
     await waitFor(() => expect(document.activeElement).toBe(find));
   });
 
-  it("sends you to Settings to rebind", () => {
-    const onRebind = vi.fn();
-    sheet(true, vi.fn(), "Everywhere", onRebind);
-    fireEvent.click(screen.getByRole("button", { name: "Rebind in Settings" }));
-    expect(onRebind).toHaveBeenCalledOnce();
+  it("opens Settings on its Keyboard section", () => {
+    const onKeyboardSettings = vi.fn();
+    sheet(true, vi.fn(), "Everywhere", onKeyboardSettings);
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard settings" }));
+    expect(onKeyboardSettings).toHaveBeenCalledOnce();
   });
 
   it("closes with Close", () => {

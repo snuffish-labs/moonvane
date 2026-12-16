@@ -90,7 +90,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Rebind in Settings sends "Keyboard"). |
+| `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Keyboard settings button sends "Keyboard"). |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. Settings window only. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |

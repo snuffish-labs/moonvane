@@ -294,7 +294,7 @@ function Overlays(props: {
       <ShortcutsSheet
         groups={shortcutGroups(mac, sessionShortcuts())}
         scope={scope}
-        onRebind={() => {
+        onKeyboardSettings={() => {
           onClose();
           palette.settings("Keyboard");
         }}

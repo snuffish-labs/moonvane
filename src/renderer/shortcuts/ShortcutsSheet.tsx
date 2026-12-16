@@ -13,10 +13,10 @@ import "./shortcuts.css";
 export function ShortcutsSheet(props: {
   groups: readonly ShortcutGroup[];
   scope: ShortcutScope;
-  onRebind: () => void;
+  onKeyboardSettings: () => void;
   onClose: () => void;
 }) {
-  const { groups, onRebind, onClose } = props;
+  const { groups, onKeyboardSettings, onClose } = props;
   const [scope, setScope] = useState<ShortcutGroup["title"]>(props.scope);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
@@ -27,8 +27,8 @@ export function ShortcutsSheet(props: {
       <DialogContent className="kd-sheet kd-keys-sheet" aria-label="Keyboard shortcuts" initialFocus=".kd-keys-find">
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">Keyboard shortcuts</h2>
-          <Button variant="quiet" onClick={onRebind}>
-            Rebind in Settings
+          <Button variant="quiet" onClick={onKeyboardSettings}>
+            Keyboard settings
           </Button>
           <Button variant="quiet" kbd="Esc" onClick={onClose}>
             Close
