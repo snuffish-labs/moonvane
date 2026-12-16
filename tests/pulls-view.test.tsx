@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "./setup-ui-sdk.js";
+import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
@@ -50,6 +52,7 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
 const noDiff = () => Promise.resolve([]);
 const noLines = () => Promise.resolve([]);
 const noThreads = () => Promise.resolve([]);
+const noPost = () => Promise.reject(new Error("Post isn't part of this test"));
 
 const thread = (
   id: number,
@@ -68,7 +71,17 @@ const thread = (
 });
 
 const view = (inbox: Inbox, onSignIn = vi.fn()) => {
-  render(<PullsView inbox={inbox} now={NOW} onSignIn={onSignIn} diff={noDiff} lines={noLines} threads={noThreads} />);
+  render(
+    <PullsView
+      inbox={inbox}
+      now={NOW}
+      onSignIn={onSignIn}
+      diff={noDiff}
+      lines={noLines}
+      threads={noThreads}
+      post={noPost}
+    />,
+  );
   return onSignIn;
 };
 
@@ -194,7 +207,15 @@ describe("the pull request inbox", () => {
     const lines = vi.fn((_: string) => Promise.resolve(["one", "two", "pay(card)", "four", "five"]));
     const inbox = synced([pull(1, "waiting"), pull(2, "waiting")]);
     const { rerender } = render(
-      <PullsView inbox={inbox} now={NOW} onSignIn={vi.fn()} diff={diff} lines={lines} threads={noThreads} />,
+      <PullsView
+        inbox={inbox}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        lines={lines}
+        threads={noThreads}
+        post={noPost}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: /!2/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -223,6 +244,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={lines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(1);
@@ -234,6 +256,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={lines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(2);
@@ -248,7 +271,15 @@ describe("the pull request inbox", () => {
     const read = { summary: "Adds retries to payments.", order: [{ path: "src/pay.ts", why: "The change itself." }] };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
-      <PullsView inbox={inbox(null)} now={NOW} onSignIn={vi.fn()} diff={noDiff} lines={noLines} threads={noThreads} />,
+      <PullsView
+        inbox={inbox(null)}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={noDiff}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
     );
     const preview = () => screen.getByRole("complementary", { name: "Preview" });
     expect(within(preview()).queryByText("Claude's first read")).toBeNull();
@@ -262,6 +293,7 @@ describe("the pull request inbox", () => {
           diff={noDiff}
           lines={noLines}
           threads={noThreads}
+          post={noPost}
         />,
       );
     show({ state: "queued" });
@@ -297,6 +329,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -318,6 +351,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -332,6 +366,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
@@ -344,6 +379,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
@@ -368,6 +404,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={threads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -414,6 +451,7 @@ describe("the pull request inbox", () => {
       diff: () => Promise.resolve([withContext]),
       lines: noLines,
       threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
+      post: noPost,
     };
     render(<PullsView inbox={synced([pull(1, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -437,6 +475,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={threads}
+        post={noPost}
       />
     );
     const { rerender } = render(view("2026-12-16T11:58:00Z"));
@@ -460,6 +499,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={() => Promise.reject(new Error("Azure DevOps refused the sign-in"))}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -478,6 +518,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -511,6 +552,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -528,6 +570,7 @@ describe("the pull request inbox", () => {
       diff: () => Promise.resolve([changed]),
       lines: noLines,
       threads: noThreads,
+      post: noPost,
     };
     const first = render(<PullsView inbox={synced([pull(7, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
@@ -559,9 +602,105 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         lines={noLines}
         threads={noThreads}
+        post={noPost}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't read your drafts: /);
+  });
+});
+
+describe("posting a review", () => {
+  const key = "contoso/r-web-shop/1";
+  const saved = (drafts: { line: number; text: string; head: string }[]) =>
+    localStorage.setItem(
+      "kladler.pullDrafts",
+      JSON.stringify({ [key]: drafts.map((d) => ({ path: "src/pay.ts", removed: false, ...d })) }),
+    );
+  const open = async (post: (...args: unknown[]) => Promise<PostOutcome>) => {
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+        post={post}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
+    return screen.findByRole("dialog", { name: "Post your review of !1" });
+  };
+
+  it("sends this push's drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
+    saved([
+      { line: 3, text: "Log the retry", head: "abc" },
+      { line: 9, text: "Written before the push", head: "old" },
+    ]);
+    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 1, error: null, unsure: false }));
+    const sheet = await open(post);
+    expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as threads on their lines, then your vote.");
+    expect(sheet.textContent).toContain("1 comment from an earlier push stays a draft.");
+    expect(
+      within(sheet)
+        .getAllByRole("radio")
+        .some((r) => r.getAttribute("aria-checked") === "true"),
+    ).toBe(false);
+    const send = within(sheet).getByRole("button", { name: /^Post/ });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(send);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post).toHaveBeenCalledWith(
+      { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
+      [{ path: "src/pay.ts", line: 3, removed: false, text: "Log the retry" }],
+      "wait",
+    );
+    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
+      { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
+    ]);
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+  });
+
+  it("keeps the comments that didn't go out, says why, and sends only those again", async () => {
+    saved([
+      { line: 3, text: "First", head: "abc" },
+      { line: 4, text: "Second", head: "abc" },
+    ]);
+    const post = vi
+      .fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 0, error: null, unsure: false }))
+      .mockResolvedValueOnce({ posted: 1, error: "Azure DevOps refused the second thread", unsure: false });
+    const sheet = await open(post);
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Approve with suggestions/ }));
+    fireEvent.keyDown(sheet, { key: "Enter", ctrlKey: true });
+    expect((await within(sheet).findByRole("alert")).textContent).toBe("Azure DevOps refused the second thread");
+    expect(sheet.textContent).not.toContain("First");
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+
+    fireEvent.keyDown(sheet, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post).toHaveBeenLastCalledWith(
+      expect.anything(),
+      [{ path: "src/pay.ts", line: 4, removed: false, text: "Second" }],
+      "suggestions",
+    );
+  });
+
+  it("says nothing was posted when the post fails outright, and Esc closes the sheet but not the review", async () => {
+    saved([{ line: 3, text: "Kept", head: "abc" }]);
+    const sheet = await open(() => Promise.reject(new Error("Sign in to Azure DevOps first")));
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Reject/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "Nothing was posted: Sign in to Azure DevOps first",
+    );
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
+    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
   });
 });

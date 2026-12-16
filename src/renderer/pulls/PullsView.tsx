@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
@@ -210,15 +211,21 @@ export function PullsView({
   diff,
   lines,
   threads,
+  post,
 }: {
   inbox: Inbox;
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `kladler.pulls.diff`, `lines` and `threads`, for Review changes. */
+  /** The bridge's `kladler.pulls.diff`, `lines`, `threads` and `post`, for Review changes. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<FileDiff[]>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
+  post: (
+    pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
+    comments: PostComment[],
+    vote: Vote,
+  ) => Promise<PostOutcome>;
 }) {
   // The row the preview shows: the one last picked, else the first.
   const [picked, setPicked] = useState<string | null>(null);
@@ -241,6 +248,7 @@ export function PullsView({
         diff={diff}
         lines={lines}
         threads={threads}
+        post={post}
         onBack={() => setReviewing(null)}
       />
     );

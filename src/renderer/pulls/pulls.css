@@ -235,3 +235,65 @@
   background: var(--info-surface);
   color: var(--info);
 }
+
+/* The Post sheet: the comments that go, then the votes as rows; the row is the radio, as in the New session sheet. */
+.kd-post-comments {
+  align-self: stretch;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-post-comments li + li {
+  margin-top: var(--space-1);
+}
+.kd-post-where {
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.kd-post-votes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: stretch;
+}
+.kd-post-vote {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-post-vote:has([data-checked]) {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-post-vote:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-post-vote > span {
+  display: flex;
+  flex-direction: column;
+}
+.kd-post-vote-label {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-post-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* With no drafts there is no note to push Post… to the end. */
+.kd-pull-foot {
+  justify-content: flex-end;
+}

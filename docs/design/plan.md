@@ -372,6 +372,9 @@ Post.
      the author's latest push waits above the files, since its line may hold other code now.
    - **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
      author, Reject; none preselected), sent to Azure DevOps only on Post.
+     - ✓ **T3a.** Post… (⌘↵) in the review view: a sheet with the drafts written on the current push and a vote. Each
+       draft goes out as a new thread on its line, then the vote; comments that didn't go out stay drafts.
+     - **T3b.** Replies: a draft reply under a teammate's thread, posted with the rest.
    - **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
 
 ## Ideas
