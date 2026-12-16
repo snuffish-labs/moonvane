@@ -17,6 +17,7 @@ do.
 | Mocha, Latte | The dark and the light theme of Mocka, Klådler's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
+| Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
 | Phase done card | The card a session shows when Claude says its phase is done, with Klådler's checks and the handoff to review. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
