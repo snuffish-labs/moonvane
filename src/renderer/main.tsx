@@ -29,6 +29,7 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { Palette } from "./palette/Palette.js";
+import { usePastRecords } from "./palette/records.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { RenameSheet } from "./session-menu/RenameSheet.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
@@ -169,12 +170,28 @@ function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
 /** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
 type Overlay = "shortcuts" | "palette" | null;
 
-function Overlays({ open, onClose, palette }: { open: Overlay; onClose: () => void; palette: PaletteContext }) {
+function Overlays(props: {
+  open: Overlay;
+  onClose: () => void;
+  palette: Omit<PaletteContext, "records">;
+  onError: (message: string) => void;
+}) {
+  const { open, onClose, palette, onError } = props;
   // Read on each open, so a key rebound in the session view shows.
   if (open === "shortcuts")
     return <ShortcutsSheet groups={shortcutGroups(mac, sessionShortcuts())} onClose={onClose} />;
-  if (open === "palette") return <Palette items={paletteItems(palette)} onClose={onClose} />;
+  if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
   return null;
+}
+
+/** The palette, with past sessions' screens and records read as it opens. */
+function PaletteOverlay(props: {
+  palette: Omit<PaletteContext, "records">;
+  onClose: () => void;
+  onError: (message: string) => void;
+}) {
+  const records = usePastRecords(bridge().history, props.onError);
+  return <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />;
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -410,6 +427,7 @@ function App({ views }: { views: SessionViews }) {
       <Overlays
         open={overlay}
         onClose={() => setOverlay(null)}
+        onError={setNotice}
         palette={{
           mac,
           queue: queue.waiting,
@@ -421,6 +439,10 @@ function App({ views }: { views: SessionViews }) {
             setPicked(NEEDS_YOU);
           },
           select: setPicked,
+          reopen: (id) =>
+            bridge()
+              .history.reopen(id)
+              .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`)),
           newSession: () => setStarting(true),
           next,
           review: () => setReviewing(true),
