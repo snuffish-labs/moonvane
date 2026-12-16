@@ -1,5 +1,5 @@
-import { SEARCH_MIN, type SessionMatch, type StoredSession } from "@kladler/core/protocol";
-import { useEffect, useState } from "react";
+import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
+import { useEffect, useRef, useState } from "react";
 import type { HistoryBridge } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
@@ -66,6 +66,76 @@ function useMatches(
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+type Preview = { preview: SessionPreview } | { error: string };
+
+/** The preview of the past session `id`, read once per session while History is open; null while it reads. */
+function usePreview(history: HistoryBridge, id: string | null): Preview | null {
+  const read = useRef(new Map<string, Preview>());
+  const [, setRead] = useState(0);
+  useEffect(() => {
+    if (id === null || read.current.has(id)) return;
+    let current = true;
+    const keep = (p: Preview) => {
+      read.current.set(id, p);
+      if (current) setRead((n) => n + 1);
+    };
+    history.preview(id).then(
+      (preview) => keep({ preview }),
+      (err: unknown) => keep({ error: `Couldn't read this conversation: ${errorText(err)}` }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [history, id]);
+  return id === null ? null : (read.current.get(id) ?? null);
+}
+
+/** The picked session's preview: how it started, where the search matched, and its last messages. */
+function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview | null; now: number }) {
+  const { session, snippet } = row;
+  return (
+    <aside className="kd-history-preview" aria-label="Preview">
+      <h2 className="kd-history-preview-title">{session.title}</h2>
+      <p className="kd-history-meta">
+        {shortPath(session.cwd)}
+        {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
+      </p>
+      {snippet && (
+        <>
+          <h3 className="kd-history-preview-head">Matches the search</h3>
+          <p className="kd-history-snippet">{snippet}</p>
+        </>
+      )}
+      {preview === null && <p className="kd-history-note">Reading the conversation…</p>}
+      {preview && "error" in preview && (
+        <p className="kd-history-error" role="alert">
+          {preview.error}
+        </p>
+      )}
+      {preview && "preview" in preview && (
+        <>
+          {preview.preview.first && (
+            <>
+              <h3 className="kd-history-preview-head">Started with</h3>
+              <p className="kd-history-preview-text">{preview.preview.first}</p>
+            </>
+          )}
+          {preview.preview.recent.length > 0 && <h3 className="kd-history-preview-head">Last messages</h3>}
+          <ol className="kd-history-preview-lines">
+            {preview.preview.recent.map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id, and a past conversation never reorders
+              <li key={i} className="kd-history-preview-line">
+                <span className="kd-history-preview-who">{line.role === "user" ? "You" : "Claude"}</span>
+                <p className="kd-history-preview-text">{line.text}</p>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </aside>
+  );
+}
+
 /**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
  * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation.
@@ -87,11 +157,15 @@ export function HistoryView({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
+  // The row the preview shows: the one last pointed at or focused, else the first.
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
   }, [history]);
   const matches = useMatches(history, sessions, query, setError);
   const rows = sessions ? historyRows(sessions, query, matches) : [];
+  const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
+  const preview = usePreview(history, shown?.session.sessionId ?? null);
 
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
   const open = async (id: string, how: "reopen" | "continueFrom") => {
@@ -108,62 +182,67 @@ export function HistoryView({
 
   return (
     <section className="kd-history" aria-label="History">
-      <h1 className="kd-history-title">History</h1>
-      <input
-        className="kd-history-find"
-        type="search"
-        aria-label="Search titles and transcripts"
-        placeholder="Search titles and transcripts"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {error && (
-        <p className="kd-history-error" role="alert">
-          {error}
-        </p>
-      )}
-      {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
-      {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
-      {sessions && sessions.length > 0 && rows.length === 0 && (
-        <p className="kd-history-note">No session matches “{query.trim()}”.</p>
-      )}
-      <ul className="kd-history-list">
-        {rows.map(({ session, snippet }) => (
-          <li
-            key={session.sessionId}
-            className="kd-history-item"
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
-              e.preventDefault();
-              void open(session.sessionId, "continueFrom");
-            }}
-          >
-            <button
-              type="button"
-              className="kd-history-row"
-              disabled={reopening !== null}
-              onClick={() => void open(session.sessionId, "reopen")}
+      <div className="kd-history-main">
+        <h1 className="kd-history-title">History</h1>
+        <input
+          className="kd-history-find"
+          type="search"
+          aria-label="Search titles and transcripts"
+          placeholder="Search titles and transcripts"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {error && (
+          <p className="kd-history-error" role="alert">
+            {error}
+          </p>
+        )}
+        {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
+        {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
+        {sessions && sessions.length > 0 && rows.length === 0 && (
+          <p className="kd-history-note">No session matches “{query.trim()}”.</p>
+        )}
+        <ul className="kd-history-list">
+          {rows.map(({ session, snippet }) => (
+            <li
+              key={session.sessionId}
+              className="kd-history-item"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
+                e.preventDefault();
+                void open(session.sessionId, "continueFrom");
+              }}
             >
-              <span className="kd-history-name">{session.title}</span>
-              <span className="kd-history-meta">
-                {folderName(session.cwd)}
-                {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
-                {reopening === session.sessionId && " · Opening…"}
-              </span>
-              <span className="kd-history-path">{shortPath(session.cwd)}</span>
-              {snippet && <span className="kd-history-snippet">{snippet}</span>}
-            </button>
-            <Button
-              variant="quiet"
-              kbd={modKey(mac, "↵")}
-              disabled={reopening !== null}
-              onClick={() => void open(session.sessionId, "continueFrom")}
-            >
-              Continue in a new session
-            </Button>
-          </li>
-        ))}
-      </ul>
+              <button
+                type="button"
+                className="kd-history-row"
+                disabled={reopening !== null}
+                onClick={() => void open(session.sessionId, "reopen")}
+                onFocus={() => setPicked(session.sessionId)}
+                onMouseEnter={() => setPicked(session.sessionId)}
+              >
+                <span className="kd-history-name">{session.title}</span>
+                <span className="kd-history-meta">
+                  {folderName(session.cwd)}
+                  {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
+                  {reopening === session.sessionId && " · Opening…"}
+                </span>
+                <span className="kd-history-path">{shortPath(session.cwd)}</span>
+                {snippet && <span className="kd-history-snippet">{snippet}</span>}
+              </button>
+              <Button
+                variant="quiet"
+                kbd={modKey(mac, "↵")}
+                disabled={reopening !== null}
+                onClick={() => void open(session.sessionId, "continueFrom")}
+              >
+                Continue in a new session
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {shown && <PreviewPane row={shown} preview={preview} now={now} />}
     </section>
   );
 }
