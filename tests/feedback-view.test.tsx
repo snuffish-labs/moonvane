@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FeedbackReport } from "../src/feedback.js";
-import { boxOf, FeedbackView } from "../src/renderer/feedback/FeedbackView.js";
+import { boxOf, extend, FeedbackView } from "../src/renderer/feedback/FeedbackView.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -90,6 +90,64 @@ describe("the feedback view", () => {
     expect(send.mock.calls[0]?.[0].marks).toEqual([{ kind: "box", x: 200, y: 100, w: 200, h: 80, note: "Count" }]);
   });
 
+  it("draws a pen stroke with P and an arrow with A, in the screenshot's pixels, and ignores a click-sized arrow", async () => {
+    const { shot, send } = open();
+    const drag = (points: [number, number][]) => {
+      const [first, ...rest] = points;
+      fireEvent.pointerDown(shot, { button: 0, clientX: first?.[0], clientY: first?.[1], pointerId: 1 });
+      for (const [x, y] of rest) fireEvent.pointerMove(shot, { clientX: x, clientY: y, pointerId: 1 });
+      const last = points.at(-1);
+      fireEvent.pointerUp(shot, { clientX: last?.[0], clientY: last?.[1], pointerId: 1 });
+    };
+    fireEvent.keyDown(window, { key: "p" });
+    drag([
+      [10, 10],
+      [11, 10],
+      [20, 10],
+      [30, 15],
+    ]);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Pen 1" }), { key: "Enter" });
+    fireEvent.keyDown(window, { key: "a" });
+    drag([
+      [100, 50],
+      [102, 51],
+    ]);
+    expect(screen.queryByRole("button", { name: "Arrow 2" })).toBeNull();
+    drag([
+      [100, 50],
+      [150, 50],
+    ]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Note for Arrow 2" }), { target: { value: "This one" } });
+    fireEvent.change(summary(), { target: { value: "Off by one" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0]?.[0].marks).toEqual([
+      {
+        kind: "pen",
+        points: [
+          [20, 20],
+          [40, 20],
+          [60, 30],
+        ],
+        note: "",
+      },
+      { kind: "arrow", from: [200, 100], to: [300, 100], note: "This one" },
+    ]);
+  });
+
+  it("takes back the last mark with ⌘Z, but not while you type", () => {
+    const { shot } = open();
+    fireEvent.pointerDown(shot, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerDown(shot, { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.keyDown(summary(), { key: "z", metaKey: true });
+    expect(screen.getByRole("button", { name: "Pin 2" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    expect(screen.queryByRole("button", { name: "Pin 2" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(screen.queryByRole("button", { name: "Pin 1" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Undo/ })).toHaveProperty("disabled", true);
+  });
+
   it("doesn't switch tools on a letter typed into a note or the summary", () => {
     open();
     fireEvent.keyDown(summary(), { key: "b" });
@@ -117,9 +175,19 @@ describe("the feedback view", () => {
   });
 });
 
+describe("extend", () => {
+  it("keeps a point only once the pen has moved", () => {
+    expect(extend([[0, 0]], [1, 1])).toEqual([[0, 0]]);
+    expect(extend([[0, 0]], [3, 0])).toEqual([
+      [0, 0],
+      [3, 0],
+    ]);
+  });
+});
+
 describe("boxOf", () => {
   it("takes corners in any order and ignores a click-sized drag", () => {
-    expect(boxOf({ x: 50, y: 40 }, { x: 10, y: 20 })).toEqual({ kind: "box", x: 10, y: 20, w: 40, h: 20, note: "" });
-    expect(boxOf({ x: 10, y: 10 }, { x: 14, y: 15 })).toBeNull();
+    expect(boxOf([50, 40], [10, 20])).toEqual({ kind: "box", x: 10, y: 20, w: 40, h: 20, note: "" });
+    expect(boxOf([10, 10], [14, 15])).toBeNull();
   });
 });

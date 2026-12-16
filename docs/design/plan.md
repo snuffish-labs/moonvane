@@ -288,7 +288,7 @@ Asked for by Snuffish on 2026-12-16, to test the app by hand and send what they 
   marks with numbered notes, "What happened?", and the context Claude needs (the view, version and commit, sessions,
   the end of `main.log`) with the home folder as `~` and tokens taken out. Send saves a folder under
   `userData/feedback`: `feedback.md`, the marked `screenshot.png` and `context.txt`.
-- [ ] **F2. Pen and Arrow** marks, and ⌘Z.
+- ✓ **F2. Pen and Arrow** marks, and ⌘Z.
 - [ ] **F3. The issue.** Send also files an issue in `snuffish/kladler` labelled `feedback` with the person's `gh`
   sign-in, its screenshot stored on the repository's `feedback` branch. Without `gh`, or when it fails, the folder is
   still saved and the status bar says why.

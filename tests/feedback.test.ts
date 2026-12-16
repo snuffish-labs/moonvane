@@ -11,6 +11,16 @@ const report: FeedbackReport = {
   marks: [
     { kind: "pin", x: 10, y: 20, w: 0, h: 0, note: "Should say the title" },
     { kind: "box", x: 5, y: 6, w: 100, h: 40, note: "" },
+    {
+      kind: "pen",
+      points: [
+        [30, 40],
+        [90, 20],
+        [60, 70],
+      ],
+      note: "Too tight",
+    },
+    { kind: "arrow", from: [200, 100], to: [150, 60], note: "" },
   ],
   marked: PNG,
   original: null,
@@ -59,11 +69,27 @@ describe("parseReport", () => {
     expect(parseReport({ ...report, summary: "  The count is off by one\n" })).toEqual(report);
   });
 
+  it("takes pen strokes and arrows by their points, and refuses a stroke of one point or an arrow with three", () => {
+    const pen = {
+      kind: "pen",
+      points: [
+        [1, 2],
+        [3, 4],
+        [5, 9],
+      ],
+      note: "",
+    };
+    const arrow = { kind: "arrow", from: [10, 10], to: [40, 20], note: "here" };
+    expect(parseReport({ ...report, marks: [pen, arrow] }).marks).toEqual([pen, arrow]);
+    expect(() => parseReport({ ...report, marks: [{ ...pen, points: [[1, 2]] }] })).toThrow("not a pin, box");
+    expect(() => parseReport({ ...report, marks: [{ ...arrow, to: [1, 2, 3] }] })).toThrow("not a pin, box");
+  });
+
   it("refuses a report that says nothing, a screenshot that isn't a PNG, or a mark it doesn't know", () => {
     expect(() => parseReport({ ...report, summary: " " })).toThrow("says nothing");
     expect(() => parseReport({ ...report, marked: "data:text/html,<b>" })).toThrow("not a PNG");
     expect(() => parseReport({ ...report, marks: [{ kind: "circle", x: 1, y: 1, w: 1, h: 1, note: "" }] })).toThrow(
-      "not a pin or a box",
+      "not a pin, box, pen stroke or arrow",
     );
   });
 });
@@ -76,7 +102,14 @@ describe("saveFeedback", () => {
     expect((await readdir(folder)).sort()).toEqual(["context.txt", "feedback.md", "screenshot.png"]);
     const md = await readFile(join(folder, "feedback.md"), "utf8");
     expect(md).toContain("The count is off by one\n\nView: Review · Fix sheet height\nVersion: Klådler 0.4.0");
-    expect(md).toContain("1. Pin at 10, 20: Should say the title\n2. Box 100×40 at 5, 6: (no note)");
+    expect(md).toContain(
+      [
+        "1. Pin at 10, 20: Should say the title",
+        "2. Box 100×40 at 5, 6: (no note)",
+        "3. Pen over 60×50 at 30, 20: Too tight",
+        "4. Arrow from 200, 100 to 150, 60: (no note)",
+      ].join("\n"),
+    );
     expect(await readFile(join(folder, "screenshot.png"), "utf8")).toBe("png bytes");
     expect(await readFile(join(folder, "context.txt"), "utf8")).toBe(
       "Sessions:\n  1 running in ~/work/a\nAuthorization: Bearer [removed]\n",

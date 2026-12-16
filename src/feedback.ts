@@ -1,11 +1,22 @@
-// Send feedback (plan step 8, F1): what the window's feedback view sends, checked where it enters main, and the
+// Send feedback (plan step 8): what the window's feedback view sends, checked where it enters main, and the
 // folder it is saved as. No Electron import: main passes the context and the folder in.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** A mark on the screenshot, in the screenshot's own pixels; a pin has no size. */
-export type Mark = { kind: "pin" | "box"; x: number; y: number; w: number; h: number; note: string };
+/** A point on the screenshot, in its own pixels. */
+export type Point = [x: number, y: number];
+
+/**
+ * A mark on the screenshot, in the screenshot's own pixels, with its note: a pin (no size), a box, a pen stroke by its
+ * points, or an arrow from its tail to the point it points at.
+ */
+export type Mark = (
+  | { kind: "pin"; x: number; y: number; w: number; h: number }
+  | { kind: "box"; x: number; y: number; w: number; h: number }
+  | { kind: "pen"; points: Point[] }
+  | { kind: "arrow"; from: Point; to: Point }
+) & { note: string };
 
 /** What the feedback view sends when the user presses Send. */
 export type FeedbackReport = {
@@ -27,7 +38,8 @@ export type FeedbackReport = {
 export type FeedbackContext = { version: string; diagnostics: string; home: string };
 
 const PNG = "data:image/png;base64,";
-const KINDS = ["pin", "box"] as const;
+/** The most points a pen stroke keeps; the view thins a longer one. */
+export const MAX_POINTS = 500;
 
 /** The report from the page, checked once: anything else is refused with why. */
 export function parseReport(value: unknown): FeedbackReport {
@@ -57,13 +69,16 @@ export function parseReport(value: unknown): FeedbackReport {
 
 function parseMark(value: unknown): Mark {
   const m = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-  const kind = KINDS.find((k) => k === m.kind);
-  const { x, y, w, h, note } = m;
   const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
-  if (!kind || !num(x) || !num(y) || !num(w) || !num(h) || typeof note !== "string") {
-    throw new Error("A mark on the screenshot is not a pin or a box");
-  }
-  return { kind, x, y, w, h, note };
+  const point = (p: unknown): p is Point => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
+  const { kind, x, y, w, h, note, points, from, to } = m;
+  if (typeof note !== "string") throw new Error("A mark on the screenshot has no note");
+  if (kind === "pin" && num(x) && num(y)) return { kind, x, y, w: 0, h: 0, note };
+  if (kind === "box" && num(x) && num(y) && num(w) && num(h)) return { kind, x, y, w, h, note };
+  if (kind === "arrow" && point(from) && point(to)) return { kind, from, to, note };
+  const stroke = Array.isArray(points) && points.length >= 2 && points.length <= MAX_POINTS && points.every(point);
+  if (kind === "pen" && stroke) return { kind, points, note };
+  throw new Error("A mark on the screenshot is not a pin, box, pen stroke or arrow");
 }
 
 /**
@@ -85,13 +100,24 @@ export function redact(text: string, home: string): string {
   return out;
 }
 
-const MARK_NAMES = { pin: "Pin", box: "Box" } as const;
+const MARK_NAMES = { pin: "Pin", box: "Box", pen: "Pen", arrow: "Arrow" } as const;
+
+/** Where a mark is, in words Claude can match to the screenshot. */
+function placeOf(m: Mark): string {
+  const at = ([x, y]: Point) => `${x}, ${y}`;
+  if (m.kind === "pin") return `at ${at([m.x, m.y])}`;
+  if (m.kind === "arrow") return `from ${at(m.from)} to ${at(m.to)}`;
+  if (m.kind === "box") return `${m.w}×${m.h} at ${at([m.x, m.y])}`;
+  const xs = m.points.map((p) => p[0]);
+  const ys = m.points.map((p) => p[1]);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return `over ${Math.max(...xs) - left}×${Math.max(...ys) - top} at ${at([left, top])}`;
+}
 
 /** feedback.md: what happened, then each mark by its number as on the screenshot, then what was added. */
 export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, at: Date): string {
   const marks = report.marks.map((m, i) => {
-    const where = m.kind === "pin" ? `at ${m.x}, ${m.y}` : `${m.w}×${m.h} at ${m.x}, ${m.y}`;
-    return `${i + 1}. ${MARK_NAMES[m.kind]} ${where}: ${m.note.trim() || "(no note)"}`;
+    return `${i + 1}. ${MARK_NAMES[m.kind]} ${placeOf(m)}: ${m.note.trim() || "(no note)"}`;
   });
   return redact(
     [

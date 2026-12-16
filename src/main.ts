@@ -791,9 +791,10 @@ async function openFeedback(): Promise<void> {
 async function versionText(): Promise<string> {
   const version = `Klådler ${app.getVersion()}, ${process.platform} ${process.arch} ${release()}`;
   if (app.isPackaged) return version;
-  const commit = await new Promise<string>((resolve, reject) =>
+  // A build run outside a checkout, or without git, still sends its feedback; the text says why the commit is missing.
+  const commit = await new Promise<string>((resolve) =>
     execFile("git", ["-C", app.getAppPath(), "rev-parse", "--short", "HEAD"], (err, out) =>
-      err ? reject(err) : resolve(out.trim()),
+      resolve(err ? `unknown (${err.message.split("\n")[0]})` : out.trim()),
     ),
   );
   return `${version}, commit ${commit}`;
