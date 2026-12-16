@@ -60,13 +60,19 @@ function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
   return typeof m.id === "string" ? { type: "screen-closed", id: m.id } : null;
 }
 
+/** A card message: all open cards, one opened, or one closed; null when its fields are wrong. */
+function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "cards") return Array.isArray(m.cards) ? { type: "cards", cards: m.cards as Card[] } : null;
+  if (m.type === "card")
+    return typeof m.card === "object" && m.card !== null ? { type: "card", card: m.card as Card } : null;
+  return typeof m.id === "string" ? { type: "card-closed", id: m.id } : null;
+}
+
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
-  if (m.type === "cards" && Array.isArray(m.cards)) return { type: "cards", cards: m.cards as Card[] };
-  if (m.type === "card" && typeof m.card === "object" && m.card !== null) return { type: "card", card: m.card as Card };
-  if (m.type === "card-closed" && typeof m.id === "string") return { type: "card-closed", id: m.id };
+  if (m.type === "cards" || m.type === "card" || m.type === "card-closed") return cardMsgOf(m);
   if (m.type === "screens" || m.type === "screen" || m.type === "screen-closed") return screenMsgOf(m);
   if (m.type === "ready") return { type: "ready" };
   if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
