@@ -4,7 +4,7 @@
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadReply, SuggestedComment } from "@kladler/core";
+import { type FirstRead, type FirstReadReply, type SuggestedComment, signalsOf } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
 
@@ -27,7 +27,9 @@ function readOf(value: unknown): FirstRead | null {
       isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
   );
   const whole = order.length === value.order.length && comments.length === given.length;
-  return whole ? { summary: value.summary, order, comments } : null;
+  // Reads kept before the preview's tags have none.
+  const signals = isObject(value.signals) ? signalsOf(value.signals) : null;
+  return whole ? { summary: value.summary, order, comments, signals } : null;
 }
 
 /** The first read's process answer, checked where it enters main. */

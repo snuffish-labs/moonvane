@@ -97,6 +97,7 @@ const pulls: InboxPull[] = [
           "Adds a retry queue for declined-but-retryable card payments, with backoff up to 3 tries. Most of the risk is in PaymentRetryWorker.ts: it can charge twice if the webhook arrives during a retry.",
         order: [],
         comments: [],
+        signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
       },
     },
   }),
