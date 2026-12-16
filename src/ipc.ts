@@ -72,6 +72,6 @@ export type KladlerBridge = {
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
-  onUsageWarning(fn: (percent: number | null) => void): () => void;
+  onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
 };

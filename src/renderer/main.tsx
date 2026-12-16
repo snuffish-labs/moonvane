@@ -54,9 +54,12 @@ function footerState(shown: SessionSnapshot | undefined): string {
 }
 
 /** The usage warning from Settings, which main pushes again whenever it changes. */
-function useUsageWarning(): number | null {
+function useUsageWarning(onError: (message: string) => void): number | null {
   const [warnAt, setWarnAt] = useState<number | null>(null);
-  useEffect(() => bridge().onUsageWarning(setWarnAt), []);
+  useEffect(
+    () => bridge().onUsageWarning(setWarnAt, (err) => onError(`Couldn't read the usage warning: ${err.message}`)),
+    [onError],
+  );
   return warnAt;
 }
 
@@ -132,13 +135,13 @@ function App({ views }: { views: SessionViews }) {
   const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
-  const warnAt = useUsageWarning();
   const [reviewing, setReviewing] = useState(false);
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
+  const warnAt = useUsageWarning(setNotice);
   const session = selected === NEEDS_YOU ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
