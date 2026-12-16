@@ -86,5 +86,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     onUsageWarning(fn) { fn(80); return () => {}; },
     pulls: { onChange(fn) { fn({ state: "signed-out" }); return () => {}; }, diff: async () => [], lines: async () => [], threads: async () => [] },
     spendByDay: async () => [],
+    // Help › Send feedback is main's menu; vc's tests never open it.
+    feedback: { onOpen() { return () => {}; }, send: async () => { throw new Error("vc's tests send no feedback"); } },
   };`);
 }
