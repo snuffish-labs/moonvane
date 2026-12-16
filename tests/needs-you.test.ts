@@ -67,6 +67,23 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s2/w"]);
   });
 
+  it("puts the least sure first, then the oldest; a card that says nothing counts as medium", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(5000);
+    const { q, queue } = needsYou();
+    const a = new FakePort();
+    q.watch("s1", a);
+    const screen = (id: string, confidence: string | null, openedAt: number) =>
+      a.emit("message", { type: "screen", screen: { id, file: `${id}.html`, asker: "Main", confidence, openedAt } });
+    screen("sure", "high", 1000);
+    a.card("ask");
+    screen("unsure", "low", 4000);
+    screen("middle", "medium", 2000);
+    screen("silent", null, 3000);
+    expect(queue()).toEqual(["s1/unsure", "s1/middle", "s1/silent", "s1/ask", "s1/sure"]);
+    vi.useRealTimers();
+  });
+
   it("stamps each card with when it joined the queue", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12) });
     try {

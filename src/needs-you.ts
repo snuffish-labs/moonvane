@@ -18,12 +18,22 @@ export const OUTBOX_MS = 8000;
 
 type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout> };
 
+/**
+ * Least sure first (docs/design/README.md): only a screen says how sure Claude is. A question, an approval or a
+ * screen with no confidence counts as "medium", so neither jumps ahead of an unsure screen nor waits behind a sure one.
+ */
+const SURENESS = { low: 0, medium: 1, high: 2 } as const;
+const sureness = (w: Waiting) => SURENESS[(w.card.kind === "screen" && w.card.confidence) || "medium"];
+
+/** The queue's order: least sure first, then oldest. */
+const inOrder = (items: readonly Waiting[]) => [...items].sort((a, b) => sureness(a) - sureness(b) || a.since - b.since);
+
 export type NeedsYouEvents = {
   /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
   opened(item: Waiting, first: boolean): void;
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
-  /** After each change: the cards still waiting, and the answered ones in the outbox, each oldest first. */
+  /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
   changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
 };
 
@@ -60,7 +70,7 @@ export class NeedsYou {
     this.watchers.set(sessionId, watcher);
   }
 
-  /** The cards still waiting, oldest first: the queue less the answers in the outbox. */
+  /** The cards still waiting, least sure first, then oldest: the queue less the answers in the outbox. */
   get waiting(): readonly Waiting[] {
     return this.items.filter((w) => !this.held.has(w.card.id));
   }
@@ -74,7 +84,7 @@ export class NeedsYou {
     return this.watchers.get(sessionId)?.card(cardId);
   }
 
-  /** ⌘J: the waiting card after `cardId`, round to the oldest; the oldest when `cardId` is not given or gone. */
+  /** ⌘J: the waiting card after `cardId`, round to the first; the first when `cardId` is not given or gone. */
   next(cardId?: string): Waiting | undefined {
     const waiting = this.waiting;
     const i = cardId === undefined ? -1 : waiting.findIndex((w) => w.card.id === cardId);
@@ -149,7 +159,7 @@ export class NeedsYou {
 
   private add(item: Waiting): void {
     const first = this.items.length === 0;
-    this.items = [...this.items, item];
+    this.items = inOrder([...this.items, item]);
     this.events.opened(item, first);
     this.changed();
   }

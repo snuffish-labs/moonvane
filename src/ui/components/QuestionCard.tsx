@@ -25,6 +25,8 @@ interface QuestionCardProps {
   onAnswer: (labels: string[]) => void;
   /** Needs you moves on to the next card; without it there is no Skip. */
   onSkip?: () => void;
+  /** Needs you opens the card's session (↵); without it there is no Open. */
+  onOpen?: () => void;
   /**
    * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), ⇧R the recommended one,
    * ⌘↵ answers. Off in the chat, where the message box takes the keys.
@@ -75,6 +77,7 @@ export function QuestionCard({
   answered,
   onAnswer,
   onSkip,
+  onOpen,
   keys = false,
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
@@ -152,6 +155,9 @@ export function QuestionCard({
             {keys && i < 9 && <Kbd keys={String(i + 1)} />}
           </label>
         ))}
+      </div>
+      {/* One row, as board C-queue has it: the user's own words, then the ways on. */}
+      <footer className="kd-question-foot">
         {other && (
           <input
             className="kd-option-other"
@@ -164,10 +170,13 @@ export function QuestionCard({
             }}
           />
         )}
-      </div>
-      <footer className="kd-question-foot">
+        {onOpen && (
+          <Button variant="quiet" kbd="↵" onClick={onOpen}>
+            Open
+          </Button>
+        )}
         {onSkip && (
-          <Button variant="secondary" onClick={onSkip}>
+          <Button variant="secondary" {...(keys ? { kbd: "S" } : {})} onClick={onSkip}>
             Skip
           </Button>
         )}
