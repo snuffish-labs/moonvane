@@ -9,12 +9,13 @@ export type TestRun = { command: string; passed: boolean; count: number | null; 
 /** A pull request open from the session's branch. */
 export type OpenPull = { number: number; url: string };
 /**
- * A phase that ended, with Klådler's checks: the plan ticks it, the last test run, how many paths are uncommitted,
+ * A phase that ended, with Klådler's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
  * the pull request (null when nothing could tell), and the tokens the session's context holds.
  */
 export type PhaseDone = {
   phase: number;
   name: string;
+  file: string;
   ticked: boolean;
   tests: TestRun | null;
   uncommitted: number;

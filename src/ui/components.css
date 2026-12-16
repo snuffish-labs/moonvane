@@ -277,6 +277,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-session-plan {
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: 1.4;
+}
 .kd-session-status,
 .kd-session-path {
   grid-column: 2 / -1;

@@ -84,6 +84,7 @@ describe("plan runs", () => {
     await after.sync([{ id: "4", claude: CLAUDE }]);
     expect(after.view("4")).toEqual({
       file: join("docs", "plan.md"),
+      path: plan,
       title: "Checkout rewrite",
       phases: [
         { number: 1, name: "Payment API", done: true },
@@ -94,6 +95,21 @@ describe("plan runs", () => {
       error: null,
     });
     await after.sync([]);
+  });
+
+  it("sends a session's plan once it is linked, for a page that asked before", async () => {
+    const { cwd, plan, profile } = folders();
+    const sent: [string, number][] = [];
+    const runs = new PlanRuns(
+      profile,
+      (id, view) => sent.push([id, view.current]),
+      fail,
+      () => {},
+    );
+    expect(runs.view("1")).toBeNull();
+    await runs.link("1", plan, cwd, 2);
+    expect(sent).toEqual([["1", 2]]);
+    await runs.sync([]);
   });
 
   it("follows edits to the plan file", async () => {
@@ -158,6 +174,30 @@ describe("plan runs", () => {
     await edit(PLAN);
     await edit(ticked);
     await edit(`${ticked}\nNotes.\n`);
+    expect(told).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
+  it("tells when the edit before the tick read the phase as missing, as a half-written file does", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    const edit = async (text: string) => {
+      const seen = new Promise<void>((resolve) => {
+        edited = resolve;
+      });
+      writeFileSync(plan, text);
+      await seen;
+    };
+    await edit(PLAN.slice(0, PLAN.indexOf("## 2.")));
+    await edit(PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
     expect(told).toEqual([["1", 2]]);
     await runs.sync([]);
   });

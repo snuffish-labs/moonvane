@@ -4,8 +4,17 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
-import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import {
+  ageOf,
+  folderName,
+  nameOf,
+  planRows,
+  rowStatus,
+  shortPath,
+  statusOf,
+} from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 import "./setup-ui-sdk.js";
@@ -1142,5 +1151,74 @@ describe("a row from main's process state", () => {
     expect(rowStatus("starting", busy)).toEqual({ ring: "idle", status: "Starting" });
     expect(rowStatus("stopped", busy)).toEqual({ ring: "idle", status: "Stopped" });
     expect(rowStatus("running", busy)).toEqual({ ring: "working", status: "Working" });
+  });
+});
+
+describe("one sidebar row per plan", () => {
+  const plan = (current: number, path = "/Users/me/work/shop-web/docs/plan.md"): PlanView => ({
+    file: "docs/plan.md",
+    path,
+    title: "Checkout rewrite",
+    phases: [1, 2, 3, 4, 5].map((n) => ({ number: n, name: `Phase ${n}`, done: n < current })),
+    current,
+    error: null,
+  });
+  const shop = (id: string, status = "Idle"): SessionEntry => ({ ...entry(id, "shop-web"), status });
+  const show = (rows: SessionEntry[]) => rows.map((r) => [r.id, r.name, r.status]);
+
+  it("replaces phase 2's row with phase 3's when phase 3 starts, named for the plan", () => {
+    const phase2 = new Map([["1", plan(2)]]);
+    expect(show(planRows([shop("1", "Done"), entry("2", "dotfiles")], phase2))).toEqual([
+      ["1", "Checkout rewrite", "Phase 2/5 · Done"],
+      ["2", "dotfiles", "Idle"],
+    ]);
+    const phase3 = new Map([...phase2, ["3", plan(3)]]);
+    const rows = planRows([shop("1", "Done"), entry("2", "dotfiles"), shop("3", "Working")], phase3);
+    expect(show(rows)).toEqual([
+      ["2", "dotfiles", "Idle"],
+      ["3", "Checkout rewrite", "Phase 3/5 · Working"],
+    ]);
+    expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["1", "Phase 2/5 · Done"]]);
+  });
+
+  it("knows a run by its plan file's full path, whatever folder a phase runs in", () => {
+    const plans = new Map([
+      ["1", plan(2)],
+      ["2", plan(1, "/Users/me/work/shop-api/docs/plan.md")],
+      ["3", plan(3)],
+    ]);
+    const rows = planRows([shop("1"), shop("2"), entry("3", "elsewhere")], plans);
+    expect(rows.map((r) => [r.id, r.earlierPhases?.map((e) => e.id)])).toEqual([
+      ["2", []],
+      ["3", ["1"]],
+    ]);
+  });
+
+  it("gives a phase run twice the row of its newer session", () => {
+    const plans = new Map([
+      ["1", plan(2)],
+      ["2", plan(2)],
+    ]);
+    expect(planRows([shop("1", "Question"), shop("2", "Working")], plans).map((r) => r.id)).toEqual(["2"]);
+  });
+
+  it("opens the newest phase with ⌘1 and shows it selected while an earlier phase is open", () => {
+    const rows = planRows(
+      [shop("1", "Done"), shop("3", "Working")],
+      new Map([
+        ["1", plan(2)],
+        ["3", plan(3)],
+      ]),
+    );
+    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "1" });
+    const row = screen.getByRole("button", { name: /Checkout rewrite/ });
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(onSelect).toHaveBeenCalledWith("3");
+    cleanup();
+    win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null });
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL2 sessions");
   });
 });
