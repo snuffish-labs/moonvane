@@ -176,9 +176,14 @@ changed.
 
 ### 6. Reviewing Claude's changes
 
-- Review tab per session (⇧⌘R) on top of `git diff`: file list and a unified diff with syntax colours.
-- Line comments as drafts; Approve / Request changes sends them to the session as one message.
-- The in-chat approval card opens this view.
+- ✓ **6a. The diff.** `snapshot` and `diffSince` in the core: any point in a session as a git tree, untracked files
+  included and the user's index untouched, and the diff from it as files, hunks and numbered lines
+  ([decision 0009](../decisions/0009-diff-snapshots.md)).
+- **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager: main snapshots at session start,
+  each turn and each review, and the renderer asks for a scope over typed IPC. File list and a unified diff with
+  syntax colours.
+- **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
+  in-chat approval card opens this view.
 
 ### 7. Logs and crashes
 
