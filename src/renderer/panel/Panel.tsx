@@ -1,4 +1,5 @@
 import type { CardAnswer } from "@kladler/core/protocol";
+import { useRef } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { CardView } from "../chat/Cards.js";
@@ -16,12 +17,19 @@ export function Panel(props: {
   problem: string;
 }) {
   const { waiting, answer, onOpen, problem } = props;
+  // A card answered here waits for main's queue to drop it; a second click would only come back refused.
+  const sent = useRef(new Set<string>());
+  const once = (item: Waiting, a: CardAnswer) => {
+    if (sent.current.has(item.card.id)) return;
+    sent.current.add(item.card.id);
+    answer(item, a);
+  };
   const [first] = waiting;
   const more = waiting.length - 1;
   return (
     <main className="kd-panel">
       {first ? (
-        <CardView key={first.card.id} card={first.card} answer={(_, a) => answer(first, a)} />
+        <CardView key={first.card.id} card={first.card} answer={(_, a) => once(first, a)} />
       ) : (
         <p className="kd-panel-note">Nothing needs you.</p>
       )}

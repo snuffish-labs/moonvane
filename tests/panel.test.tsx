@@ -24,7 +24,9 @@ describe("the menu-bar answer panel", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
     expect(screen.getByText("1 more waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
-    expect(answer).toHaveBeenCalledWith(approval("a"), { decision: "allow" });
+    // A double click sends one answer: the second would come back refused and read as a failure.
+    fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
+    expect(answer.mock.calls).toEqual([[approval("a"), { decision: "allow" }]]);
   });
 
   it("opens the window on the card it shows, or on Needs you when nothing waits", () => {

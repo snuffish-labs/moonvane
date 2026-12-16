@@ -428,6 +428,8 @@ function showPanel(): void {
   const x = Math.min(Math.max(Math.round(at.x - width / 2), area.x), area.x + area.width - width);
   const y = Math.min(Math.max(Math.round(at.y), area.y), area.y + area.height - height);
   panel.setPosition(x, y);
+  // As for ⌥⌘J: without the app's focus the panel never gets the keys, so it would never blur and go.
+  if (process.platform === "darwin") app.focus({ steal: true });
   panel.show();
   panel.focus();
 }
@@ -931,7 +933,7 @@ app.whenReady().then(async () => {
     registerJump();
     tray = new Tray(trayIcon());
     tray.on("click", () => showPanel());
-    tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
+    if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
     // Made hidden once the window has its page, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
       panel ??= createPanel();
