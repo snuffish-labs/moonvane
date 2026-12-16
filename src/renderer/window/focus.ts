@@ -129,3 +129,36 @@ function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number
 export function normalKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }): boolean {
   return leaveField(e, main) || listKey(e, main, lastG);
 }
+
+/** A pane inside the view that h and l stop at on their own: the shown session's chat column. */
+const PANE = "[data-pane]";
+
+/** Where focus lands in a pane: the sidebar's picked row, else its first; the view's target, else the view; the pane. */
+function landing(pane: HTMLElement, main: HTMLElement): HTMLElement {
+  if (pane === main) {
+    const target = targetIn(main);
+    return target && !target.closest(PANE) ? target : main;
+  }
+  if (!pane.matches(LIST)) return pane;
+  const rows = rowsOf(pane);
+  return rows.find((r) => r.getAttribute("aria-current") === "true") ?? rows[0] ?? pane;
+}
+
+/**
+ * Space h and Space l (plan M2 K3): focus the pane on the left or right, from the sidebar through the shown session's
+ * chat column to the view. Focus anywhere else, such as the title bar, counts as in the view.
+ */
+export function focusPane(step: -1 | 1, sidebar: HTMLElement | null, main: HTMLElement | null): void {
+  if (!sidebar || !main) return;
+  const chat = [...main.querySelectorAll<HTMLElement>(PANE)].find(drawn);
+  const panes = chat ? [sidebar, chat, main] : [sidebar, main];
+  const at = panes.findIndex((p) => p !== main && p.contains(document.activeElement));
+  const to = panes[(at === -1 ? panes.length - 1 : at) + step];
+  if (to) landing(to, main).focus({ preventScroll: true });
+}
+
+/** Space m: the shown session's message box, its chat column's target. */
+export function focusMessageBox(main: HTMLElement | null): void {
+  const box = main && [...main.querySelectorAll<HTMLElement>(`${PANE} ${TARGET}`)].find(drawn);
+  box?.focus();
+}

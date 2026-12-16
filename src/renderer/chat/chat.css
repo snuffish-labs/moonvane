@@ -532,6 +532,10 @@
   flex-direction: column;
   min-height: 0;
 }
+.kd-column:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-chat {
   display: flex;
   flex: 1;

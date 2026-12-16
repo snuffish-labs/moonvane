@@ -11,7 +11,8 @@ import { Subagents } from "./Subagents.js";
 export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
   const { busy, stop } = props;
   return (
-    <div className="kd-column">
+    // A pane Space h and l stop at (plan M2 K3): focus rests on the column itself, short of typing in the message box.
+    <div className="kd-column" data-pane tabIndex={-1}>
       <ChatLog
         messages={props.messages}
         busy={busy}

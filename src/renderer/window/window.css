@@ -271,6 +271,82 @@ body,
   background: var(--working-surface);
   color: var(--working);
 }
+/* SPACE in the accent, ringed rather than filled: Latte's accent on --pick-surface is under 4.5:1. */
+.kd-mode[data-mode="space"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--rule) var(--accent);
+  color: var(--accent);
+}
+
+/* The leader (plan M2 K3, board K-leader): Space's keys across the view's foot, over the view, above the status bar. */
+.kd-leader {
+  grid-area: main;
+  align-self: end;
+  /* Over vc's own overlays at the pane's foot (z-index 5), under its popovers and dialogs (20 and up). */
+  position: relative;
+  z-index: 10;
+  padding: var(--space-3) var(--space-6);
+  border-top: var(--rule) solid var(--line);
+  background: var(--surface);
+}
+.kd-leader-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-3);
+}
+.kd-leader-head > .kd-kbd {
+  color: var(--accent);
+}
+.kd-leader-title {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-leader-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-leader-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+.kd-leader-caps {
+  margin: 0 0 var(--space-2);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-leader-group dl {
+  margin: 0;
+}
+.kd-leader-row {
+  display: grid;
+  grid-template-columns: var(--space-8) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  height: var(--control-md);
+}
+.kd-leader-key {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+.kd-leader-row dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg);
+}
+.kd-leader-row .kd-kbd {
+  color: var(--fg-3);
+}
 
 .kd-window-footer {
   grid-area: foot;

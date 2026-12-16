@@ -30,6 +30,7 @@ describe("the shortcuts sheet", () => {
     sheet();
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Everywhere",
+      "After Space",
       "Needs you",
       "Session",
       "Screen and changes",

@@ -29,6 +29,32 @@ in it: the open card, the first or picked row, or the message box.
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
 
+## After Space
+
+Space in normal mode opens a panel at the view's foot with the keys that can follow it, and the status bar says SPACE.
+The next key acts and closes the panel; Esc closes it with nothing done. Space still checks a focused checkbox or
+flips a switch, and inside a sheet it stays the sheet's. On a focused button ↵ presses it. H and L move between the
+sidebar, the session's chat column and the view.
+
+| Keys | Does |
+| --- | --- |
+| Space | Show the keys that can follow, at the view's foot |
+| Space N | Needs you |
+| Space J | Next card that waits |
+| Space P | Pull requests |
+| Space Y | History |
+| Space O | Home |
+| Space 1–9 | Session 1 to 9 |
+| Space S | Start a session |
+| Space R | Review or the session |
+| Space M | Message box |
+| Space H | Focus the pane on the left |
+| Space L | Focus the pane on the right |
+| Space T | Light or dark |
+| Space , | Settings |
+| Space K | The palette |
+| Space ? | Every key |
+
 ## Needs you
 
 | Keys | Does |

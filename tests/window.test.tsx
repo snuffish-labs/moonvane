@@ -63,6 +63,7 @@ function win(
       banner={null}
       onSelect={onSelect}
       onTheme={vi.fn()}
+      onSettings={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
       {...over}
@@ -312,6 +313,7 @@ describe("the window's normal mode", () => {
         banner={null}
         onSelect={vi.fn()}
         onTheme={vi.fn()}
+        onSettings={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
       >
@@ -459,6 +461,196 @@ describe("the window's normal mode", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "one" }));
     fireEvent.keyDown(screen.getByRole("button", { name: "one" }), { key: "j" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "two" }));
+  });
+});
+
+describe("the Space leader", () => {
+  /** The window with session "a" shown and spies for what the leader's keys do. */
+  function leader(view: ReactNode = null, review: boolean | null = false) {
+    const spies = {
+      onSelect: vi.fn(),
+      onNext: vi.fn(),
+      onNew: vi.fn(),
+      onReview: vi.fn(),
+      onTheme: vi.fn(),
+      onSettings: vi.fn(),
+      onPalette: vi.fn(),
+      onShortcuts: vi.fn(),
+    };
+    render(
+      <Window
+        mac={true}
+        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+        waiting={0}
+        pulls={0}
+        review={review}
+        onRename={vi.fn()}
+        onArchive={vi.fn()}
+        selected="a"
+        meters={null}
+        setup={null}
+        banner={null}
+        onDropFolder={vi.fn()}
+        notice={null}
+        {...spies}
+      >
+        {view}
+      </Window>,
+    );
+    return spies;
+  }
+  const at = () => document.activeElement ?? window;
+  /** Space, then `key`, each where focus is; what the second keydown returned (false: it was prevented). */
+  const space = (key: string, init: KeyboardEventInit = {}) => {
+    fireEvent.keyDown(at(), { key: " " });
+    return fireEvent.keyDown(at(), { key, ...init });
+  };
+  const panel = () => screen.queryByRole("region", { name: "Keys after Space" });
+  const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
+
+  it("opens the panel at the view's foot with SPACE in the status bar, and the next key acts and closes it", () => {
+    const spies = leader();
+    expect(fireEvent.keyDown(at(), { key: " " })).toBe(false);
+    expect(mode()).toBe("SPACE");
+    const open = panel();
+    expect(
+      open &&
+        within(open)
+          .getAllByRole("heading")
+          .map((h) => h.textContent),
+    ).toEqual(["Go to", "Session", "Window", "More"]);
+    expect(open?.textContent).toContain("pPull requests⇧⌘P");
+    expect(fireEvent.keyDown(at(), { key: "n" })).toBe(false);
+    expect(panel()).toBeNull();
+    expect(mode()).toBe("NORMAL");
+    space("p");
+    space("y");
+    space("o");
+    space("2");
+    expect(spies.onSelect.mock.calls).toEqual([[NEEDS_YOU], [PULLS], [HISTORY], [HOME], ["b"]]);
+  });
+
+  it("does the panel's other keys: the next card, a session, the window, the palette and every key", () => {
+    const spies = leader();
+    for (const key of ["j", "s", "r", "t", ",", "k"]) space(key);
+    space("?", { shiftKey: true });
+    expect(spies.onNext).toHaveBeenCalledOnce();
+    expect(spies.onNew).toHaveBeenCalledOnce();
+    expect(spies.onReview).toHaveBeenCalledWith(true);
+    expect(spies.onTheme).toHaveBeenCalledOnce();
+    expect(spies.onSettings).toHaveBeenCalledOnce();
+    expect(spies.onPalette).toHaveBeenCalledOnce();
+    expect(spies.onShortcuts).toHaveBeenCalledOnce();
+  });
+
+  it("closes with Esc, doing nothing, and passes a ⌘ key on", () => {
+    const spies = leader();
+    space("Escape");
+    expect(panel()).toBeNull();
+    fireEvent.keyDown(at(), { key: "n" });
+    fireEvent.keyDown(at(), { key: " " });
+    fireEvent.keyDown(at(), { key: "y", metaKey: true });
+    expect(panel()).toBeNull();
+    expect(spies.onSelect.mock.calls).toEqual([[HISTORY]]);
+  });
+
+  it("keeps the key after Space from the view's own keys", () => {
+    leader();
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    space("j");
+    window.removeEventListener("keydown", seen);
+    expect(seen.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual([" "]);
+  });
+
+  it("leaves Space to a checkbox, a switch, a text field and a sheet", () => {
+    leader(
+      <>
+        <input type="checkbox" aria-label="Viewed" />
+        <button type="button" role="switch" aria-checked="false">
+          Quiet
+        </button>
+        <input aria-label="Search" />
+        <div role="dialog">
+          <button type="button">In the sheet</button>
+        </div>
+      </>,
+    );
+    for (const el of [
+      screen.getByRole("checkbox"),
+      screen.getByRole("switch"),
+      screen.getByRole("textbox"),
+      screen.getByRole("button", { name: "In the sheet" }),
+    ]) {
+      act(() => el.focus());
+      expect(fireEvent.keyDown(el, { key: " " })).toBe(true);
+      expect(panel()).toBeNull();
+    }
+  });
+
+  it("opens on a focused button without pressing it, since ↵ presses it", () => {
+    const onClick = vi.fn();
+    leader(
+      <button type="button" onClick={onClick}>
+        Open
+      </button>,
+    );
+    const button = screen.getByRole("button", { name: "Open" });
+    act(() => button.focus());
+    expect(fireEvent.keyDown(button, { key: " " })).toBe(false);
+    expect(panel()).not.toBeNull();
+  });
+
+  it("focuses the pane on the left or right with h and l: the sidebar, the chat column, the view", () => {
+    leader(
+      <section data-pane tabIndex={-1} aria-label="Chat">
+        <textarea data-view-focus aria-label="Message Claude" />
+      </section>,
+    );
+    const chat = screen.getByLabelText("Chat");
+    const main = screen.getByRole("main");
+    act(() => main.focus());
+    space("h");
+    expect(document.activeElement).toBe(chat);
+    space("h");
+    expect(document.activeElement?.textContent).toMatch(/^kladler/);
+    space("h");
+    expect(document.activeElement?.textContent).toMatch(/^kladler/);
+    space("l");
+    expect(document.activeElement).toBe(chat);
+    space("l");
+    expect(document.activeElement).toBe(main);
+    space("l");
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("goes from the sidebar straight to the view's target where there is no chat column", () => {
+    leader(
+      <button type="button" data-view-focus>
+        first row
+      </button>,
+    );
+    space("h");
+    expect(document.activeElement?.textContent).toMatch(/^kladler/);
+    space("l");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
+  });
+
+  it("focuses the message box with m, and from the Review tab goes back to the session", () => {
+    const chat = (
+      <div data-pane>
+        <textarea data-view-focus aria-label="Message Claude" />
+      </div>
+    );
+    leader(chat);
+    act(() => screen.getByRole("main").focus());
+    space("m");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message Claude" }));
+    cleanup();
+    // Under the Review tab the session's view, message box and all, is hidden.
+    const spies = leader(<div hidden>{chat}</div>, true);
+    space("m");
+    expect(spies.onReview).toHaveBeenCalledWith(false);
   });
 });
 

@@ -502,6 +502,7 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
+      onSettings={() => openSettings()}
       onRename={onRename}
       onArchive={onArchive}
       notice={notice ?? connection(shown)}

@@ -39,6 +39,73 @@ export function opensShortcuts(e: KeyboardEvent): boolean {
   return !typing(e.target);
 }
 
+/** What Space still does itself: it checks a box, picks a radio or flips a switch. */
+const TOGGLES = 'input[type="checkbox"], input[type="radio"], [role="switch"], [role="checkbox"], [role="radio"]';
+
+/**
+ * Space with no ⌘, Ctrl, Alt or Shift, in normal mode (decision 0016): the leader. Never in a text field, a sheet or
+ * popover, or on a toggle, where Space keeps its own meaning.
+ */
+export function opensLeader(e: KeyboardEvent): boolean {
+  if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return false;
+  if (typing(e.target)) return false;
+  return !(e.target instanceof Element && e.target.closest(`${TOGGLES}, [role="dialog"]`));
+}
+
+/** One key after Space on the leader panel, with the ⌘ key that does the same, if there is one. */
+export interface LeaderKey {
+  key: string;
+  name: string;
+  chip?: string;
+}
+
+/** A column of the leader panel. */
+export interface LeaderGroup {
+  title: string;
+  keys: LeaderKey[];
+}
+
+/** The keys that can follow Space (plan M2 K3, board K-leader), by column. */
+export function leaderGroups(mac: boolean): LeaderGroup[] {
+  return [
+    {
+      title: "Go to",
+      keys: [
+        { key: "n", name: "Needs you", chip: modKey(mac, "0") },
+        { key: "j", name: "Next card that waits", chip: modKey(mac, "J") },
+        { key: "p", name: "Pull requests", chip: modKey(mac, "P", true) },
+        { key: "y", name: "History", chip: modKey(mac, "Y") },
+        { key: "o", name: "Home", chip: modKey(mac, "N", true) },
+        { key: "1–9", name: "Session 1 to 9", chip: modKey(mac, "1–9") },
+      ],
+    },
+    {
+      title: "Session",
+      keys: [
+        { key: "s", name: "Start a session", chip: modKey(mac, "N") },
+        { key: "r", name: "Review or the session", chip: modKey(mac, "R", true) },
+        { key: "m", name: "Message box" },
+      ],
+    },
+    {
+      title: "Window",
+      keys: [
+        { key: "h", name: "Focus the pane on the left" },
+        { key: "l", name: "Focus the pane on the right" },
+        { key: "t", name: "Light or dark" },
+        { key: ",", name: "Settings", chip: modKey(mac, ",") },
+      ],
+    },
+    {
+      title: "More",
+      keys: [
+        { key: "k", name: "The palette", chip: modKey(mac, "K") },
+        { key: "?", name: "Every key" },
+      ],
+    },
+  ];
+}
+
 /** The chip for a ⌘ (Ctrl) key: ⌘N and ⇧⌘R on a Mac, CtrlN and Ctrl⇧R elsewhere. */
 export function modKey(mac: boolean, key: string, shift = false): string {
   if (mac) return `${shift ? "⇧" : ""}⌘${key}`;
@@ -71,6 +138,15 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
+      ],
+    },
+    {
+      title: "After Space",
+      rows: [
+        { keys: "Space", name: "Show the keys that can follow, at the view's foot" },
+        ...leaderGroups(mac).flatMap((g) =>
+          g.keys.map(({ key, name }) => ({ keys: `Space ${key.toUpperCase()}`, name })),
+        ),
       ],
     },
     {

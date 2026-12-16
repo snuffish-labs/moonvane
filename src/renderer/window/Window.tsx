@@ -3,8 +3,9 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
-import { normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { modKey, opensLeader, opensShortcuts, typing, windowKey } from "../keys.js";
+import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { Leader } from "./Leader.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -51,6 +52,8 @@ interface WindowProps {
   onReview: (open: boolean) => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
+  /** Space ,: the Settings window. */
+  onSettings: () => void;
   /** ⌘R: rename the selected session. */
   onRename: () => void;
   /** ⌘⌫: archive the selected session. */
@@ -102,6 +105,54 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "k") return p.onPalette;
   const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
   return session ? () => p.onSelect(session.id) : sessionKey(key, p);
+}
+
+type LeaderProps = Pick<
+  WindowProps,
+  | "sessions"
+  | "onSelect"
+  | "onNext"
+  | "onNew"
+  | "review"
+  | "onReview"
+  | "onTheme"
+  | "onSettings"
+  | "onPalette"
+  | "onShortcuts"
+>;
+
+/** Keys that are only held for the next one, such as Shift for `?`: the panel waits through them. */
+const HELD = new Set(["Shift", "Meta", "Control", "Alt", "CapsLock"]);
+
+/** What a key after Space does (plan M2 K3): the columns of the leader panel, `leaderGroups` in keys.ts. */
+function leaderAction(
+  key: string,
+  p: LeaderProps,
+  sidebar: HTMLElement | null,
+  main: HTMLElement | null,
+): (() => void) | undefined {
+  const review = p.review;
+  const acts = new Map<string, () => void>([
+    ["n", () => p.onSelect(NEEDS_YOU)],
+    ["j", p.onNext],
+    ["p", () => p.onSelect(PULLS)],
+    ["y", () => p.onSelect(HISTORY)],
+    ["o", () => p.onSelect(HOME)],
+    ["s", p.onNew],
+    ["h", () => focusPane(-1, sidebar, main)],
+    ["l", () => focusPane(1, sidebar, main)],
+    ["t", p.onTheme],
+    [",", p.onSettings],
+    ["k", p.onPalette],
+    ["?", p.onShortcuts],
+  ]);
+  if (review !== null) {
+    acts.set("r", () => p.onReview(!review));
+    // Under the Review tab the message box is hidden, so m goes back to the session, whose view focuses it.
+    acts.set("m", () => (review ? p.onReview(false) : focusMessageBox(main)));
+  }
+  const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
+  return session ? () => p.onSelect(session.id) : acts.get(key);
 }
 
 /** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
@@ -206,6 +257,8 @@ export function Window(props: WindowProps) {
     onPalette,
     review,
     onReview,
+    onTheme,
+    onSettings,
     onRename,
     onArchive,
     notice,
@@ -215,9 +268,58 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
   const lastG = useRef({ at: 0 });
-  const mode = useKeyMode();
+  const [leader, setLeader] = useState(false);
+  const typed = useKeyMode();
+  const mode = leader ? "space" : typed;
   useViewFocus(main, `${selected}:${review}`);
+  useEffect(() => {
+    const open = (e: KeyboardEvent) => {
+      if (!opensLeader(e)) return;
+      // Preventing Space's keydown also keeps a focused button from clicking: ↵ presses it (decision 0016).
+      e.preventDefault();
+      setLeader(true);
+    };
+    window.addEventListener("keydown", open);
+    return () => window.removeEventListener("keydown", open);
+  }, []);
+  useEffect(() => {
+    if (!leader) return;
+    // Capture on the window, so the key after Space reaches nothing else: not a view's own keys, nor a focused button.
+    const onKey = (e: KeyboardEvent) => {
+      if (HELD.has(e.key)) return;
+      // A ⌘ key does what it always does, and closes the panel.
+      if (e.metaKey || e.ctrlKey || e.altKey) return setLeader(false);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // Space held down repeats; the panel stays for the key after it.
+      if (e.repeat) return;
+      setLeader(false);
+      const props = {
+        sessions,
+        onSelect,
+        onNext,
+        onNew,
+        review,
+        onReview,
+        onTheme,
+        onSettings,
+        onPalette,
+        onShortcuts,
+      };
+      leaderAction(e.key, props, sidebar.current, main.current)?.();
+    };
+    const close = () => setLeader(false);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [leader, sessions, onSelect, onNext, onNew, review, onReview, onTheme, onSettings, onPalette, onShortcuts]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, lastG.current)) return;
@@ -268,7 +370,7 @@ export function Window(props: WindowProps) {
               {`waiting ${waiting}`}
             </button>
           )}
-          <button type="button" className="kd-titlebar-theme" aria-label="Switch light or dark" onClick={props.onTheme}>
+          <button type="button" className="kd-titlebar-theme" aria-label="Switch light or dark" onClick={onTheme}>
             <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
               <path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z" />
             </svg>
@@ -276,7 +378,7 @@ export function Window(props: WindowProps) {
         </div>
       </header>
       {banner}
-      <nav className="kd-sidebar" aria-label="Sessions" data-nav-list=".kd-sidebar-entry, .kd-session">
+      <nav ref={sidebar} className="kd-sidebar" aria-label="Sessions" data-nav-list=".kd-sidebar-entry, .kd-session">
         <button
           type="button"
           className="kd-sidebar-entry"
@@ -351,8 +453,13 @@ export function Window(props: WindowProps) {
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
       </main>
+      {leader && <Leader mac={mac} />}
       <footer className="kd-window-footer">
-        <span className="kd-mode" data-mode={mode} title="Keyboard mode: INSERT while you type, NORMAL where keys act">
+        <span
+          className="kd-mode"
+          data-mode={mode}
+          title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE for the key after Space"
+        >
           {mode.toUpperCase()}
         </span>
         {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
