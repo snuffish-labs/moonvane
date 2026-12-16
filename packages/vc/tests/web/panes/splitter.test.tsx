@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
 import { clampRail, RAIL_DEFAULT, RAIL_MIN, savedRailWidth } from "../../../src/web/panes/Splitter";
-import { testSession, testChat } from "../session";
+import { testSession, testChat, testStarting } from "../session";
 
 describe("chat rail splitter", () => {
   beforeEach(() => localStorage.clear());
@@ -17,7 +17,7 @@ describe("chat rail splitter", () => {
   });
 
   it("the divider is a named vertical separator that controls the chat rail", () => {
-    const { container } = render(<App session={testSession()} chat={testChat} />);
+    const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     const handle = screen.getByRole("separator", { name: "Resize chat" });
     expect(handle.getAttribute("aria-orientation")).toBe("vertical");
     expect(container.querySelector(".rail-panel")?.id).toBe("chat-rail");

@@ -87,6 +87,14 @@ export declare interface SubagentSlot {
   overlay: (children: ReactNode) => ReactNode;
 }
 
+/** What vc's view hands Klådler's starting state; see chat-slot.ts. */
+export declare interface StartingSlotProps {
+  failed: boolean;
+  context: string;
+  error: string | null;
+  sessionKey: string;
+}
+
 /** A mounted session view. */
 export declare interface SessionViewHandle {
   /** A hidden view stays mounted, its screens and Live loaded, but takes no keys and raises no alerts. */
@@ -99,6 +107,7 @@ export declare function mountSessionView(
   el: HTMLElement,
   session: Session,
   chat: (props: ChatSlotProps) => ReactNode,
+  starting: (props: StartingSlotProps) => ReactNode,
 ): SessionViewHandle;
 
 /** One of the session's keys, as the user bound it: "Back to CLI", group "App", keys "⇧⌘E". */

@@ -9,7 +9,7 @@ import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { HandoverPage } from "../../../src/web/chrome/HandoverPage";
 import { liveMessage, screenMessage, screenOrigin } from "../../../src/shared/frame-protocol";
 import { ScreenPane } from "../../../src/web/panes/ScreenPane";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 
 afterEach(cleanup);
 
@@ -76,7 +76,7 @@ describe("web sandbox", () => {
       });
     });
     stubSocket(ws);
-    const { container } = render(<App session={testSession()} chat={testChat} />);
+    const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await act(() => new Promise((r) => setTimeout(r, 10)));
     const frame = container.querySelector("iframe")!;
     act(() => {
@@ -103,7 +103,7 @@ describe("web sandbox", () => {
     });
     stubSocket(ws);
     try {
-      const { container } = render(<App session={testSession()} chat={testChat} />);
+      const { container } = render(<App session={testSession()} chat={testChat} starting={testStarting} />);
       await act(() => new Promise((r) => setTimeout(r, 10)));
       const frame = container.querySelector("iframe")!;
       const body = container.querySelector(".body")!;

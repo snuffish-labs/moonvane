@@ -5,7 +5,7 @@ import { App } from "../../../src/web/App";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { initialState, reduce } from "../../../src/web/state/state";
 import { BASH_FLAG, type ScreenCard } from "../../../src/shared/protocol";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -52,7 +52,7 @@ const hello = (extra: Record<string, unknown> = {}) => ({
 describe("rewind and ! in the app", () => {
   it("Rewind sends the message id and puts its text back in the draft", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -65,7 +65,7 @@ describe("rewind and ! in the app", () => {
 
   it("no Rewind while Claude works; the chat's messages are the history for Arrow Up", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ busy: true }));
     await tick();
@@ -75,7 +75,7 @@ describe("rewind and ! in the app", () => {
 
   it("! runs a shell command instead of messaging Claude", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -107,7 +107,7 @@ describe("stepping back through screens", () => {
 
   it("previews earlier screens read-only and keeps the current one mounted", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2), card(3)], openScreens: [card(3)], busy: true }));
     await tick();
@@ -129,7 +129,7 @@ describe("stepping back through screens", () => {
 
   it("Alt+Left and Alt+Right step through the screens, like Alt+[ and Alt+]", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2), card(3)], openScreens: [card(3)], busy: true }));
     await tick();
@@ -144,7 +144,7 @@ describe("stepping back through screens", () => {
 
   it("with no screen open, steps back to the last one and closes again", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello({ screens: [card(1), card(2)] }));
     await tick();

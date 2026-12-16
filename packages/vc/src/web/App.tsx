@@ -17,13 +17,12 @@ import { badgeOf, TopBar } from "./chrome/TopBar";
 import { PhoneBar, type PhoneTab } from "./chrome/PhoneBar";
 import { BodyLayout } from "./panes/BodyLayout";
 import { PHONE_QUERY, useMediaQuery } from "./state/useMediaQuery";
-import { ConnectingOverlay } from "./chrome/ConnectingOverlay";
 import { ChatConnection } from "./state/chat-connection";
 import { HistoryPanel } from "./panes/HistoryPanel";
 import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
 import type { Session } from "./state/session";
-import type { ChatSlot, SubagentSlot } from "./chat-slot";
+import type { ChatSlot, StartingSlot, SubagentSlot } from "./chat-slot";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
 import type { ScreenBrowse } from "./panes/ContactStrip";
 import { FINDER_KEY, FINDER_TIMEOUT, SHEET_KEY } from "./chrome/pane-keys";
@@ -161,10 +160,21 @@ function Rail(props: {
  * vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. Klådler keeps a
  * view per session in the page and shows one: a hidden view (`shown` false) takes no keys and raises no alerts.
  */
-export function App({ session, chat, visible = true }: { session: Session; chat: ChatSlot; visible?: boolean }) {
+export function App({
+  session,
+  chat,
+  starting,
+  visible = true,
+}: {
+  session: Session;
+  chat: ChatSlot;
+  /** Klådler's starting state, over the chat and the pane until Claude Code is ready. */
+  starting: StartingSlot;
+  visible?: boolean;
+}) {
   return (
     <AppHotkeysRoot>
-      <AppBody session={session} chat={chat} visible={visible} />
+      <AppBody session={session} chat={chat} starting={starting} visible={visible} />
     </AppHotkeysRoot>
   );
 }
@@ -192,7 +202,17 @@ function saveDraft(threadId: string, text: string): void {
   }
 }
 
-function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot; visible: boolean }) {
+function AppBody({
+  session,
+  chat,
+  starting,
+  visible,
+}: {
+  session: Session;
+  chat: ChatSlot;
+  starting: StartingSlot;
+  visible: boolean;
+}) {
   const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
   const [draft, setDraft] = useState("");
@@ -834,15 +854,20 @@ function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot;
         </BodyLayout>
       )}
       {connecting && (
-        <ConnectingOverlay
-          state={connecting}
-          context={contextLine(state.context, state.handover)}
-          connected={state.hellos > 0}
-          error={state.authError}
-          sessionKey={state.threadId}
-          returnTo={state.context?.returnTo}
-          onBack={() => setConfirming(true)}
-        />
+        // App makes the page under it inert, so the starting state also takes no clicks, focus or keys.
+        <div
+          className="connecting"
+          role="dialog"
+          aria-modal="true"
+          aria-label={connecting === "failed" ? "Claude Code didn't start" : "Starting Claude Code"}
+        >
+          {starting({
+            failed: connecting === "failed",
+            context: contextLine(state.context, state.handover),
+            error: state.authError,
+            sessionKey: state.threadId,
+          })}
+        </div>
       )}
       {quote && !state.handover && <QuoteButton at={quote} onQuote={insertQuote} onDismiss={dismissQuote} />}
       {confirming && !state.handover && (

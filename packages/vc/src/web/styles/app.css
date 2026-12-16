@@ -423,33 +423,6 @@ textarea.screen-note { height: auto; padding: var(--space-2); line-height: var(-
 /* Connecting overlay: the Back to CLI dialog's shade and card over the body while Claude Code starts.
    Under .shade (50), so Back to CLI's dialog opens over it. App makes .body inert beneath it. */
 .connecting { position: fixed; inset: var(--top-h) 0 0 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 45; }
-.connecting-card { width: 400px; max-width: calc(100% - 24px); background: var(--surface-raised); border: var(--rule) solid var(--line-control); border-radius: var(--radius-2); padding: var(--space-4); color: var(--fg); text-align: left; }
-.connecting-brand { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-bottom: var(--space-3); margin-bottom: var(--space-3); border-bottom: var(--rule) solid var(--line); }
-.connecting-title { font-size: var(--text-xl); line-height: var(--leading-xl); letter-spacing: -0.01em; font-weight: 700; color: var(--fg); }
-.connecting-context { font-size: var(--text-sm); color: var(--fg-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.connecting-dots { display: inline-flex; gap: var(--space-1); }
-.connecting-dots i { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--accent); animation: vc-pulse 1.2s ease-in-out infinite; }
-.connecting-dots i:nth-child(2) { animation-delay: .15s; }
-.connecting-dots i:nth-child(3) { animation-delay: .3s; }
-.connecting.failed .connecting-dots i { animation: none; background: var(--line-control); }
-.connecting-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.connecting-head h4 { margin: 0; font-size: var(--text-md); flex: 1; color: var(--fg); }
-.connecting-x { color: var(--error); font-weight: 700; }
-.connecting-elapsed { color: var(--fg-3); font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
-.connecting-ring { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid var(--accent); border-right-color: transparent; border-radius: var(--radius-full); animation: vc-spin .8s linear infinite; }
-.connecting-ring.big { width: 16px; height: 16px; border-width: 2px; flex-shrink: 0; }
-.connecting-todo { display: inline-block; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--line-control); border-radius: var(--radius-full); }
-.connecting-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
-.connecting-steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--fg-3); }
-.connecting-steps li.done { color: var(--fg-2); }
-.connecting-steps li.now { color: var(--fg); font-weight: 600; }
-.connecting-steps li.bad { color: var(--error); }
-.connecting-mark { width: 14px; height: 14px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-xs); }
-.connecting-steps li.done .connecting-mark { color: var(--success); }
-.connecting-error { margin: var(--space-3) 0 0; padding: var(--space-1) var(--space-2); font-size: var(--text-xs); color: var(--error); background: var(--error-surface); border-left: 2px solid var(--error); border-radius: var(--radius-0); white-space: pre-wrap; overflow-wrap: anywhere; }
-.connecting-note { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--fg-3); border-top: var(--rule) solid var(--line); padding-top: var(--space-2); }
-.connecting-foot { display: flex; justify-content: flex-end; margin-top: var(--space-3); }
-@media (prefers-reduced-motion: reduce) { .connecting-dots i, .connecting-ring { animation: none; } }
 .handover-done { padding: var(--space-4) var(--space-6); }
 .handover-done h3 { margin: 0 0 var(--space-1); font-size: var(--text-xl); line-height: var(--leading-xl); color: var(--fg); font-weight: 700; }
 .handover-done p { margin: 0 0 var(--space-1); font-size: var(--text-sm); color: var(--fg-3); }

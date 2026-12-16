@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { screenDraftKey } from "../../../src/web/state/screen-draft";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -43,7 +43,7 @@ const hello = (threadId: string) => ({
 
 async function mount(threadId: string) {
   const sock = fakeSocket();
-  render(<App session={testSession()} chat={testChat} />);
+  render(<App session={testSession()} chat={testChat} starting={testStarting} />);
   await tick();
   await sock.push(hello(threadId));
   return sock;
@@ -73,7 +73,7 @@ describe("screen picks draft", () => {
     const screenCard = { id: "s1", file: "layout.html", index: 1, total: 1, url: "http://127.0.0.1:5001/cap/c/s1" };
     const key = screenDraftKey("t1", "layout.html");
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push({ ...hello("t1"), openScreens: [screenCard], screens: [screenCard] });
     sessionStorage.setItem(key, JSON.stringify({ state: { choices: ["b"] }, note: "" }));

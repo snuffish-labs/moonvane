@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
-import { formatElapsed } from "../../../src/web/chrome/ConnectingOverlay";
 import { connectingState, initialState, reduce } from "../../../src/web/state/state";
 import "../setup-ui-sdk";
-import { stubSocket, testSession, testChat } from "../session";
+import { stubSocket, testSession, testChat, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -45,15 +44,12 @@ const overlay = () => screen.queryByRole("dialog", { name: /Claude Code/ });
 const body = () => document.querySelector(".body")!;
 
 describe("connecting overlay", () => {
-  it("covers the chat and pane while Claude Code starts, and lifts on subscription", async () => {
+  it("covers the chat and pane with Klådler's starting state while Claude Code starts, and lifts on subscription", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
-    expect(overlay()?.textContent).toContain("Starting Claude Code…");
-    expect(overlay()?.textContent).toContain("/r · new session");
-    expect(screen.getByText("Connected to vc").closest("li")?.className).toBe("done");
-    expect(screen.getByText("Starting Claude Code and checking your subscription").closest("li")?.className).toBe("now");
+    expect(screen.getByRole("dialog", { name: "Starting Claude Code" }).textContent).toBe("Starting · /r · new session");
     // The page under it, the chat column too, takes no clicks, focus or keys.
     expect(body().hasAttribute("inert")).toBe(true);
     expect(document.querySelector(".rail")?.closest("[inert]")).toBe(body());
@@ -63,25 +59,20 @@ describe("connecting overlay", () => {
     expect(body().hasAttribute("inert")).toBe(false);
   });
 
-  it("a failed start shows the server's reason and a Back to CLI button that asks first", async () => {
+  it("hands a failed start's reason to the starting state", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
     await sock.push({ type: "auth", auth: "failed", error: "Claude Code would bill an API key." });
-    expect(overlay()?.textContent).toContain("Claude Code didn't start");
-    expect(screen.getByText("Claude Code would bill an API key.")).toBeTruthy();
-    expect(screen.getByText("Fix it and run vc again, or go back to the CLI.")).toBeTruthy();
-    const back = overlay()!.querySelector(".connecting-foot button")!;
-    // The key hint is the button's last child (project CLAUDE.md).
-    expect(back.lastElementChild?.tagName).toBe("KBD");
-    fireEvent.click(back);
-    expect(screen.getByRole("alertdialog", { name: "Stop here and continue in the terminal?" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Claude Code didn't start" }).textContent).toBe(
+      "Didn't start · /r · new session · Claude Code would bill an API key.",
+    );
   });
 
   it("a trust question in the chat lifts it, or the start could never finish", async () => {
     const sock = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello({ cards: [{ id: "c1", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } }] }));
     expect(overlay()).toBeNull();
@@ -102,10 +93,5 @@ describe("connecting overlay", () => {
     expect(connectingState(s)).toBe("starting");
     expect(connectingState({ ...s, stopped: true })).toBeNull();
     expect(connectingState({ ...s, handover: { sessionId: "x" } as never })).toBeNull();
-  });
-
-  it("counts seconds, then minutes", () => {
-    expect(formatElapsed(4_200)).toBe("4s");
-    expect(formatElapsed(64_000)).toBe("1m 4s");
   });
 });

@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import type { ChatSlotProps } from "../../../src/web/chat-slot";
-import { stubSocket, testSession } from "../session";
+import { stubSocket, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -50,6 +50,7 @@ describe("the chat slot", () => {
     render(
       <App
         session={testSession()}
+        starting={testStarting}
         chat={(props) => {
           last = props;
           return <p>Klådler's column with {props.messages.length} messages</p>;

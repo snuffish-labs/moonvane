@@ -3,7 +3,7 @@ import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
-import { chatProps, stubSocket, testChat, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -49,7 +49,7 @@ const transcript = () => chatProps().messages.map((m) => [m.role, m.parts.map((p
 describe("chat over useChat and AG-UI", () => {
   it("hands the chat column the transcript from hello, including notices", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(
       hello([
@@ -68,7 +68,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("⌘L asks the chat column to focus the message box", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -82,7 +82,7 @@ describe("chat over useChat and AG-UI", () => {
   it("a hidden view takes no keys: ⌘L goes to the shown session only", async () => {
     const s = fakeSocket();
     const session = testSession();
-    const { rerender } = render(<App session={session} chat={testChat} visible={false} />);
+    const { rerender } = render(<App session={session} chat={testChat} starting={testStarting} visible={false} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -93,7 +93,7 @@ describe("chat over useChat and AG-UI", () => {
     };
     pressL();
     expect(chatProps().focusSignal).toBe(0);
-    rerender(<App session={session} chat={testChat} visible />);
+    rerender(<App session={session} chat={testChat} starting={testStarting} visible />);
     await tick();
     pressL();
     expect(chatProps().focusSignal).toBe(1);
@@ -101,7 +101,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("streams text token by token into the column's messages", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -119,7 +119,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("a snapshot from the server replaces the optimistic user message: one, no duplicate", async () => {
     const s = fakeSocket();
-    render(<App session={testSession()} chat={testChat} />);
+    render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await s.push(hello());
     await tick();
