@@ -4,7 +4,8 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { KladlerBridge, PastSession } from "../../src/ipc.js";
+import type { PastSession } from "../../src/ipc.js";
+import { type BridgeData, installBridge } from "./bridge.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -16,82 +17,6 @@ const shots = resolve(root, "dist", "screenshots");
 let server: Awaited<ReturnType<typeof preview>>;
 let browser: Browser;
 let url: string;
-
-/** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
-function installBridge(past: PastSession[]): void {
-  const off = () => () => {};
-  const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
-  const bridge: KladlerBridge = {
-    connect: () => {},
-    sessions: (fn) => {
-      fn([]);
-      return () => {};
-    },
-    start: refused,
-    stop: refused,
-    restart: refused,
-    rename: refused,
-    archive: refused,
-    pickFolder: async () => null,
-    recentFolders: async () =>
-      past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified })),
-    openSettings: async () => {},
-    claudeDefaultMode: async () => null,
-    needsYou: {
-      onQueue: (fn) => {
-        fn([], []);
-        return () => {};
-      },
-      answer: async () => false,
-      hold: async () => false,
-      undo: async () => false,
-      onJump: off,
-      open: async () => {},
-      next: async () => null,
-    },
-    history: {
-      list: async () => past,
-      screens: async () => [],
-      decisions: async () => [],
-      search: async () => [],
-      archived: async () => [],
-      archive: async () => [],
-      preview: async () => ({ first: "The export button does nothing on Safari. Can you look?", recent: [] }),
-      reopen: refused,
-      continueFrom: refused,
-    },
-    review: { diff: async () => [], reviewed: async () => {}, lines: async () => [], revert: refused },
-    spendByDay: async () => [],
-    onUsageWarning: (fn) => {
-      fn(80);
-      return () => {};
-    },
-    settings: {
-      onChange: off,
-      onFind: off,
-      set: refused,
-      about: refused,
-      removeRule: refused,
-      forgetFolder: refused,
-      revealLogs: refused,
-      copyDiagnostics: refused,
-      projects: async () => [],
-      setProject: refused,
-      devOps: { account: refused, signIn: refused, signOut: refused },
-    },
-    pulls: {
-      onChange: (fn) => {
-        fn({ state: "signed-out" });
-        return () => {};
-      },
-      diff: refused,
-      lines: refused,
-      threads: refused,
-      post: refused,
-    },
-  };
-  Object.assign(globalThis, { kladler: bridge });
-}
 
 const now = Date.now();
 const past: PastSession[] = [
@@ -160,7 +85,8 @@ describe.each([
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.addInitScript(installBridge, past);
+    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" } };
+    await page.addInitScript(installBridge, data);
     const issues: string[] = [];
     for (const view of VIEWS) {
       await page.goto(url);
