@@ -101,8 +101,8 @@ layers and abstractions this app doesn't need.
 Snuffish is often away for hours, so an agent that waits stalls the plan.
 
 - **Start the next step yourself.** When a plan step or phase is done, start the next one in `plan.md` without asking.
-- **Run lanes in parallel.** When plan work can run side by side, start it, up to about three code lanes at once.
-  Split by files so lanes don't edit the same ones, and tell the other lanes what you took.
+- **Run lanes in parallel.** When work can run side by side, split it into lanes as
+  [*Working through several issues*](#working-through-several-issues) says.
 - **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice, go with
   your own recommendation, say which you picked in the PR (and in a decision record if someone could question it),
   and carry on. Ask only when the work truly can't go on without Snuffish, such as a repository setting.
@@ -114,10 +114,39 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
   merge a PR or change `plan.md`. Without one, skip this.
 
+## Working through several issues
+
+When there are more issues or plan steps than one agent should do in a row, one session plans the lanes and agents
+do the work. The planning session writes no code of its own.
+
+1. **List what's open.** Read the issues with the REST API (`gh api "repos/snuffish/kladler/issues?state=open"`);
+   GraphQL is blocked in Claude Code sessions. Leave out pull requests, and look at each feedback screenshot, so the
+   brief can say what is wrong.
+2. **Check the claims.** Skip an issue with `in progress` unless its claim is stale: an hour after the label went on,
+   no open PR or pushed branch names the issue (its timeline shows both). Take a stale claim over and say so in a
+   comment on the issue.
+3. **Order by need.** A bug that stops a session from starting or sending goes first, then the next plan step, then
+   the rest of the feedback.
+4. **Group into lanes by files.** A lane is one agent in its own git worktree under `.claude/worktrees/`, doing its
+   issues one PR at a time. Issues that edit the same files go in one lane. Steps that build on each other (K3, K4,
+   K5) go in one lane, in order, so the agent that wrote the first keeps its context for the next.
+5. **Size it to the machine.** Each lane installs, builds and tests on its own, so run no more lanes than `nproc`
+   says, and never more than four. Queue the rest: hand queued work to the lane that frees up first, usually the one
+   with the smallest issue, rather than starting another agent.
+6. **Claim before a lane starts.** Add `in progress` and assign Snuffish on every issue you hand out, before any
+   agent starts, so two lanes never race for one.
+7. **Brief each lane in full.** The agent knows only its brief: the issue numbers, the screenshot paths, the files
+   the other lanes own, its branch names, and the steps from [*Pull requests*](#pull-requests) (draft PR,
+   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge). Turn auto-merge on while CI still runs:
+   once every check has passed, GitHub refuses it as "in clean status", and the PR then waits for Snuffish.
+8. **Watch, don't redo.** The planning session follows the PRs, gives Snuffish each link, and hands queued work on as
+   lanes finish. A lane fixes its own CI; the planning session steps in only when a lane stops.
+
 ## Feedback issues
 
 Send feedback files issues labelled `feedback`. Before you start on one, claim it: add the `in progress` label and
-assign it to Snuffish, so no other agent takes it. Skip any issue that already has `in progress`. The fixing PR says
+assign it to Snuffish, so no other agent takes it. Skip any issue that already has `in progress`, unless its claim is stale (step 2 of
+[*Working through several issues*](#working-through-several-issues)). The fixing PR says
 `Fixes #N`, which closes the issue; if you drop the work instead, take the label off.
 
 ## Pull requests
