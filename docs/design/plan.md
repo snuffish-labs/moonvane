@@ -279,6 +279,10 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - **U3a.** The warning threshold in Settings.
   - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
+  - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;
+    closing the window sends what is waiting.
+  - **N2. Filters and keys.** All, Questions, Approvals, Screens; J/K, 1–9, S, /.
+  - **N3. From anywhere.** ⌥⌘J (system-wide) to the next waiting card; the menu-bar status ring with its answer panel.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).

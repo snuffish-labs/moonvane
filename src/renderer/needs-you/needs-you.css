@@ -67,3 +67,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-needs-sent {
+  cursor: default;
+}
+.kd-needs-sent:hover {
+  background: var(--surface-raised);
+}

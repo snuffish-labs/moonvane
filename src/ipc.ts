@@ -12,10 +12,17 @@ import type { DaySpend } from "./spend.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
-  /** Calls `fn` with the queue now, then after each change, until the returned function is called. */
-  onQueue(fn: (queue: Waiting[]) => void): () => void;
-  /** Answers a card in its session; false when the card is gone (answered elsewhere first). */
+  /**
+   * Calls `fn` now, then after each change, until the returned function is called: the cards still waiting, and the
+   * answered ones in the outbox.
+   */
+  onQueue(fn: (waiting: Waiting[], sending: Waiting[]) => void): () => void;
+  /** Answers a card in its session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /** Puts an answer in main's outbox, to leave after OUTBOX_MS; false when the card no longer waits. */
+  hold(sessionId: string, msg: AnswerMsg): Promise<boolean>;
+  /** Takes an answer back out of the outbox; false when it has left already. */
+  undo(cardId: string): Promise<boolean>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
 };
