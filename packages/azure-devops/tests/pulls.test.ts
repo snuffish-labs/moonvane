@@ -10,6 +10,7 @@ const pr = (id: number, created: string, extra: Record<string, unknown> = {}) =>
   creationDate: created,
   sourceRefName: "refs/heads/feature/pay",
   targetRefName: "refs/heads/main",
+  lastMergeSourceCommit: { commitId: "c0ffee" },
   repository: { name: "web shop", project: { name: "Payments" } },
   reviewers: [{ id: "me", displayName: "Sam", vote: -5, isRequired: true }],
   ...extra,
@@ -58,6 +59,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     draft: true,
     source: "feature/pay",
     target: "main",
+    head: "c0ffee",
     reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
     url: "https://dev.azure.com/shop/Payments/_git/web%20shop/pullrequest/7",
   });

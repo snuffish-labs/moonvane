@@ -30,6 +30,8 @@ export type Pull = {
   /** Branch names without `refs/heads/`. */
   source: string;
   target: string;
+  /** The source branch's latest commit: when it moves, the pull request changed. */
+  head: string;
   reviewers: Reviewer[];
   /** The PR's page in Azure DevOps. */
   url: string;

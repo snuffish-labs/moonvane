@@ -39,10 +39,11 @@ import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import { DevOpsSync } from "./devops-sync.js";
+import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
+import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
-import type { DevOpsState, DevOpsSyncNote, SettingsSnapshot } from "./ipc.js";
+import type { DevOpsState, DevOpsSyncNote, Inbox, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -111,6 +112,8 @@ const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
+const PULLS_GET = "pulls:get";
+const PULLS_CHANGED = "pulls:changed";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -569,6 +572,14 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 }
 
 /** The usage popover's spend per day (plan M2 "Cost and usage"). */
+/** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
+function servePulls(appUrl: string): void {
+  ipcMain.handle(PULLS_GET, (e) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_GET} is only for Klådler's page`);
+    return inbox;
+  });
+}
+
 function serveUsage(appUrl: string): void {
   // The one Klådler setting the window reads; the Settings window owns the rest.
   ipcMain.handle(USAGE_WARNING, (e) => {
@@ -947,6 +958,26 @@ async function devOpsState(): Promise<DevOpsState> {
 
 /** How the last sync went, for Settings › Accounts; null until the first one ends. */
 let lastSync: DevOpsSyncNote | null = null;
+/** Your Azure DevOps identity, as the sync now running asked with. */
+let devOpsMe: string | null = null;
+/** The PR inbox (plan M3, R3), pushed to the window on each change. */
+let inbox: Inbox = { state: "signed-out" };
+const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
+
+function setInbox(next: Inbox): void {
+  inbox = next;
+  win?.webContents.send(PULLS_CHANGED, inbox);
+}
+
+/** A failed sync keeps the last good pull requests and says why beside them. */
+const inboxFailed = (error: string): Inbox =>
+  inbox.state === "synced" ? { ...inbox, error } : { state: "failed", error };
+
+async function syncedInbox(result: Synced, me: string): Promise<Inbox> {
+  const grouped = groupPulls(result.pulls, me, await readSeen(seenFile()));
+  await writeSeen(seenFile(), grouped.seen);
+  return { state: "synced", at: result.at.toISOString(), pulls: grouped.pulls, failures: result.failures, error: null };
+}
 
 const devOpsSync = new DevOpsSync(
   () => {
@@ -965,6 +996,7 @@ const devOpsSync = new DevOpsSync(
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(auth);
+    devOpsMe = id;
     return { type: "sync", auth, me: id, organizations };
   },
   {
@@ -972,10 +1004,18 @@ const devOpsSync = new DevOpsSync(
       lastSync = { at: result.at.toISOString(), pulls: result.pulls.length, failures: result.failures };
       log.info(`azure devops: ${result.pulls.length} open pull requests`);
       for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
+      if (!devOpsMe) return;
+      // Signed out while this was grouped: the inbox stays signed out.
+      const keep = (next: Inbox) => devOpsSync.running && setInbox(next);
+      syncedInbox(result, devOpsMe).then(keep, (err: unknown) => {
+        const id = log.error("grouping the PR inbox", err);
+        keep(inboxFailed(withErrorId(err instanceof Error ? err.message : String(err), id)));
+      });
     },
     failed(error) {
       lastSync = { error };
       log.warn(`azure devops: ${error}`);
+      setInbox(inboxFailed(error));
     },
   },
 );
@@ -985,7 +1025,9 @@ async function startDevOpsSync(): Promise<void> {
   const signIn = await devOpsSignIn()
     .read()
     .catch(() => null);
-  if (signIn) devOpsSync.start();
+  if (!signIn) return;
+  setInbox({ state: "syncing" });
+  devOpsSync.start();
 }
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
@@ -1002,6 +1044,7 @@ function serveDevOps(): void {
     await devOpsSignIn().write(signIn);
     devOpsSync.start();
     lastSync = null;
+    setInbox({ state: "syncing" });
     void devOpsSync.sync();
     return { state: "signed-in", via: signIn.kind, account, sync: null };
   });
@@ -1009,6 +1052,8 @@ function serveDevOps(): void {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
     devOpsSync.stop();
     lastSync = null;
+    devOpsMe = null;
+    setInbox({ state: "signed-out" });
     return devOpsSignIn().clear();
   });
 }
@@ -1090,6 +1135,7 @@ app.whenReady().then(async () => {
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
     serveUsage(PAGE_URL);
+    servePulls(PAGE_URL);
     win = createWindow(PAGE_URL);
     applyJump();
     applyStatusRing();
