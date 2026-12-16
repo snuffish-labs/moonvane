@@ -8,7 +8,14 @@ import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 afterEach(cleanup);
 
 function column(props: Partial<ChatSlotProps> = {}) {
-  const handlers = { setDraft: vi.fn(), send: vi.fn(), stop: vi.fn(), attach: vi.fn(), removeAttachment: vi.fn() };
+  const handlers = {
+    setDraft: vi.fn(),
+    send: vi.fn(),
+    stop: vi.fn(),
+    attach: vi.fn(),
+    removeAttachment: vi.fn(),
+    answer: vi.fn(),
+  };
   render(
     <ChatColumn
       header={<header>~/project</header>}
@@ -23,7 +30,11 @@ function column(props: Partial<ChatSlotProps> = {}) {
       attachments={[]}
       focusSignal={0}
       starters={[]}
-      cards={<p>A question card</p>}
+      cards={[
+        { id: "t", kind: "trust", cwd: "/r" },
+        { id: "q", kind: "question", questions: [] },
+      ]}
+      question={(card) => <p key={card.id}>vc's question prompt</p>}
       subagents={<p>Two subagents</p>}
       {...handlers}
       {...props}
@@ -36,12 +47,24 @@ const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement
 describe("ChatColumn", () => {
   it("shows the header, the conversation with its cards, the subagents and the draft, and sends it", () => {
     const { send } = column();
-    for (const text of ["~/project", "Map this folder", "A question card", "Two subagents"]) {
+    for (const text of [
+      "~/project",
+      "Map this folder",
+      "Load this folder's settings?",
+      "vc's question prompt",
+      "Two subagents",
+    ]) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(box().value).toBe("next");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(send).toHaveBeenCalledWith("next");
+  });
+
+  it("answers a card with its id", () => {
+    const { answer } = column();
+    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    expect(answer).toHaveBeenCalledWith("t", { trusted: true });
   });
 
   it("stops the turn on Escape only while Claude works", () => {

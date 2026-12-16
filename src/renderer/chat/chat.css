@@ -581,3 +581,44 @@
     opacity: 1;
   }
 }
+
+/* Approval and trust cards in the chat: the command or folder, a note, then the answers at the right. */
+.kd-card-detail {
+  max-height: var(--output-h);
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-card-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--fg-2);
+}
+.kd-card-note code {
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+.kd-deny-note {
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-deny-note:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

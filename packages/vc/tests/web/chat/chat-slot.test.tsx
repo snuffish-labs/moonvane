@@ -34,7 +34,7 @@ const hello = {
     { id: "u1", role: "user", parts: [{ type: "text", content: "first idea" }] },
     { id: "a1", role: "assistant", parts: [{ type: "text", content: "ok" }] },
   ],
-  cards: [],
+  cards: [{ id: "t", kind: "trust", cwd: "/r" }],
   openScreens: [],
   busy: false,
   handover: null,
@@ -67,5 +67,10 @@ describe("the chat slot", () => {
     act(() => last?.rewind?.(user));
     expect(s.sent.at(-1)).toEqual({ type: "rewind", messageId: "u1" });
     expect(last?.draft).toBe("first idea");
+    // The cards come as data for Klådler to render, and its answers go to the session.
+    expect(last?.cards).toEqual([{ id: "t", kind: "trust", cwd: "/r" }]);
+    expect(screen.queryByText("Load this folder's settings?")).toBeNull();
+    act(() => last?.answer("t", { trusted: true }));
+    expect(s.sent.at(-1)).toEqual({ type: "answer", id: "t", answer: { trusted: true } });
   });
 });

@@ -190,6 +190,10 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - `--surface-raised`, 1px `--line-control` edge, `--radius-2`, inset `--space-3`, vertical gap `--space-3`.
 - Header row: mono `--text-xs` label in `--fg-2`, optional ring at its left.
 - No shadow, no coloured left border.
+- Approval and trust cards in the chat: waiting ring and the question as the label (`Approve Bash?`), the command or
+  folder in a mono `--text-sm` box on `--surface` (`--radius-1`, scrolls past `--output-h`), a `--text-sm` `--fg-2`
+  note, then the answers right-aligned with the primary (Allow, Trust) last. Deny… swaps the row for a note field,
+  Back and Deny.
 
 ### Question card
 
