@@ -23,6 +23,7 @@ import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
+import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
@@ -34,6 +35,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
+const reviewRevert = bridge().review.revert;
 const spendByDay = bridge().spendByDay;
 
 function useNow(): number {
@@ -188,6 +190,7 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
@@ -218,6 +221,7 @@ function App({ views }: { views: SessionViews }) {
             reviewed={reviewed}
             send={(text) => views.send(session, text)}
             lines={reviewLines}
+            revert={reviewRevert}
           />
         </div>
       )}

@@ -110,3 +110,17 @@
   color: var(--fg-2);
   font-size: var(--text-xs);
 }
+
+/* Across the window under the title bar while the plan refuses a window: warning is the stage banner's colour. */
+.kd-limit-banner {
+  grid-area: banner;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--warning-surface);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-limit-banner strong {
+  font-weight: 600;
+}

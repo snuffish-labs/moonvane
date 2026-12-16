@@ -28,5 +28,4 @@ would also trust whatever its settings say later, including a hook or an allow r
 - A teammate's change to a folder's hooks, MCP servers or permissions always shows a trust card again.
 - A malicious `CLAUDE.md` change in a remembered folder loads without asking; the user's own permission rules and
   approval cards still apply to what it asks Claude to do.
-- Forgetting a folder is still to come (Settings › Permissions › Trusted folders, plan M2 S3b); until then, removing
-  its line from `settings.json` forgets it.
+- Settings › Permissions › Trusted folders lists the remembered folders, each with Forget.

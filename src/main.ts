@@ -34,6 +34,7 @@ import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "./claude-settings.js";
 import { diagnostics } from "./diagnostics.js";
+import { hunkOf } from "./diff.js";
 import type { SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -95,6 +96,7 @@ const SESSION_RESTART = "session:restart";
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const REVIEW_REVERT = "review:revert";
 const USAGE_DAYS = "usage:days";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
@@ -423,6 +425,12 @@ function serveReview(appUrl: string): void {
       throw new Error("Klådler got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
   });
+  ipcMain.handle(REVIEW_REVERT, (e, sessionId: unknown, path: unknown, hunk: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_REVERT} is only for Klådler's page`);
+    if (typeof sessionId !== "string" || typeof path !== "string")
+      throw new Error("Klådler got a revert request it can't read.");
+    return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
 }
 
 /** A session id the page sent, checked where it enters. */
@@ -649,10 +657,10 @@ function serveSettings(): void {
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
-    const change = claude ? null : changeOf(key, value);
     return inTurn(async () => {
+      // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
-      else await saveSettings(change ?? {});
+      else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
   });

@@ -41,6 +41,7 @@ function win(mac: boolean, sessions: SessionEntry[], onNext = vi.fn(), onReview 
       onNew={onNew}
       selected="a"
       meters={null}
+      banner={null}
       onSelect={onSelect}
       footer={["Ready", "2 sessions"]}
     >

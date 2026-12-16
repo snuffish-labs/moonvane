@@ -27,6 +27,7 @@ import { Home } from "../../renderer/home/Home.js";
 import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { Button } from "../components/Button.js";
@@ -306,6 +307,7 @@ function WindowSample() {
             }
           />
         }
+        banner={null}
       >
         <p className="gallery-window-stage">The selected session's view</p>
       </Window>
@@ -512,6 +514,16 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
         </DraftComment>
       </div>
+      <h2 className="gallery-caps">LIMIT BANNER</h2>
+      <LimitBanner
+        usages={[
+          {
+            ...EMPTY_USAGE,
+            rateLimits: [{ window: "five_hour", utilization: 100, resetsAt: hoursFrom(2.2), status: "rejected" }],
+          },
+        ]}
+        now={HOME_NOW}
+      />
       <h2 className="gallery-caps">REVIEW TAB</h2>
       <div className="gallery-review">
         <ReviewView
@@ -520,6 +532,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           reviewed={() => Promise.resolve()}
           send={() => undefined}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
+          revert={() => Promise.resolve()}
         />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>

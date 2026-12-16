@@ -3,7 +3,7 @@
 
 import type { AnswerMsg, PermissionMode, RecentFolder } from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
-import type { FileDiff } from "./diff.js";
+import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
@@ -28,6 +28,8 @@ export type ReviewBridge = {
   reviewed(sessionId: string): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
   lines(sessionId: string, blob: string): Promise<string[]>;
+  /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
+  revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
 };
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
@@ -45,6 +47,8 @@ export type SettingsBridge = {
   set(key: SettingKey, value: string | null): Promise<void>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
+  /** Forgets a folder the trust card remembered: its next session asks again. */
+  forgetFolder(cwd: string): Promise<void>;
 };
 
 export type KladlerBridge = {

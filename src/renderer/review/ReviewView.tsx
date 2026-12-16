@@ -2,7 +2,7 @@
 // line comments that Approve or Request changes sends to the session as one message.
 
 import { Fragment, type KeyboardEvent, useEffect, useState } from "react";
-import type { FileDiff, DiffLine as Line } from "../../diff.js";
+import type { FileDiff, Hunk, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
@@ -34,6 +34,8 @@ type ReviewProps = {
   send: (text: string) => void;
   /** The bridge's `kladler.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (sessionId: string, blob: string) => Promise<string[]>;
+  /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
+  revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
@@ -50,14 +52,14 @@ const NONE: Viewed = new Map();
 const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
 const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
-export function ReviewView({ sessionId, diff, reviewed, send, lines }: ReviewProps) {
+export function ReviewView({ sessionId, diff, reviewed, send, lines, revert }: ReviewProps) {
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
   const [drafts, setDrafts] = useState<DraftComment[]>([]);
   const [writing, setWriting] = useState<Spot | null>(null);
-  // Bumped after a review is sent, so Since my review reads again from the new point.
+  // Bumped after a review is sent or a hunk reverted, so the diff reads again.
   const [round, setRound] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -206,6 +208,7 @@ export function ReviewView({ sessionId, diff, reviewed, send, lines }: ReviewPro
                 }}
                 onDiscard={(d) => setDrafts((was) => was.filter((x) => x !== d))}
                 lines={() => lines(sessionId, f.blob ?? "")}
+                revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
                 split={split}
               />
             ))}
@@ -242,6 +245,8 @@ type FileDiffProps = {
   onDiscard: (draft: DraftComment) => void;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
+  /** Takes one hunk back out of the file; the diff reads again once it is done. */
+  revert: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
 };
@@ -250,11 +255,18 @@ type FileDiffProps = {
 type Whole =
   { state: "unread" } | { state: "reading" } | { state: "read"; lines: string[] } | { state: "error"; message: string };
 
+/** The hunk asked about (Revert, then Revert this change?), being reverted, or that failed to. */
+type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
-function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines, split }: FileDiffProps) {
+function FileDiffView(props: FileDiffProps) {
+  const { file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines, revert, split } = props;
   const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const [reverting, setReverting] = useState<Reverting>(null);
+  // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
+  const revertable = file.status === "modified" || file.status === "renamed";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
 
   const openGap = (gap: Gap) => {
@@ -383,8 +395,16 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
           <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
             {gapView(i)}
             <div className="kd-review-hunk-head">
-              @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
+              <span className="kd-review-hunk-range">
+                @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
+              </span>
+              {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
             </div>
+            {reverting?.hunk === h && reverting.state === "error" && (
+              <p className="kd-review-error" role="alert">
+                {reverting.message}
+              </p>
+            )}
             {rows(h.lines, "line")}
           </div>
         ))}
@@ -394,6 +414,44 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
         </div>
       )}
     </article>
+  );
+}
+
+/** A hunk's Revert: asks once, then takes the hunk out of the file. */
+function RevertHunk({
+  hunk,
+  reverting,
+  onChange,
+  revert,
+}: {
+  hunk: Hunk;
+  reverting: Reverting;
+  onChange: (r: Reverting) => void;
+  revert: (hunk: Hunk) => Promise<void>;
+}) {
+  const mine = reverting?.hunk === hunk ? reverting.state : null;
+  const go = () => {
+    onChange({ hunk, state: "reverting" });
+    revert(hunk).catch((err: unknown) => onChange({ hunk, state: "error", message: errorText(err) }));
+  };
+  if (mine === "asking" || mine === "reverting")
+    return (
+      <span className="kd-review-hunk-actions">
+        <span>Revert this change?</span>
+        <Button variant="quiet" disabled={mine === "reverting"} onClick={() => onChange(null)}>
+          Cancel
+        </Button>
+        <Button variant="secondary" disabled={mine === "reverting"} onClick={go}>
+          Revert
+        </Button>
+      </span>
+    );
+  return (
+    <span className="kd-review-hunk-actions">
+      <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
+        Revert
+      </Button>
+    </span>
   );
 }
 
