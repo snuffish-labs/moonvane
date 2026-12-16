@@ -154,3 +154,10 @@ body {
   margin: 0 0 var(--space-4);
   color: var(--error);
 }
+.kd-settings-rule {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}

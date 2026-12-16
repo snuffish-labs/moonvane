@@ -10,7 +10,7 @@ import { FakeClock, tempDir } from "../helpers.js";
 const A = "aaaaaaaa-1111-2222-3333-444444444444";
 const B = "bbbbbbbb-1111-2222-3333-444444444444";
 describe("SessionRunner", () => {
-  function setup() {
+  function setup(remembered: Record<string, string> = {}) {
     const here = tempDir();
     const files = new SessionFiles(tempDir(), "app");
     const hub = new Hub({ files, context: { cwd: here, forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock() });
@@ -31,8 +31,10 @@ describe("SessionRunner", () => {
       historyMessages: async () => [],
       rewindAt: async () => null,
       stopping: () => false,
+      rememberedTrust: (c) => remembered[c] ?? null,
+      rememberTrust: (c, fingerprint) => void (remembered[c] = fingerprint),
     });
-    return { hub, runner, started, lock, released, here };
+    return { hub, runner, started, lock, released, here, remembered };
   }
 
   it("asks to trust a folder with project settings, showing its hooks, and asks nothing of a folder without any", async () => {
@@ -51,6 +53,32 @@ describe("SessionRunner", () => {
     await bare.runner.start({ cwd: bare.here, forkOf: null, resumeId: null, trusted: null, brief: null });
     expect(bare.hub.cards.cards()).toEqual([]);
     expect(bare.started[0]!.spec).toMatchObject({ trusted: false });
+  });
+
+  it("remembers a trusted folder when asked, and trusts it without a card while its settings stay the same", async () => {
+    const { hub, runner, started, here, remembered } = setup();
+    mkdirSync(join(here, ".claude"));
+    writeFileSync(join(here, ".claude", "settings.json"), "{}");
+    const run = runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    await vi.waitFor(() => expect(hub.cards.cards()).toHaveLength(1));
+    hub.cards.answer(hub.cards.cards()[0]!.id, { trusted: true, remember: true });
+    await run;
+    expect(remembered[here]).toMatch(/^[0-9a-f]{64}$/);
+
+    const again = setup({ ...remembered });
+    // The same folder in a later process: no card.
+    await again.runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    expect(again.hub.cards.cards()).toEqual([]);
+    expect(again.started[0]!.spec).toMatchObject({ trusted: true });
+
+    // A changed settings file asks again.
+    writeFileSync(join(here, ".claude", "settings.json"), '{"permissions":{"allow":["Bash(*)"]}}');
+    const changed = setup({ ...remembered });
+    const asked = changed.runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
+    await vi.waitFor(() => expect(changed.hub.cards.cards()).toHaveLength(1));
+    changed.hub.cards.answer(changed.hub.cards.cards()[0]!.id, { trusted: false });
+    await asked;
+    expect(started[0]!.spec).toMatchObject({ trusted: true });
   });
 
   it("a fork stops the old agent, makes its events stale, takes the lock and starts the copy", async () => {

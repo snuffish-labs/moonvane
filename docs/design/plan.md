@@ -246,7 +246,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   search over titles, transcripts and screens, reopen and continue.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
@@ -254,10 +254,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     row: Appearance › Theme (System, Mocha, Latte).
   - ✓ **S2a.** Sessions: the default model and permission mode, read from and written to Claude Code's
     `~/.claude/settings.json` (its other keys and file mode kept).
-  - **S2b.** Permissions: the always-allow rules by tool and pattern, user and project, with remove; the default
-    effort (Claude Code keeps it per model).
-  - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
-    folder's settings, and listed under Permissions › Trusted folders.
+  - ✓ **S2b.** Permissions: Claude Code's user rules (allowed without asking, always ask, never allowed), searchable,
+    with Remove. Project rules and the default effort (Claude Code keeps it per model) are left for later.
+  - ✓ **S3a.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
+    folder's settings ([decision 0011](../decisions/0011-remembered-trust.md)).
+  - **S3b.** Permissions › Trusted folders: the remembered folders, with Forget.
   - **S4.** The `?` shortcuts sheet.
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
@@ -265,8 +266,9 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
-- **Sessions that survive:** ✓ open sessions come back on launch, each resumed in place with `--resume`, kept in
-  `open-sessions.json` in the profile; copy-diagnostics.
+- ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
+  `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
+  main's log).
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 

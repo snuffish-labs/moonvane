@@ -7,10 +7,19 @@ import { SettingsView } from "../src/renderer/settings/SettingsView.js";
 
 afterEach(cleanup);
 
-const snapshot: SettingsSnapshot = { theme: "system", claude: { model: null, defaultMode: "plan" } };
+const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["Bash(rm -rf:*)"] };
+const snapshot: SettingsSnapshot = {
+  theme: "system",
+  trustedFolders: {},
+  claude: { model: null, defaultMode: "plan", rules },
+};
 
-function view(onChange = vi.fn(async () => undefined), settings = snapshot) {
-  render(<SettingsView settings={settings} onChange={onChange} mac />);
+function view(
+  onChange = vi.fn(async () => undefined),
+  settings = snapshot,
+  onRemoveRule = vi.fn(async () => undefined),
+) {
+  render(<SettingsView settings={settings} onChange={onChange} onRemoveRule={onRemoveRule} mac />);
   return onChange;
 }
 
@@ -58,15 +67,37 @@ describe("the Settings window", () => {
   });
 
   it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
-    view(vi.fn(), { theme: "system", claude: { model: "claude-opus-5-5", defaultMode: null } });
+    view(vi.fn(), {
+      theme: "system",
+      trustedFolders: {},
+      claude: { model: "claude-opus-5-5", defaultMode: null, rules },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
     expect(checked("Opus")).toEqual([false]);
     cleanup();
-    view(vi.fn(), { theme: "system", claude: { error: "Unexpected end of JSON input" } });
+    view(vi.fn(), { theme: "system", trustedFolders: {}, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("lists Claude Code's permission rules by list, and removes one", async () => {
+    const onRemoveRule = vi.fn(async () => undefined);
+    view(vi.fn(), snapshot, onRemoveRule);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getByText("Bash(npm test)")).toBeTruthy();
+    expect(screen.getByText("No rule asks every time.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bash(rm -rf:*)" }));
+    await waitFor(() => expect(onRemoveRule).toHaveBeenCalledWith("deny", "Bash(rm -rf:*)"));
+  });
+
+  it("finds a rule by its text in the search", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "docs/**" } });
+    expect(screen.getByText("Read(./docs/**)")).toBeTruthy();
+    expect(screen.queryByText("Bash(npm test)")).toBeNull();
+    expect(screen.queryByText("Never allowed")).toBeNull();
   });
 
   it("focuses the search on ⌘F, as its key chip says", () => {

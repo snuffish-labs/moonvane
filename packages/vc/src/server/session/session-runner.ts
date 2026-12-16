@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import type { UIMessage } from "@tanstack/ai";
-import { folderSettings, type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget } from "@kladler/core";
+import { folderSettings, type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget, trustFingerprint } from "@kladler/core";
 import { decisionLog } from "../decisions/decision-log.js";
 import { findScreens } from "../screens/screen-log.js";
 import type { Hub } from "./hub.js";
@@ -30,6 +30,12 @@ export type RunnerPorts = {
   /** Where a rewind resumes: the message to resume at, or null to start fresh before the first one. */
   rewindAt: (target: Extract<SwitchTarget, { kind: "rewind" }>) => Promise<string | null>;
   stopping: () => boolean;
+  /**
+   * Remembered trust (plan M2, S3): the fingerprint of the settings the user trusted for good in `cwd`, or null; and
+   * where a new "remember for this folder" goes (Klådler's main process keeps them).
+   */
+  rememberedTrust: (cwd: string) => string | null;
+  rememberTrust: (cwd: string, fingerprint: string) => void;
 };
 
 /**
@@ -60,9 +66,18 @@ export class SessionRunner {
    * Asks whether to load the folder's project settings, showing what they are. A folder without any has nothing to
    * load, so it runs with the user's settings and nothing is asked (plan step 5).
    */
-  private askTrust(cwd: string): Promise<boolean> {
+  private async askTrust(cwd: string): Promise<boolean> {
     const settings = folderSettings(cwd);
-    return settings.files.length ? this.ports.hub.cards.askTrust(cwd, settings) : Promise.resolve(false);
+    if (!settings.files.length) return false;
+    // Taken before asking, so a remembered yes holds to the settings the card showed.
+    const fingerprint = trustFingerprint(cwd);
+    if (this.ports.rememberedTrust(cwd) === fingerprint) {
+      this.ports.hub.notice("Trusted this folder's project settings, as you asked to remember.");
+      return true;
+    }
+    const { trusted, remember } = await this.ports.hub.cards.askTrust(cwd, settings);
+    if (remember) this.ports.rememberTrust(cwd, fingerprint);
+    return trusted;
   }
 
   /** Lets go of the session lock (the app is stopping). */

@@ -16,7 +16,14 @@ function App() {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   useEffect(() => bridge().settings.onChange(setSettings), []);
   if (!settings) return null;
-  return <SettingsView settings={settings} onChange={(key, value) => bridge().settings.set(key, value)} mac={mac} />;
+  return (
+    <SettingsView
+      settings={settings}
+      onChange={(key, value) => bridge().settings.set(key, value)}
+      onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
+      mac={mac}
+    />
+  );
 }
 
 const root = document.getElementById("root");

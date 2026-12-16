@@ -169,16 +169,20 @@ export class CardBroker {
     });
   }
 
-  /** Bare start: ask once before project hooks and settings load, showing what they are. Cancel counts as "no". */
-  askTrust(cwd: string, settings: FolderSettings): Promise<boolean> {
+  /**
+   * Bare start: ask once before project hooks and settings load, showing what they are. Cancel counts as "no".
+   * `remember`: the user asked not to be asked again for this folder while its settings stay the same.
+   */
+  askTrust(cwd: string, settings: FolderSettings): Promise<{ trusted: boolean; remember: boolean }> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
       const settle = (answer: unknown): boolean => {
         if (!isObj(answer) || typeof answer.trusted !== "boolean") return false;
-        resolve(answer.trusted);
+        if (answer.remember !== undefined && typeof answer.remember !== "boolean") return false;
+        resolve({ trusted: answer.trusted, remember: answer.trusted && answer.remember === true });
         return true;
       };
-      this.open(card, settle, () => resolve(false));
+      this.open(card, settle, () => resolve({ trusted: false, remember: false }));
     });
   }
 }

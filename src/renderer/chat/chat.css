@@ -667,3 +667,19 @@
 .kd-trust-error {
   color: var(--error);
 }
+.kd-trust-remember {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--fg-2);
+}
+.kd-trust-remember input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-trust-remember input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

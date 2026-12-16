@@ -1,6 +1,7 @@
 // What a folder's own Claude Code settings would load if the user trusts it (plan step 5): the hooks with their
 // commands, the MCP servers and the instruction files. The trust card shows this, so "Trust" is an informed yes.
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FolderSettings } from "./protocol.js";
@@ -69,4 +70,20 @@ export function folderSettings(cwd: string): FolderSettings {
   const hooks = SETTINGS_FILES.flatMap((f) => hooksOf(read(f)));
   const mcpServers = mcpServersOf(read(".mcp.json"));
   return { files, hooks, mcpServers, unreadable };
+}
+
+/**
+ * What a remembered "trust this folder" holds to (plan M2, S3): which project files exist and the exact bytes of the
+ * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
+ * editing CLAUDE.md does not.
+ */
+export function trustFingerprint(cwd: string): string {
+  const hash = createHash("sha256");
+  for (const file of PROJECT_FILES) {
+    const path = join(cwd, file);
+    if (!existsSync(path)) continue;
+    hash.update(`${file}\0`);
+    if (SETTINGS_FILES.includes(file) || file === ".mcp.json") hash.update(readFileSync(path)).update("\0");
+  }
+  return hash.digest("hex");
 }

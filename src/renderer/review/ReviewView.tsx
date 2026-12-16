@@ -1,7 +1,7 @@
 // Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useState } from "react";
 import type { FileDiff, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
@@ -10,6 +10,7 @@ import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { splitRows } from "./split.js";
 import { familyOf, tokenize } from "./syntax.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -57,6 +58,7 @@ const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.
 export function ReviewView(props: ReviewProps) {
   const { sessionId, diff, reviewed, send, lines, askTurn, onTurnShown, approvalWaiting } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
+  const [split, setSplit] = useState(false);
   // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
   useEffect(() => {
     if (!askTurn) return;
@@ -157,6 +159,20 @@ export function ReviewView(props: ReviewProps) {
             </button>
           ))}
         </fieldset>
+        <fieldset className="kd-review-scopes">
+          <legend className="kd-sr-only">Layout</legend>
+          {([false, true] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={split === on}
+              className="kd-review-scope"
+              onClick={() => setSplit(on)}
+            >
+              {on ? "Split" : "Unified"}
+            </button>
+          ))}
+        </fieldset>
         {loaded.state === "ready" && files.length > 0 && (
           <span className="kd-review-count">
             {seen} of {files.length} viewed <Kbd keys="V" />
@@ -208,6 +224,7 @@ export function ReviewView(props: ReviewProps) {
                 }}
                 onDiscard={(d) => setDrafts((was) => was.filter((x) => x !== d))}
                 lines={() => lines(sessionId, f.blob ?? "")}
+                split={split}
               />
             ))}
           </section>
@@ -243,6 +260,8 @@ type FileDiffProps = {
   onDiscard: (draft: DraftComment) => void;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
+  /** Old and new side by side instead of one column. */
+  split: boolean;
 };
 
 /** The file's lines now, for the gaps between hunks: read once, the first time one opens. */
@@ -250,7 +269,7 @@ type Whole =
   { state: "unread" } | { state: "reading" } | { state: "read"; lines: string[] } | { state: "error"; message: string };
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
-function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines }: FileDiffProps) {
+function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines, split }: FileDiffProps) {
   const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -266,11 +285,12 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
     );
   };
 
-  const row = (l: Line, key: string) => {
+  /** One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows. */
+  const cell = (l: Line, side: "both" | "old" | "new", commentable = true) => {
     const spot = spotOf(l);
     return (
-      <div key={key}>
-        <div className="kd-review-row">
+      <div className="kd-review-row">
+        {commentable ? (
           <button
             type="button"
             className="kd-review-add"
@@ -279,19 +299,34 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
           >
             +
           </button>
-          <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
-            {tokenize(l.text, family).map((t, j) =>
-              t.role ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-                <Code key={j} kind={t.role}>
-                  {t.text}
-                </Code>
-              ) : (
-                t.text
-              ),
-            )}
-          </DiffLine>
-        </div>
+        ) : (
+          <span className="kd-review-add" />
+        )}
+        <DiffLine
+          kind={l.kind === "context" ? "ctx" : l.kind}
+          oldNo={side === "new" ? undefined : l.old}
+          newNo={side === "old" ? undefined : l.new}
+        >
+          {tokenize(l.text, family).map((t, j) =>
+            t.role ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+              <Code key={j} kind={t.role}>
+                {t.text}
+              </Code>
+            ) : (
+              t.text
+            ),
+          )}
+        </DiffLine>
+      </div>
+    );
+  };
+
+  /** A line's draft comments and the box being written on it. */
+  const notes = (l: Line) => {
+    const spot = spotOf(l);
+    return (
+      <>
         {drafts
           .filter((d) => same(d, spot))
           .map((d) => (
@@ -305,16 +340,38 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
             </Comment>
           ))}
         {writing && same(writing, spot) && <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />}
-      </div>
+      </>
     );
   };
+
+  // Lines only change when the whole list is replaced, so a line's place is its identity.
+  const rows = (ls: readonly Line[], key: string) =>
+    split
+      ? splitRows(ls).map((r, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above.
+          <Fragment key={`${key} ${i}`}>
+            {r.left ? cell(r.left, "old", r.left !== r.right) : <div className="kd-review-empty" />}
+            {r.right ? cell(r.right, "new") : <div className="kd-review-empty" />}
+            <div className="kd-review-span">
+              {r.left && r.left !== r.right && notes(r.left)}
+              {r.right && notes(r.right)}
+            </div>
+          </Fragment>
+        ))
+      : ls.map((l, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above.
+          <div key={`${key} ${i}`}>
+            {cell(l, "both")}
+            {notes(l)}
+          </div>
+        ));
 
   const gaps = new Map(gapsOf(file).map((g) => [g.before, g]));
   const gapView = (before: number) => {
     const gap = gaps.get(before);
     if (!gap) return null;
     if (open.has(before) && whole.state === "read") {
-      return gapLines(gap, whole.lines).map((l) => row(l, `gap ${l.new}`));
+      return rows(gapLines(gap, whole.lines), `gap ${before}`);
     }
     const size = gap.to === null ? null : gap.to - gap.from + 1;
     return (
@@ -341,16 +398,19 @@ function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard
       )}
       {!folded &&
         file.hunks.map((h, i) => (
-          <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk">
+          <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
             {gapView(i)}
             <div className="kd-review-hunk-head">
               @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
             </div>
-            {/* A hunk's lines only change when the whole list is replaced, so a line's place is its identity. */}
-            {h.lines.map((l, j) => row(l, `line ${j}`))}
+            {rows(h.lines, "line")}
           </div>
         ))}
-      {!folded && <div className="kd-review-hunk">{gapView(file.hunks.length)}</div>}
+      {!folded && (
+        <div className="kd-review-hunk" data-split={split || undefined}>
+          {gapView(file.hunks.length)}
+        </div>
+      )}
     </article>
   );
 }
