@@ -1,8 +1,9 @@
 # Architecture
 
-Klådler is an Electron window around Visual Companion (`vc`, in `packages/vc` since plan phase 0a),
-as an alternative to opening vc in a browser tab or using the Claude desktop app. vc is unchanged: Klådler
-runs it in a utilityProcess (plan 0d1) and is one more client of its loopback server.
+Klådler is an Electron app that runs Claude Code sessions and owns the chat, the cards and the window around them
+([decision 0002](decisions/0002-kladler-orchestrates.md)). Each session is a `utilityProcess` of its own (plan 0d1),
+which today runs vc's session host from `packages/vc`; the window talks to it over a message port. Visual Companion
+(`vc`) is a feature of a session: its screens, compare, Live and decisions show beside Klådler's chat.
 
 ```mermaid
 flowchart LR

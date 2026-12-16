@@ -436,6 +436,27 @@ Post.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
 
+## Docs
+
+From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
+Snuffish on 2026-12-16. Each item is one PR.
+
+- ✓ D1. The docs index (`docs/README.md`), the style guide (`docs/style.md`), the glossary (`docs/glossary.md`), and
+  the README and `architecture.md` intros brought in line with decision 0002.
+- D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
+  `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
+  the style guide.
+- D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
+  and the PR template asks for the page touched.
+- D4. Reference out of `architecture.md`: `docs/reference/` for settings, profile files and IPC channels, leaving
+  `architecture.md` to explain the processes.
+- D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
+  `src/settings.ts`, the IPC page against the shared IPC module.
+- D6. A user guide: getting started, then one how-to per M1 view, with pictures from `npm run compare`.
+- D7. A decision index with each record's status, and vc's old plans in `packages/vc/docs/plans` kept as history or
+  removed.
+- D8. Prose lint (Vale) with a small Klådler style taken from `docs/style.md`.
+
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
