@@ -18,6 +18,10 @@ import {
 } from "@kladler/core";
 import { hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
+<<<<<<< HEAD
+=======
+import { startDevWatch } from "./dev.js";
+>>>>>>> origin/main
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
 import { repoRoot } from "../decisions/decision-record.js";
@@ -295,6 +299,10 @@ async function main(): Promise<number> {
     screenCap: newSecret(),
     webDist: join(root, "dist", "web"),
     runtimeDist: join(root, "dist", "runtime"),
+<<<<<<< HEAD
+=======
+    dev: args.dev,
+>>>>>>> origin/main
     ...(parentPort && pageOrigin && liveKey ? { kladler: { pageOrigin, liveKey } } : {}),
   });
   await server.listen(args.port);
@@ -308,6 +316,14 @@ async function main(): Promise<number> {
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
     crop: (url, shapes) => cropDrawings({ shoot: browser.shoot, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes),
   });
+<<<<<<< HEAD
+=======
+  if (args.dev) {
+    const app = server;
+    startDevWatch(root, () => app.reloadClients());
+    process.stdout.write("Dev mode: src/web and src/runtime rebuild on save and the page reloads; restart vc for src/server changes.\n");
+  }
+>>>>>>> origin/main
   if (args.fork) {
     process.stdout.write(
       backTo === "original"

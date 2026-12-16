@@ -18,6 +18,10 @@ describe("server/args.ts vc", () => {
       permissionMode: null,
       returnTo: null,
       backTo: null,
+<<<<<<< HEAD
+=======
+      dev: false,
+>>>>>>> origin/main
     });
     expect(parseArgs([])).toMatchObject({ fork: null, brief: null, port: 0 });
   });
@@ -61,13 +65,24 @@ describe("server/args.ts vc", () => {
     expect(() => parseArgs(["--continue", "--fork", ID])).toThrow(/cannot be used together/);
     expect(() => parseArgs(["--force"])).toThrow(/only goes with --continue/);
   });
+<<<<<<< HEAD
+=======
+  it("--dev is off unless given", () => {
+    expect(parseArgs([]).dev).toBe(false);
+    expect(parseArgs(["--dev", "--continue"])).toMatchObject({ dev: true, continue: true });
+  });
+>>>>>>> origin/main
   it("--host is refused, unknown flags and missing values too, and the retired subcommands", () => {
     expect(() => parseArgs(["--host", "0.0.0.0"])).toThrow(UsageError);
     expect(() => parseArgs(["--host=0.0.0.0"])).toThrow(/127.0.0.1 only/);
     expect(() => parseArgs(["--fork"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--fork", "--continue"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--bogus"])).toThrow(/Unknown/);
+<<<<<<< HEAD
     for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp", "--no-open", "--dev"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
+=======
+    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
+>>>>>>> origin/main
   });
   it("--brief reads a file when one exists", () => {
     const f = join(tempDir(), "brief.md");
