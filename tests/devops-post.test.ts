@@ -66,6 +66,7 @@ describe("posting a review", () => {
     await expect(post).rejects.toThrow(PostError);
     await expect(post).rejects.toMatchObject({
       posted: 1,
+      unsure: false,
       message: expect.stringContaining("1 of 2 comments and the vote weren't posted"),
     });
     expect(asked).toHaveLength(2);
@@ -81,5 +82,20 @@ describe("posting a review", () => {
     await expect(postReview(ref, "me-1", [], "wait", "Basic x", refused)).rejects.toThrow(
       "Azure DevOps refused the sign-in",
     );
+  });
+
+  it("says a comment may be there when Azure DevOps doesn't answer", async () => {
+    let n = 0;
+    const dropped = (async () => {
+      n++;
+      if (n === 2) throw new TypeError("fetch failed");
+      return new Response("{}");
+    }) as typeof fetch;
+    const post = postReview(ref, "me-1", comments, "approve", "Bearer t", dropped);
+    await expect(post).rejects.toMatchObject({
+      posted: 1,
+      unsure: true,
+      message: expect.stringContaining("comment 2 of 2 may have been posted"),
+    });
   });
 });

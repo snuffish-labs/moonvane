@@ -14,29 +14,37 @@ export type PostComment = { path: string; line: number; removed: boolean; text: 
 /** What finds a pull request in Azure DevOps. */
 export type PostRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
 
-/** A post that stopped partway: the first `posted` comments are in Azure DevOps, the rest and the vote are not. */
+/**
+ * A post that stopped partway: the first `posted` comments are in Azure DevOps and the ones after the next are not.
+ * `unsure`: Azure DevOps never answered the request that stopped it, so that comment (or the vote) may be there too.
+ */
 export class PostError extends Error {
   constructor(
     message: string,
     readonly posted: number,
+    readonly unsure: boolean,
   ) {
     super(message);
   }
 }
+
+/** Azure DevOps answered and refused: what was asked didn't happen. */
+class Refused extends Error {}
 
 const TIMEOUT_MS = 60_000;
 /** Azure DevOps' thread status for a new comment that wants an answer. */
 const ACTIVE = 1;
 
 async function send(url: string, method: "POST" | "PUT", body: unknown, auth: string, fetcher: typeof fetch) {
+  // No answer (a timeout, a dropped connection) leaves it unknown whether the write happened.
   const res = await fetcher(url, {
     method,
     headers: { Authorization: auth, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
+  if (res.status === 401 || res.status === 203) throw new Refused("Azure DevOps refused the sign-in");
+  if (!res.ok) throw new Refused(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
 }
 
 /** A new thread on the comment's line; a removed line is on the left (old) side. */
@@ -52,7 +60,8 @@ function threadOf(c: PostComment) {
 
 /**
  * Posts `comments` in order, then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError`
- * with how many comments went out if one fails, so the caller keeps only the rest as drafts and nothing posts twice.
+ * with how many comments surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps
+ * didn't answer, it says so, since the next one may be there too.
  */
 export async function postReview(
   ref: PostRef,
@@ -73,9 +82,13 @@ export async function postReview(
     await send(`${pullUrl}/reviewers/${at(reviewerId)}?api-version=7.1`, "PUT", { vote: VOTES[vote] }, auth, fetcher);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    const left = comments.length - posted;
-    const what =
-      left > 0 ? `${left} of ${comments.length} comments and the vote weren't posted` : "the vote wasn't posted";
-    throw new PostError(`${why}: ${what}.`, posted);
+    const unsure = !(err instanceof Refused);
+    const next = posted < comments.length ? `comment ${posted + 1} of ${comments.length}` : "the vote";
+    const what = unsure
+      ? `Azure DevOps didn't answer, so ${next} may have been posted. Check the pull request before posting again`
+      : posted < comments.length
+        ? `${comments.length - posted} of ${comments.length} comments and the vote weren't posted`
+        : "the vote wasn't posted";
+    throw new PostError(`${why}: ${what}.`, posted, unsure);
   }
 }
