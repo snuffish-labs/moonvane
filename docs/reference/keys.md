@@ -10,8 +10,9 @@ so the `?` sheet lists them as you bound them, and they aren't repeated here. Si
 type in a text field: the status bar's left end says INSERT then, and NORMAL when keys act. Picking a view puts focus
 in it: the open card, the first or picked row, or the message box.
 
-Space, where keys act, opens a panel at the foot of the view with the keys that can follow, and the status bar says
-SPACE. The next key does what the panel says and closes it; Esc, any other key, a click outside or switching to
+Space, where keys act, starts the leader, and the status bar says SPACE. After a pause (400 ms unless Settings › Vim
+says otherwise) a panel opens at the foot of the view with the keys that can follow. The next key does what the panel
+says, whether the panel has opened yet or not, and closes it; Esc, any other key, a click outside or switching to
 another app only closes it. Space still toggles a focused checkbox, and in a text field it types a space. It no longer
 presses a focused button or pages a view down: ↵ presses the button, and Page Down pages. While a sheet is open, and
 inside a screen, where holding Space and dragging pans, Space is theirs.
@@ -29,7 +30,7 @@ and Esc closes; when nothing runs, the line says why. Typing picks the best matc
 
 Settings › Vim changes these keys. With Vim keys off, Space, F, :, J/K, gg and G do nothing, and the mode chip goes;
 the ⌘ keys, the arrows and Esc stay. Mode chip hides the chip alone. Leave a text field adds a second way out of a
-field besides Esc: J then K, or J twice, typed within 300 ms (the J is taken back out of the text), or Ctrl-[. Hint letters hands labels out from the home row
+field besides Esc: J then K, or J twice, typed within 300 ms (the J is taken back out of the text), or Ctrl-[. Show what comes next after sets the leader's pause: Off, 200 or 400 ms. Hint letters hands labels out from the home row
 (A, S, D, F…) or from A to Z. Wrap at the ends sends J on a list's last row to its first, and K on its first to its
 last; the arrows follow it too, and so do ↑ and ↓ in the command line.
 
