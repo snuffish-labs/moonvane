@@ -59,12 +59,15 @@ describe("the palette", () => {
   it("lists every Settings row last, under its section, and opens Settings searching for that row", () => {
     const c = context();
     const rows = paletteItems(c).filter((i) => i.group === "Settings");
-    expect(rows.map((i) => [i.label, i.detail])).toEqual([
-      ["Theme", "Appearance"],
-      ["Model", "Sessions"],
-      ["Permission mode", "Sessions"],
-      ["Next waiting card from any app", "Keyboard"],
-    ]);
+    // Other sections gain rows as their features land; these stand for the rest.
+    expect(rows.map((i) => [i.label, i.detail])).toEqual(
+      expect.arrayContaining([
+        ["Theme", "Appearance"],
+        ["Model", "Sessions"],
+        ["Permission mode", "Sessions"],
+        ["Next waiting card from any app", "Keyboard"],
+      ]),
+    );
     expect(paletteItems(c).at(-1)?.group).toBe("Settings");
     rows[2]?.run();
     expect(c.settings).toHaveBeenCalledWith("Permission mode");

@@ -290,7 +290,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     window wins), opening a popover with reset times and each session's tokens and estimated spend.
   - ✓ **U2.** The limit banner, across the window under the title bar: at a refused window, sessions pause until it resets; reading, reviewing and answering
     still work.
-  - **U3a.** The warning threshold in Settings.
+  - ✓ **U3a.** The warning level in Settings › Needs you & alerts (Off, 50, 80 or 90%, default 80): a meter past it
+    turns amber, as it does when the plan warns.
   - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
 - ✓ **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
   - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;

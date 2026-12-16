@@ -64,6 +64,16 @@ function footerState(shown: SessionSnapshot | undefined): string {
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
+/** The usage warning from Settings, which main pushes again whenever it changes. */
+function useUsageWarning(onError: (message: string) => void): number | null {
+  const [warnAt, setWarnAt] = useState<number | null>(null);
+  useEffect(
+    () => bridge().onUsageWarning(setWarnAt, (err) => onError(`Couldn't read the usage warning: ${err.message}`)),
+    [onError],
+  );
+  return warnAt;
+}
+
 type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
 
 /** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
@@ -207,6 +217,7 @@ function App({ views }: { views: SessionViews }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
+  const warnAt = useUsageWarning(setNotice);
   const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => nameIn(sessions, id);
@@ -343,6 +354,7 @@ function App({ views }: { views: SessionViews }) {
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
           now={now}
           spendByDay={spendByDay}
+          warnAt={warnAt}
         />
       }
     >

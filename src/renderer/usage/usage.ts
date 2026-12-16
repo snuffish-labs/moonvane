@@ -83,3 +83,13 @@ export function limitReached(
   const hit = refused.reduce<RateLimit | null>((last, r) => (!last || end(r) > end(last) ? r : last), null);
   return hit && { name: LIMIT_NAMES[hit.window] ?? "usage limit", resetsAt: hit.resetsAt };
 }
+
+/**
+ * How a window's meter reads: the plan's own status, or a warning once its use reaches the user's threshold (Settings,
+ * Needs you & alerts; null is off).
+ */
+export function meterStatus(reading: RateLimit | null, warnAt: number | null): RateLimit["status"] | undefined {
+  if (!reading) return undefined;
+  const past = warnAt !== null && reading.utilization !== null && reading.utilization >= warnAt;
+  return reading.status === "allowed" && past ? "allowed_warning" : reading.status;
+}

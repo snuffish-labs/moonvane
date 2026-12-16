@@ -12,6 +12,7 @@ const snapshot: SettingsSnapshot = {
   theme: "system",
   trustedFolders: {},
   systemJump: true,
+  usageWarning: 80,
   claude: { model: null, defaultMode: "plan", rules },
 };
 
@@ -47,6 +48,16 @@ describe("the Settings window", () => {
     );
     fireEvent.click(screen.getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
+  });
+
+  it("sets the usage warning under Needs you & alerts, Off included", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
+    expect(checked("80%")).toEqual([true]);
+    fireEvent.click(screen.getByText("Off"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
+    fireEvent.click(screen.getByText("90%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
   });
 
   it("shows why a change was refused", async () => {
@@ -89,9 +100,7 @@ describe("the Settings window", () => {
 
   it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
     view(vi.fn(), {
-      theme: "system",
-      trustedFolders: {},
-      systemJump: true,
+      ...snapshot,
       claude: { model: "claude-opus-5-5", defaultMode: null, rules },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));

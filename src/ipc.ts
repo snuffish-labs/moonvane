@@ -62,7 +62,7 @@ export type HistoryBridge = {
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
-export type SettingKey = "theme" | "systemJump" | "model" | "defaultMode";
+export type SettingKey = "theme" | "systemJump" | "model" | "defaultMode" | "usageWarning";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -116,5 +116,7 @@ export type KladlerBridge = {
   review: ReviewBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
+  /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
+  onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
 };
