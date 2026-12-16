@@ -153,4 +153,21 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     await expect.poll(() => page.locator(".insp-chip").isVisible()).toBe(true);
     expect(await page.getByRole("button", { name: /Send to Claude/ }).isVisible()).toBe(false);
   });
+
+  it("a screen wears the app's theme until ☾ Dark is pressed", async () => {
+    app = await openApp();
+    const { hub, page } = app;
+    await page.emulateMedia({ colorScheme: "dark" });
+    void hub.screens.show("theme.html", PICK("a"));
+    await frame(page).getByText("Split").waitFor();
+    const darkButton = page.getByRole("button", { name: /Dark/ }).first();
+    await expect.poll(() => darkButton.getAttribute("aria-pressed")).toBe("true");
+    await expect.poll(() => frame(page).locator("html.vc-theme-dark, body.vc-theme-dark").count()).toBe(1);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(() => darkButton.getAttribute("aria-pressed")).toBe("false");
+    await darkButton.click();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(() => darkButton.getAttribute("aria-pressed")).toBe("true");
+  });
 });
