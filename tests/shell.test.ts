@@ -1,9 +1,13 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   onWindowClose,
   opensExternally,
   PAGE_URL,
   pageFile,
+  projectFolder,
   shouldNotify,
   staysInWindow,
   vcArgs,
@@ -18,6 +22,15 @@ describe("shell.ts", () => {
       `/Applications/Klådler.app/Contents/Resources/vc/${host}`,
     );
     expect(vcHost("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe(`/opt/vc/${host}`);
+  });
+
+  it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {
+    const base = mkdtempSync(join(tmpdir(), "kladler-dir-"));
+    writeFileSync(join(base, "notes.txt"), "");
+    expect(projectFolder(".", base)).toBe(base);
+    expect(projectFolder(base, "/elsewhere")).toBe(base);
+    expect(() => projectFolder("my-app", base)).toThrow(`The project folder ${join(base, "my-app")} does not exist.`);
+    expect(() => projectFolder("notes.txt", base)).toThrow("is a file, not a folder");
   });
 
   it("always passes --no-open, once", () => {
