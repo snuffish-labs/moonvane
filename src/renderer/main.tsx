@@ -411,6 +411,7 @@ function App({ views }: { views: SessionViews }) {
           diff={bridge().pulls.diff}
           lines={bridge().pulls.lines}
           threads={bridge().pulls.threads}
+          post={bridge().pulls.post}
         />
       )}
       {selected === HISTORY && (

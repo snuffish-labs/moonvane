@@ -48,6 +48,7 @@ import {
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
+import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics } from "./diagnostics.js";
@@ -150,6 +151,7 @@ const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
+const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -654,6 +656,28 @@ function servePulls(appUrl: string): void {
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
+  });
+  // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
+  ipcMain.handle(PULLS_POST, async (e, value: unknown): Promise<PostOutcome> => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PULLS_POST} is only for Klådler's page`);
+    const pull = inboxPull(value);
+    const { comments, vote } = postOf(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const auth = await authHeader(signIn);
+    const { id: me } = await whoAmI(auth);
+    try {
+      await postReview(pull, me, comments, vote, auth, fetch);
+      log.info(`azure devops: posted ${comments.length} comments and a vote on ${pull.organization} !${pull.id}`);
+      return { posted: comments.length, error: null, unsure: false };
+    } catch (err) {
+      if (!(err instanceof PostError)) throw err;
+      const id = log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      return { posted: err.posted, error: withErrorId(err.message, id), unsure: err.unsure };
+    } finally {
+      // The vote moves the pull request in the inbox; the next sync shows it.
+      void devOpsSync.sync();
+    }
   });
 }
 
