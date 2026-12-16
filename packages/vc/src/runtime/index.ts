@@ -144,12 +144,7 @@ export function install(doc: Document, post: Post): Runtime {
 
   // Set once every input is installed; a report before that has no combined view to refresh.
   let combined: CombinedHandle | undefined;
-  /** The host set the theme (a `vc mcp` card), not the user: the answer keeps it, the footer leaves it out. */
-  let hostTheme = false;
-  const footer = (s: ScreenState) => {
-    const { theme: _theme, ...rest } = s;
-    return summarize(hostTheme ? rest : s, inputs.rankTouched(), title);
-  };
+  const footer = (s: ScreenState) => summarize(s, inputs.rankTouched(), title);
   const report = () => {
     const picked = inputs.choices();
     combined?.refresh(picked, inputs.mix(picked));
@@ -361,8 +356,6 @@ export function install(doc: Document, post: Post): Runtime {
     } else if (m.type === "set-token") {
       if (typeof m.name === "string" && (m.value === null || typeof m.value === "string")) view.setToken(m.name, m.value);
     } else if (m.type === "view") {
-      // Before setView, whose report builds the footer.
-      hostTheme = m.host === true;
       columns.set(m.layout === "columns" || m.layout === "scaled" ? m.layout : null);
       view.setView(typeof m.width === "number" ? m.width : null, m.dark === true);
     }

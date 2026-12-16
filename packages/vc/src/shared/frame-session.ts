@@ -2,8 +2,8 @@ import { DRAW_TOOLS, exclusiveModes, type DrawTool, type FrameMode, type FrameMs
 
 /**
  * The parent's side of one screen frame: what it last reported, the modes it is in, the unsent work kept
- * so a reload does not lose it, and asking it for its state. The pane, the compare view and a `vc mcp`
- * card all hold one; they differ only in how messages travel (`FrameTransport`) and where a draft is
+ * so a reload does not lose it, and asking it for its state. The pane and the compare view
+ * both hold one; they differ only in how messages travel (`FrameTransport`) and where a draft is
  * kept (`DraftStore`). No DOM here, so every rule is tested with a fake transport and a fake store.
  */
 
@@ -20,9 +20,9 @@ export type FrameTransport = {
   listen: (handle: (m: FrameMsg) => void) => () => void;
 };
 
-/** Where a draft is kept. `load` may answer later (a `vc mcp` card asks its server). */
+/** Where a draft is kept. */
 export type DraftStore = {
-  load: () => ScreenDraft | null | Promise<ScreenDraft | null>;
+  load: () => ScreenDraft | null;
   save: (draft: ScreenDraft) => void;
 };
 
@@ -59,7 +59,7 @@ export type FrameSessionOptions = {
   timeoutMs?: number;
 };
 
-/** The one wait for a frame's answer, `vc mcp` cards included. */
+/** The one wait for a frame's answer. */
 const COLLECT_TIMEOUT_MS = 1500;
 
 export const EMPTY_STATE: ScreenState = { choices: [], fields: {}, ranks: {}, sliders: {}, comments: [] };
@@ -86,8 +86,6 @@ function inputSig(s: ScreenState): string {
 
 const MODE_KEY = { comment: "commentMode", draw: "drawMode", edit: "editMode" } as const satisfies Record<FrameMode, keyof FrameSnapshot>;
 
-const isPromise = <T>(v: T | Promise<T>): v is Promise<T> => typeof (v as { then?: unknown } | null)?.then === "function";
-
 export class FrameSession {
   private snap: FrameSnapshot = INITIAL;
   private listeners = new Set<() => void>();
@@ -98,10 +96,7 @@ export class FrameSession {
   private echo = false;
   /** No state from this frame yet: its first report is where a saved draft goes back in. */
   private fresh = true;
-  /** The saved draft was asked for and has not come yet. */
-  private loading = false;
   private waiters: ((s: Collected) => void)[] = [];
-  private epoch = 0;
 
   constructor(private opts: FrameSessionOptions) {}
 
@@ -133,8 +128,6 @@ export class FrameSession {
   /** A different screen (or a clean reload of it): back to the start. */
   reset(): void {
     this.fresh = true;
-    this.loading = false;
-    this.epoch++;
     this.baseline = null;
     this.echo = false;
     this.snap = INITIAL;
@@ -144,9 +137,6 @@ export class FrameSession {
   /** The frame reloads in place (update_screen): its first report puts the saved draft back, as after a page reload. */
   reload(): void {
     this.fresh = true;
-    // A draft still on its way belongs to the load before this one.
-    this.loading = false;
-    this.epoch++;
   }
 
   /** The user typed in the footer's note; it is kept with the draft. */
@@ -211,26 +201,14 @@ export class FrameSession {
     }
     const store = this.opts.drafts?.();
     if (store && m.type === "state") {
-      if (this.fresh && this.loading) return;
-      if (this.fresh) {
-        const saved = store.load();
-        if (isPromise(saved)) {
-          this.loading = true;
-          const epoch = this.epoch;
-          void saved.then(
-            (d) => this.firstReport(epoch, d),
-            () => this.firstReport(epoch, null),
-          );
-        } else this.firstReport(this.epoch, saved);
-      } else this.saveDraft();
+      if (this.fresh) this.firstReport(store.load());
+      else this.saveDraft();
     }
     if (m.type === "collected") for (const w of this.waiters.splice(0)) w(typeof m.combined === "string" ? { ...m.state, combined: m.combined } : m.state);
   }
 
   /** The first report of a frame: a saved draft goes back in; failing that, a carried-over one; failing that, the picks are saved. */
-  private firstReport(epoch: number, saved: ScreenDraft | null): void {
-    if (epoch !== this.epoch) return;
-    this.loading = false;
+  private firstReport(saved: ScreenDraft | null): void {
     const store = this.opts.drafts?.();
     const carry = this.opts.carry?.();
     this.fresh = false;
