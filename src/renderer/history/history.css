@@ -190,3 +190,54 @@
 .kd-history-actions-gap {
   flex: 1;
 }
+/* Plans (HO3b, board I · 4): the plan's header with the plan strip's link icon, its phases indented under it. */
+.kd-history-plan-icon {
+  margin-right: var(--space-2);
+  vertical-align: middle;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: 1.4;
+}
+.kd-history-mono {
+  font-family: var(--font-mono);
+}
+.kd-history-phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding-left: var(--space-6);
+}
+.kd-history-phase > .kd-history-name {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+/* Tokens by phase: the phase, a bar as the context meter's, and the figure. */
+/* One grid for every row, so the bars start and end together whatever each phase is called. */
+.kd-history-tokens {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-history-tokens-row {
+  display: contents;
+}
+.kd-history-tokens-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-history-tokens-bar {
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: linear-gradient(to right, var(--accent) var(--used), var(--line) var(--used));
+}
+.kd-history-tokens-figure {
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-align: right;
+}
