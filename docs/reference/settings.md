@@ -77,6 +77,7 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, SPACE, HINTS or COMMAND chip. |
 | `leaveField` | `esc`, `jk`, `jj`, `ctrl-[` | `"esc"` | The second way out of a text field besides Esc, with Vim keys on: j then k, or j twice, within 300 ms (the j is taken back out of the text), or Ctrl-[. |
 | `leaderPause` | `0`, `200`, `400` | `400` | How long, in ms, Space waits before its panel shows what comes next; `0` shows it at once. A key typed sooner acts without the panel. |
+| `hlPanes` | `after-space`, `always` | `"after-space"` | Where h and l move focus a pane left or right: only after Space, or also bare where keys act, outside a text field or sheet. A view that uses the key itself keeps it: in a session, vc's L shows or hides the Live pane. |
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
 | `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 

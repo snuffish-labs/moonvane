@@ -84,6 +84,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
+import { DEFAULT_KEY_MAP, type KeyMap, readKeyMap, type VimKeys, watchKeyMap } from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -93,7 +94,7 @@ import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
-import { type SessionProcess, Sessions } from "./sessions.js";
+import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
 import {
   archiveChange,
   changeOf,
@@ -424,6 +425,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => sessionLog.warn(l));
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
+      },
+      killed(id, pid) {
+        // SIGKILL skips vc's own shutdown, which closes Claude Code: say so, in case that one outlives it.
+        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid}); its Claude Code may still be running`;
+        log.warn(`session ${id} ${said}`);
+        sessionLogOf(id).warn(said);
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
@@ -843,7 +850,6 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   });
 }
 
-/** The usage popover's spend per day (plan M2 "Cost and usage"). */
 /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
 const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
 
@@ -907,7 +913,7 @@ function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
   handle(USAGE_WARNING, () => settings.usageWarning);
   handle(SPINNER, () => settings.workingSpinner);
-  handle(VIM, () => vimOf(settings));
+  handle(VIM, vimKeys);
   handle(USAGE_DAYS, () => spend.days(Date.now()));
 }
 
@@ -1415,6 +1421,44 @@ async function loadSettings(): Promise<void> {
   nativeTheme.themeSource = themeSource(settings.theme);
 }
 
+let keyMap: KeyMap = DEFAULT_KEY_MAP;
+const keysFile = () => join(app.getPath("userData"), "keys.json");
+
+/** Settings › Vim's settings and the key map, as the main window reads them. */
+const vimKeys = (): VimKeys => ({ ...vimOf(settings), keys: keyMap });
+
+/** Reads the key map; one that can't be read, or gives a key something else holds, is shown, and the last one holds. */
+async function loadKeyMap(): Promise<void> {
+  try {
+    keyMap = await readKeyMap(keysFile());
+  } catch (err) {
+    const id = log.error("reading the key map", err);
+    const keys = Object.values(keyMap).join(", ");
+    dialog.showErrorBox(
+      "Klådler could not use your key map",
+      withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  }
+}
+
+/** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
+async function followKeyMap(): Promise<void> {
+  await loadKeyMap();
+  try {
+    watchKeyMap(
+      keysFile(),
+      () => void loadKeyMap().then(() => win?.webContents.send(VIM_CHANGED, vimKeys())),
+      (err) => log.error("watching the key map", err),
+    );
+  } catch (err) {
+    const id = log.error("watching the key map", err);
+    dialog.showErrorBox(
+      "Klådler can't follow your key map",
+      withErrorId(`Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  }
+}
+
 /** A search the palette asked Settings to open at, until the Settings page takes it. */
 let pendingFind: string | null = null;
 const FIND_MAX = 200;
@@ -1497,7 +1541,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
-  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
+  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimKeys());
 }
 
 /**
@@ -1947,6 +1991,7 @@ app.whenReady().then(async () => {
     allowsPermission(permission, d.requestingUrl ?? ""),
   );
   await loadSettings();
+  await followKeyMap();
   serveSettings();
   serveDevOps();
   // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.

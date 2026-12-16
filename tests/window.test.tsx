@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { type ReactNode, useState } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import {
@@ -16,13 +17,13 @@ import {
   statusOf,
 } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
-import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../src/settings.js";
+import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
-const VIM: VimSettings = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 };
+const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
 
 const idle: SessionState = {
   connected: true,
@@ -1100,6 +1101,62 @@ describe("Settings › Vim in the window", () => {
   const rows = () => [...document.querySelectorAll<HTMLElement>(".kd-sidebar-entry, .kd-session")];
   const chip = () => screen.queryByTitle(/Keyboard mode/);
   const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
+
+  it("moves focus a pane with a bare h or l on Always, and leaves them alone After Space, in a field or to a view", () => {
+    const view = (
+      <>
+        <div className="rail">
+          <textarea className="kd-composer-box" aria-label="Message Claude" data-view-focus />
+        </div>
+        <div className="pane">
+          <button type="button">Split</button>
+        </div>
+      </>
+    );
+    const { rerender } = render(shown("a", view));
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    const split = screen.getByRole("button", { name: "Split" });
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(split);
+    rerender(shown("a", view, { ...VIM, hlPanes: "always" }));
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(box);
+    // In the message box h is typed, not a move.
+    expect(press("l")).toBe(true);
+    expect(document.activeElement).toBe(box);
+    press("Escape");
+    press("l");
+    expect(document.activeElement).toBe(split);
+    // A view that uses l itself, as vc's Live pane key does, keeps it.
+    const live = (e: KeyboardEvent) => e.key === "l" && e.preventDefault();
+    document.addEventListener("keydown", live);
+    press("h");
+    press("l");
+    document.removeEventListener("keydown", live);
+    expect(document.activeElement).toBe(box);
+    rerender(shown("a", view, { ...VIM, hlPanes: "always", vimKeys: false }));
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(split);
+  });
+
+  it("opens the leader, hints and the command line on the keys the key map binds, and not on the old ones", () => {
+    withVim({ keys: { leader: ",", hints: "t", command: ";" } });
+    const main = screen.getByRole("main");
+    for (const key of [" ", "f", ":"]) press(key, main);
+    expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox")]).toEqual([null, [], null]);
+    press(",", main);
+    const panel = screen.getByRole("dialog", { name: ",: what comes next" });
+    expect(within(panel).getAllByText(",").length).toBeGreaterThan(0);
+    press("Escape");
+    press("t", main);
+    expect(labels().length).toBeGreaterThan(0);
+    press("Escape");
+    press(";", main);
+    expect(screen.getByRole("combobox")).not.toBeNull();
+  });
 
   it("with Vim keys off, Space, f, :, j and G do nothing, the arrows still move, and the mode chip goes", () => {
     withVim({ vimKeys: false });
