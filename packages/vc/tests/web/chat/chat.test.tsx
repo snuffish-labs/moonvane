@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -21,7 +22,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -42,7 +43,7 @@ const agui = (chunk: Record<string, unknown>) => ({ type: "agui", chunk: { times
 describe("chat over useChat and AG-UI", () => {
   it("shows the transcript from hello, including notices", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(
       hello([
@@ -59,7 +60,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("draws one who line per turn: You on the user's message, Claude on the reply's first text part only", async () => {
     const s = fakeSocket();
-    const { container } = render(<App />);
+    const { container } = render(<App session={testSession()} />);
     await tick();
     await s.push(
       hello([
@@ -87,7 +88,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("streams text token by token and shows tool lines, hiding AskUserQuestion", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -116,7 +117,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("folds a run of three or more tool calls into one group; shorter runs stay as lines", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     const call = (id: string, name: string, input: Record<string, unknown>) => ({ type: "tool-call", id, name, arguments: JSON.stringify(input), input, state: "input-complete" });
     const result = (id: string, state = "complete") => ({ type: "tool-result", toolCallId: id, content: "", state });
@@ -151,7 +152,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("a snapshot from the server replaces the optimistic user bubble: one bubble, no duplicate", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello());
     await tick();
@@ -171,7 +172,7 @@ describe("chat over useChat and AG-UI", () => {
 
   it("Ctrl+Enter adds a new line at the caret and sends nothing", async () => {
     const s = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await s.push(hello());
     await tick();

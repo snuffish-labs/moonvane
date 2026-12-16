@@ -11,8 +11,8 @@ class FakeWS {
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  constructor(public url: string) {
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  constructor() {
     FakeWS.all.push(this);
   }
   send(s: string) {
@@ -37,7 +37,6 @@ const msg = (text: string) => ({ type: "send" as const, text });
 beforeEach(() => {
   FakeWS.all = [];
   vi.useFakeTimers();
-  vi.stubGlobal("WebSocket", FakeWS);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -47,7 +46,7 @@ afterEach(() => {
 function setup() {
   const states: [boolean, number][] = [];
   const dropped: Dropped[] = [];
-  const c = new Connection(() => {}, (ok, n) => states.push([ok, n]), (d) => dropped.push(d), () => 0.5);
+  const c = new Connection(() => {}, (ok, n) => states.push([ok, n]), (d) => dropped.push(d), () => 0.5, () => new FakeWS());
   c.open();
   return { c, states, dropped };
 }

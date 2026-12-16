@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
+import { stubSocket, testSession } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -20,7 +21,7 @@ function fakeSocket() {
     push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
     setTimeout(() => (this.onopen as () => void)?.());
   });
-  vi.stubGlobal("WebSocket", Object.assign(ws, { OPEN: 1 }));
+  stubSocket(ws);
   return { push: (m: unknown) => act(() => push(m)) };
 }
 
@@ -50,7 +51,7 @@ const card = { id: "s1", file: "header-styles.html", index: 1, total: 1, url: "/
 describe("the rail strip and the chat drawer", () => {
   it("has no top bar on the desktop; the strip holds Chat with its key, the status, ⋯ and Back", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     expect(document.querySelector(".bar")).toBeNull();
@@ -65,7 +66,7 @@ describe("the rail strip and the chat drawer", () => {
 
   it("closes when a screen arrives; a click on Chat opens it again", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     expect(body().classList.contains("max")).toBe(false);
@@ -79,7 +80,7 @@ describe("the rail strip and the chat drawer", () => {
 
   it("opens when a turn ends with no screen waiting, and stays closed when one waits", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     fireEvent.click(chatButton());
@@ -97,7 +98,7 @@ describe("the rail strip and the chat drawer", () => {
 
   it("counts the replies that came while it was closed, and shows the last one in the latest line", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     fireEvent.click(chatButton());
@@ -114,7 +115,7 @@ describe("the rail strip and the chat drawer", () => {
 
   it("the ⋯ menu holds Alerts, Export, History and the shortcuts, each with its key where it has one", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     fireEvent.click(document.querySelector(".strip-more")!);
@@ -129,7 +130,7 @@ describe("the rail strip and the chat drawer", () => {
 
   it("an empty chat offers starter chips that fill the composer", async () => {
     const sock = fakeSocket();
-    render(<App />);
+    render(<App session={testSession()} />);
     await tick();
     await sock.push(hello());
     fireEvent.click(screen.getByRole("button", { name: "Map this folder" }));
