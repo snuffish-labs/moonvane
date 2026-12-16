@@ -121,6 +121,17 @@ function App({ views }: { views: SessionViews }) {
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
+  // The chat's last ask for a session's Review tab on This turn, counted so a second ask switches scope again.
+  const [turnAsked, setTurnAsked] = useState<{ session: string; n: number } | null>(null);
+  useEffect(
+    () =>
+      views.onReview((id) => {
+        setPicked(id);
+        setReviewing(true);
+        setTurnAsked((t) => ({ session: id, n: (t?.n ?? 0) + 1 }));
+      }),
+    [views],
+  );
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -208,6 +219,7 @@ function App({ views }: { views: SessionViews }) {
             reviewed={reviewed}
             send={(text) => views.send(session, text)}
             lines={reviewLines}
+            turnAsked={turnAsked?.session === session ? turnAsked.n : 0}
           />
         </div>
       )}

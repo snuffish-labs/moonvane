@@ -15,6 +15,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
     attach: vi.fn(),
     removeAttachment: vi.fn(),
     answer: vi.fn(),
+    onReview: vi.fn(),
   };
   render(
     <ChatColumn
@@ -32,6 +33,7 @@ function column(props: Partial<ChatSlotProps> = {}) {
       starters={[]}
       cards={[
         { id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
+        { id: "a", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
         {
           id: "q",
           kind: "question",
@@ -48,6 +50,12 @@ function column(props: Partial<ChatSlotProps> = {}) {
 const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
 
 describe("ChatColumn", () => {
+  it("offers an approval's Review this turn, which asks for the session's Review tab", () => {
+    const { onReview } = column();
+    fireEvent.click(screen.getByRole("button", { name: "Review this turn" }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the header, the conversation with its cards, the subagents and the draft, and sends it", () => {
     const { send } = column();
     for (const text of [

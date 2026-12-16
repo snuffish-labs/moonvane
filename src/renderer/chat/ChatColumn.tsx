@@ -7,7 +7,7 @@ import { Composer } from "./Composer.js";
  * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
  * cards, the subagents and the message box. vc still owns the session's state and hands it in.
  */
-export function ChatColumn(props: ChatSlotProps) {
+export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
   const { busy, stop } = props;
   return (
     <div className="kd-column">
@@ -20,7 +20,9 @@ export function ChatColumn(props: ChatSlotProps) {
         onRewind={props.rewind}
         starters={props.starters}
         onStarter={props.setDraft}
-        cards={props.cards.map((card) => <CardView key={card.id} card={card} answer={props.answer} />)}
+        cards={props.cards.map((card) => (
+          <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
+        ))}
       />
       {props.subagents}
       <Composer

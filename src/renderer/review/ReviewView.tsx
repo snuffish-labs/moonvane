@@ -33,6 +33,8 @@ type ReviewProps = {
   send: (text: string) => void;
   /** The bridge's `kladler.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (sessionId: string, blob: string) => Promise<string[]>;
+  /** Counts the chat's asks for This turn (an approval card's Review this turn); none yet when left out. */
+  turnAsked?: number;
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
@@ -49,8 +51,12 @@ const NONE: Viewed = new Map();
 const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
 const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
-export function ReviewView({ sessionId, diff, reviewed, send, lines }: ReviewProps) {
+export function ReviewView({ sessionId, diff, reviewed, send, lines, turnAsked = 0 }: ReviewProps) {
   const [scope, setScope] = useState<ReviewScope>("review");
+  // Each new ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
+  useEffect(() => {
+    if (turnAsked > 0) setScope("turn");
+  }, [turnAsked]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
   const [drafts, setDrafts] = useState<DraftComment[]>([]);

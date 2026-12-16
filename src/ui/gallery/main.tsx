@@ -534,6 +534,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             rule: "Bash(npm run test:*)",
           }}
           onAnswer={() => undefined}
+          onReview={() => undefined}
         />
         <FolderTrust
           card={{
