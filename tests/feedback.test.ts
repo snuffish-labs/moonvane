@@ -97,8 +97,9 @@ describe("parseReport", () => {
 describe("saveFeedback", () => {
   it("writes what happened with each mark by number, the screenshot and the cleaned context", async () => {
     const dir = await mkdtemp(join(tmpdir(), "feedback-"));
-    const folder = await saveFeedback(dir, report, ctx, at);
+    const { folder, context } = await saveFeedback(dir, report, ctx, at);
     expect(folder).toBe(join(dir, "2026-12-16-14-26-01"));
+    expect(context).toBe("Sessions:\n  1 running in ~/work/a\nAuthorization: Bearer [removed]\n");
     expect((await readdir(folder)).sort()).toEqual(["context.txt", "feedback.md", "screenshot.png"]);
     const md = await readFile(join(folder, "feedback.md"), "utf8");
     expect(md).toContain("The count is off by one\n\nView: Review · Fix sheet height\nVersion: Klådler 0.4.0");
@@ -118,7 +119,7 @@ describe("saveFeedback", () => {
 
   it("leaves out what the user unticked, and adds the unmarked screenshot when asked", async () => {
     const dir = await mkdtemp(join(tmpdir(), "feedback-"));
-    const folder = await saveFeedback(
+    const { folder } = await saveFeedback(
       dir,
       { ...report, view: null, version: false, logs: false, original: PNG },
       ctx,

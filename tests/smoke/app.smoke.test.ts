@@ -13,7 +13,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "..", "..");
 const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
 let app: ElectronApplication;
-const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+// Without a GitHub token, gh has no sign-in, so Send feedback never files a real issue.
+const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...outside } = process.env;
+const env = { ...outside, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
 
 beforeAll(async () => {
   mkdirSync(join(home, ".claude"));
@@ -472,7 +474,9 @@ describe("the built app", () => {
     await view.getByRole("textbox", { name: "Note for Pin 1" }).fill("This row");
     await view.getByRole("textbox", { name: "What happened?" }).fill("The row is wrong");
     await view.getByRole("button", { name: /Send feedback/ }).click();
-    await page.getByText(/^Feedback saved in ~\/\.config\/kladler\/feedback\//).waitFor();
+    await page
+      .getByText(/^Feedback saved in ~\/\.config\/kladler\/feedback\/.+, but not filed as an issue: /)
+      .waitFor();
     const dir = join(home, ".config", "kladler", "feedback");
     const [folder] = readdirSync(dir);
     if (!folder) throw new Error("No feedback folder was saved");

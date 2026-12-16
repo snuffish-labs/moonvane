@@ -1,7 +1,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { type FeedbackReport, MAX_POINTS, type Mark, type Point } from "../../feedback.js";
+import { type FeedbackReport, type FeedbackSent, MAX_POINTS, type Mark, type Point } from "../../feedback.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey, typing } from "../keys.js";
@@ -73,8 +73,10 @@ export type FeedbackViewProps = {
   folder: string;
   /** The screenshot with the marks drawn on it, as a PNG data URL. */
   draw: (shot: HTMLImageElement, marks: Mark[]) => string;
-  send: (report: FeedbackReport) => Promise<string>;
-  onSent: (folder: string) => void;
+  send: (report: FeedbackReport) => Promise<FeedbackSent>;
+  onSent: (sent: FeedbackSent) => void;
+  /** The repository issues are filed in. */
+  repo: string;
   onClose: () => void;
 };
 
@@ -319,7 +321,9 @@ export function FeedbackView(props: FeedbackViewProps) {
                 </p>
               )}
               <p className="kd-sheet-note">
-                Saved in <span className="kd-feedback-path">{folder}</span> on this computer.
+                Saved in <span className="kd-feedback-path">{folder}</span> and filed as an issue in{" "}
+                <span className="kd-feedback-path">{props.repo}</span>, labelled{" "}
+                <span className="kd-feedback-path">feedback</span>.
               </p>
               <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!canSend} onClick={() => void doSend()}>
                 Send feedback

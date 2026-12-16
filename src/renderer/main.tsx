@@ -309,9 +309,9 @@ function viewName(selected: string | null, shown: SessionInfo | undefined, revie
 }
 
 /** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */
-function Feedback({ view, onSaved }: { view: string; onSaved: (folder: string) => void }) {
-  const [open, setOpen] = useState<{ shot: string; folder: string } | null>(null);
-  useEffect(() => bridge().feedback.onOpen((shot, folder) => setOpen({ shot, folder })), []);
+function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => void }) {
+  const [open, setOpen] = useState<{ shot: string; folder: string; repo: string } | null>(null);
+  useEffect(() => bridge().feedback.onOpen((shot, folder, repo) => setOpen({ shot, folder, repo })), []);
   if (!open) return null;
   return (
     <FeedbackView
@@ -321,9 +321,14 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (folder: string) =
       view={view}
       draw={drawMarks}
       send={bridge().feedback.send}
-      onSent={(folder) => {
+      repo={open.repo}
+      onSent={({ folder, issue }) => {
         setOpen(null);
-        onSaved(folder);
+        onSaved(
+          "error" in issue
+            ? `Feedback saved in ${folder}, but not filed as an issue: ${issue.error}`
+            : `Feedback saved in ${folder} and filed as issue #${issue.number}.`,
+        );
       }}
       onClose={() => setOpen(null)}
     />
@@ -567,10 +572,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
-      <Feedback
-        view={viewName(selected, shown?.info, reviewing)}
-        onSaved={(folder) => setNotice(`Feedback saved in ${folder}.`)}
-      />
+      <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
       <Overlays
         open={overlay}
         onClose={() => setOverlay(null)}

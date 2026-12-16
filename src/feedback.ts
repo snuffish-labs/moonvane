@@ -34,6 +34,9 @@ export type FeedbackReport = {
   logs: boolean;
 };
 
+/** What Send did: the folder it saved (home as `~`), and the issue it filed or why it couldn't. */
+export type FeedbackSent = { folder: string; issue: { number: number; url: string } | { error: string } };
+
 /** What main adds that the page doesn't know. */
 export type FeedbackContext = { version: string; diagnostics: string; home: string };
 
@@ -149,14 +152,23 @@ export function folderName(at: Date): string {
     .replace(/[T:]/g, "-");
 }
 
-/** Writes the report as a folder in `dir` and resolves with the folder's path. */
+/** The PNG in a data URL the report carries. */
+export function pngOf(url: string): Buffer {
+  return Buffer.from(url.slice(PNG.length), "base64");
+}
+
+/**
+ * Writes the report as a folder in `dir`. Resolves with the folder's path and the cleaned text written there (the
+ * context is empty when the user left it out), for the issue.
+ */
 export async function saveFeedback(dir: string, report: FeedbackReport, ctx: FeedbackContext, at: Date) {
   const folder = join(dir, folderName(at));
   await mkdir(folder, { recursive: true });
-  const png = (url: string) => Buffer.from(url.slice(PNG.length), "base64");
-  await writeFile(join(folder, "feedback.md"), feedbackMarkdown(report, ctx, at));
-  await writeFile(join(folder, "screenshot.png"), png(report.marked));
-  if (report.original !== null) await writeFile(join(folder, "original.png"), png(report.original));
-  if (report.logs) await writeFile(join(folder, "context.txt"), redact(ctx.diagnostics, ctx.home));
-  return folder;
+  const markdown = feedbackMarkdown(report, ctx, at);
+  const context = report.logs ? redact(ctx.diagnostics, ctx.home) : "";
+  await writeFile(join(folder, "feedback.md"), markdown);
+  await writeFile(join(folder, "screenshot.png"), pngOf(report.marked));
+  if (report.original !== null) await writeFile(join(folder, "original.png"), pngOf(report.original));
+  if (report.logs) await writeFile(join(folder, "context.txt"), context);
+  return { folder, markdown, context };
 }
