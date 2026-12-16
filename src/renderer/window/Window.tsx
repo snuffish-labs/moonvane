@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect } from "react";
-import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -41,20 +40,22 @@ interface WindowProps {
   onShortcuts: () => void;
   /** ⌘K: the palette. */
   onPalette: () => void;
-  /** Whether the selected session shows its Review tab (⇧⌘R) instead of its view; null with no session selected. */
+  /** Whether the selected session shows its review (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
+  /** The title bar's light or dark switch. */
+  onTheme: () => void;
   /** ⌘R: rename the selected session. */
   onRename: () => void;
   /** ⌘⌫: archive the selected session. */
   onArchive: () => void;
-  /** The footer's two ends: the app's state, and how many sessions run. */
-  footer: [string, string];
-  /** The usage meters, between the footer's two ends. */
+  /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
+  notice: string | null;
+  /** The usage meters, at the sidebar's foot. */
   meters: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
-  /** The shown session's menu, at the title bar's end; nothing outside a session. */
+  /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
   sessionMenu?: ReactNode;
   /** The selected session's view. */
   children: ReactNode;
@@ -94,9 +95,56 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   return session ? () => p.onSelect(session.id) : sessionKey(key, p);
 }
 
+/** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
+function statusWords(shown: SessionEntry | undefined, count: number): string {
+  if (!shown) return count === 1 ? "1 session" : `${count} sessions`;
+  return [shown.ring === "waiting" ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
+}
+
+/** The views of the window's own, named in the breadcrumb across all projects. */
+const OWN_VIEWS: Record<string, string> = { [NEEDS_YOU]: "Needs you", [PULLS]: "Pull requests", [HISTORY]: "History" };
+
 /**
- * Klådler's window (plan step 2b, layout concept Queue): the title bar, the 240px sidebar of sessions with ⌘1–9,
- * the selected session beside it, and the footer.
+ * Where the window is: the shown session's ring, folder and name (and Review while its review shows), or one of the
+ * window's own views across all projects. Home, with nothing selected, has none.
+ */
+function Breadcrumb(props: {
+  selected: string | null;
+  shown: SessionEntry | undefined;
+  waiting: number;
+  review: boolean | null;
+  onReview: (open: boolean) => void;
+}) {
+  const { selected, shown, waiting, review, onReview } = props;
+  const own = selected === null ? undefined : OWN_VIEWS[selected];
+  if (!shown && !own) return <div className="kd-crumb" />;
+  return (
+    <nav className="kd-crumb" aria-label="Where you are">
+      {shown && <StatusRing state={shown.ring} size={14} />}
+      {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
+      <span className="kd-crumb-place">{shown ? shown.path : "all projects"}</span>
+      <span aria-hidden="true">/</span>
+      {review ? (
+        <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
+          {shown?.name}
+        </button>
+      ) : (
+        <span className="kd-crumb-title">{shown ? shown.name : own}</span>
+      )}
+      {review && (
+        <>
+          <span aria-hidden="true">/</span>
+          <span className="kd-crumb-title">Review</span>
+        </>
+      )}
+    </nav>
+  );
+}
+
+/**
+ * Klådler's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
+ * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
+ * ⌘1–9 and the usage at its foot; the selected session beside it, over the status bar.
  */
 export function Window(props: WindowProps) {
   const {
@@ -114,7 +162,7 @@ export function Window(props: WindowProps) {
     onReview,
     onRename,
     onArchive,
-    footer,
+    notice,
     meters,
     banner,
     children,
@@ -147,22 +195,33 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, sessions, onSelect, onNext, onNew, onShortcuts, onPalette, review, onReview, onRename, onArchive]);
 
+  const shown = sessions.find((s) => s.id === selected);
   return (
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <span className="kd-titlebar-name">Klådler</span>
-        {review !== null && (
-          <fieldset className="kd-titlebar-tabs">
-            <legend className="kd-sr-only">Show the session or its review</legend>
-            <Button variant="quiet" aria-pressed={!review} onClick={() => onReview(false)}>
-              Session
-            </Button>
-            <Button variant="quiet" aria-pressed={review} kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
-              Review
-            </Button>
-          </fieldset>
-        )}
-        {props.sessionMenu && <div className="kd-titlebar-end">{props.sessionMenu}</div>}
+        <Breadcrumb selected={selected} shown={shown} waiting={waiting} review={review} onReview={onReview} />
+        <button type="button" className="kd-titlebar-search" onClick={onPalette}>
+          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="M10.5 10.5 14 14" />
+          </svg>
+          <span>Search sessions, screens, commands</span>
+          <Kbd keys={modKey(mac, "K")} />
+        </button>
+        <div className="kd-titlebar-end">
+          {waiting > 0 && (
+            <button type="button" className="kd-titlebar-waiting" onClick={() => onSelect(NEEDS_YOU)}>
+              <StatusRing state="waiting" size={12} />
+              {`waiting ${waiting}`}
+            </button>
+          )}
+          <button type="button" className="kd-titlebar-theme" aria-label="Switch light or dark" onClick={props.onTheme}>
+            <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z" />
+            </svg>
+          </button>
+        </div>
       </header>
       {banner}
       <nav className="kd-sidebar" aria-label="Sessions">
@@ -232,12 +291,13 @@ export function Window(props: WindowProps) {
           <span className="kd-sidebar-entry-name">History</span>
           <Kbd keys={modKey(mac, "Y")} />
         </button>
+        <div className="kd-sidebar-foot">{meters}</div>
       </nav>
       <main className="kd-window-main">{children}</main>
       <footer className="kd-window-footer">
-        <span>{footer[0]}</span>
-        {meters}
-        <span>{footer[1]}</span>
+        {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
+        <span className="kd-window-status">{notice ?? statusWords(shown, sessions.length)}</span>
+        {props.sessionMenu}
       </footer>
     </div>
   );

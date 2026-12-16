@@ -39,6 +39,7 @@ function win(
   onPalette = vi.fn(),
   onRename = vi.fn(),
   onArchive = vi.fn(),
+  over: Partial<Parameters<typeof Window>[0]> = {},
 ) {
   const onSelect = vi.fn();
   render(
@@ -59,7 +60,9 @@ function win(
       meters={null}
       banner={null}
       onSelect={onSelect}
-      footer={["Ready", "2 sessions"]}
+      onTheme={vi.fn()}
+      notice={null}
+      {...over}
     >
       <p>stage</p>
     </Window>,
@@ -70,7 +73,7 @@ function win(
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
-    const rows = within(screen.getByRole("navigation")).getAllByRole("button");
+    const rows = within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
       "New session⌘N",
@@ -81,7 +84,7 @@ describe("the window", () => {
     ]);
     expect(rows[3]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
-    expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
+    expect(screen.getByRole("contentinfo").textContent).toBe("Idle · now");
   });
 
   it("selects a session with ⌘ and its number on a Mac", () => {
@@ -98,7 +101,7 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation")).getAllByRole("button")[4]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[4]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -146,14 +149,69 @@ describe("the window", () => {
     expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
   });
 
-  it("opens the selected session's Review tab with ⇧⌘R or its button, and goes back with Session", () => {
+  it("opens the selected session's review with ⇧⌘R, and its name in the breadcrumb goes back", () => {
     const onReview = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), onReview);
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /Review/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Session" }));
-    expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
-    expect(screen.getByRole("button", { name: /Review/ }).textContent).toBe("Review⇧⌘R");
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("~/Projects/kladler/kladler");
+    cleanup();
+    win(true, [entry("a", "kladler")], vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      review: true,
+    });
+    const crumb = screen.getByRole("navigation", { name: "Where you are" });
+    expect(crumb.textContent).toBe("~/Projects/kladler/kladler/Review");
+    fireEvent.click(within(crumb).getByRole("button", { name: "kladler" }));
+    expect(onReview.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("names the window's own views across all projects in the breadcrumb, and home has none", () => {
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      selected: NEEDS_YOU,
+      review: null,
+    });
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("all projects/Needs you");
+    expect(screen.getByRole("contentinfo").textContent).toBe("1 session");
+    cleanup();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null, review: null });
+    expect(screen.queryByRole("navigation", { name: "Where you are" })).toBeNull();
+  });
+
+  it("searches with the title bar's field, jumps to Needs you from its pill, and switches light or dark", () => {
+    const onPalette = vi.fn();
+    const onTheme = vi.fn();
+    const onSelect = win(
+      true,
+      [entry("a", "kladler")],
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      onPalette,
+      vi.fn(),
+      vi.fn(),
+      {
+        onTheme,
+      },
+    );
+    const search = screen.getByRole("button", { name: /^Search sessions, screens, commands/ });
+    expect(search.textContent).toBe("Search sessions, screens, commands⌘K");
+    fireEvent.click(search);
+    fireEvent.click(screen.getByRole("button", { name: "waiting 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch light or dark" }));
+    expect([onPalette.mock.calls.length, onSelect.mock.calls, onTheme.mock.calls.length]).toEqual([
+      1,
+      [[NEEDS_YOU]],
+      1,
+    ]);
+  });
+
+  it("says in the status bar what the shown session waits on, unless a notice takes its place", () => {
+    const waiting: SessionEntry = { ...entry("a", "kladler"), ring: "waiting", status: "Question", age: "11m" };
+    win(true, [waiting]);
+    expect(screen.getByRole("contentinfo").textContent).toBe("Waiting on you · Question · 11m");
+    cleanup();
+    win(true, [waiting], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { notice: "Connecting…" });
+    expect(screen.getByRole("contentinfo").textContent).toBe("Connecting…");
   });
 
   it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {

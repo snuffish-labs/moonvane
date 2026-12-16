@@ -1,4 +1,4 @@
-// The footer's usage meters and the popover they open (plan M2 "Cost and usage", the Usage and limits view): the
+// The sidebar foot's usage meters and the popover they open (plan M2 "Cost and usage", the Usage and limits view): the
 // plan's 5-hour and weekly windows with when they reset, and what each session has used.
 
 import type { RateLimit, UsageInfo } from "@kladler/core/protocol";
@@ -13,11 +13,9 @@ export type SessionUsage = { id: string; name: string; usage: UsageInfo };
 const percent = (r: RateLimit | null) => (r?.utilization == null ? "—" : `${r.utilization}%`);
 
 /** A window's bar; the status colours it once the plan warns or refuses. */
-function Bar({ reading, status, label }: { reading: RateLimit | null; status?: string | undefined; label?: string }) {
+function Bar({ reading, status, label }: { reading: RateLimit | null; status: string | undefined; label: string }) {
   const used = reading?.utilization ?? 0;
-  const named = label
-    ? { role: "meter", "aria-label": label, "aria-valuenow": used, "aria-valuemin": 0, "aria-valuemax": 100 }
-    : { "aria-hidden": true };
+  const named = { role: "meter", "aria-label": label, "aria-valuenow": used, "aria-valuemin": 0, "aria-valuemax": 100 };
   return (
     <span className="kd-usage-bar" data-status={status} style={{ "--used": `${used}%` } as CSSProperties} {...named} />
   );
@@ -74,14 +72,12 @@ export function UsageMeters({ sessions, now, spendByDay, warnAt }: UsageMetersPr
       <PopoverTrigger className="kd-usage-trigger">
         <span className="kd-sr-only">Usage and limits:</span>
         {windows.map((w) => (
-          <span key={w.window} className="kd-usage-chip">
-            {`${w.short} `}
-            <Bar reading={w.reading} status={w.status} />
-            {`${percent(w.reading)} `}
+          <span key={w.window} className="kd-usage-chip" data-status={w.status}>
+            {`${w.short} ${percent(w.reading)}`}
           </span>
         ))}
       </PopoverTrigger>
-      <PopoverContent className="kd-usage" side="top" align="end" sideOffset={4}>
+      <PopoverContent className="kd-usage" side="top" align="start" sideOffset={4}>
         <PopoverTitle className="kd-usage-title">Usage and limits</PopoverTitle>
         {windows.every((w) => w.reading === null) && (
           <p className="kd-usage-note">

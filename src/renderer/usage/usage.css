@@ -1,29 +1,33 @@
-/* The footer's usage meters and their popover (plan M2 "Cost and usage"). */
+/* The sidebar foot's usage meters and their popover (plan M2 "Cost and usage"). */
 
 .kd-usage-trigger {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
   height: var(--control-sm);
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-1);
   background: transparent;
-  color: var(--fg-2);
+  color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   cursor: pointer;
 }
 .kd-usage-trigger:hover {
   background: var(--surface-high);
+  color: var(--fg-2);
 }
 .kd-usage-trigger:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-usage-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+.kd-usage-chip[data-status="allowed_warning"] {
+  color: var(--warning);
+}
+.kd-usage-chip[data-status="rejected"] {
+  color: var(--error);
 }
 
 .kd-usage-bar {
@@ -37,9 +41,6 @@
 }
 .kd-usage-bar[data-status="rejected"] {
   background: linear-gradient(to right, var(--error) var(--used), var(--line) var(--used));
-}
-.kd-usage-chip .kd-usage-bar {
-  width: var(--space-8);
 }
 
 .kd-usage {
