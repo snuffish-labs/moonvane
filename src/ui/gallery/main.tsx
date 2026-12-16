@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
+import "../../renderer/needs-you/needs-you.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { FileDiff } from "../../diff.js";
@@ -19,6 +20,7 @@ import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
@@ -250,7 +252,15 @@ function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   return (
     <div className="gallery-window">
-      <Window mac sessions={windowSessions} selected={selected} onSelect={setSelected} footer={["Ready", "3 sessions"]}>
+      <Window
+        mac
+        sessions={windowSessions}
+        waiting={2}
+        onNext={() => undefined}
+        selected={selected}
+        onSelect={setSelected}
+        footer={["Ready", "3 sessions"]}
+      >
         <p className="gallery-window-stage">The selected session's view</p>
       </Window>
     </div>
@@ -327,6 +337,28 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">WINDOW</h2>
       <WindowSample />
+      <h2 className="gallery-caps">NEEDS YOU</h2>
+      <NeedsYou
+        queue={[
+          {
+            sessionId: "1",
+            card: {
+              id: "t",
+              kind: "trust",
+              cwd: "~/Projects/kladler",
+              settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
+            },
+          },
+          {
+            sessionId: "2",
+            card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" },
+          },
+        ]}
+        open={null}
+        onOpen={() => undefined}
+        answer={async () => true}
+        sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
+      />
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
         <SessionRow
@@ -422,7 +454,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">REVIEW TAB</h2>
       <div className="gallery-review">
-        <ReviewView sessionId="1" diff={() => Promise.resolve(changes)} />
+        <ReviewView
+          sessionId="1"
+          diff={() => Promise.resolve(changes)}
+          reviewed={() => Promise.resolve()}
+          send={() => undefined}
+        />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>
       <div className="gallery-chat">

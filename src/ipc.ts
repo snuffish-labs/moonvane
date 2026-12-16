@@ -21,6 +21,8 @@ export type NeedsYouBridge = {
 export type ReviewBridge = {
   /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
   diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
+  /** The user sent a review: Since my review starts from the folder as it is now. */
+  reviewed(sessionId: string): Promise<void>;
 };
 
 export type KladlerBridge = {

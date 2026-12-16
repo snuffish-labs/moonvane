@@ -71,6 +71,16 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(sent.slice(2)).toEqual([{ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" }]);
   });
 
+  it("tells main when a turn starts, and not when it ends", () => {
+    const h = hub();
+    const { p, sent } = port();
+    connectHostPort(h, p);
+    const before = sent.length;
+    h.setBusy(true);
+    h.setBusy(false);
+    expect(sent.slice(before)).toEqual([{ type: "turn" }]);
+  });
+
   it("keeps a card open while main is the only one connected (window hidden or closed)", async () => {
     const h = hub();
     const tab = { send: () => {} };

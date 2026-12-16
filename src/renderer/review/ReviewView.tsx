@@ -1,12 +1,18 @@
-// Klådler's Review tab (plan step 6b2): what Claude changed in one session, as a file list and a unified diff.
+// Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
+// line comments that Approve or Request changes sends to the session as one message.
 
-import { useEffect, useState } from "react";
-import type { FileDiff } from "../../diff.js";
+import { type KeyboardEvent, useEffect, useState } from "react";
+import type { FileDiff, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
+import { Button } from "../../ui/components/Button.js";
+import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
+import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { familyOf, tokenize } from "./syntax.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
+  { scope: "turn", label: "This turn" },
+  { scope: "review", label: "Since my review" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
 ];
@@ -19,29 +25,48 @@ type ReviewProps = {
   sessionId: string;
   /** The bridge's `kladler.review.diff`. */
   diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
+  /** The bridge's `kladler.review.reviewed`: Since my review starts again from now. */
+  reviewed: (sessionId: string) => Promise<void>;
+  /** Sends a message to the session, as the message box does. */
+  send: (text: string) => void;
 };
 
-export function ReviewView({ sessionId, diff }: ReviewProps) {
-  const [scope, setScope] = useState<ReviewScope>("session");
+/** Where a comment goes: a file's line, on the new side unless the line was removed. */
+type Spot = { path: string; line: number; removed: boolean };
+
+const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.removed === b.removed;
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
+  const [scope, setScope] = useState<ReviewScope>("review");
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set());
+  const [drafts, setDrafts] = useState<DraftComment[]>([]);
+  const [writing, setWriting] = useState<Spot | null>(null);
+  // Bumped after a review is sent, so Since my review reads again from the new point.
+  const [round, setRound] = useState(0);
+  const [sendError, setSendError] = useState<string | null>(null);
 
-  // What was viewed belongs to one session's review; another session can change a file of the same name.
+  // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reset runs because the session changed.
-  useEffect(() => setViewed(new Set()), [sessionId]);
+  useEffect(() => {
+    setViewed(new Set());
+    setDrafts([]);
+    setWriting(null);
+  }, [sessionId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` is read only to load again after a review.
   useEffect(() => {
     let current = true;
     setLoaded({ state: "loading" });
     diff(sessionId, scope).then(
       (files) => current && setLoaded({ state: "ready", files }),
-      (err: unknown) =>
-        current && setLoaded({ state: "error", message: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
       current = false;
     };
-  }, [diff, sessionId, scope]);
+  }, [diff, sessionId, scope, round]);
 
   const toggle = (path: string) =>
     setViewed((was) => {
@@ -50,10 +75,29 @@ export function ReviewView({ sessionId, diff }: ReviewProps) {
       return next;
     });
 
+  const finish = (verdict: Verdict) => {
+    if (verdict === "changes" && drafts.length === 0) return;
+    const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
+    send(reviewMessage(verdict, label, drafts));
+    setDrafts([]);
+    setWriting(null);
+    setSendError(null);
+    reviewed(sessionId).then(
+      () => setRound((n) => n + 1),
+      (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
+    );
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+    e.preventDefault();
+    finish(e.shiftKey ? "changes" : "approve");
+  };
+
   const files = loaded.state === "ready" ? loaded.files : [];
   const seen = files.filter((f) => viewed.has(f.path)).length;
   return (
-    <section className="kd-review" aria-label="Review changes">
+    <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
       <header className="kd-review-bar">
         <fieldset className="kd-review-scopes">
           <legend className="kd-sr-only">Scope</legend>
@@ -101,18 +145,57 @@ export function ReviewView({ sessionId, diff }: ReviewProps) {
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
           <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
             {files.map((f) => (
-              <FileDiffView key={f.path} file={f} folded={viewed.has(f.path)} />
+              <FileDiffView
+                key={f.path}
+                file={f}
+                folded={viewed.has(f.path)}
+                drafts={drafts.filter((d) => d.path === f.path)}
+                writing={writing?.path === f.path ? writing : null}
+                onWrite={setWriting}
+                onAdd={(d) => {
+                  setDrafts((was) => [...was, d]);
+                  setWriting(null);
+                }}
+                onDiscard={(d) => setDrafts((was) => was.filter((x) => x !== d))}
+              />
             ))}
           </section>
         </div>
       )}
+      <footer className="kd-review-foot">
+        {sendError && (
+          <p className="kd-review-error" role="alert">
+            {sendError}
+          </p>
+        )}
+        <span className="kd-review-drafts">
+          {drafts.length === 1 ? "1 comment" : `${drafts.length} comments`} · drafts until you send
+        </span>
+        <Button variant="secondary" kbd="⇧⌘↵" disabled={drafts.length === 0} onClick={() => finish("changes")}>
+          Request changes
+        </Button>
+        <Button variant="primary" kbd="⌘↵" onClick={() => finish("approve")}>
+          Approve
+        </Button>
+      </footer>
     </section>
   );
 }
 
-/** One file's hunks; a viewed file folds to its header. */
-function FileDiffView({ file, folded }: { file: FileDiff; folded: boolean }) {
+type FileDiffProps = {
+  file: FileDiff;
+  folded: boolean;
+  drafts: DraftComment[];
+  writing: Spot | null;
+  onWrite: (spot: Spot | null) => void;
+  onAdd: (draft: DraftComment) => void;
+  onDiscard: (draft: DraftComment) => void;
+};
+
+/** One file's hunks; a viewed file folds to its header. Each line takes a comment. */
+function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard }: FileDiffProps) {
   const family = familyOf(file.path);
+  const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   return (
     <article className="kd-review-file" aria-label={file.path}>
       <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
@@ -123,29 +206,91 @@ function FileDiffView({ file, folded }: { file: FileDiff; folded: boolean }) {
             <div className="kd-review-hunk-head">
               @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
             </div>
-            {h.lines.map((l, i) => (
-              <DiffLine
+            {h.lines.map((l, i) => {
+              const spot = spotOf(l);
+              return (
                 // Lines have no identity of their own; a hunk's lines only change when the whole list is replaced.
                 // biome-ignore lint/suspicious/noArrayIndexKey: the index is the line's place in an immutable hunk.
-                key={i}
-                kind={l.kind === "context" ? "ctx" : l.kind}
-                oldNo={l.old}
-                newNo={l.new}
-              >
-                {tokenize(l.text, family).map((t, j) =>
-                  t.role ? (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-                    <Code key={j} kind={t.role}>
-                      {t.text}
-                    </Code>
-                  ) : (
-                    t.text
-                  ),
-                )}
-              </DiffLine>
-            ))}
+                <div key={i}>
+                  <div className="kd-review-row">
+                    <button
+                      type="button"
+                      className="kd-review-add"
+                      aria-label={`Comment on line ${spot.line}${spot.removed ? ", removed" : ""}`}
+                      onClick={() => onWrite(spot)}
+                    >
+                      +
+                    </button>
+                    <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
+                      {tokenize(l.text, family).map((t, j) =>
+                        t.role ? (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+                          <Code key={j} kind={t.role}>
+                            {t.text}
+                          </Code>
+                        ) : (
+                          t.text
+                        ),
+                      )}
+                    </DiffLine>
+                  </div>
+                  {drafts
+                    .filter((d) => same(d, spot))
+                    .map((d) => (
+                      <Comment key={d.text} author="You" when="draft">
+                        <p className="kd-review-comment">{d.text}</p>
+                        <span>
+                          <Button variant="quiet" onClick={() => onDiscard(d)}>
+                            Discard
+                          </Button>
+                        </span>
+                      </Comment>
+                    ))}
+                  {writing && same(writing, spot) && (
+                    <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />
+                  )}
+                </div>
+              );
+            })}
           </div>
         ))}
     </article>
+  );
+}
+
+/** Writing one comment: ⌘↵ adds it as a draft, Escape drops it. */
+function CommentBox({ spot, onAdd, onCancel }: { spot: Spot; onAdd: (d: DraftComment) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    if (text.trim()) onAdd({ ...spot, text });
+  };
+  return (
+    <div className="kd-comment kd-review-box">
+      <textarea
+        className="kd-review-input"
+        aria-label={`Comment on ${spot.path} line ${spot.line}`}
+        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // The review's own ⌘↵ must not send while a comment is being written.
+          e.stopPropagation();
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+      <span className="kd-review-box-actions">
+        <Button variant="quiet" kbd="Esc" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" kbd="⌘↵" disabled={!text.trim()} onClick={add}>
+          Add comment
+        </Button>
+      </span>
+    </div>
   );
 }

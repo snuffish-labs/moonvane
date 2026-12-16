@@ -179,6 +179,10 @@ changed.
   ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
   routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
   view and the ⌘0/⌘J keys join it with step 2's window.
+  ✓ **4b:** the window's Needs you view (`src/renderer/needs-you`): the sidebar's Needs you entry with its count and
+  ⌘0, the oldest card open and the rest folded to rows, Skip, answers sent to the card's session through main and
+  announced in an `aria-live` line (or that the card was already gone), and ⌘J to the next card. Filters, the 8s
+  outbox with Undo and the J/K, 1–9 and S keys come in M2 ("Needs you, the rest").
 
 ### 5. Starting a session
 
@@ -203,10 +207,13 @@ changed.
     selected session with ⇧⌘R once it shows several sessions.
   - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
     library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
-  - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
-    each review.
-- **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
-  in-chat approval card opens this view.
+  - ✓ **6b4. This turn.** The session's host posts `turn` when Claude starts one; main keeps the folder as it was
+    then.
+- **6c. Comments.**
+  - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
+    (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
+    now the default scope. `ReviewView` takes the session's `send`.
+  - **6c2. From the chat.** The in-chat approval card opens this view scoped to This turn, once the window mounts it.
 
 ### 7. Logs and crashes
 

@@ -27,7 +27,7 @@ import {
   shell,
   utilityProcess,
 } from "electron";
-import { answerMsgOf } from "./card-watcher.js";
+import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor } from "./cards.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -82,6 +82,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
+const REVIEW_DONE = "review:done";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -144,6 +145,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
+        child.on("message", (data) => {
+          if (hostMsgOf(data)?.type === "turn") void reviews.turnStarted(id);
+        });
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
         const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
@@ -309,7 +313,7 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
-const SCOPES: readonly ReviewScope[] = ["session", "branch"];
+const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
 
 /** The Review tab's diffs: a session's changes in one scope. */
 function serveReview(appUrl: string): void {
@@ -318,6 +322,11 @@ function serveReview(appUrl: string): void {
     const known = SCOPES.find((s) => s === scope);
     if (typeof sessionId !== "string" || !known) throw new Error("Klådler got a review request it can't read.");
     return reviews.diff(sessionId, known);
+  });
+  ipcMain.handle(REVIEW_DONE, (e, sessionId: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DONE} is only for Klådler's page`);
+    if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
+    return reviews.reviewed(sessionId);
   });
 }
 
@@ -405,7 +414,20 @@ function setMenu(): void {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      // The View menu without Reset Zoom: its ⌘0 (Ctrl0) opens Needs you, and a menu's key wins over the page's.
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
       { role: "windowMenu" },
       { role: "help", submenu: [{ label: "Reveal logs", click: () => shell.showItemInFolder(log.path) }] },
     ]),
