@@ -3,14 +3,24 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(resolve(root, file), "utf8");
 const channels = (text: string, pattern: RegExp) => new Set([...text.matchAll(pattern)].map(([, name]) => name));
+const page = channels(read("docs/reference/ipc.md"), /^\| `([a-z-]+:[a-z-]+)` \|/gm);
+const preload = read("src/preload.cts");
 
 // docs/reference/ipc.md is the list a reader trusts, so it must name exactly the channels the preload uses.
 it("lists every IPC channel the preload uses, and no other", () => {
-  const preload = channels(
-    readFileSync(resolve(root, "src/preload.cts"), "utf8"),
-    /\.(?:invoke|send|on)\(\s*"([a-z-]+:[a-z-]+)"/g,
-  );
-  const page = channels(readFileSync(resolve(root, "docs/reference/ipc.md"), "utf8"), /^\| `([a-z-]+:[a-z-]+)` \|/gm);
-  expect([...page].sort()).toEqual([...preload].sort());
+  const used = channels(preload, /\.(?:invoke|send|on)\(\s*"([a-z-]+:[a-z-]+)"/g);
+  expect([...page].sort()).toEqual([...used].sort());
+});
+
+// Without a display the smoke test can't run, so this is the check that a handler main adds has its row.
+it("lists every channel main answers, and main answers every channel the page has the preload invoke or send", () => {
+  const main = read("src/main.ts");
+  const named = new Map([...main.matchAll(/const ([A-Z_]+)\s*=\s*"([a-z-]+:[a-z-]+)"/g)].map(([, n, c]) => [n, c]));
+  const answered = [
+    ...main.matchAll(/(?:ipcMain\.(?:handle|on|once)|(?<![.\w])handle)\(\s*(?:"([a-z-]+:[a-z-]+)"|([A-Z_]+))/g),
+  ].map(([, literal, name = ""]) => literal ?? named.get(name) ?? `${name} (no channel name found)`);
+  const asked = channels(preload, /\.(?:invoke|send)\(\s*"([a-z-]+:[a-z-]+)"/g);
+  expect([...new Set(answered)].sort()).toEqual([...page].filter((c) => asked.has(c)).sort());
 });
