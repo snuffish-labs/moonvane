@@ -1,7 +1,7 @@
 import type { Card, MainMsg } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardPort } from "../src/card-watcher.js";
-import { NeedsYou, type Waiting } from "../src/needs-you.js";
+import { NeedsYou, type QueueRules, type Waiting } from "../src/needs-you.js";
 
 const OUTBOX_MS = 8000;
 
@@ -31,7 +31,8 @@ class FakePort implements CardPort {
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
 const ids = (q: readonly Waiting[]) => q.map((w) => `${w.sessionId}/${w.card.id}`);
 
-function needsYou(outboxMs = OUTBOX_MS) {
+function needsYou(outboxMs = OUTBOX_MS, rules: Partial<QueueRules> = {}) {
+  const now: QueueRules = { outboxMs, screens: true, order: "least-sure", ...rules };
   const log: string[] = [];
   const bad: string[] = [];
   let queue: readonly Waiting[] = [];
@@ -46,9 +47,9 @@ function needsYou(outboxMs = OUTBOX_MS) {
       },
     },
     (sessionId) => bad.push(sessionId),
-    () => outboxMs,
+    () => now,
   );
-  return { q, log, bad, queue: () => ids(queue), sending: () => ids(sending) };
+  return { q, log, now, bad, queue: () => ids(queue), sending: () => ids(sending) };
 }
 
 describe("needs-you.ts", () => {
@@ -84,6 +85,31 @@ describe("needs-you.ts", () => {
     screen("middle", "medium", 2000);
     screen("silent", null, 3000);
     expect(queue()).toEqual(["s1/unsure", "s1/middle", "s1/silent", "s1/ask", "s1/sure"]);
+    vi.useRealTimers();
+  });
+
+  it("sorts oldest first, or leaves screens out of the queue and its alerts, as the settings say", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(5000);
+    const { q, queue, log, now } = needsYou();
+    const a = new FakePort();
+    q.watch("s1", a);
+    const screen = (id: string, confidence: string, openedAt: number) =>
+      a.emit("message", { type: "screen", screen: { id, file: `${id}.html`, asker: "Main", confidence, openedAt } });
+    screen("sure", "high", 1000);
+    a.card("ask");
+    screen("unsure", "low", 4000);
+    now.order = "oldest";
+    q.recount();
+    expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask"]);
+    now.screens = false;
+    q.recount();
+    expect(queue()).toEqual(["s1/ask"]);
+    screen("later", "low", 6000);
+    expect(log).toEqual(["+s1/sure first", "+s1/ask", "+s1/unsure"]);
+    now.screens = true;
+    q.recount();
+    expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask", "s1/later"]);
     vi.useRealTimers();
   });
 

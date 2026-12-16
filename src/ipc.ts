@@ -123,7 +123,8 @@ export type SettingKey =
   | "model"
   | "defaultMode"
   | "usageWarning"
-  | "undoWindow";
+  | "undoWindow"
+  | "queueOrder";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
