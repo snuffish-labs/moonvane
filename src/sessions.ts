@@ -95,6 +95,8 @@ export const KILL_MS = 5_000;
 
 export class Sessions {
   private entries = new Map<string, Entry>();
+  /** The processes already sent SIGTERM, so a second Stop or Archive doesn't arm a second SIGKILL. */
+  private ending = new WeakSet<SessionProcess>();
   private nextId = 1;
 
   constructor(
@@ -264,11 +266,19 @@ export class Sessions {
    * hangs in that shutdown, would otherwise keep its process, its port and its open files.
    */
   private end(id: string, child: SessionProcess): void {
+    if (this.ending.has(child)) return;
+    this.ending.add(child);
     const timer = setTimeout(() => {
       // No pid: the process has already gone.
       const pid = child.pid;
       if (pid === undefined) return;
-      process.kill(pid, "SIGKILL");
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch (err) {
+        // It exited just now, before its exit event cleared this timer.
+        if ((err as NodeJS.ErrnoException).code === "ESRCH") return;
+        throw err;
+      }
       this.events.killed(id, pid);
     }, KILL_MS);
     child.on("exit", () => clearTimeout(timer));

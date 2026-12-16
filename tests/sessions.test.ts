@@ -100,13 +100,13 @@ describe("ending a session's process", () => {
   };
 
   it(
-    "sends SIGKILL to one that ignores SIGTERM for KILL_MS, and says so",
+    "sends SIGKILL to one that ignores SIGTERM for KILL_MS, and says so once, however often it is stopped",
     async () => {
       const { host, killed, sessions } = withHost(true);
       await sessions.start("/work/a", null);
       const pid = host.pid;
       const started = Date.now();
-      await sessions.stop("1");
+      await Promise.all([sessions.stop("1"), sessions.stop("1")]);
       expect(Date.now() - started).toBeGreaterThanOrEqual(KILL_MS - 50);
       expect(await host.signal).toBe("SIGKILL");
       expect(killed).toEqual([["1", pid]]);

@@ -426,7 +426,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
       killed(id, pid) {
-        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid})`;
+        // SIGKILL skips vc's own shutdown, which closes Claude Code: say so, in case that one outlives it.
+        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid}); its Claude Code may still be running`;
         log.warn(`session ${id} ${said}`);
         sessionLogOf(id).warn(said);
       },
