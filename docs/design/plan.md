@@ -106,22 +106,10 @@ every test green. M1 builds on it.
         - [x] **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
           steps, an Other answer, option previews in a sandboxed frame) and renders in the chat; vc's question
           prompt and card views go from the slot.
-    - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
-      screens, compare, Live, decisions and the rest, and the renderer lays them out. vc's own App shell goes.
-      vc's `App` is one 1,000-line coordinator (the session's state, the shared draft, quotes, the pane reducer,
-      hotkeys, the drawer and phone layout), so it comes apart in three PRs, each leaving the window working:
-      - **0d4d1. The window's layout in Klådler.** Klådler's renderer lays out the body: the chat column, a
-        resizable splitter (ui-sdk, decision 0004) and the stage. vc's view exports a `useSessionView(session)` hook
-        (its state, the draft, quotes and actions, the coordinator part of `App`) and its stage and top bar as
-        components that take it. vc's drawer, rail strip and phone tabs leave Klådler's window: a narrow window is
-        M1's single column (*Small things*).
-      - **0d4d2. The pane contract.** The page half of the feature contract, typed in `src/renderer`: a feature's
-        panes (id, title, view, key) and which one the session shows. vc registers the screen, compare, Live and
-        surfaces panes; Klådler's stage shows the one vc's pane state picks and binds each pane's key. The page
-        half stays in Klådler, beside the core `Feature`, because the core has no React.
-      - **0d4d3. Klådler owns the window's chrome.** The hotkeys root, the shortcuts sheet, the connecting overlay
-        and History (with its Decisions tab) render from Klådler's renderer or register as panes; vc's `App` shell
-        is left only for its browser page, which goes in 0d5.
+    - **0d4d. Panes join the feature contract.** Moved into M1 steps 2 and 3 (Snuffish, 2026-12-16): the pane
+      contract and the window's layout are built once, against the real window (title bar, sidebar, sessions) and
+      step 3's one pane model, instead of first rebuilding today's chat-and-stage layout. Until then vc's session
+      view lays out the window, with Klådler's chat and cards in its slot.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
     renderer.
 
@@ -147,6 +135,9 @@ changed.
 - Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer).
 - One pane model; `⌘L` for the message box.
+- From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
+  the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
+  goes.
 
 ### 4. Needs you
 
