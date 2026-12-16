@@ -53,22 +53,24 @@ function useQueue(): readonly Waiting[] {
 }
 
 /**
- * The ⌘N sheet, with the recent folders read again each time it opens. A new session is shown once it runs, and the
- * first message goes to it then.
+ * The ⌘N sheet, mounted only while open so each open starts blank, with the recent folders read when it opens. Its
+ * start resolves once the session runs; the window then shows it and sends the first message.
  */
 function NewSession(props: {
-  open: boolean;
   onClose: () => void;
   onStarted: (id: string, firstMessage: string) => void;
+  onError: (message: string) => void;
 }) {
-  const { open, onClose, onStarted } = props;
+  const { onClose, onStarted, onError } = props;
   const [recent, setRecent] = useState<RecentFolder[]>([]);
   useEffect(() => {
-    if (open) void bridge().recentFolders().then(setRecent);
-  }, [open]);
+    bridge()
+      .recentFolders()
+      .then(setRecent, (err: unknown) => onError(`Couldn't read recent folders: ${errorText(err)}`));
+  }, [onError]);
   return (
     <NewSessionSheet
-      open={open}
+      open
       recent={recent}
       pickFolder={bridge().pickFolder}
       onStart={async (cwd, firstMessage, mode) => {
@@ -78,6 +80,8 @@ function NewSession(props: {
     />
   );
 }
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
@@ -90,6 +94,8 @@ function App({ views }: { views: SessionViews }) {
   // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
+  const [notice, setNotice] = useState<string | null>(null);
   const session = selected === NEEDS_YOU ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
@@ -131,10 +137,13 @@ function App({ views }: { views: SessionViews }) {
       selected={selected}
       onSelect={setPicked}
       onNext={next}
-      onNew={() => setStarting(true)}
+      onNew={() => {
+        setNotice(null);
+        setStarting(true);
+      }}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
-      footer={[footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
@@ -160,15 +169,22 @@ function App({ views }: { views: SessionViews }) {
           />
         </div>
       )}
-      <NewSession
-        open={starting}
-        onClose={() => setStarting(false)}
-        onStarted={(id, firstMessage) => {
-          if (firstMessage) views.send(id, firstMessage);
-          setStarting(false);
-          setPicked(id);
-        }}
-      />
+      {starting && (
+        <NewSession
+          onClose={() => setStarting(false)}
+          onError={setNotice}
+          onStarted={(id, firstMessage) => {
+            setStarting(false);
+            setPicked(id);
+            // The session runs, so a failure here is the message's, not the start's: it goes to the footer.
+            try {
+              if (firstMessage) views.send(id, firstMessage);
+            } catch (err) {
+              setNotice(`The first message wasn't sent: ${errorText(err)}`);
+            }
+          }}
+        />
+      )}
       {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
       <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
     </Window>

@@ -9,7 +9,7 @@ afterEach(async () => {
 afterAll(closeBrowser);
 
 describe.skipIf(!canRun)("end to end: the window's New session sheet", () => {
-  it("opens on Ctrl+N, starts the session and sends it the first message", async () => {
+  it("opens blank on Ctrl+N, starts the session and sends it the first message", async () => {
     app = await openApp();
     const { page } = app;
     await page.getByLabel("Message Claude").waitFor();
@@ -19,5 +19,8 @@ describe.skipIf(!canRun)("end to end: the window's New session sheet", () => {
     await page.keyboard.press("Control+Enter");
     await expect.poll(() => sheet.count()).toBe(0);
     await expect.poll(() => page.locator(".kd-chat").getByText("Tidy the readme").count()).toBeGreaterThan(0);
+    // Each open starts blank, so ⌘↵ can't send the last message again.
+    await page.keyboard.press("Control+n");
+    expect(await sheet.getByPlaceholder("What should Claude work on?").inputValue()).toBe("");
   });
 });
