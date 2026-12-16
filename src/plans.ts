@@ -118,6 +118,9 @@ export class PlanRuns {
     }
     this.#running.set(id, { run, phase });
     await this.#follow(file);
+    // The page may have asked for this session's plan as the session appeared, before it was linked.
+    const view = this.view(id);
+    if (view) this.#changed(id, view);
   }
 
   /**

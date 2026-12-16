@@ -79,6 +79,16 @@ describe("plan runs", () => {
     await after.sync([]);
   });
 
+  it("sends a session's plan once it is linked, for a page that asked before", async () => {
+    const { cwd, plan, profile } = folders();
+    const sent: [string, number][] = [];
+    const runs = new PlanRuns(profile, (id, view) => sent.push([id, view.current]), fail);
+    expect(runs.view("1")).toBeNull();
+    await runs.link("1", plan, cwd, 2);
+    expect(sent).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
   it("follows edits to the plan file", async () => {
     const { cwd, plan, profile } = folders();
     let changed: (view: PlanView) => void = () => {};

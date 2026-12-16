@@ -4,8 +4,17 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
-import { ageOf, folderName, nameOf, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import {
+  ageOf,
+  folderName,
+  nameOf,
+  planRows,
+  rowStatus,
+  shortPath,
+  statusOf,
+} from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
@@ -993,5 +1002,58 @@ describe("a row from main's process state", () => {
     expect(rowStatus("starting", busy)).toEqual({ ring: "idle", status: "Starting" });
     expect(rowStatus("stopped", busy)).toEqual({ ring: "idle", status: "Stopped" });
     expect(rowStatus("running", busy)).toEqual({ ring: "working", status: "Working" });
+  });
+});
+
+describe("one sidebar row per plan", () => {
+  const plan = (current: number, file = "docs/plan.md"): PlanView => ({
+    file,
+    title: "Checkout rewrite",
+    phases: [1, 2, 3, 4, 5].map((n) => ({ number: n, name: `Phase ${n}`, done: n < current })),
+    current,
+    error: null,
+  });
+  const shop = (id: string, status = "Idle"): SessionEntry => ({ ...entry(id, "shop-web"), status });
+
+  it("replaces phase 2's row with phase 3's when phase 3 starts, named for the plan", () => {
+    const phase2 = new Map([["a", plan(2)]]);
+    expect(planRows([shop("a", "Done"), entry("b", "dotfiles")], phase2).map((r) => [r.id, r.name, r.status])).toEqual([
+      ["a", "Checkout rewrite", "Phase 2/5 · Done"],
+      ["b", "dotfiles", "Idle"],
+    ]);
+    const phase3 = new Map([...phase2, ["c", plan(3)]]);
+    const rows = planRows([shop("a", "Done"), entry("b", "dotfiles"), shop("c", "Working")], phase3);
+    expect(rows.map((r) => [r.id, r.name, r.status])).toEqual([
+      ["b", "dotfiles", "Idle"],
+      ["c", "Checkout rewrite", "Phase 3/5 · Working"],
+    ]);
+    expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["a", "Phase 2/5 · Done"]]);
+  });
+
+  it("keeps two plans apart by file and by folder", () => {
+    const plans = new Map([
+      ["a", plan(2)],
+      ["b", plan(1, "notes/plan.md")],
+      ["c", plan(1)],
+    ]);
+    const rows = planRows([shop("a"), shop("b"), entry("c", "other")], plans);
+    expect(rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("opens the newest phase with ⌘1 and shows it selected while an earlier phase is open", () => {
+    const rows = planRows(
+      [shop("a", "Done"), shop("c", "Working")],
+      new Map([
+        ["a", plan(2)],
+        ["c", plan(3)],
+      ]),
+    );
+    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "a" });
+    const row = screen.getByRole("button", { name: /Checkout rewrite/ });
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(onSelect).toHaveBeenCalledWith("c");
   });
 });

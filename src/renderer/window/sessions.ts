@@ -1,6 +1,8 @@
 import type { SessionState } from "visual-companion/session-view";
+import type { PlanView } from "../../plans.js";
 import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import type { SessionEntry } from "./Window.js";
 
 /** What a session row says about its session: the ring and the word beside it. */
 export interface SessionStatus {
@@ -53,4 +55,33 @@ export function rowStatus(process: SessionInfo["state"], state: SessionState): S
   if (process === "stopped") return { ring: "idle", status: "Stopped" };
   if (process === "starting") return { ring: "idle", status: "Starting" };
   return statusOf(state);
+}
+
+/**
+ * The sidebar's rows with a plan's sessions as one (plan HO3a): each plan session named for the plan and saying which
+ * phase it runs, and the row of the newest phase holding the earlier phases' sessions, which leave the list for the
+ * Plan pane and History to reach.
+ */
+export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<string, PlanView>): SessionEntry[] {
+  const runs = new Map<string, { row: SessionEntry; phase: number }[]>();
+  const named = rows.map((row) => {
+    const plan = plans.get(row.id);
+    if (!plan) return row;
+    const of = plan.phases.length > 0 ? `/${plan.phases.length}` : "";
+    const phased = { ...row, name: plan.title ?? row.name, status: `Phase ${plan.current}${of} · ${row.status}` };
+    // A plan file is named from its session's folder, so the folder tells two plans with one name apart.
+    const run = `${row.path}\0${plan.file}`;
+    runs.set(run, [...(runs.get(run) ?? []), { row: phased, phase: plan.current }]);
+    return phased;
+  });
+  const newest = new Map<string, SessionEntry>();
+  for (const phases of runs.values()) {
+    const [last, ...earlier] = [...phases].sort((a, b) => b.phase - a.phase).map((p) => p.row);
+    if (last) newest.set(last.id, { ...last, earlierPhases: earlier });
+  }
+  return named.flatMap((row) => {
+    if (!plans.has(row.id)) return [row];
+    const last = newest.get(row.id);
+    return last ? [last] : [];
+  });
 }
