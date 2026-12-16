@@ -66,6 +66,7 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
       { id: "me", name: "You", vote: 0, required: false },
       { id: "jonas", name: "Jonas B.", vote: 5, required: false },
     ],
+    stats: { files: 9, added: 312, removed: 48 },
     checks: {
       build: "passed",
       policies: { passed: 2, required: 3 },
@@ -98,6 +99,7 @@ const pulls: InboxPull[] = [
   }),
   pull({
     id: 1479,
+    stats: { files: 4, added: 86, removed: 12 },
     title: "Settings API: paginate user list",
     group: "waiting",
     author: { id: "jonas", name: "Jonas B." },
@@ -108,6 +110,7 @@ const pulls: InboxPull[] = [
   }),
   pull({
     id: 1475,
+    stats: { files: 6, added: 14, removed: 14 },
     title: "Upgrade Node to 22 in pipelines",
     group: "updated",
     author: { id: "sara", name: "Sara K." },
@@ -117,6 +120,7 @@ const pulls: InboxPull[] = [
   }),
   pull({
     id: 1466,
+    stats: { files: 7, added: 140, removed: 61 },
     title: "Order history: infinite scroll",
     group: "reviewed",
     author: { id: "mikael", name: "Mikael R." },
@@ -125,6 +129,7 @@ const pulls: InboxPull[] = [
   }),
   pull({
     id: 1484,
+    stats: { files: 7, added: 114, removed: 6 },
     title: "Account header: split layout",
     group: "yours",
     author: { id: "me", name: "You" },
