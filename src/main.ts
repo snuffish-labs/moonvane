@@ -1334,7 +1334,11 @@ app.on("will-quit", (e) => {
   e.preventDefault();
   logsFlushed = true;
   const flushed = Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed()));
-  void Promise.race([flushed, new Promise((r) => setTimeout(r, LOG_FLUSH_MS))]).then(() => app.quit());
+  // On the next turn, not in a microtask: Electron ignores a quit until its will-quit handling has finished, and logs
+  // with nothing left to write settle before then.
+  void Promise.race([flushed, new Promise((r) => setTimeout(r, LOG_FLUSH_MS))]).then(() =>
+    setImmediate(() => app.quit()),
+  );
 });
 app.on("window-all-closed", () => app.quit());
 
