@@ -345,6 +345,12 @@ Post.
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
      - **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
+   It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
+   - **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
+     PR's source commit.
+   - **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
+     file order it hands back as data.
+   - **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
 
 ## Ideas
