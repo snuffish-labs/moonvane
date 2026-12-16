@@ -149,17 +149,19 @@ changed.
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
-- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
+- ✓ **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
-  - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
+  - ✓ **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
-  - **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
+  - ✓ **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
     then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
     while another shows, so switching keeps screens and chat as they were.
-  - **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
-    (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
+  - ✓ **2b3. The home composer.** "What should Claude work on?" with the folder chip (⌘O) and Start (⌘↵, once
+    there is a folder and a message); folders from the Claude Code history; shown whenever no session is open.
+    Starts a session through 2a and sends it the message. Mode and model chips wait for `start` to take them;
+    Resume a CLI session (⇧⌘O), the sidebar's drop target and setup checks are in Ideas' "more ways in".
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
 
@@ -176,7 +178,7 @@ changed.
   - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
     compare, Live, surfaces, decisions and the rest.
   - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
-  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+  - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
@@ -242,15 +244,17 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
-  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; split diff,
-  show more lines, revert hunk.
+  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
   - ✓ **S1.** Klådler's `settings.json`, the Settings window (⌘,) with its section list and search, and its first
     row: Appearance › Theme (System, Mocha, Latte).
-  - **S2.** Sessions and Permissions: default model, effort and permission mode, and the always-allow rules, read
-    from and written to Claude Code's own settings files.
+  - ✓ **S2a.** Sessions: the default model and permission mode, read from and written to Claude Code's
+    `~/.claude/settings.json` (its other keys and file mode kept).
+  - **S2b.** Permissions: the always-allow rules by tool and pattern, user and project, with remove; the default
+    effort (Claude Code keeps it per model).
   - **S3.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
     folder's settings, and listed under Permissions › Trusted folders.
   - **S4.** The `?` shortcuts sheet.

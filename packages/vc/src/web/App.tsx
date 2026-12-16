@@ -176,11 +176,14 @@ function Rail(props: {
 }
 
 
-/** vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. */
-export function App({ session, chat }: { session: Session; chat: ChatSlot }) {
+/**
+ * vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. Klådler keeps a
+ * view per session in the page and shows one: a hidden view (`shown` false) takes no keys and raises no alerts.
+ */
+export function App({ session, chat, visible = true }: { session: Session; chat: ChatSlot; visible?: boolean }) {
   return (
     <AppHotkeysRoot>
-      <AppBody session={session} chat={chat} />
+      <AppBody session={session} chat={chat} visible={visible} />
     </AppHotkeysRoot>
   );
 }
@@ -208,7 +211,7 @@ function saveDraft(threadId: string, text: string): void {
   }
 }
 
-function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
+function AppBody({ session, chat, visible }: { session: Session; chat: ChatSlot; visible: boolean }) {
   const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
   const [draft, setDraft] = useState("");
@@ -218,7 +221,7 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
   useEffect(() => () => toaster.dismiss(), [toaster]);
   const pane = useRef<ScreenPaneHandle>(null);
   // Alerts start after the first hello; each hello (reconnects too) reseeds what was already seen.
-  useAttention(state, state.hellos > 0);
+  useAttention(state, visible && state.hellos > 0);
 
   // The composer's text survives a reload: kept per session in this tab's sessionStorage.
   const draftThread = useRef("");
@@ -341,7 +344,9 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
     setFocusSignal((n) => n + 1);
   };
   // Klådler's chat column (`chat`) draws the conversation as .kd-chat.
-  const chatRoot = useCallback(() => document.querySelector(".rail .chat, .rail .kd-chat"), []);
+  // This view's chat, not the page's first: Klådler keeps every session's view in the page.
+  const root = useRef<HTMLDivElement>(null);
+  const chatRoot = useCallback(() => root.current?.querySelector(".rail .chat, .rail .kd-chat") ?? null, []);
   const onChatSelection = useCallback((q: QuoteSelection | null) => setQuote((prev) => q ?? (prev?.source === "chat" ? null : prev)), []);
   const onScreenSelection = useCallback((q: QuoteSelection | null) => setQuote((prev) => q ?? (prev?.source === "screen" ? null : prev)), []);
   const dismissQuote = useCallback(() => setQuote(null), []);
@@ -501,7 +506,7 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
   const hotkeys = useAppHotkeys();
   // While Claude Code starts (or did not), the overlay covers the body: it is inert, and its keys wait too.
   const connecting = connectingState(state);
-  const inApp = !state.handover && !connecting;
+  const inApp = visible && !state.handover && !connecting;
   const scrollChat = (top: boolean) => {
     const chat = chatRoot();
     chat?.scrollTo?.({ top: top ? 0 : chat.scrollHeight });
@@ -531,12 +536,16 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
     },
     { enabled: inApp && (maximized || (sheetOpen && screenView)), preventDefault: false },
   );
-  useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: !state.handover && !state.stopped });
-  useHotkey(hotkeys["app.shortcuts"], () => setShowShortcuts(true));
-  useHotkey(hotkeys["field.leave"], () => {
-    const el = document.activeElement;
-    if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) el.blur();
-  });
+  useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: visible && !state.handover && !state.stopped });
+  useHotkey(hotkeys["app.shortcuts"], () => setShowShortcuts(true), { enabled: visible });
+  useHotkey(
+    hotkeys["field.leave"],
+    () => {
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) el.blur();
+    },
+    { enabled: visible },
+  );
 
   /**
    * A key pressed while the screen frame has focus. Screens are untrusted pages, so only view hotkeys
@@ -643,7 +652,7 @@ function AppBody({ session, chat }: { session: Session; chat: ChatSlot }) {
     ) : undefined;
 
   return (
-    <div className="app">
+    <div className="app" ref={root}>
       {phone ? (
         <PhoneBar
           tab={tab}

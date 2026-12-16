@@ -1,0 +1,70 @@
+import { lstatSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "../src/claude-settings.js";
+
+const file = () => join(mkdtempSync(join(tmpdir(), "claude-settings-")), ".claude", "settings.json");
+const home = () => mkdtempSync(join(tmpdir(), "claude-settings-"));
+
+describe("Claude Code's defaults", () => {
+  it("are unset when Claude Code has no settings file, and writing one makes its folder", async () => {
+    const f = file();
+    expect(await readClaudeDefaults(f)).toEqual({ model: null, defaultMode: null });
+    await writeClaudeDefault(f, { model: "opus" });
+    expect(JSON.parse(readFileSync(f, "utf8"))).toEqual({ model: "opus" });
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+  });
+
+  it("change only their own keys, keeping the rest of the file and its permissions", async () => {
+    const f = join(home(), "settings.json");
+    const before = {
+      env: { ANTHROPIC_API_KEY: "placeholder" },
+      model: "claude-opus-5-5",
+      permissions: { allow: ["Bash(npm test)"], defaultMode: "bypassPermissions" },
+    };
+    writeFileSync(f, JSON.stringify(before), { mode: 0o600 });
+    expect(await readClaudeDefaults(f)).toEqual({ model: "claude-opus-5-5", defaultMode: "bypassPermissions" });
+    await writeClaudeDefault(f, { defaultMode: "plan" });
+    await writeClaudeDefault(f, { model: null });
+    expect(JSON.parse(readFileSync(f, "utf8"))).toEqual({
+      env: { ANTHROPIC_API_KEY: "placeholder" },
+      permissions: { allow: ["Bash(npm test)"], defaultMode: "plan" },
+    });
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+    await writeClaudeDefault(f, { defaultMode: null });
+    expect(await readClaudeDefaults(f)).toEqual({ model: null, defaultMode: null });
+  });
+
+  it("never write over a file that isn't valid settings", async () => {
+    const f = join(home(), "settings.json");
+    writeFileSync(f, '{"model": ');
+    await expect(readClaudeDefaults(f)).rejects.toThrow(`${f}: Unexpected end of JSON input`);
+    await expect(writeClaudeDefault(f, { model: "opus" })).rejects.toThrow(/JSON/);
+    expect(readFileSync(f, "utf8")).toBe('{"model": ');
+    writeFileSync(f, '{"permissions": ["Bash"]}');
+    await expect(writeClaudeDefault(f, { defaultMode: "plan" })).rejects.toThrow('"permissions" is not an object');
+    expect(readFileSync(f, "utf8")).toBe('{"permissions": ["Bash"]}');
+    writeFileSync(f, '{"permissions": {"defaultMode": 3}}');
+    await expect(readClaudeDefaults(f)).rejects.toThrow('"permissions.defaultMode" is not a string');
+  });
+
+  it("write through a dotfiles symlink, keeping the link", async () => {
+    const dir = home();
+    writeFileSync(join(dir, "dotfiles.json"), '{"theme": "dark"}');
+    const link = join(dir, "settings.json");
+    symlinkSync(join(dir, "dotfiles.json"), link);
+    await writeClaudeDefault(link, { model: "haiku" });
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, "dotfiles.json"), "utf8"))).toEqual({ theme: "dark", model: "haiku" });
+  });
+
+  it("check a change from the Settings window, leaving Klådler's own keys alone", () => {
+    expect(claudeChangeOf("model", "sonnet")).toEqual({ model: "sonnet" });
+    expect(claudeChangeOf("defaultMode", null)).toEqual({ defaultMode: null });
+    expect(() => claudeChangeOf("model", "gpt")).toThrow(/must be one of opus, sonnet, haiku/);
+    // Klådler never offers it: a session started in it would skip every approval card.
+    expect(() => claudeChangeOf("defaultMode", "bypassPermissions")).toThrow(/must be one of/);
+    expect(claudeChangeOf("theme", "latte")).toBeNull();
+  });
+});

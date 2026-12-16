@@ -82,6 +82,16 @@ describe("Reviews", () => {
     await expect(reviews.diff("1", "session")).rejects.toThrow(/not a git repository/);
   });
 
+  it("reads a changed file's lines from the session's repository", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "a.txt"), "a\nb\n");
+    const [file] = await reviews.diff("1", "session");
+    expect(await reviews.lines("1", file?.blob ?? "")).toEqual(["a", "b"]);
+    expect(() => reviews.lines("9", file?.blob ?? "")).toThrow("No session 9 to review");
+  });
+
   it("errors on a session it doesn't track", async () => {
     await expect(new Reviews().diff("9", "session")).rejects.toThrow("No session 9 to review");
   });
