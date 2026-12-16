@@ -1,0 +1,31 @@
+# Profile folder
+
+Where Klådler keeps what it writes for itself. Electron calls it `userData`.
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/Klådler` |
+| Linux | `~/.config/kladler` (`$XDG_CONFIG_HOME/kladler` when set; [decision 0006](../decisions/0006-linux-profile-folder.md)) |
+
+Deleting the folder resets Klådler. Claude Code's own files (`~/.claude`) and its session history are not in it.
+
+`tests/profile-reference.test.ts` fails when `src/main.ts` names a file or folder in the profile that this page
+doesn't list, or one listed here is gone from it.
+
+## Files
+
+| Name | Holds | Written by |
+| --- | --- | --- |
+| `settings.json` | Klådler's [settings](settings.md). | `src/settings.ts`, in one rename on every change. |
+| `open-sessions.json` | The sessions open at the last quit or crash: folder, Claude Code session, mode, model and the name the user gave. Launch brings them back. | `src/open-sessions.ts`, on every change but not while quitting. |
+| `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/spend.ts`, one write at a time. |
+| `devops.json` | The Azure DevOps sign-in, mode 600. A token is encrypted with Electron's `safeStorage`; without a keychain it is refused, not kept in the clear. | `src/devops-account.ts`. |
+| `pull-reviews.json` | Your vote and the source head on each pull request when the vote changed, so the inbox can say *updated*. | `src/devops-inbox.ts`. |
+| `first-reads.json` | Claude's first read of each pull request, by head. | `src/first-reads.ts`. |
+| `pull-blobs` | A git repository of the blobs that pull request diffs need. | `src/diff.ts`, from `src/devops-diff.ts`. |
+| `pull-clones` | One git repository per teammate's repository, with a detached worktree per pull request ([decision 0012](../decisions/0012-pr-clones.md)). | `src/pull-clones.ts`. |
+| `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/feedback.ts`. |
+| `logs` | Klådler's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/Klådler`. | `src/log.ts`. |
+
+The rest of the folder is Chromium's own state for Klådler's pages: local storage (which keeps vc's screen
+preferences, drafts and the session shown last), cookies and caches.

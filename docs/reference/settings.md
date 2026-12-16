@@ -1,0 +1,82 @@
+# Settings
+
+Klådler's own settings, kept in `settings.json` in its [profile folder](profile.md). Claude Code's settings stay in
+Claude Code's files; the Settings window shows some of them too, listed at the end. `src/settings.ts` reads and checks
+the file (`readSettings`), writes it in one rename (`writeSettings`) and checks each change the window sends
+(`changeOf`). A key that is missing takes its default; a value that isn't allowed stops the read with an error, which
+the window shows while the defaults hold.
+
+`tests/settings-reference.test.ts` fails when a key in `DEFAULT_SETTINGS` is missing here, one here is gone from it,
+or a default here differs from the code's.
+
+## Appearance
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, vc's panes and its screens follow it. The main window's light or dark switch saves here too. |
+| `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and vc's frames scale together. |
+| `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
+| `workingSpinner` | `twinkle`, `orbit`, `still` | `"twinkle"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
+| `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. Screens and Live are frames it may not reach. |
+| `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
+| `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |
+| `accent` | `mauve`, `pink`, `blue`, `teal`, `green`, `peach`, `red` | `"mauve"` | Maps the brand roles onto that accent's tokens. |
+
+`density`, `codeFont` and `accent` are one style main puts into every window after each load (`lookCss`).
+
+## General and History
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `openAt` | `home`, `last`, `needs-you` | `"last"` | What the window shows at launch. `last` finds the session by the folder kept in the page's `kladler.lastShown`. |
+| `archivedSessions` | Claude Code session ids | `[]` | Sessions History hides until they are restored; their transcripts stay. |
+
+Launch at login is kept by the system, not in this file: Electron's login item on macOS, and an XDG autostart entry
+(`~/.config/autostart/kladler.desktop`) on Linux.
+
+## Needs you & alerts
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `notifications` | `true`, `false` | `true` | A card that opens while the window is out of sight shows as a notification. |
+| `dockBadge` | `true`, `false` | `true` | The waiting count on the app icon. |
+| `statusRing` | `true`, `false` | `true` | The Spark in the menu bar; main makes or removes it as this changes. |
+| `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
+| `countScreens` | `true`, `false` | `true` | A screen that waits for the user's pick counts in Needs you, its badge and its alerts. |
+| `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
+| `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting. |
+| `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |
+| `undoWindow` | `0`, `5`, `8`, `15` | `8` | Seconds an answer from the window waits in main's outbox, so Undo can take it back; 0 sends at once. |
+| `usageWarning` | `50`, `80`, `90`, or `null` | `80` | The use of a plan window, in percent, at which its meter turns amber; `null` warns only when the plan does. |
+
+## Keyboard
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
+
+The window's own keys are on the [keyboard shortcuts](keys.md) page.
+
+## Permissions and accounts
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `trustedFolders` | folder path to the fingerprint of its project settings | `{}` | Folders trusted for good from the trust card ([decision 0011](../decisions/0011-remembered-trust.md)). A session skips the card while the fingerprint matches. The window can only forget one (`forgetFolder`). |
+| `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in Klådler's own clone. |
+| `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |
+
+The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile folder](profile.md).
+
+## Claude Code's settings in the window
+
+The Sessions, Permissions and Projects sections also show Claude Code's own settings. Klådler reads them each time
+and writes them in place, keeping every other key and the file's mode, and never over a file that doesn't parse.
+
+| File | Keys | Changed from Settings |
+| --- | --- | --- |
+| `~/.claude/settings.json` | `model`, `permissions.defaultMode` | Yes. `bypassPermissions` is never offered or accepted. |
+| `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule. |
+| A project's `.claude/settings.local.json`, then `.claude/settings.json` | `model`, `permissions.defaultMode` | Yes, in `settings.local.json` only, and only for a folder on the Projects list. |
+
+Visual Companion's section changes vc's own screen preferences, which vc keeps in the page's `localStorage`
+(`visual-companion/preferences`).
