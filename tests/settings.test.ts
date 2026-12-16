@@ -24,6 +24,7 @@ describe("Klådler's settings", () => {
       ...DEFAULT_SETTINGS,
       theme: "latte" as const,
       textSize: "large" as const,
+      openAt: "needs-you" as const,
       dockBounce: "until-seen" as const,
       trustedFolders: { "/work/a": "ab12" },
       systemJump: false,
@@ -32,7 +33,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "usageWarning": null,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -51,6 +52,7 @@ describe("Klådler's settings", () => {
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"dockBounce":"twice"}', /Dock bounce must be one of never, once, until-seen/],
       ['{"textSize":"huge"}', /text size must be one of small, default, large/],
+      ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
@@ -69,6 +71,8 @@ describe("Klådler's settings", () => {
     expect(changeOf("textSize", "small", now)).toEqual({ textSize: "small" });
     expect(changeOf("dockBounce", "never", now)).toEqual({ dockBounce: "never" });
     expect(() => changeOf("dockBounce", "always", now)).toThrow(/Dock bounce must be one of/);
+    expect(changeOf("openAt", "home", now)).toEqual({ openAt: "home" });
+    expect(() => changeOf("openAt", "history", now)).toThrow(/Open at launch must be one of/);
     expect(() => changeOf("textSize", "1.2", now)).toThrow(/text size must be one of/);
     expect(changeOf("usageWarning", "90", now)).toEqual({ usageWarning: 90 });
     expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });

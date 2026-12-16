@@ -31,6 +31,7 @@ export function installBridge(data: BridgeData): void {
       { ok: true, label: "Visual Companion ready", detail: null },
       { ok: false, label: "Alerts: Dock badge (unsigned build)", detail: "macOS shows no notifications." },
     ],
+    openAt: async () => "last",
     openSettings: async () => {},
     claudeDefaultMode: async () => null,
     needsYou: {
