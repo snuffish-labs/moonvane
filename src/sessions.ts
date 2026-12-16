@@ -63,7 +63,7 @@ type Entry = {
   /** History's Continue in a new session: the Claude Code session it starts from, until it has its own. */
   from: string | null;
   mode: PermissionMode | null;
-  /** The model it was started on, kept for restarts; null is the user's own. */
+  /** The model it starts on, until it has a Claude Code session of its own; null is the user's own. */
   model: string | null;
 };
 
@@ -270,6 +270,8 @@ export class Sessions {
         // A change too, though the list looks the same: main saves which Claude Code session to resume.
         if (msg?.type === "session" && msg.id !== entry.resume) {
           entry.resume = msg.id;
+          // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
+          entry.model = null;
           this.changed();
         }
         if (msg?.type !== "ready") return;

@@ -124,7 +124,7 @@ describe("Sessions", () => {
     expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
   });
 
-  it("restarts a session that died with its conversation where it was, in the mode and on the model it started with", async () => {
+  it("restarts a session that died with its conversation where it was, in the mode it started with and on the user's own model", async () => {
     const { sessions, last, starts } = setup();
     const started = sessions.start("/work/a", "plan", null, null, "sonnet");
     last().ready();
@@ -137,10 +137,10 @@ describe("Sessions", () => {
     await restarted;
     expect(starts).toEqual([
       { resume: null, mode: "plan", model: "sonnet", from: null },
-      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: "sonnet", from: null },
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, from: null },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
-    expect(sessions.open()).toMatchObject([{ mode: "plan", model: "sonnet" }]);
+    expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
   });
 
   it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
