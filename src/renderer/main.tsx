@@ -254,6 +254,15 @@ function useLastFolder(selected: string | null, sessions: readonly SessionSnapsh
   return sessions.find((s) => s.info.id === last)?.info.cwd ?? null;
 }
 
+/** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
+function useVisited(selected: string | null): readonly string[] {
+  const [visited, setVisited] = useState<readonly string[]>([]);
+  useEffect(() => {
+    if (selected !== null && !ownView(selected)) setVisited((v) => [selected, ...v.filter((id) => id !== selected)]);
+  }, [selected]);
+  return visited;
+}
+
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
 function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   const s = sessions.find((x) => x.info.id === id);
@@ -359,6 +368,7 @@ function App({ views }: { views: SessionViews }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setPicked] = useSelected(sessions, setNotice);
   const project = useLastFolder(selected, sessions);
+  const visited = useVisited(selected);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
   // The session whose chat asked for its Review tab on This turn, until that view has switched.
@@ -600,6 +610,7 @@ function App({ views }: { views: SessionViews }) {
           mac,
           queue: queue.waiting,
           sessions: entries,
+          visited,
           session,
           sessionName,
           openCard: (item) => {
