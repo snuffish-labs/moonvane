@@ -22,7 +22,7 @@ A skill keeps its own frontmatter, its own steps and a Sources list. Where its r
 Two tools of vc's MCP server, allowed without an approval card:
 
 - `mcp__vc__save_skill_record({skill, slug, markdown})` writes `<skill>-<slug>.md` beside `decisions.md` in the session folder and adds a `skill-record` line to `results.jsonl`. A later save for the same skill and slug replaces the file. `skill` and `slug` are 1 to 40 of `a-z`, `0-9` and `-`; the Markdown is at most 64 KB. The tool takes names, never a path, so it writes only into the session folder.
-- `mcp__vc__read_skill_record({skill, slug})` returns the latest record for that pair from this session or a session it continues (`vc --continue`, **Resume session**, a fork from **History**), or `{found: false}`.
+- `mcp__vc__read_skill_record({skill, slug})` returns the latest record for that pair from this session or a session it continues (`--continue`, **Resume session**, a fork from **History**), or `{found: false}`.
 
 Records show up under **Records** in `decisions.md`, after the screens in the export, and under **Skill records in this session** in History's Decisions tab. They are session notes, apart from the decision records in `docs/decisions/` that **Save to repo** writes into the project.
 

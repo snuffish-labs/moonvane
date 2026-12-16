@@ -137,7 +137,7 @@ every test green. M1 builds on it.
           - [x] **0d5c3b2. The page's entry.** vc's `main.tsx`, `index.html` and app build, and the page's WebSocket
             fallback; vc's page tests give the session a fake socket instead of stubbing `WebSocket`.
           - [x] **0d5c3b3. vc's own chat.** The chat column and cards vc's view draws when Klådler passes no chat slot.
-      - **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
+      - [x] **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
 
 ## M1 · Daily driver
 
