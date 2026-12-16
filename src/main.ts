@@ -5,7 +5,7 @@
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, watch } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -84,7 +84,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
-import { DEFAULT_KEY_MAP, type KeyMap, readKeyMap, type VimKeys } from "./key-map.js";
+import { DEFAULT_KEY_MAP, type KeyMap, readKeyMap, type VimKeys, watchKeyMap } from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
@@ -1439,11 +1439,19 @@ async function loadKeyMap(): Promise<void> {
 /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
 async function followKeyMap(): Promise<void> {
   await loadKeyMap();
-  // The folder, not the file: an editor that saves by renaming a new file over it would end a watch on the file.
-  watch(dirname(keysFile()), (_event, name) => {
-    if (name !== "keys.json") return;
-    void loadKeyMap().then(() => win?.webContents.send(VIM_CHANGED, vimKeys()));
-  }).on("error", (err) => log.error("watching the key map", err));
+  try {
+    watchKeyMap(
+      keysFile(),
+      () => void loadKeyMap().then(() => win?.webContents.send(VIM_CHANGED, vimKeys())),
+      (err) => log.error("watching the key map", err),
+    );
+  } catch (err) {
+    const id = log.error("watching the key map", err);
+    dialog.showErrorBox(
+      "Klådler can't follow your key map",
+      withErrorId(`Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  }
 }
 
 /** A search the palette asked Settings to open at, until the Settings page takes it. */

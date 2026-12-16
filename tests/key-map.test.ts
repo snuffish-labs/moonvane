@@ -1,8 +1,8 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { DEFAULT_KEY_MAP, readKeyMap } from "../src/key-map.js";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP, readKeyMap, watchKeyMap } from "../src/key-map.js";
 import { shortcutGroups } from "../src/renderer/keys.js";
 
 const file = (content?: string) => {
@@ -28,6 +28,25 @@ describe("the key map", () => {
       ["[]", /is not an object/],
     ] as const) {
       await expect(readKeyMap(file(content))).rejects.toThrow(error);
+    }
+  });
+
+  it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {
+    const f = file();
+    const saved = vi.fn();
+    const stop = watchKeyMap(f, saved, (err) => {
+      throw err;
+    });
+    try {
+      writeFileSync(join(f, "..", "settings.json"), "{}");
+      writeFileSync(f, "");
+      writeFileSync(f, '{"leader":","}');
+      await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 300));
+      expect(saved).toHaveBeenCalledOnce();
+      expect(await readKeyMap(f)).toEqual({ ...DEFAULT_KEY_MAP, leader: "," });
+    } finally {
+      stop();
     }
   });
 

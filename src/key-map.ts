@@ -1,6 +1,8 @@
 // Your key map (Settings › Vim, decision 0022): `keys.json` in the profile rebinds the window's three Vim keys, the
 // leader, the hint key and the command line key. No Electron import, so tests read real files.
 
+import { watch } from "node:fs";
+import { basename, dirname } from "node:path";
 import { isObject, readJsonFile } from "./json-file.js";
 import type { VimSettings } from "./settings.js";
 
@@ -76,4 +78,25 @@ export async function readKeyMap(file: string): Promise<KeyMap> {
     if (held) throw new Error(`${file}: ${map[which]} can't start ${NAMES[which]}: ${held} has it`);
   }
   return map;
+}
+
+/** How long the key map must stay unchanged before it counts as saved: an editor may write it in several steps. */
+const SETTLE_MS = 200;
+
+/**
+ * Calls `saved` once `file` has been written and left alone for a moment. Watches its folder, not the file: an editor
+ * that saves by renaming a new file over it would end a watch on the file. Throws when the folder can't be watched.
+ * Returns how to stop.
+ */
+export function watchKeyMap(file: string, saved: () => void, onError: (err: Error) => void): () => void {
+  let settle: NodeJS.Timeout | undefined;
+  const watcher = watch(dirname(file), (_event, name) => {
+    if (name !== basename(file)) return;
+    clearTimeout(settle);
+    settle = setTimeout(saved, SETTLE_MS);
+  }).on("error", onError);
+  return () => {
+    clearTimeout(settle);
+    watcher.close();
+  };
 }
