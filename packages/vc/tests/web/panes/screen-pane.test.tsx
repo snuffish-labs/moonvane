@@ -59,6 +59,28 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     expect(container.querySelector(".pane-file")?.textContent).toBe("chrome-desktop.html");
   });
 
+  it("names the app theme's dark only once ☾ Dark is pressed", async () => {
+    const { container } = pane({ screen: local, nav: { index: 5, total: 5 } });
+    const chip = () => container.querySelector(".insp-chip")?.textContent;
+    fromFrame(container, { type: "state", state: {}, summary: "Picked: B · dark" });
+    expect(chip()).toBe("This screen · Picked: B · Send ›");
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "☾ Dark" }));
+    fromFrame(container, { type: "state", state: {}, summary: "Picked: B · dark" });
+    expect(chip()).toBe("This screen · Picked: B · dark · Send ›");
+  });
+
+  it("takes a note for Claude over several lines: Shift+Enter adds a line, Enter sends", () => {
+    let sent = 0;
+    pane({ screen: local, nav: { index: 5, total: 5 }, onSend: () => void sent++ });
+    const note = screen.getByPlaceholderText("Note for Claude");
+    expect(note.tagName).toBe("TEXTAREA");
+    fireEvent.keyDown(note, { key: "Enter", shiftKey: true });
+    expect(sent).toBe(0);
+    fireEvent.keyDown(note, { key: "Enter" });
+    expect(sent).toBe(1);
+  });
+
   it("a pinch from the frame steps the zoom, which View names; nothing floats over the stage", async () => {
     const { container } = pane({ screen: local, nav: { index: 5, total: 5 } });
     expect(container.querySelector(".stage-wrap .pane-view")).toBeNull();
