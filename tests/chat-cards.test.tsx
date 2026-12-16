@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { ApprovalCard } from "@kladler/core/protocol";
+import type { ApprovalCard, QuestionCard } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Approval, FolderTrust } from "../src/renderer/chat/Cards.js";
+import { Approval, FolderTrust, Question } from "../src/renderer/chat/Cards.js";
 
 afterEach(cleanup);
 
@@ -54,5 +54,79 @@ describe("FolderTrust", () => {
     expect(onAnswer).toHaveBeenLastCalledWith(false);
     fireEvent.click(button("Trust"));
     expect(onAnswer).toHaveBeenLastCalledWith(true);
+  });
+});
+
+const asked: QuestionCard = {
+  id: "q",
+  kind: "question",
+  questions: [
+    {
+      question: "Which layout?",
+      header: "Layout",
+      multiSelect: false,
+      options: [
+        { label: "Queue", description: "A Needs you list", preview: "<p>Queue</p>" },
+        { label: "Tabs", description: "Sessions as tabs" },
+      ],
+    },
+    {
+      question: "Which parts?",
+      header: "Parts",
+      multiSelect: true,
+      options: [
+        { label: "Sidebar", description: "" },
+        { label: "Palette", description: "" },
+      ],
+    },
+  ],
+};
+
+describe("Question", () => {
+  it("asks one question at a time and sends every answer after the last", () => {
+    const onAnswer = vi.fn();
+    render(<Question card={asked} onAnswer={onAnswer} />);
+    expect(screen.getByText(/Layout · 1 of 2/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Queue/));
+    fireEvent.click(screen.getByRole("button", { name: /Answer/ }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText(/Parts · 2 of 2/)).toBeTruthy();
+    // The new step starts with nothing picked.
+    expect(screen.getByRole("button", { name: /Answer/ })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByLabelText(/Sidebar/));
+    fireEvent.click(screen.getByLabelText(/Palette/));
+    fireEvent.click(screen.getByRole("button", { name: /Answer/ }));
+    expect(onAnswer).toHaveBeenCalledWith({
+      answers: { "Which layout?": "Queue", "Which parts?": "Sidebar, Palette" },
+    });
+  });
+
+  it("reaches the last step even when two questions say the same", () => {
+    const onAnswer = vi.fn();
+    const twice = asked.questions.map((q) => ({ ...q, question: "Same?" }));
+    render(<Question card={{ ...asked, questions: twice }} onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByLabelText(/Queue/));
+    fireEvent.click(screen.getByRole("button", { name: /Answer/ }));
+    fireEvent.click(screen.getByLabelText(/Sidebar/));
+    fireEvent.click(screen.getByRole("button", { name: /Answer/ }));
+    expect(onAnswer).toHaveBeenCalledOnce();
+  });
+
+  it("takes the user's own words over the picks, sent by Enter", () => {
+    const onAnswer = vi.fn();
+    render(<Question card={{ ...asked, questions: asked.questions.slice(0, 1) }} onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByLabelText(/Tabs/));
+    const other = screen.getByLabelText("Other answer");
+    fireEvent.change(other, { target: { value: "Board, but smaller" } });
+    fireEvent.keyDown(other, { key: "Enter" });
+    expect(onAnswer).toHaveBeenCalledWith({ answers: { "Which layout?": "Board, but smaller" } });
+  });
+
+  it("frames an option's preview with no permissions, no scripts and no network", () => {
+    render(<Question card={asked} onAnswer={vi.fn()} />);
+    const frame = screen.getByTitle("Preview: Queue") as HTMLIFrameElement;
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
+    expect(frame.getAttribute("srcdoc")).toContain("<p>Queue</p>");
   });
 });

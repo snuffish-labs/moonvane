@@ -1,6 +1,6 @@
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
-import type { Card, CardAnswer, QuestionCard } from "@kladler/core/protocol";
+import type { Card, CardAnswer } from "@kladler/core/protocol";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
@@ -39,8 +39,6 @@ export interface ChatSlotProps {
   /** The session's open cards, oldest first. */
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
-  /** vc's question prompt, beside the chat over the stage, until Klådler's question card replaces it (0d4c3b). */
-  question: (card: QuestionCard) => ReactNode;
   subagents: ReactNode;
 }
 

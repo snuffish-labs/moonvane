@@ -8,7 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { Approval, FolderTrust } from "../../renderer/chat/Cards.js";
+import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
@@ -358,7 +358,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           cards={null}
         />
       </div>
-      <h2 className="gallery-caps">APPROVAL AND TRUST</h2>
+      <h2 className="gallery-caps">CARDS IN THE CHAT</h2>
       <div className="gallery-chat">
         <Approval
           card={{
@@ -371,6 +371,30 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onAnswer={() => undefined}
         />
         <FolderTrust card={{ id: "t", kind: "trust", cwd: "~/Projects/shop" }} onAnswer={() => undefined} />
+        <Question
+          card={{
+            id: "q",
+            kind: "question",
+            questions: [
+              {
+                question: "Which layout should the window use?",
+                header: "Layout",
+                multiSelect: false,
+                options: [
+                  {
+                    label: "Queue (recommended)",
+                    description: "Sessions at the left, Needs you on top",
+                    preview:
+                      "<div style='display:flex;gap:6px;height:120px'><div style='width:72px;border:1px solid'>Sessions</div><div style='flex:1;border:1px solid'>Needs you</div></div>",
+                  },
+                  { label: "Tabs", description: "One session per tab" },
+                ],
+              },
+              { question: "Anything else?", header: "Extras", multiSelect: true, options: [] },
+            ],
+          }}
+          onAnswer={() => undefined}
+        />
       </div>
       <h2 className="gallery-caps">MESSAGE BOX</h2>
       <div className="gallery-composers">

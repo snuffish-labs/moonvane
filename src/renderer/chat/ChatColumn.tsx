@@ -1,18 +1,18 @@
 import type { Card } from "@kladler/core/protocol";
 import type { ChatSlotProps } from "visual-companion/session-view";
-import { Approval, FolderTrust } from "./Cards.js";
+import { Approval, FolderTrust, Question } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 
-function CardView({ card, answer, question }: Pick<ChatSlotProps, "answer" | "question"> & { card: Card }) {
+function CardView({ card, answer }: Pick<ChatSlotProps, "answer"> & { card: Card }) {
   if (card.kind === "approval") return <Approval card={card} onAnswer={(a) => answer(card.id, a)} />;
   if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(trusted) => answer(card.id, { trusted })} />;
-  return question(card);
+  return <Question card={card} onAnswer={(a) => answer(card.id, a)} />;
 }
 
 /**
  * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
- * approval and trust cards, the subagents and the message box. vc still owns the session's state and hands it in.
+ * cards, the subagents and the message box. vc still owns the session's state and hands it in.
  */
 export function ChatColumn(props: ChatSlotProps) {
   const { busy, stop } = props;
@@ -27,9 +27,7 @@ export function ChatColumn(props: ChatSlotProps) {
         onRewind={props.rewind}
         starters={props.starters}
         onStarter={props.setDraft}
-        cards={props.cards.map((card) => (
-          <CardView key={card.id} card={card} answer={props.answer} question={props.question} />
-        ))}
+        cards={props.cards.map((card) => <CardView key={card.id} card={card} answer={props.answer} />)}
       />
       {props.subagents}
       <Composer
