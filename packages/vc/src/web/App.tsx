@@ -338,7 +338,6 @@ function AppBody({
   const [tab, setTab] = useState<PhoneTab>("chat");
   /** The screen fills the window: the chat rail is hidden until restored. Never on the phone, where tabs do it. */
   const [maximizedWish, setMaximized] = useState(false);
-  const maximized = maximizedWish && !phone;
   const toggleMax = phone ? undefined : () => setMaximized((m) => !m);
   // The chat stays beside a new screen (the *Review a screen* board); it opens again when a turn ends with no screen. A click on Chat (or the key) wins.
   const wasBusy = useRef(false);
@@ -498,6 +497,10 @@ function AppBody({
   // The store check repeats paneShown's so TypeScript narrows surfaceStore where the pane renders.
   const showSurfaces = view === "surfaces" && surfaceStore !== null;
   const inCompare = view === "compare";
+  // The stage shows only with something on it: a screen, Live, Compare, the surfaces, or a stopped session's Resume.
+  // Until then the chat has the whole width (issue 271). The phone's tabs keep it a tap away instead.
+  const stage = phone || view !== null || state.screens.length > 0 || state.surfaces.length > 0 || state.stopped;
+  const maximized = maximizedWish && !phone && stage;
   const browse: ScreenBrowse = {
     topics,
     inbox: state.inbox,
@@ -546,9 +549,9 @@ function AppBody({
   useHotkey(hotkeys["screen.forward"], () => stepScreen(1), { enabled: inApp && state.screens.length > 0 });
   useHotkey(hotkeys["screen.back.arrow"], () => stepScreen(-1), { enabled: inApp && state.screens.length > 0 });
   useHotkey(hotkeys["screen.forward.arrow"], () => stepScreen(1), { enabled: inApp && state.screens.length > 0 });
-  useHotkey(hotkeys["layout.narrower"], () => resizeRail(-RAIL_HOTKEY_STEP), { enabled: inApp && !phone });
-  useHotkey(hotkeys["layout.wider"], () => resizeRail(RAIL_HOTKEY_STEP), { enabled: inApp && !phone });
-  useHotkey(hotkeys["layout.maximize"], () => setMaximized((m) => !m), { enabled: inApp && !phone });
+  useHotkey(hotkeys["layout.narrower"], () => resizeRail(-RAIL_HOTKEY_STEP), { enabled: inApp && !phone && stage });
+  useHotkey(hotkeys["layout.wider"], () => resizeRail(RAIL_HOTKEY_STEP), { enabled: inApp && !phone && stage });
+  useHotkey(hotkeys["layout.maximize"], () => setMaximized((m) => !m), { enabled: inApp && !phone && stage });
   // Escape closes what is on top: a popup (the finder, the version fan) closes itself, then the sheet, then maximize.
   useHotkey(
     "Escape",
@@ -698,6 +701,20 @@ function AppBody({
           inert={Boolean(connecting)}
           banner={banner}
           latest={latest}
+          strip={
+            stage ? undefined : (
+              <div className="stage-strip pane-h">
+                <span className="pane-title">No screen yet</span>
+                <span className="row pane-actions">
+                  {contractChip}
+                  <button className="mode-off" title="Use your running app here and leave notes on it" onClick={() => setLiveOpen(true)}>
+                    ● Open your app live
+                    <Kbd hotkey={LIVE_KEY} />
+                  </button>
+                </span>
+              </div>
+            )
+          }
           rail={
               state.threadId ? (
                 <Rail
@@ -836,7 +853,7 @@ function AppBody({
               preview={{ onExit: () => toPane({ type: "view", id: null }), exitLabel: active ? "Back to the current screen" : "Close" }}
             />
           )}
-          {!active && !previewed && !liveOpen && !showSurfaces && (
+          {stage && !active && !previewed && !liveOpen && !showSurfaces && (
             <div className="pane">
               {!phone && (
                 <div className="pane-h pane-toolbar">

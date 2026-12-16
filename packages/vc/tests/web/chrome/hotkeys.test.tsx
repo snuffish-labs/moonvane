@@ -69,7 +69,8 @@ describe("keyboard shortcuts", () => {
   });
 
   it("Z maximizes the screen by hiding the chat, Z or Escape restores", async () => {
-    // A started session: while Claude Code starts, the connecting overlay holds the view keys.
+    // A started session with a screen: while Claude Code starts, the connecting overlay holds the view keys.
+    const screen = { id: "s1", file: "a.html", index: 1, total: 1, url: "/cap/c/s1" };
     let push: (m: unknown) => void = () => {};
     const ws = vi.fn(function (this: Record<string, unknown>) {
       this.readyState = 1;
@@ -83,7 +84,7 @@ describe("keyboard shortcuts", () => {
     press("z", "KeyZ");
     expect(body.classList.contains("max")).toBe(false);
     await act(async () =>
-      push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false }),
+      push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [screen], screens: [screen], busy: false, handover: null, stopped: false }),
     );
     // f is Klådler's hints now (decision 0016), not maximize.
     press("f", "KeyF");

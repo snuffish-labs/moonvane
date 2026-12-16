@@ -52,8 +52,9 @@ Each check should show a tick:
 If the folder has its own hooks, MCP servers or project settings, Klådler shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
-A row for the session appears under `SESSIONS` in the sidebar, and its chat opens beside the stage. The status bar
-at the bottom says what the session is doing.
+A row for the session appears under `SESSIONS` in the sidebar, and its chat opens across the window. When Claude shows
+a screen, the stage opens beside the chat; until then, **Open your app live** (L) at the top opens your running app
+there. The status bar at the bottom says what the session is doing.
 
 ## 4. Answer from Needs you
 
