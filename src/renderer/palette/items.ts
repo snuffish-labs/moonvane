@@ -3,10 +3,11 @@
 import type { Waiting } from "../../needs-you.js";
 import { modKey } from "../keys.js";
 import { summaryOf } from "../needs-you/NeedsYou.js";
+import { SECTIONS } from "../settings/SettingsView.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 
 /** The palette's groups, in the order it lists them (docs/design/README.md, "Palette"). */
-export const PALETTE_GROUPS = ["Needs you", "Sessions", "Commands"] as const;
+export const PALETTE_GROUPS = ["Needs you", "Sessions", "Commands", "Settings"] as const;
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number];
 
 /** One thing the palette can jump to or run. */
@@ -15,7 +16,7 @@ export interface PaletteItem {
   id: string;
   group: PaletteGroup;
   label: string;
-  /** A second, quieter line: the session a card is in, a session's state and folder. */
+  /** A second, quieter line: the session a card is in, a session's state and folder, a setting's section. */
   detail?: string;
   /** The item's own key chip, when it has one. */
   keys?: string;
@@ -46,10 +47,14 @@ export interface PaletteContext {
   next(): void;
   review(): void;
   shortcuts(): void;
-  settings(): void;
+  /** Opens Settings; with `find`, searching for it. */
+  settings(find?: string): void;
 }
 
-/** Every item the palette lists: the cards that wait, the sessions, then the window's commands with their keys. */
+/**
+ * Every item the palette lists: the cards that wait, the sessions, the window's commands with their keys, then every
+ * Settings row, which opens Settings searching for that row.
+ */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
   const cards = c.queue.map((w) => ({
     id: `card-${w.card.id}`,
@@ -83,6 +88,17 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("history", "Show History", modKey(c.mac, "Y"), () => c.select(HISTORY)),
     ...review,
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
-    command("settings", "Open Settings", modKey(c.mac, ","), c.settings),
+    command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
+    ...SECTIONS.flatMap((s) =>
+      s.groups.flatMap((g) =>
+        g.rows.map((r) => ({
+          id: `setting-${r.key}`,
+          group: "Settings" as const,
+          label: r.label,
+          detail: s.title,
+          run: () => c.settings(r.label),
+        })),
+      ),
+    ),
   ];
 }

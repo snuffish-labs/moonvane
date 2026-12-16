@@ -20,6 +20,7 @@ function view(
   settings = snapshot,
   onRemoveRule = vi.fn(async () => undefined),
   onForgetFolder = vi.fn(async () => undefined),
+  find = "",
 ) {
   render(
     <SettingsView
@@ -28,6 +29,7 @@ function view(
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
       mac
+      find={find}
     />,
   );
   return onChange;
@@ -61,6 +63,15 @@ describe("the Settings window", () => {
     fireEvent.change(search, { target: { value: "telemetry" } });
     expect(screen.getByText("No setting matches “telemetry”.")).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("opens searching for the row the palette asked for, in whichever section it is", () => {
+    view(undefined, snapshot, undefined, undefined, "Permission mode");
+    const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+    expect(search.value).toBe("Permission mode");
+    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.textContent)).toEqual([
+      "Permission mode",
+    ]);
   });
 
   it("shows Claude Code's defaults under Sessions, saved to Claude Code's own file", async () => {

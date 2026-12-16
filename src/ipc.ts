@@ -68,6 +68,8 @@ export type SettingKey = "theme" | "systemJump" | "model" | "defaultMode";
 export type SettingsBridge = {
   /** Calls `fn` with the settings now, then after each change, until the returned function is called. */
   onChange(fn: (settings: SettingsSnapshot) => void): () => void;
+  /** Calls `fn` with each search the palette opens Settings at, until the returned function is called. */
+  onFind(fn: (text: string) => void): () => void;
   /**
    * Saves one setting where it lives (Klådler's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
@@ -99,8 +101,11 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
-  /** Opens the Settings window, or brings it forward (the palette's Open Settings). */
-  openSettings(): Promise<void>;
+  /**
+   * Opens the Settings window, or brings it forward (the palette's Open Settings); with `find`, searching for it (a
+   * row's label, plan M2 P2).
+   */
+  openSettings(find?: string): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one: what the session menu's Reset goes back to.
