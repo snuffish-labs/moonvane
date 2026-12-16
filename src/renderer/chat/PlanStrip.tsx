@@ -1,17 +1,22 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
-// tick where Claude Code compacts on its own. A plan's phase chips and Hand off join it in later steps.
+// tick where Claude Code compacts on its own, and Hand off (⇧⌘H, HO1c). A plan's phase chips join it in HO2b.
 
 import type { UsageInfo } from "@kladler/core/protocol";
 import type { CSSProperties } from "react";
+import { Button } from "../../ui/components/Button.js";
+import { modKey } from "../keys.js";
 
 /** "612k": tokens in thousands, as the board writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
-/** The plan strip, named Plan as the board's is; empty until the shown session has read its context once. */
-export function PlanStrip({ context }: { context: UsageInfo["context"] | undefined }) {
+/** The plan strip, named Plan as the board's is: the context meter once the session has read it, and Hand off. */
+export function PlanStrip(props: { mac: boolean; context: UsageInfo["context"] | undefined; onHandOff: () => void }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip">
-      {context && <ContextMeter context={context} />}
+      {props.context && <ContextMeter context={props.context} />}
+      <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
+        Hand off
+      </Button>
     </section>
   );
 }

@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import "./setup-ui-sdk.js";
+import type { HandoffOutline } from "@kladler/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WrittenHandoff } from "../src/handoffs.js";
+import { HandoffSheet } from "../src/renderer/handoff/HandoffSheet.js";
+
+afterEach(cleanup);
+
+const written: WrittenHandoff = {
+  title: "Checkout rewrite",
+  from: 2,
+  to: 3,
+  outline: {
+    goal: "Rewrite checkout as three steps.",
+    done: "Payment service in src/payments/.",
+    decisions: ["Idempotency key is made in the client."],
+    didntWork: [],
+    next: ["Cart summary component", "Payment step"],
+    readFirst: ["docs/plan.md"],
+    questions: [],
+  },
+  checks: { branch: "checkout/payments", commit: "a41c9e2", uncommitted: 2, tokens: 612_000 },
+  file: "/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
+};
+
+function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof HandoffSheet>[0]> = {}) {
+  const props = {
+    mac: true,
+    pending,
+    retry: vi.fn(),
+    save: vi.fn(async (file: string, outline: HandoffOutline) => ({ ...written, file, outline })),
+    onSaved: vi.fn(),
+    onClose: vi.fn(),
+    ...over,
+  };
+  render(<HandoffSheet {...props} />);
+  return props;
+}
+
+describe("HandoffSheet", () => {
+  it("says Claude is writing, without anything moving, then shows the handoff and Klådler's checks", async () => {
+    let done: (h: WrittenHandoff) => void = () => undefined;
+    sheet(new Promise((resolve) => (done = resolve)));
+    expect(screen.getByText(/Claude is writing the handoff/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Save only/ })).toHaveProperty("disabled", true);
+    done(written);
+    expect(await screen.findByText("docs/handoffs/checkout-rewrite/2-to-3.md · git-ignored")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Next steps" })).toHaveProperty(
+      "value",
+      "Cart summary component\nPayment step",
+    );
+    const checks = screen.getByRole("complementary", { name: "Klådler checks and adds" });
+    expect([...checks.querySelectorAll("dl > div")].map((r) => r.textContent)).toEqual([
+      "Branchcheckout/payments",
+      "Last commita41c9e2",
+      "Uncommitted2 files",
+      "This session used612k tokens",
+    ]);
+  });
+
+  it("saves the edits, not what Claude wrote, with ⌘S, and starts nothing", async () => {
+    const props = sheet(Promise.resolve(written));
+    const next = await screen.findByRole("textbox", { name: "Next steps" });
+    fireEvent.change(next, { target: { value: "Cart summary component\n\n  Error states  " } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Open questions" }), {
+      target: { value: "Apple Pay in phase 3?" },
+    });
+    fireEvent.keyDown(next, { key: "s", metaKey: true });
+    expect(props.save).toHaveBeenCalledWith(written.file, {
+      ...written.outline,
+      next: ["Cart summary component", "Error states"],
+      questions: ["Apple Pay in phase 3?"],
+    });
+    await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled());
+    expect(props.onSaved).toHaveBeenCalledWith("Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md");
+  });
+
+  it("cancels without saving, which keeps the file as Claude wrote it", async () => {
+    const props = sheet(Promise.resolve(written));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Goal of the plan" }), { target: { value: "Gone" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(props.onClose).toHaveBeenCalled();
+    expect(props.save).not.toHaveBeenCalled();
+  });
+
+  it("shows why Claude couldn't write it and stays open to try again", async () => {
+    const props = sheet(Promise.reject(new Error("This session has no conversation to hand off yet")));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Claude couldn't write the handoff: This session has no conversation to hand off yet",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.retry).toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows why a save failed and keeps the edits open", async () => {
+    const props = sheet(Promise.resolve(written), { save: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
+    await screen.findByRole("textbox", { name: "Next steps" });
+    fireEvent.click(screen.getByRole("button", { name: /^Save only/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save the handoff: EACCES");
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});

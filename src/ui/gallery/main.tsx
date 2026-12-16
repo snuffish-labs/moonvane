@@ -487,6 +487,7 @@ function WindowSample() {
         onPalette={() => undefined}
         onRename={() => undefined}
         onArchive={() => undefined}
+        onHandOff={() => undefined}
         selected={selected}
         onSelect={setSelected}
         notice={null}
@@ -648,6 +649,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onCompact={() => undefined}
           onRename={() => undefined}
           onArchive={() => undefined}
+          onHandOff={() => undefined}
         />
         <GalleryRename />
       </div>
