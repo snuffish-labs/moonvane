@@ -62,6 +62,10 @@ export type LeaveField = (typeof LEAVE_FIELDS)[number];
 export const LEADER_PAUSES = [0, 200, 400] as const;
 export type LeaderPause = (typeof LEADER_PAUSES)[number];
 
+/** Where a bare h or l moves focus a pane left or right: only after Space, or always where keys act. */
+export const HL_PANES = ["after-space", "always"] as const;
+export type HlPanes = (typeof HL_PANES)[number];
+
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -110,12 +114,14 @@ export type Settings = {
   leaveField: LeaveField;
   /** Settings › Vim's Show what comes next after. */
   leaderPause: LeaderPause;
+  /** Settings › Vim's h and l between panes. */
+  hlPanes: HlPanes;
 } & Record<Switch, boolean>;
 
 /** The settings the main window's Vim-style keys read (Settings › Vim). */
 export type VimSettings = Pick<
   Settings,
-  "vimKeys" | "modeChip" | "leaveField" | "leaderPause" | "hintLetters" | "listWrap"
+  "vimKeys" | "modeChip" | "leaveField" | "leaderPause" | "hintLetters" | "listWrap" | "hlPanes"
 >;
 
 export const vimOf = ({
@@ -125,6 +131,7 @@ export const vimOf = ({
   leaderPause,
   hintLetters,
   listWrap,
+  hlPanes,
 }: Settings): VimSettings => ({
   vimKeys,
   modeChip,
@@ -132,6 +139,7 @@ export const vimOf = ({
   leaderPause,
   hintLetters,
   listWrap,
+  hlPanes,
 });
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -165,6 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hintLetters: "home-row",
   leaveField: "esc",
   leaderPause: 400,
+  hlPanes: "after-space",
 };
 
 /** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
@@ -195,6 +204,7 @@ export async function readSettings(file: string): Promise<Settings> {
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
     leaderPause = DEFAULT_SETTINGS.leaderPause,
+    hlPanes = DEFAULT_SETTINGS.hlPanes,
   } = read;
   const switches = { ...DEFAULT_SETTINGS };
   for (const key of SWITCHES) {
@@ -225,6 +235,7 @@ export async function readSettings(file: string): Promise<Settings> {
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
     leaderPause: leaderPauseOf(leaderPause),
+    hlPanes: hlPanesOf(hlPanes),
   };
 }
 
@@ -293,8 +304,14 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
+  return vimPickOf(key, value);
+}
+
+/** A change to one of Settings › Vim's rows that pick from a list, or null for any other key. */
+function vimPickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "hintLetters") return { hintLetters: hintLettersOf(value) };
   if (key === "leaveField") return { leaveField: leaveFieldOf(value) };
+  if (key === "hlPanes") return { hlPanes: hlPanesOf(value) };
   return null;
 }
 
@@ -361,6 +378,12 @@ function archivedOf(value: unknown, file: string): string[] {
 function leaveFieldOf(value: unknown): LeaveField {
   const known = LEAVE_FIELDS.find((l) => l === value);
   if (!known) throw new Error(`Leave a text field must be one of ${LEAVE_FIELDS.join(", ")}`);
+  return known;
+}
+
+function hlPanesOf(value: unknown): HlPanes {
+  const known = HL_PANES.find((h) => h === value);
+  if (!known) throw new Error(`h and l between panes must be one of ${HL_PANES.join(", ")}`);
   return known;
 }
 
