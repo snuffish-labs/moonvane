@@ -46,7 +46,11 @@ describe("a sync", () => {
       { organization: "infra", error: "Azure DevOps refused the sign-in" },
     ]);
     expect(reply.type === "synced" && reply.pulls.map((p) => p.checks)).toEqual([
-      { build: "none", policies: { passed: 1, required: 1 } },
+      {
+        build: "none",
+        policies: { passed: 1, required: 1 },
+        list: [{ name: "Policy", state: "passed", blocking: true }],
+      },
       { error: "Azure DevOps answered 500 Server Error for /shop/p1/_apis/policy/evaluations" },
     ]);
     expect(asked).toContain(
@@ -95,7 +99,7 @@ describe("a pull request's checks", () => {
   const reviewers = (status: string) => ({ status, configuration: { isBlocking: true, type: { id: "r" } } });
 
   it("counts the blocking policies that pass of those that apply", () => {
-    expect(checksOf([build("approved"), reviewers("rejected"), reviewers("notApplicable")])).toEqual({
+    expect(checksOf([build("approved"), reviewers("rejected"), reviewers("notApplicable")])).toMatchObject({
       build: "passed",
       policies: { passed: 1, required: 2 },
     });
@@ -105,5 +109,20 @@ describe("a pull request's checks", () => {
     expect(checksOf([build("approved"), build("running"), build("broken")])).toMatchObject({ build: "failed" });
     expect(checksOf([build("approved"), build("queued")])).toMatchObject({ build: "running" });
     expect(checksOf([build("rejected", { isEnabled: false }), reviewers("approved")])).toMatchObject({ build: "none" });
+  });
+
+  it("lists each policy that applies by its name, with where it stands", () => {
+    const named = (status: string, configuration: Record<string, unknown>) => ({ status, configuration });
+    const checks = checksOf([
+      build("queued", { settings: { displayName: "CI" } }),
+      named("rejected", { isBlocking: true, type: { id: "r", displayName: "Minimum number of reviewers" } }),
+      named("approved", { isBlocking: false, type: { id: "w", displayName: "Work item linking" } }),
+      named("notApplicable", { isBlocking: true, type: { id: "c", displayName: "Comment requirements" } }),
+    ]);
+    expect("list" in checks && checks.list).toEqual([
+      { name: "CI", state: "running", blocking: true },
+      { name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { name: "Work item linking", state: "passed", blocking: false },
+    ]);
   });
 });

@@ -33,7 +33,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
     { id: "me", name: "Sam K", vote: 0, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
-  checks: { build: "passed", policies: { passed: 1, required: 2 } },
+  checks: { build: "passed", policies: { passed: 1, required: 2 }, list: [] },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   group,
   firstRead: null,
@@ -160,20 +160,38 @@ describe("the pull request inbox", () => {
     );
   });
 
-  it("tags each row with its build, and says the policies or why the checks can't be read in the preview", () => {
+  it("tags each row with its build, and lists the policies or why the checks can't be read in the preview", () => {
     view(
       synced([
-        pull(1, "waiting", { checks: { build: "failed", policies: { passed: 1, required: 2 } } }),
-        pull(2, "waiting", { checks: { build: "none", policies: { passed: 0, required: 0 } } }),
+        pull(1, "waiting", {
+          checks: {
+            build: "failed",
+            policies: { passed: 1, required: 2 },
+            list: [
+              { name: "CI", state: "failed", blocking: true },
+              { name: "Work item linking", state: "passed", blocking: true },
+              { name: "Comment requirements", state: "running", blocking: false },
+            ],
+          },
+        }),
+        pull(2, "waiting", { checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] } }),
         pull(3, "yours", { checks: { error: "403" } }),
       ]),
     );
     expect(within(screen.getByRole("button", { name: /Change 1/ })).getByText("✕ build")).toBeTruthy();
     expect(within(screen.getByRole("button", { name: /Change 2/ })).queryByText(/build/)).toBeNull();
     const preview = screen.getByRole("complementary", { name: "Preview" });
-    expect(within(preview).getByText("Build failed · 1 of 2 required policies pass")).toBeTruthy();
+    const policies = within(preview)
+      .getAllByRole("listitem")
+      .filter((li) => li.closest(".kd-pulls-policies"));
+    expect(policies.map((li) => [li.textContent, li.dataset.state])).toEqual([
+      ["○CI", "failed"],
+      ["✓Work item linking", "passed"],
+      ["◌Comment requirements · optional", "running"],
+    ]);
+    expect(within(preview).getByText("1 of 2 required policies pass")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
-    expect(within(preview).getByText("No build policy")).toBeTruthy();
+    expect(within(preview).getByText("No branch policies apply.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^Mine/ }));
     fireEvent.click(screen.getByRole("button", { name: /Change 3/ }));
     expect(within(preview).getByText("Couldn't read the checks: 403")).toBeTruthy();
