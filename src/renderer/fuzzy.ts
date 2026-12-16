@@ -82,3 +82,14 @@ export function fuzzyScore(query: string, fields: readonly string[]): number | n
 export function fuzzyMatches(query: string, text: string): boolean {
   return fuzzyScore(query, [text]) !== null;
 }
+
+/** The items `query` matches, best first; in their own order for an empty query. */
+export function ranked<T>(items: readonly T[], query: string, text: (item: T) => string): T[] {
+  return items
+    .flatMap((item) => {
+      const score = fuzzyScore(query, [text(item)]);
+      return score === null ? [] : [{ item, score }];
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((m) => m.item);
+}
