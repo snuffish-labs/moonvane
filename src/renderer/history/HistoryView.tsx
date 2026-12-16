@@ -366,9 +366,15 @@ function listed(
   return { offered, scope, rows: scope === "all" ? newestFirst([...rows, ...screens, ...decisions]) : rows };
 }
 
-/** When a row's session ran, or its screen was shown or its record dated, in ms. */
-const rowTime = ({ session, screen, decision }: HistoryRow) =>
-  screen ? screen.at : decision ? Date.parse(decision.date) : session.lastModified;
+/**
+ * When a row's session ran, or its screen was shown or its record dated, in ms. A record arrives with any clone, so one
+ * whose date doesn't parse goes by its session.
+ */
+function rowTime({ session, screen, decision }: HistoryRow): number {
+  if (screen) return screen.at;
+  const dated = decision ? Date.parse(decision.date) : Number.NaN;
+  return Number.isNaN(dated) ? session.lastModified : dated;
+}
 
 /** All's rows: sessions, screens and records together, newest first. */
 const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));

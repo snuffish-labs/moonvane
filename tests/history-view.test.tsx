@@ -213,15 +213,25 @@ describe("History", () => {
     const records: PastDecision[] = [
       { sessionId: shop.sessionId, id: "0007", topic: "Checkout", date: "2026-12-16", status: "active" },
       { sessionId: shop.sessionId, id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" },
+      // Hand-edited: a date that doesn't parse sorts with its session.
+      { sessionId: shop.sessionId, id: "0009", topic: "Odd", date: "someday", status: "active" },
     ];
     const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
     render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
-    await waitFor(() => expect(names()).toHaveLength(4));
+    await waitFor(() =>
+      expect(names()).toEqual([
+        "Fix the Safari export button",
+        "Settle the checkout layout",
+        "0009 Odd",
+        "0007 Checkout",
+        "0004 Cart (superseded)",
+      ]),
+    );
     expect(screen.getByRole("button", { name: /^Settle the checkout layout/ }).textContent).toContain(
       "5h · 2 screens · 2 decisions",
     );
     fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
-    await waitFor(() => expect(names()).toEqual(["0007 Checkout", "0004 Cart (superseded)"]));
+    await waitFor(() => expect(names()).toEqual(["0007 Checkout", "0004 Cart (superseded)", "0009 Odd"]));
     expect(screen.getByRole("button", { name: /0007 Checkout/ }).textContent).toContain(
       "Settle the checkout layout · shop · 2026-12-16",
     );
