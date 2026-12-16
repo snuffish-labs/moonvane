@@ -6,6 +6,7 @@ import "../tokens.css";
 import "../spark.css";
 import "../components.css";
 import "../../renderer/chat/chat.css";
+import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "./gallery.css";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
@@ -20,6 +21,7 @@ import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -231,6 +233,30 @@ function GalleryNewSession() {
   );
 }
 
+const windowSessions: SessionEntry[] = [
+  { id: "a", name: "kladler", ring: "waiting", status: "Question", age: "2m", path: "~/Projects/kladler" },
+  {
+    id: "b",
+    name: "visual-companion",
+    ring: "working",
+    status: "Working",
+    age: "now",
+    path: "~/Projects/visual-companion",
+  },
+  { id: "c", name: "dotfiles", ring: "idle", status: "Idle", age: "3h", path: "~/dotfiles" },
+];
+
+function WindowSample() {
+  const [selected, setSelected] = useState<string | null>("a");
+  return (
+    <div className="gallery-window">
+      <Window mac sessions={windowSessions} selected={selected} onSelect={setSelected} footer={["Ready", "3 sessions"]}>
+        <p className="gallery-window-stage">The selected session's view</p>
+      </Window>
+    </div>
+  );
+}
+
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
   return (
     <section className="gallery-theme" data-theme={mode}>
@@ -299,6 +325,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onSkip={() => undefined}
         />
       </div>
+      <h2 className="gallery-caps">WINDOW</h2>
+      <WindowSample />
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
         <SessionRow
@@ -308,7 +336,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           age="2m"
           path="~/src/kladler"
           selected
-          index={1}
+          kbd="⌘1"
           onSelect={() => undefined}
         />
         <SessionRow
@@ -318,7 +346,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           age="40s"
           path="~/src/visual-companion"
           selected={false}
-          index={2}
+          kbd="⌘2"
           onSelect={() => undefined}
         />
         <SessionRow

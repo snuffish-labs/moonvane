@@ -74,7 +74,8 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
   });
   hub.setAuth("subscription");
   hub.attachAgent({ sessionId: null, isClosed: false, send: () => {}, interrupt: async () => {}, close: () => {} } as never);
-  const page = await (await browser()).newPage({ viewport: { width: 1440, height: 900 } });
+  // Klådler's sidebar takes 240px (plan 2b1), so the session view gets the 1440px the tests were written for.
+  const page = await (await browser()).newPage({ viewport: { width: 1680, height: 900 } });
   await bridgeSession(page, hub);
   await page.goto(`${site.origin}/`);
   await page.waitForLoadState("networkidle");

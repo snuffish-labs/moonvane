@@ -146,11 +146,17 @@ changed.
 
 ### 2. The window and sessions
 
-- A Klådler renderer (React, matching vc) for the chrome: hidden-inset title bar, 240px sidebar, home composer, footer.
-- A session manager in the main process on top of phase 0: one `utilityProcess` per session, with start, stop and
-  restart, feeding a shared state store.
-- Session rows (three lines, ⌘1–9) and the home view.
-- Architecture doc updated for the session model.
+- ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
+  stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
+  Architecture doc updated for the session model.
+- **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Two PRs, the first
+  needing nothing from 2a:
+  - **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
+    macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
+    selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
+    its state.
+  - **2b2. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
+    (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
 
@@ -195,7 +201,8 @@ changed.
   - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
     scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
     selected session with ⇧⌘R once it shows several sessions.
-  - **6b3. Syntax colours** in the diff's lines.
+  - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
+    library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
   - **6b4. This turn and Since my review.** Main snapshots at each turn (a message from the session's host) and
     each review.
 - **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
