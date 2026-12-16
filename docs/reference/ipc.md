@@ -1,0 +1,99 @@
+# IPC channels
+
+Every channel between Klådler's pages and the main process. The page reaches them only through the preload's bridge,
+`window.kladler` (`src/preload.cts`, typed in `src/ipc.ts`); main answers in `src/main.ts`. Anything that arrives is
+checked there, once ([AGENTS.md](../../AGENTS.md#how-to-shape-code), *Parse at the edges*).
+
+`tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it.
+
+Kinds: **ask** is `invoke`, answered with a value or an error; **tell** is `send`, with no answer; **push** is main
+sending to the page, which listens with `on`.
+
+## Sessions
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `sessions:list` | ask | `sessions(fn)` | The sessions main runs, once, as `fn` subscribes. |
+| `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
+| `session:start` | ask | `start(cwd, mode, model)` | Starts a session in a folder; resolves with its id. |
+| `session:stop` | ask | `stop(id)` | Stops a session's process. |
+| `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
+| `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
+| `session:archive` | ask | `archive(id)` | Ends a session and takes it off the list (⌘⌫). |
+| `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
+| `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
+| `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
+| `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
+| `setup:checks` | ask | `setupChecks()` | Home's setup checks. |
+| `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
+| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in. |
+| `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
+
+## Needs you
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `needs-you:get` | ask | `needsYou.onQueue(fn)` | The cards waiting and the answers in the outbox, once. |
+| `needs-you:queue` | push | `needsYou.onQueue(fn)` | Both again after each change. |
+| `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
+| `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
+| `needs-you:undo` | ask | `needsYou.undo(cardId)` | Takes an answer back out of the outbox. |
+| `needs-you:open` | ask | `needsYou.open(cardId)` | From the menu-bar panel: the window forward on Needs you. |
+| `needs-you:next` | ask | `needsYou.next(cardId)` | ⌘J: the card after this one. |
+| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification). |
+| `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |
+
+## Review and pull requests
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
+| `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
+| `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
+| `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
+| `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
+| `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
+| `pulls:diff` | ask | `pulls.diff(pull)` | A pull request's files, from Azure DevOps. |
+| `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
+| `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
+| `pulls:post` | ask | `pulls.post(pull, comments, vote)` | Posts your comments and vote. |
+
+## History, usage and feedback
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `history:list` | ask | `history.list()` | Past Claude Code sessions. |
+| `history:screens` | ask | `history.screens()` | Screens past sessions made. |
+| `history:decisions` | ask | `history.decisions()` | Decision records past sessions wrote. |
+| `history:search` | ask | `history.search(query, ids)` | Sessions whose transcript holds a query. |
+| `history:preview` | ask | `history.preview(sessionId)` | One past session's preview. |
+| `history:archived` | ask | `history.archived()` | The past sessions archived in History. |
+| `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
+| `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place. |
+| `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session. |
+| `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |
+| `usage:warning` | ask | `onUsageWarning(fn, onError)` | Settings' usage warning level, once. |
+| `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
+| `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
+| `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
+
+## Window and Settings
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one. |
+| `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
+| `settings:get` | ask | `settings.onChange(fn)` | The settings, once. Settings window only. |
+| `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
+| `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
+| `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain` | Changes one setting; main checks each change. |
+| `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out. |
+| `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
+| `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |
+| `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |
+| `settings:copy-diagnostics` | ask | `settings.copyDiagnostics()` | Copies the diagnostics. |
+| `settings:about` | ask | `settings.about()` | The system's About panel. |
+| `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
+| `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token or the Azure CLI. |
+| `devops:sign-out` | ask | `settings.devOps.signOut()` | Signs out. |

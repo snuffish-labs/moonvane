@@ -448,7 +448,9 @@ Snuffish on 2026-12-16. Each item is one PR.
   the style guide.
 - ✓ D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
   and the PR template asks for the page touched.
-- D4. Reference out of `architecture.md`: `docs/reference/` for settings, profile files and IPC channels, leaving
+- ✓ D4a. `docs/reference/ipc.md`: every IPC channel with its bridge method, and a test that it names exactly the
+  channels `src/preload.cts` uses.
+- D4b. Reference out of `architecture.md`: `docs/reference/` for settings and profile files, leaving
   `architecture.md` to explain the processes.
 - D5. Reference tested against the code: the keys page against `src/renderer/keys.ts`, the settings page against
   `src/settings.ts`, the IPC page against the shared IPC module.
