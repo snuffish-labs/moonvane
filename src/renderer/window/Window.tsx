@@ -1,9 +1,10 @@
-import { type DragEvent, type ReactNode, useEffect, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, opensShortcuts, typing, windowKey } from "../keys.js";
+import { normalKey, useKeyMode, useViewFocus } from "./focus.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -213,8 +214,13 @@ export function Window(props: WindowProps) {
     banner,
     children,
   } = props;
+  const main = useRef<HTMLElement>(null);
+  const lastG = useRef({ at: 0 });
+  const mode = useKeyMode();
+  useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (normalKey(e, main.current, lastG.current)) return;
       if (opensShortcuts(e)) {
         e.preventDefault();
         return onShortcuts();
@@ -270,7 +276,7 @@ export function Window(props: WindowProps) {
         </div>
       </header>
       {banner}
-      <nav className="kd-sidebar" aria-label="Sessions">
+      <nav className="kd-sidebar" aria-label="Sessions" data-nav-list=".kd-sidebar-entry, .kd-session">
         <button
           type="button"
           className="kd-sidebar-entry"
@@ -341,8 +347,14 @@ export function Window(props: WindowProps) {
         {setup}
         <div className="kd-sidebar-foot">{meters}</div>
       </nav>
-      <main className="kd-window-main">{children}</main>
+      {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
+      <main ref={main} className="kd-window-main" tabIndex={-1}>
+        {children}
+      </main>
       <footer className="kd-window-footer">
+        <span className="kd-mode" data-mode={mode} title="Keyboard mode: INSERT while you type, NORMAL where keys act">
+          {mode.toUpperCase()}
+        </span>
         {notice === null && shown && <StatusRing state={shown.ring} size={12} />}
         <span className="kd-window-status">{notice ?? statusWords(shown, sessions.length)}</span>
         {props.sessionMenu}

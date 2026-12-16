@@ -499,8 +499,8 @@ export function HistoryView({
             No {NOUN[scope]} matches “{query.trim()}”.
           </p>
         )}
-        <ul className="kd-history-list">
-          {rows.map((row) => (
+        <ul className="kd-history-list" data-nav-list=".kd-history-row">
+          {rows.map((row, i) => (
             <li
               key={rowKey(row)}
               className="kd-history-item"
@@ -513,6 +513,7 @@ export function HistoryView({
               <button
                 type="button"
                 className="kd-history-row"
+                data-view-focus={i === 0 || undefined}
                 disabled={reopening !== null}
                 onClick={() => void open(row.session.sessionId, "reopen")}
                 onFocus={() => setPicked(row.session.sessionId)}

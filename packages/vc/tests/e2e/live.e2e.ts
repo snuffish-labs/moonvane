@@ -58,7 +58,9 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
     hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _run?: string, images: { mimeType: string; data: string }[] = []) => sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
     await hub.live.open(fx.url, "user");
     // The user asked for it themselves: the pane opens on L.
-    await page.locator("body").press("l");
+    // Focus starts in the message box, where L is typed: Esc leaves it for the view (decision 0016).
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("l");
     const f = live(app);
     await f.locator("h1").waitFor();
 

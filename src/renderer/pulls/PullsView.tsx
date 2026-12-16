@@ -143,7 +143,14 @@ function Row(props: {
   // Picked by a click or Enter only: following focus or the pointer would change the preview on the way to its link.
   return (
     <li>
-      <button type="button" className="kd-pulls-row" aria-pressed={picked} onClick={onPick} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        className="kd-pulls-row"
+        aria-pressed={picked}
+        data-view-focus={picked || undefined}
+        onClick={onPick}
+        onKeyDown={onKeyDown}
+      >
         <span className="kd-pulls-avatar" aria-hidden="true">
           {initials(pull.author.name)}
         </span>
@@ -430,7 +437,7 @@ export function PullsView({
   return (
     <section className="kd-pulls" aria-label="Pull requests">
       <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
-      <div className="kd-pulls-main">
+      <div className="kd-pulls-main" data-nav-list=".kd-pulls-row">
         {inbox.state === "signed-out" && (
           <>
             <p className="kd-pulls-note">

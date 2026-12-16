@@ -208,7 +208,7 @@ function GalleryComposer({ start }: { start: string }) {
           images.take();
           setValue("");
         }}
-        onEscape={() => undefined}
+        onEscape={() => false}
         disabled={false}
         commands={commands}
         history={["Read the shell first"]}

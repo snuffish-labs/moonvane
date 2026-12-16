@@ -5,7 +5,8 @@ Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/k
 
 The session view adds Visual Companion's own keys for the chat, the layout, screens and panes. They can be rebound,
 so the `?` sheet lists them as you bound them, and they aren't repeated here. Single letters never act while you
-type in a text field.
+type in a text field: the status bar's left end says INSERT then, and NORMAL when keys act. Picking a view puts focus
+in it: the open card, the first or picked row, or the message box.
 
 `tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
@@ -24,6 +25,9 @@ type in a text field.
 | ⌘1–9 | Show session 1 to 9 |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
+| Esc | Leave the text field |
+| J / K | Move through the list: the sidebar, History, pull requests |
+| gg / G | Go to the list's first or last row |
 
 ## Needs you
 

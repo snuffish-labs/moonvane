@@ -32,6 +32,7 @@ export function ChatColumn(props: ChatSlotProps & { onReview: () => void }) {
         onSend={props.send}
         onEscape={() => {
           if (busy) stop();
+          return busy;
         }}
         disabled={!props.live}
         commands={props.commands}
