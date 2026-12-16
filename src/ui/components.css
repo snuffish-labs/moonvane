@@ -452,8 +452,11 @@
 }
 
 /* DESIGN.md's segmented control: radios in a row, as in the New session sheet's mode and Settings' rows. */
+/* Row and gap are set here because ui-sdk's radio-group rule, loaded by vc's view, stacks the segments. */
 .kd-segmented {
   display: flex;
+  flex-direction: row;
+  gap: 0;
   align-self: flex-start;
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);

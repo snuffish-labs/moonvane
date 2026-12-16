@@ -151,6 +151,15 @@ function useSelected(sessions: readonly SessionSnapshot[]): [string | null, (id:
   return [there ? picked : (sessions[0]?.info.id ?? null), setPicked];
 }
 
+/** History's "This project": the folder of the session shown last, while it is still in the window. */
+function useLastFolder(selected: string | null, sessions: readonly SessionSnapshot[]): string | null {
+  const [last, setLast] = useState<string | null>(null);
+  useEffect(() => {
+    if (selected !== null && !ownView(selected)) setLast(selected);
+  }, [selected]);
+  return sessions.find((s) => s.info.id === last)?.info.cwd ?? null;
+}
+
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
 function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   const s = sessions.find((x) => x.info.id === id);
@@ -197,6 +206,7 @@ function archive(session: SessionInfo, notice: (text: string) => void): void {
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [selected, setPicked] = useSelected(sessions);
+  const project = useLastFolder(selected, sessions);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
   // The session whose chat asked for its Review tab on This turn, until that view has switched.
@@ -358,7 +368,9 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      {selected === HISTORY && <HistoryView history={bridge().history} mac={mac} now={now} onReopened={setPicked} />}
+      {selected === HISTORY && (
+        <HistoryView history={bridge().history} mac={mac} now={now} project={project} onReopened={setPicked} />
+      )}
       {selected === NEEDS_YOU && (
         <NeedsYou
           queue={queue.waiting}

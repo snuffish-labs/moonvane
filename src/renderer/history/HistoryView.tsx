@@ -1,4 +1,5 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryBridge } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -17,16 +18,19 @@ export interface HistoryRow {
 
 /**
  * The sessions History shows for `query`: all of them with no query, else those whose title or folder holds it, and
- * those whose transcript does (`matches`, from the transcript search). Newest first, as Claude Code lists them.
+ * those whose transcript does (`matches`, from the transcript search); only `folder`'s with one. Newest first, as
+ * Claude Code lists them.
  */
 export function historyRows(
   sessions: readonly StoredSession[],
   query: string,
   matches: readonly SessionMatch[],
+  folder: string | null,
 ): HistoryRow[] {
   const q = query.trim().toLowerCase();
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
+    if (folder !== null && session.cwd !== folder) return [];
     const snippet = snippets.get(session.sessionId) ?? null;
     const named = `${session.title} ${session.cwd}`.toLowerCase().includes(q);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
@@ -175,11 +179,14 @@ export function HistoryView({
   history,
   mac,
   now,
+  project,
   onReopened,
 }: {
   history: HistoryBridge;
   mac: boolean;
   now: number;
+  /** The folder of the session the window showed last, for the This project filter; null with none. */
+  project: string | null;
   /** The window's session that goes on with the chosen one, reopened or continued in a new session. */
   onReopened: (id: string) => void;
 }) {
@@ -193,7 +200,9 @@ export function HistoryView({
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
   }, [history]);
   const matches = useMatches(history, sessions, query, setError);
-  const rows = sessions ? historyRows(sessions, query, matches) : [];
+  const [scope, setScope] = useState<"all" | "project">("all");
+  const folder = scope === "project" ? project : null;
+  const rows = sessions ? historyRows(sessions, query, matches, folder) : [];
   const shown = rows.find((r) => r.session.sessionId === picked) ?? rows[0];
   const preview = usePreview(history, shown?.session.sessionId ?? null);
 
@@ -222,6 +231,25 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {project !== null && (
+          <RadioGroup
+            className="kd-segmented kd-history-scope"
+            aria-label="Show"
+            value={folder === null ? "all" : "project"}
+            onValueChange={(v) => setScope(v === "project" ? "project" : "all")}
+          >
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment">
+              <Radio value="all" className="kd-sr-only" />
+              All
+            </label>
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment" title={shortPath(project)}>
+              <Radio value="project" className="kd-sr-only" />
+              This project
+            </label>
+          </RadioGroup>
+        )}
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
