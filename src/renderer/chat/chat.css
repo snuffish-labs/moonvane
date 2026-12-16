@@ -57,6 +57,13 @@
   color: var(--fg-2);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
 }
+/* The Plan pane's note, kept above the more specific .kd-md pre code so Biome's specificity order holds.
+   Plain mono, as the board writes the file: not the chat's code chip vc styles every <code> as. */
+.kd-plan-pane-note code {
+  padding: 0;
+  background: none;
+  font-family: var(--font-mono);
+}
 .kd-md pre code {
   padding: 0;
   background: none;
@@ -861,12 +868,6 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-}
-/* Plain mono, as the board writes the file: not the chat's code chip vc styles every <code> as. */
-.kd-plan-pane-note code {
-  padding: 0;
-  background: none;
-  font-family: var(--font-mono);
 }
 .kd-plan-rows {
   margin: 0;

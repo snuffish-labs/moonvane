@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ranked } from "../fuzzy.js";
+import { fuzzyMatches, ranked } from "../fuzzy.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
 import { PastedImage } from "./PastedImage.js";
@@ -37,7 +37,7 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
 }
 
 /** The `/` trigger: at the start of the box, matching the names `matchCommands` lists. */
-function slashTrigger(commands: readonly SlashCommandInfo[]): TriggerDefinition[] {
+export function slashTrigger(commands: readonly SlashCommandInfo[]): TriggerDefinition[] {
   return [
     {
       char: "/",
@@ -45,7 +45,7 @@ function slashTrigger(commands: readonly SlashCommandInfo[]): TriggerDefinition[
       pattern: /\S/,
       maxLength: 200,
       items: commands.map((c) => ({ value: c.name, label: c.name })),
-      filter: (item, query) => item.label.toLowerCase().includes(query.toLowerCase()),
+      filter: (item, query) => fuzzyMatches(query, item.label),
     },
   ];
 }
