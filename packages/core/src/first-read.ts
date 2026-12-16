@@ -64,7 +64,8 @@ export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
   const listed = order
     .map((o: unknown) => (typeof o === "object" && o !== null ? (o as Record<string, unknown>) : {}))
     .filter((o): o is { path: string; why: string } => typeof o.path === "string" && typeof o.why === "string")
-    .filter((o) => changed.has(o.path));
+    // Each changed file once, at its first place.
+    .filter((o) => changed.delete(o.path));
   // Files Claude left out still get reviewed, after the ones it ordered.
   const seen = new Set(listed.map((o) => o.path));
   const rest = ask.files.filter((f) => !seen.has(f.path)).map((f) => ({ path: f.path, why: "" }));

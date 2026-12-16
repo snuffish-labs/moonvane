@@ -51,6 +51,7 @@ describe("Claude's first read", () => {
     const order = [
       { path: "src/retry.ts", why: "The new retry loop." },
       { path: "src/elsewhere.ts", why: "Not in the PR." },
+      { path: "src/retry.ts", why: "Again." },
       { path: "src/pay.ts", why: "Calls it." },
     ];
     const { query } = fake([init("none"), result({ structured_output: { summary: "Adds retries.", order } })]);

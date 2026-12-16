@@ -27,8 +27,11 @@ port.once("message", ({ data }) => {
   const { cwd, ask } = data as FirstReadRequest;
   const run = async () =>
     firstRead(ask, { cwd, claudePath: claudePath(), env: buildSdkEnv(process.env, loadToken()), query });
-  run().then(
-    (read) => port.postMessage({ type: "read", read }),
-    (err: unknown) => port.postMessage({ type: "failed", error: err instanceof Error ? err.message : String(err) }),
-  );
+  run()
+    .then(
+      (read) => port.postMessage({ type: "read", read }),
+      (err: unknown) => port.postMessage({ type: "failed", error: err instanceof Error ? err.message : String(err) }),
+    )
+    // One read per process: the port alone would keep it alive.
+    .finally(() => process.exit(0));
 });
