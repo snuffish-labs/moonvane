@@ -42,28 +42,6 @@ const LAYOUTS: { value: OptionsLayout; label: string; title: string }[] = [
   { value: "scaled", label: "Scaled", title: "Show the options side by side; each mockup keeps its row-view layout, shrunk to fit its column" },
 ];
 
-const LAYOUT_KEY = "vc.optionsLayout";
-
-export const isOptionsLayout = (v: unknown): v is OptionsLayout => (OPTIONS_LAYOUTS as readonly unknown[]).includes(v);
-
-/** The layout the user last picked, for screens that ask for none; Rows when none is saved. */
-export function savedOptionsLayout(): OptionsLayout {
-  try {
-    const v = localStorage.getItem(LAYOUT_KEY);
-    return isOptionsLayout(v) ? v : "rows";
-  } catch {
-    return "rows";
-  }
-}
-
-export function saveOptionsLayout(layout: OptionsLayout): void {
-  try {
-    localStorage.setItem(LAYOUT_KEY, layout);
-  } catch {
-    // Storage blocked: the layout lasts for this page only.
-  }
-}
-
 /** How a screen's options sit: one per row, or side by side, reflowed or shrunk. */
 export function OptionsLayouts({ layout, onLayout }: { layout: OptionsLayout; onLayout: (l: OptionsLayout) => void }) {
   return (

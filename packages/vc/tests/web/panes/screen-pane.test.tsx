@@ -70,6 +70,21 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     expect(chip()).toBe("This screen · Picked: B · dark · Send ›");
   });
 
+  it("opens screens in the theme Settings saved, and takes a change from Settings while open", async () => {
+    localStorage.setItem("vc.screenTheme", "dark");
+    try {
+      pane({ screen: local, nav: { index: 5, total: 5 } });
+      fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+      const darkButton = () => screen.findByRole("button", { name: "☾ Dark" });
+      expect((await darkButton()).getAttribute("aria-pressed")).toBe("true");
+      localStorage.setItem("vc.screenTheme", "light");
+      act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "vc.screenTheme" })));
+      expect((await darkButton()).getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      localStorage.removeItem("vc.screenTheme");
+    }
+  });
+
   it("takes a note for Claude over several lines: Shift+Enter adds a line, Enter sends", () => {
     let sent = 0;
     pane({ screen: local, nav: { index: 5, total: 5 }, onSend: () => void sent++ });
