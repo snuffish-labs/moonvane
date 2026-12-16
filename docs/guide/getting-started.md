@@ -82,6 +82,8 @@ included, since each one resumes its Claude Code session.
 
 ## Where to go next
 
+- How-tos for each part: [start a session](start-a-session.md), [answer from Needs you](answer-from-needs-you.md)
+  and [review Claude's changes](review-changes.md).
 - Press `?` in the window for every key it answers to.
 - [The design base](../design/README.md) describes each view and what it must do.
 - [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the
