@@ -1,14 +1,13 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { type FeedbackReport, type FeedbackSent, MAX_POINTS, type Mark, type Point } from "../../feedback.js";
+import { useEffect, useRef, useState } from "react";
+import type { FeedbackReport, FeedbackSent, Mark } from "../../feedback.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey, typing } from "../keys.js";
-import { anchorOf, arrowHead } from "./draw.js";
+import { anchorOf } from "./draw.js";
 import "./feedback.css";
-
-type Tool = Mark["kind"];
+import { Ink, type Tool, useMarking } from "./marking.js";
 
 const TOOLS: readonly { tool: Tool; label: string; key: string }[] = [
   { tool: "pin", label: "Pin", key: "C" },
@@ -17,39 +16,6 @@ const TOOLS: readonly { tool: Tool; label: string; key: string }[] = [
   { tool: "arrow", label: "Arrow", key: "A" },
 ];
 const NAMES = { pin: "Pin", box: "Box", pen: "Pen", arrow: "Arrow" } as const;
-/** Smaller drags are taken as clicks, not boxes or arrows, as in vc's Draw. */
-const MIN_BOX = 8;
-const MIN_ARROW = 12;
-/** A pen stroke keeps a point only this far from the last one, in screenshot pixels. */
-const PEN_STEP = 3;
-
-/** A box from two corners in any order; null when it is too small to be meant. */
-export function boxOf(a: Point, b: Point): Mark | null {
-  const w = Math.abs(a[0] - b[0]);
-  const h = Math.abs(a[1] - b[1]);
-  if (w < MIN_BOX && h < MIN_BOX) return null;
-  return { kind: "box", x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w, h, note: "" };
-}
-
-/** An arrow from where the drag began to where it is; null when it is too short to be meant. */
-export function arrowOf(from: Point, to: Point): Mark | null {
-  return Math.hypot(to[0] - from[0], to[1] - from[1]) < MIN_ARROW ? null : { kind: "arrow", from, to, note: "" };
-}
-
-/** The stroke with `p` added, unless it is too close to the last point or the stroke is full. */
-export function extend(points: Point[], p: Point): Point[] {
-  const last = points.at(-1);
-  if (points.length >= MAX_POINTS || (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < PEN_STEP)) return points;
-  return [...points, p];
-}
-
-/** What a drag from `start` to `p` makes with `tool`, so far. */
-function dragged(tool: Tool, start: Point, p: Point, sofar: Mark | null): Mark | null {
-  if (tool === "box") return boxOf(start, p);
-  if (tool === "arrow") return arrowOf(start, p);
-  const points = sofar?.kind === "pen" ? sofar.points : [start];
-  return { kind: "pen", points: extend(points, p), note: "" };
-}
 
 /**
  * What a key does here: ⌘↵ sends, even from a text field; ⌘Z undoes the last mark and a tool's letter picks it, but
@@ -94,8 +60,6 @@ export function FeedbackView(props: FeedbackViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const image = useRef<HTMLImageElement>(null);
-  const start = useRef<Point | null>(null);
-  const [drag, setDrag] = useState<Mark | null>(null);
   // The screenshot's own size, once it has loaded: marks are kept in its pixels and drawn in percent of it.
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -143,39 +107,11 @@ export function FeedbackView(props: FeedbackViewProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac]);
 
-  /** Where a pointer is on the screenshot, in the screenshot's own pixels. */
-  const at = (e: PointerEvent): Point => {
-    const img = image.current;
-    if (!img) throw new Error("The screenshot isn't shown");
-    const r = img.getBoundingClientRect();
-    const scale = img.naturalWidth / r.width;
-    return [Math.round((e.clientX - r.left) * scale), Math.round((e.clientY - r.top) * scale)];
-  };
   const put = (mark: Mark) => {
     setMarks((m) => [...m, mark]);
     setOpen(marks.length);
   };
-  const onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    // Keeps focus where it goes next (a new pin's note) instead of on the screenshot the button went down on.
-    e.preventDefault();
-    const p = at(e);
-    if (tool === "pin") return put({ kind: "pin", x: p[0], y: p[1], w: 0, h: 0, note: "" });
-    start.current = p;
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onMove = (e: PointerEvent) => {
-    const from = start.current;
-    if (from) setDrag((sofar) => dragged(tool, from, at(e), sofar));
-  };
-  const onUp = (e: PointerEvent) => {
-    const from = start.current;
-    if (!from) return;
-    const made = dragged(tool, from, at(e), drag);
-    start.current = null;
-    setDrag(null);
-    if (made && (made.kind !== "pen" || made.points.length >= 2)) put(made);
-  };
+  const { drag, handlers } = useMarking(tool, image, put);
   const note = (i: number, text: string) =>
     setMarks((m) => m.map((mark, j) => (j === i ? { ...mark, note: text } : mark)));
   const remove = (i: number) => {
@@ -230,7 +166,7 @@ export function FeedbackView(props: FeedbackViewProps) {
         </header>
         <div className="kd-feedback-body">
           <main className="kd-feedback-stage">
-            <div className="kd-feedback-shot" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
+            <div className="kd-feedback-shot" {...handlers}>
               <img
                 ref={image}
                 src={shot}
@@ -238,7 +174,14 @@ export function FeedbackView(props: FeedbackViewProps) {
                 draggable={false}
                 onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
               />
-              {size && <Ink size={size} marks={drag?.kind === "box" ? marks : drag ? [...marks, drag] : marks} />}
+              {size && (
+                <Ink
+                  size={size}
+                  // The screenshot is the whole window, so its CSS pixels are the window's.
+                  k={size.w / window.innerWidth}
+                  marks={drag?.kind === "box" ? marks : drag ? [...marks, drag] : marks}
+                />
+              )}
               {marks.map((m, i) => (
                 <MarkView
                   // biome-ignore lint/suspicious/noArrayIndexKey: a mark's number is its place in the list.
@@ -334,28 +277,6 @@ export function FeedbackView(props: FeedbackViewProps) {
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** A pen stroke's or an arrow's line as SVG points; null for marks drawn another way. */
-function inkOf(m: Mark, k: number): string | null {
-  if (m.kind === "pen") return m.points.join(" ");
-  if (m.kind !== "arrow") return null;
-  const [a, b] = arrowHead(m.from, m.to, k);
-  return `${m.from} ${m.to} ${a} ${m.to} ${b}`;
-}
-
-/** Pen strokes and arrows, drawn over the screenshot in its own pixels. */
-function Ink({ size, marks }: { size: { w: number; h: number }; marks: Mark[] }) {
-  const k = size.w / window.innerWidth;
-  return (
-    <svg className="kd-feedback-ink" viewBox={`0 0 ${size.w} ${size.h}`} preserveAspectRatio="none" aria-hidden="true">
-      {marks.map((m, i) => {
-        const points = inkOf(m, k);
-        // biome-ignore lint/suspicious/noArrayIndexKey: a mark's number is its place in the list.
-        return points && <polyline key={i} points={points} />;
-      })}
-    </svg>
   );
 }
 

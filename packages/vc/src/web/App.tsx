@@ -154,6 +154,7 @@ function Rail(props: {
         attachments,
         attach: (files) => void props.attachments.attach(files),
         removeAttachment: props.attachments.remove,
+        replaceAttachment: (id, file) => void props.attachments.replace(id, file),
         focusSignal: props.focusSignal,
         starters: STARTERS,
         cards: state.cards,

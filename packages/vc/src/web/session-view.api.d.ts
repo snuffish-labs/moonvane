@@ -73,6 +73,7 @@ export declare interface ChatSlotProps {
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;
+  replaceAttachment: (id: string, file: File) => void;
   focusSignal: number;
   starters: [string, string][];
   cards: readonly Card[];

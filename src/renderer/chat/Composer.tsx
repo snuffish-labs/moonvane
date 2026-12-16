@@ -20,8 +20,8 @@ import {
   useState,
 } from "react";
 import { insideOpenFence } from "./fences.js";
-import { ImageView } from "./ImageView.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
+import { PastedImage } from "./PastedImage.js";
 
 const MENU_MAX = 8;
 
@@ -101,6 +101,8 @@ interface ComposerProps {
   attachments: readonly Attachment[];
   onAttach: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Puts the image drawn on a pasted one in its place. */
+  onReplaceAttachment: (id: string, file: File) => void;
   /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
   focusSignal: number;
 }
@@ -209,7 +211,11 @@ export function Composer(props: ComposerProps) {
         <div className="kd-thumbs">
           {attachments.map((a, i) => (
             <span key={a.id} className="kd-attachment">
-              <ImageView src={dataUrl(a)} alt={`Pasted image ${i + 1}`} />
+              <PastedImage
+                src={dataUrl(a)}
+                alt={`Pasted image ${i + 1}`}
+                onDrawn={(file) => props.onReplaceAttachment(a.id, file)}
+              />
               <button
                 type="button"
                 className="kd-attachment-remove"

@@ -274,7 +274,7 @@ A card for an `AskUserQuestion` or an approval.
 
 - On `--surface` under a `--line` rule, inset `--space-2` `--space-3` `--space-3`. The box: `--surface-raised`, 1px `--line-control` edge, `--radius-1`, at least two control heights tall, growing to `--composer-h`; focus is the 2px `--focus` outline inside the edge. Placeholder "Message Claude…" in `--fg-3`.
 - A hint line under it in `--text-xs` `--fg-2`: `/ commands · ! shell · ↑ earlier messages`. In shell mode (`!` first) the box is mono with a `--warning` edge and outline, and the hint says what shell mode does, in `--warning`.
-- Pasted or dropped images wait above the box as square thumbnails two control heights wide (`object-fit: cover`, `--line` edge, `--radius-1`), each with a round `×` of `--control-sm` at its top right to remove it, and open the image viewer. A problem (wrong type, too many, too large) is said in words, never dropped silently.
+- Pasted or dropped images wait above the box as square thumbnails two control heights wide (`object-fit: cover`, `--line` edge, `--radius-1`), each with a round `×` of `--control-sm` at its top right to remove it. One opens in the image viewer with Pen and Arrow (a segmented pick), Undo, Cancel and Done in its bar; its lines are Send feedback's: `--pick`, two rules wide. A problem (wrong type, too many, too large) is said in words, never dropped silently.
 - The slash command menu opens above the box: a popover (`--surface-raised`, 1px `--line-pop`, `--radius-2`) as wide as the box, rows of `/name` in mono, the argument hint and description in `--fg-2`; the highlighted row fills `--surface-high`.
 
 ### Dialog

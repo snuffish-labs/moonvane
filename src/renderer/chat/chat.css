@@ -370,6 +370,21 @@
   margin: 0 auto;
   object-fit: contain;
 }
+/* A pasted image open to draw on: Send feedback's lines over the viewer's image, which sets the box's size. */
+.kd-image-draw-keys {
+  display: contents;
+}
+.kd-image-draw {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+.kd-image-draw-keys > .kd-sheet-error {
+  padding: var(--space-2) var(--space-3);
+}
 
 .kd-command {
   padding: var(--space-1) var(--space-2);
