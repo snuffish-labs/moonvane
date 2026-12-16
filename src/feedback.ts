@@ -20,7 +20,7 @@ export type Mark = (
 
 /** What the feedback view sends when the user presses Send. */
 export type FeedbackReport = {
-  /** "What happened?": never empty. */
+  /** "What happened?": empty only when a mark's note says it. */
   summary: string;
   /** Where the window was, such as "Review · Fix sheet height"; null when the user left it out. */
   view: string | null;
@@ -53,16 +53,19 @@ export function parseReport(value: unknown): FeedbackReport {
     return r[key];
   };
   const summary = text("summary").trim();
-  if (!summary) throw new Error("The feedback says nothing about what happened");
   const marked = text("marked");
   if (!marked.startsWith(PNG)) throw new Error("The marked screenshot is not a PNG");
   const original = r.original === null ? null : text("original");
   if (original !== null && !original.startsWith(PNG)) throw new Error("The screenshot is not a PNG");
   if (!Array.isArray(r.marks)) throw new Error("The feedback's marks are not a list");
+  const marks = r.marks.map(parseMark);
+  if (!summary && !marks.some((m) => m.note.trim())) {
+    throw new Error("The feedback says nothing: no word on what happened and no note on a mark");
+  }
   return {
     summary,
     view: r.view === null ? null : text("view"),
-    marks: r.marks.map(parseMark),
+    marks,
     marked,
     original,
     version: r.version === true,
@@ -126,8 +129,7 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
     [
       `# Feedback, ${at.toISOString()}`,
       "",
-      report.summary,
-      "",
+      ...(report.summary ? [report.summary, ""] : []),
       ...(report.view === null ? [] : [`View: ${report.view}`]),
       ...(report.version ? [`Version: ${ctx.version}`] : []),
       "",
@@ -142,6 +144,12 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
     ].join("\n"),
     ctx.home,
   );
+}
+
+/** The issue's title: the first line of what happened, else of the first mark's note. */
+export function titleOf(report: FeedbackReport): string {
+  const text = report.summary || report.marks.find((m) => m.note.trim())?.note.trim() || "";
+  return text.split("\n")[0]?.slice(0, 80) ?? "";
 }
 
 /** The folder's name: the time it was sent, sortable, safe on every file system. */

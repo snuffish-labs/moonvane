@@ -35,8 +35,8 @@ export async function ghToken(runGh: Run = run): Promise<string> {
   throw new Error("Klådler can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
 }
 
-/** What the issue is made of: the folder's name, its feedback.md and context.txt, and the marked screenshot. */
-export type IssueParts = { folder: string; summary: string; markdown: string; context: string; png: Buffer };
+/** What the issue is made of: the folder's name, its title, feedback.md and context.txt, and the marked screenshot. */
+export type IssueParts = { folder: string; title: string; markdown: string; context: string; png: Buffer };
 
 /** Files the feedback as an issue in `repo` and resolves with its number and page. `api` is GitHub's REST root. */
 export async function fileIssue(
@@ -74,7 +74,6 @@ export async function fileIssue(
     branch: BRANCH,
   });
   const shot = `https://github.com/${repo}/blob/${BRANCH}/${path}?raw=true`;
-  const title = parts.summary.split("\n")[0]?.slice(0, 80) ?? parts.folder;
   const body = [
     `![The window with the marks](${shot})`,
     "",
@@ -83,7 +82,7 @@ export async function fileIssue(
       ? ["<details><summary>context.txt</summary>", "", "```", parts.context, "```", "</details>"]
       : []),
   ].join("\n");
-  const issue = await call("POST", "/issues", { title, body, labels: [LABEL] });
+  const issue = await call("POST", "/issues", { title: parts.title, body, labels: [LABEL] });
   if (typeof issue?.number !== "number" || typeof issue.html_url !== "string") {
     throw new Error("GitHub made the issue but didn't say where");
   }

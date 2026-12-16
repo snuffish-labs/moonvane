@@ -69,7 +69,7 @@ import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
-import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
+import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
@@ -836,8 +836,8 @@ function serveFeedback(appUrl: string): void {
     log.info(`feedback saved in ${saved.folder}`);
     const folder = redact(saved.folder, homedir());
     try {
-      const summary = redact(report.summary, homedir());
-      const parts = { ...saved, folder: basename(saved.folder), summary, png: pngOf(report.marked) };
+      const title = redact(titleOf(report), homedir());
+      const parts = { ...saved, folder: basename(saved.folder), title, png: pngOf(report.marked) };
       const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
       log.info(`feedback filed as ${issue.url}`);
       return { folder, issue };

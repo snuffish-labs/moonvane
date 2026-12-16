@@ -38,7 +38,7 @@ afterEach(() => {
 
 const parts = {
   folder: "2026-12-16-14-26-01",
-  summary: "The count is off by one\nand more",
+  title: "The count is off by one",
   markdown: "# Feedback\n\n1. Pin at 10, 20: here",
   context: "Sessions:\n  none",
   png: Buffer.from("png bytes"),

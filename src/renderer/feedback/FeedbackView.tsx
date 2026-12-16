@@ -63,7 +63,8 @@ export function FeedbackView(props: FeedbackViewProps) {
   // The screenshot's own size, once it has loaded: marks are kept in its pixels and drawn in percent of it.
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
-  const canSend = summary.trim() !== "" && !sending;
+  // A mark's note can say it all, so "What happened?" is needed only when no mark has one.
+  const canSend = (summary.trim() !== "" || marks.some((m) => m.note.trim() !== "")) && !sending;
   const doSend = async () => {
     const img = image.current;
     if (!canSend || !img) return;
@@ -206,6 +207,7 @@ export function FeedbackView(props: FeedbackViewProps) {
                 <textarea
                   className="kd-sheet-message kd-feedback-summary"
                   rows={3}
+                  placeholder="Optional when a mark's note says it"
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                 />
