@@ -173,7 +173,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
     change" with the file's path, and Klådler · About at the list's foot.
   - [ ] **MM6b. Appearance:** Text size ✓ (a zoom on every window), Dock icon ✓ (Auto, Mocha, Latte), Reduce motion ✓ (System, On: Chromium can't force it off), Working spinner, Density ✓
-    (Comfortable, Compact: `--density-compact`), then Accent and Code font (these three need DESIGN.md's tokens to grow first).
+    (Comfortable, Compact: `--density-compact`), Code font ✓ (JetBrains Mono, System), then Accent (these three need DESIGN.md's tokens to grow first).
   - [ ] **MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for
     their features.
   - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the

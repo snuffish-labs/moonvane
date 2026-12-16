@@ -18,6 +18,9 @@ export const REDUCE_MOTIONS = ["system", "on"] as const;
 export type ReduceMotion = (typeof REDUCE_MOTIONS)[number];
 export const DENSITIES = ["comfortable", "compact"] as const;
 export type Density = (typeof DENSITIES)[number];
+/** JetBrains Mono, bundled; or the system's own monospace font. */
+export const CODE_FONTS = ["jetbrains-mono", "system"] as const;
+export type CodeFont = (typeof CODE_FONTS)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
@@ -50,6 +53,7 @@ export type Settings = {
   dockIcon: DockIcon;
   reduceMotion: ReduceMotion;
   density: Density;
+  codeFont: CodeFont;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -84,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockIcon: "auto",
   reduceMotion: "system",
   density: "comfortable",
+  codeFont: "jetbrains-mono",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -120,6 +125,7 @@ export async function readSettings(file: string): Promise<Settings> {
     dockIcon = DEFAULT_SETTINGS.dockIcon,
     reduceMotion = DEFAULT_SETTINGS.reduceMotion,
     density = DEFAULT_SETTINGS.density,
+    codeFont = DEFAULT_SETTINGS.codeFont,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -144,6 +150,7 @@ export async function readSettings(file: string): Promise<Settings> {
     dockIcon: dockIconOf(dockIcon),
     reduceMotion: reduceMotionOf(reduceMotion),
     density: densityOf(density),
+    codeFont: codeFontOf(codeFont),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -215,6 +222,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
   if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
   if (key === "density") return { density: densityOf(value) };
+  if (key === "codeFont") return { codeFont: codeFontOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
@@ -232,11 +240,16 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
 }
 
 /**
- * The style main puts into every window for a density, or null for the stylesheet's own. Compact takes the tokens'
- * `--density-compact`; a coarse pointer keeps its larger spacing, so touch targets don't shrink.
+ * The style main puts into every window for Settings' Density and Code font, or null for the stylesheet's own.
+ * Each takes a token: Compact `--density-compact` (fine pointers only, so touch targets don't shrink), System
+ * `--font-mono-system`.
  */
-export function densityCss(density: Density): string | null {
-  return density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : null;
+export function lookCss(look: Pick<Settings, "density" | "codeFont">): string | null {
+  const rules = [
+    look.density === "compact" ? "@media (pointer: fine) { html:root { --density: var(--density-compact); } }" : "",
+    look.codeFont === "system" ? "html:root { --font-mono: var(--font-mono-system); }" : "",
+  ].filter(Boolean);
+  return rules.length > 0 ? rules.join("\n") : null;
 }
 
 /** The zoom factor Electron's `webContents.setZoomFactor` takes for a text size. */
@@ -304,6 +317,12 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function codeFontOf(value: unknown): CodeFont {
+  const known = CODE_FONTS.find((f) => f === value);
+  if (!known) throw new Error(`Code font must be one of ${CODE_FONTS.join(", ")}`);
   return known;
 }
 

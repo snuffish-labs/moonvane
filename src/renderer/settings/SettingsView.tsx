@@ -135,6 +135,15 @@ export const SECTIONS: Section[] = [
               { value: "large", label: "Large" },
             ],
           },
+          {
+            key: "codeFont",
+            label: "Code font",
+            note: "Used for paths, keys and tool lines.",
+            options: [
+              { value: "jetbrains-mono", label: "JetBrains Mono" },
+              { value: "system", label: "System" },
+            ],
+          },
         ],
       },
       {
@@ -411,6 +420,7 @@ const AS_IS = [
   "textSize",
   "dockIcon",
   "density",
+  "codeFont",
   "reduceMotion",
   "dockBounce",
   "openAt",
