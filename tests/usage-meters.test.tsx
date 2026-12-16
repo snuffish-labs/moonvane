@@ -3,6 +3,7 @@ import "./setup-ui-sdk.js";
 import { EMPTY_USAGE, type UsageInfo } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { LimitBanner } from "../src/renderer/usage/LimitBanner.js";
 import { UsageMeters } from "../src/renderer/usage/UsageMeters.js";
 
 afterEach(cleanup);
@@ -46,5 +47,22 @@ describe("UsageMeters", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
     expect(screen.getByText(/No plan limits reported yet/)).toBeTruthy();
     expect(screen.getByText("No turns yet.")).toBeTruthy();
+  });
+});
+
+describe("LimitBanner", () => {
+  it("says which limit paused the sessions, until when, and what still works", () => {
+    const usage = spent(1, 1, [
+      { window: "five_hour", utilization: 100, resetsAt: inHours(2 + 10 / 60), status: "rejected" },
+    ]);
+    render(<LimitBanner usages={[EMPTY_USAGE, usage]} now={NOW} />);
+    const text = screen.getByRole("status").textContent ?? "";
+    expect(text).toMatch(/^You've reached your 5-hour limit\. Sessions pause until .+ \(in 2h 10m\)\./);
+    expect(text).toContain("Reading, reviewing and answering still work.");
+  });
+
+  it("shows nothing while every window is allowed", () => {
+    const { container } = render(<LimitBanner usages={[spent(1, 1)]} now={NOW} />);
+    expect(container.textContent).toBe("");
   });
 });

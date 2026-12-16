@@ -266,7 +266,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   warning threshold in Settings and the limit banner.
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest
     window wins), opening a popover with reset times and each session's tokens and estimated spend.
-  - **U2.** The limit banner: at a refused window, sessions pause until it resets; reading, reviewing and answering
+  - ✓ **U2.** The limit banner, across the window under the title bar: at a refused window, sessions pause until it resets; reading, reviewing and answering
     still work.
   - **U3.** The warning threshold in Settings, and spend per day kept by main across launches.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.

@@ -1,6 +1,6 @@
 import { EMPTY_USAGE, type RateLimit, type UsageInfo } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { planReading, resetsIn, tokenCount } from "../src/renderer/usage/usage.js";
+import { limitReached, planReading, resetsIn, tokenCount } from "../src/renderer/usage/usage.js";
 
 const NOW = 1_800_000_000_000;
 const at = (hours: number) => NOW / 1000 + hours * 3600;
@@ -43,5 +43,25 @@ describe("tokenCount", () => {
     expect(tokenCount({ ...EMPTY_USAGE, tokens })).toBe("12.3k");
     expect(tokenCount(EMPTY_USAGE)).toBe("0");
     expect(tokenCount({ ...EMPTY_USAGE, tokens: { ...tokens, cacheRead: 2_500_000 } })).toBe("2.5M");
+  });
+});
+
+describe("limitReached", () => {
+  const refused = (window: string, resetsAt: number | null): RateLimit => ({
+    ...reading(window, 100, resetsAt),
+    status: "rejected",
+  });
+
+  it("names the refused window that resets last, since sessions pause until then", () => {
+    const a = using(refused("five_hour", at(2)), reading("seven_day", 60, at(50)));
+    const b = using(refused("seven_day_opus", at(30)));
+    expect(limitReached([a, b], NOW)).toEqual({ name: "weekly Opus limit", resetsAt: at(30) });
+    expect(limitReached([a], NOW)).toEqual({ name: "5-hour limit", resetsAt: at(2) });
+  });
+
+  it("is nothing while the plan allows, or once the refused window has reset", () => {
+    expect(limitReached([using(reading("five_hour", 99, at(1)))], NOW)).toBeNull();
+    expect(limitReached([using(refused("five_hour", at(-0.1)))], NOW)).toBeNull();
+    expect(limitReached([using(refused("overage", null))], NOW)).toEqual({ name: "usage limit", resetsAt: null });
   });
 });
