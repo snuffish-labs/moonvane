@@ -808,7 +808,7 @@ app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());
 
 /** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
-async function copyDiagnostics(): Promise<void> {
+async function writeDiagnostics(): Promise<void> {
   const versions = {
     app: app.getVersion(),
     electron: process.versions.electron,
@@ -816,9 +816,14 @@ async function copyDiagnostics(): Promise<void> {
     node: process.versions.node,
     os: `${process.platform} ${process.arch} ${release()}`,
   };
+  const mainLog = await readFile(log.path, "utf8");
+  clipboard.writeText(diagnostics(versions, sessions?.list() ?? [], app.getPath("logs"), mainLog));
+}
+
+/** Help › Copy diagnostics: a failure shows as a dialog, since the menu has nowhere else to say it. */
+async function copyDiagnostics(): Promise<void> {
   try {
-    const mainLog = await readFile(log.path, "utf8");
-    clipboard.writeText(diagnostics(versions, sessions?.list() ?? [], app.getPath("logs"), mainLog));
+    await writeDiagnostics();
   } catch (err) {
     const id = log.error("copying diagnostics", err);
     dialog.showErrorBox(
@@ -962,6 +967,14 @@ async function pushSettings(): Promise<void> {
 }
 
 function serveSettings(): void {
+  ipcMain.handle("settings:reveal-logs", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
+    shell.showItemInFolder(log.path);
+  });
+  ipcMain.handle("settings:copy-diagnostics", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");
+    return writeDiagnostics();
+  });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
     return settingsSnapshot();

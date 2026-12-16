@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pullOf, requestOf, syncPulls } from "../src/pulls.js";
+import { checksOf, pullOf, requestOf, syncPulls } from "../src/pulls.js";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
@@ -24,6 +24,10 @@ function devOps(asked: string[] = []) {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer t");
     if (url.startsWith("https://dev.azure.com/infra/")) return new Response("<html>", { status: 203 });
     if (url.includes("/_apis/projects")) return json({ value: [{ id: "p1", name: "Payments" }] });
+    if (url.includes("/policy/evaluations")) {
+      if (url.includes("%2F1&")) return new Response("", { status: 500, statusText: "Server Error" });
+      return json({ value: [{ status: "approved", configuration: { isBlocking: true, type: { id: "x" } } }] });
+    }
     if (url.includes("reviewerId=me"))
       return json({ value: [pr(1, "2026-12-14T10:00:00Z"), pr(2, "2026-12-16T09:00:00Z")] });
     return json({ value: [pr(2, "2026-12-16T09:00:00Z")] });
@@ -41,6 +45,13 @@ describe("a sync", () => {
     expect(reply.type === "synced" && reply.failures).toEqual([
       { organization: "infra", error: "Azure DevOps refused the sign-in" },
     ]);
+    expect(reply.type === "synced" && reply.pulls.map((p) => p.checks)).toEqual([
+      { build: "none", policies: { passed: 1, required: 1 } },
+      { error: "Azure DevOps answered 500 Server Error for /shop/p1/_apis/policy/evaluations" },
+    ]);
+    expect(asked).toContain(
+      "https://dev.azure.com/shop/p1/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2Fp1%2F2&api-version=7.1-preview.1",
+    );
     expect(asked).toContain(
       "https://dev.azure.com/shop/p1/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.creatorId=me&$top=1000&api-version=7.1",
     );
@@ -71,4 +82,26 @@ it("takes only a sync request from main", () => {
   const req = { type: "sync", auth: "a", me: "m", organizations: ["shop"] };
   expect(requestOf(req)).toEqual(req);
   expect(() => requestOf({ ...req, organizations: [1] })).toThrow(/isn't a sync request/);
+});
+
+describe("a pull request's checks", () => {
+  const BUILD = { id: "0609b952-1397-4640-95ec-e00a01b2c241" };
+  const build = (status: string, extra: Record<string, unknown> = {}) => ({
+    status,
+    configuration: { isBlocking: true, isEnabled: true, type: BUILD, ...extra },
+  });
+  const reviewers = (status: string) => ({ status, configuration: { isBlocking: true, type: { id: "r" } } });
+
+  it("counts the blocking policies that pass of those that apply", () => {
+    expect(checksOf([build("approved"), reviewers("rejected"), reviewers("notApplicable")])).toEqual({
+      build: "passed",
+      policies: { passed: 1, required: 2 },
+    });
+  });
+
+  it("says a build failed over running, running over passed, and none without a build policy", () => {
+    expect(checksOf([build("approved"), build("running"), build("broken")])).toMatchObject({ build: "failed" });
+    expect(checksOf([build("approved"), build("queued")])).toMatchObject({ build: "running" });
+    expect(checksOf([build("rejected", { isEnabled: false }), reviewers("approved")])).toMatchObject({ build: "none" });
+  });
 });

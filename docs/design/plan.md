@@ -273,6 +273,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       Rebinding stays in the Ideas list.
     - ✓ **S5b.** Needs you & alerts: notifications, the badge on the app icon (and the Dock bounce), and the menu-bar
       status ring, each on or off.
+    - ✓ **S5c.** Advanced: Reveal logs and Copy diagnostics, as Help's menu has them. Ports, export and import, flags
+      and Reset wait for a need.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
@@ -337,7 +339,7 @@ Post.
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
      - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
-     - **R3c.** Build and policy status on each pull request.
+     - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
 3. **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.

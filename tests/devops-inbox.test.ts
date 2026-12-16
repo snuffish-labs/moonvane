@@ -18,6 +18,7 @@ const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   target: "main",
   head: "c1",
   reviewers: [{ id: "me", name: "Sam", vote: 0, required: true }],
+  checks: { build: "none", policies: { passed: 0, required: 0 } },
   url: "https://dev.azure.com/shop/Payments/_git/web/pullrequest/1",
   ...extra,
 });
