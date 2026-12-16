@@ -3,16 +3,15 @@
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
-import type { Settings } from "../../settings.js";
+import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 
-type Row = {
-  key: keyof Settings;
-  label: string;
-  note: string;
-  options: { value: Settings[keyof Settings]; label: string }[];
-};
-type Section = { id: string; title: string; groups: { title: string; rows: Row[] }[] };
+/** `null` is "not set": Claude Code's own default. */
+type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
+/** `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. */
+type Section = { id: string; title: string; claude?: boolean; groups: { title: string; rows: Row[] }[] };
+
+const CLAUDE_FILE = "~/.claude/settings.json";
 
 const SECTIONS: Section[] = [
   {
@@ -36,14 +35,59 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: "sessions",
+    title: "Sessions",
+    claude: true,
+    groups: [
+      {
+        title: "Defaults for new sessions",
+        rows: [
+          {
+            key: "model",
+            label: "Model",
+            note: "The model a session starts with. Claude Code and the CLI share it.",
+            options: [
+              { value: null, label: "Claude Code's default" },
+              { value: "opus", label: "Opus" },
+              { value: "sonnet", label: "Sonnet" },
+              { value: "haiku", label: "Haiku" },
+            ],
+          },
+          {
+            key: "defaultMode",
+            label: "Permission mode",
+            note: "What a session may do without an approval card, unless you pick another mode when you start it.",
+            options: [
+              { value: null, label: "Claude Code's default" },
+              { value: "default", label: "Ask first" },
+              { value: "acceptEdits", label: "Accept edits" },
+              { value: "plan", label: "Plan only" },
+              { value: "auto", label: "Auto" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
+
+/** RadioGroup values are strings, so "not set" is the empty string there. */
+const NOT_SET = "";
+
+/** A row's value, or why it can't be shown. */
+function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
+  if (key === "theme") return { value: settings.theme };
+  if ("error" in settings.claude) return { error: settings.claude.error };
+  return { value: settings.claude[key] };
+}
 
 const matches = (row: Row, query: string) =>
   `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`.toLowerCase().includes(query);
 
 type Props = {
-  settings: Settings;
-  onChange: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
+  settings: SettingsSnapshot;
+  onChange: (key: SettingKey, value: string | null) => Promise<void>;
   mac: boolean;
 };
 
@@ -75,9 +119,9 @@ export function SettingsView({ settings, onChange, mac }: Props) {
         .filter((s) => s.groups.length > 0)
     : SECTIONS.filter((s) => s.id === shown);
 
-  const change = (key: keyof Settings, value: string) => {
+  const change = (key: SettingKey, value: string) => {
     setError(null);
-    onChange(key, value as Settings[typeof key]).catch((err: unknown) =>
+    onChange(key, value === NOT_SET ? null : value).catch((err: unknown) =>
       setError(err instanceof Error ? err.message : String(err)),
     );
   };
@@ -122,35 +166,16 @@ export function SettingsView({ settings, onChange, mac }: Props) {
           <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              <span className="kd-settings-saved">Saved as you change</span>
+              <span className="kd-settings-saved">
+                {s.claude ? `Saved to Claude Code's ${CLAUDE_FILE}` : "Saved as you change"}
+              </span>
             </header>
             {s.groups.map((g) => (
               <div key={g.title} className="kd-settings-group">
                 <h2 className="kd-settings-caps">{g.title}</h2>
                 <div className="kd-settings-rows">
                   {g.rows.map((r) => (
-                    <div key={r.key} className="kd-settings-row">
-                      <div className="kd-settings-text">
-                        <span className="kd-settings-label" id={`kd-row-${r.key}`}>
-                          {r.label}
-                        </span>
-                        <span className="kd-settings-note">{r.note}</span>
-                      </div>
-                      <RadioGroup
-                        className="kd-segmented"
-                        aria-labelledby={`kd-row-${r.key}`}
-                        value={settings[r.key]}
-                        onValueChange={(value) => change(r.key, String(value))}
-                      >
-                        {r.options.map((o) => (
-                          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-                          <label key={o.value} className="kd-segment">
-                            <Radio value={o.value} className="kd-sr-only" />
-                            {o.label}
-                          </label>
-                        ))}
-                      </RadioGroup>
-                    </div>
+                    <SettingRow key={r.key} row={r} current={rowValue(settings, r.key)} onPick={change} />
                   ))}
                 </div>
               </div>
@@ -158,6 +183,50 @@ export function SettingsView({ settings, onChange, mac }: Props) {
           </section>
         ))}
       </main>
+    </div>
+  );
+}
+
+function SettingRow({
+  row,
+  current,
+  onPick,
+}: {
+  row: Row;
+  current: { value: string | null } | { error: string };
+  onPick: (key: SettingKey, value: string) => void;
+}) {
+  const value = "value" in current ? current.value : null;
+  // A value set outside Klådler, which it doesn't offer (a full model id, bypassPermissions): shown, not picked.
+  const other = value !== null && !row.options.some((o) => o.value === value);
+  return (
+    <div className="kd-settings-row">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label" id={`kd-row-${row.key}`}>
+          {row.label}
+        </span>
+        <span className="kd-settings-note">{row.note}</span>
+        {other && <span className="kd-settings-note">Set to “{value}” outside Klådler. A pick here replaces it.</span>}
+        {"error" in current && (
+          <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>
+        )}
+      </div>
+      {"value" in current && (
+        <RadioGroup
+          className="kd-segmented"
+          aria-labelledby={`kd-row-${row.key}`}
+          value={other ? null : (value ?? NOT_SET)}
+          onValueChange={(v) => onPick(row.key, String(v))}
+        >
+          {row.options.map((o) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={o.value ?? NOT_SET} className="kd-segment">
+              <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
+              {o.label}
+            </label>
+          ))}
+        </RadioGroup>
+      )}
     </div>
   );
 }
