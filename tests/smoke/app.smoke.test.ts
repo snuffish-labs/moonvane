@@ -188,6 +188,54 @@ describe("the built app", () => {
     expect(await list()).toHaveLength(1);
   }, 60_000);
 
+  it("opens a link clicked inside a screen's frame in the browser, and refuses one the frame opens unasked", async () => {
+    const page = await app.firstWindow();
+    // A page of the user's own, opened in vc's Live pane: a loopback frame of its own process, like every screen.
+    const link = "https://example.com/smoke-clicked";
+    const unasked = "https://example.com/smoke-unasked";
+    const server = createServer((_req, res) => {
+      res.setHeader("content-type", "text/html");
+      res.end(`<!doctype html><a id="link" href="${link}" target="_blank" style="font-size:40px">Open the docs</a>`);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const port = (server.address() as AddressInfo).port;
+      // Nothing really opens: main's shell records what it was asked to open.
+      await app.evaluate(({ shell }) => {
+        const opened: string[] = [];
+        Object.assign(globalThis, { opened });
+        shell.openExternal = async (url: string) => {
+          opened.push(url);
+        };
+      });
+      const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+      // An earlier test left Needs you showing: show the session, then open the page in its Live pane.
+      await page.keyboard.press("ControlOrMeta+1");
+      await page.getByRole("button", { name: /Open your app live/ }).click();
+      await page.getByRole("textbox", { name: "App URL on this machine" }).fill(`http://127.0.0.1:${port}/`);
+      await page.getByRole("button", { name: "Open", exact: true }).click();
+      await expect.poll(() => page.frames().some((f) => f.url().includes("127.0.0.1")), { timeout: 15_000 }).toBe(true);
+      const frame = page.frames().find((f) => f.url().includes("127.0.0.1"));
+      if (!frame) throw new Error("The Live pane's frame didn't load");
+      const anchor = frame.locator("#link");
+      await anchor.waitFor();
+      const box = await anchor.boundingBox();
+      if (!box) throw new Error("The link has no position on the page");
+      // A real press at the link's place on the page, which main sees only through before-mouse-event.
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect.poll(opened).toEqual([link]);
+      // No press: the frame opens a tab by itself.
+      await frame.evaluate(`window.open(${JSON.stringify(unasked)})`);
+      const logs = await app.evaluate(({ app }) => app.getPath("logs"));
+      await expect
+        .poll(() => readFileSync(join(logs, "main.log"), "utf8"))
+        .toContain(`didn't open ${unasked}: no click or key press asked for it`);
+      expect(await opened()).toEqual([link]);
+    } finally {
+      server.close();
+    }
+  }, 60_000);
+
   it("gives the page the system's folder picker and the folders Claude Code worked in", async () => {
     const page = await app.firstWindow();
     // A real picker would wait for a person: answer as if they chose a folder.
