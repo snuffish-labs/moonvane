@@ -110,8 +110,13 @@ body,
 }
 .kd-sidebar-list {
   display: flex;
+  flex: 1;
   flex-direction: column;
   overflow-y: auto;
+}
+/* History sits at the sidebar's foot, under the sessions. */
+.kd-sidebar-history {
+  margin-top: var(--space-2);
 }
 /* The row is as wide as the sidebar, less its border. */
 .kd-sidebar .kd-session {

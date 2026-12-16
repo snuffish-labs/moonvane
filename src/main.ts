@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { listHistory, recentFolders } from "@kladler/core";
+import { listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg } from "@kladler/core/protocol";
 import {
   app,
@@ -94,6 +94,10 @@ const REVIEW_LINES = "review:lines";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+/** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
+const HISTORY_LIST = "history:list";
+const HISTORY_SEARCH = "history:search";
+const HISTORY_REOPEN = "history:reopen";
 /** How many recent folders the New session sheet offers. */
 const RECENT_FOLDERS = 8;
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -466,6 +470,21 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
   handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(HISTORY_LIST, () => listHistory());
+  handle(HISTORY_SEARCH, (arg) => {
+    const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+      throw new Error("A history search is a query and the session ids to look in");
+    }
+    return searchHistory(query, ids);
+  });
+  handle(HISTORY_REOPEN, async (id) => {
+    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+    // The folder comes from Claude Code's own history, not from the page.
+    const stored = (await listHistory()).find((s) => s.sessionId === id);
+    if (!stored) throw new Error("That session is no longer in Claude Code's history");
+    return sessions.reopen(projectFolder(stored.cwd, app.getPath("home")), id);
+  });
 }
 
 let sessions: Sessions | null = null;

@@ -18,6 +18,7 @@ import "./home/home.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { shortcutGroups } from "./keys.js";
 import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
@@ -26,7 +27,7 @@ import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
-import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
+import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;
@@ -114,13 +115,18 @@ function NewSession(props: {
   );
 }
 
+const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
+
+/** Sidebar entries that show a view of the window's own instead of a session. */
+const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY;
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [picked, setPicked] = useState<string | null>(null);
   // What the user picked while it is there; else the first session.
-  const there = picked === NEEDS_YOU || sessions.some((s) => s.info.id === picked);
+  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
@@ -130,7 +136,7 @@ function App({ views }: { views: SessionViews }) {
   const [shortcuts, setShortcuts] = useState(false);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice] = useState<string | null>(null);
-  const session = selected === NEEDS_YOU ? null : selected;
+  const session = ownView(selected) ? null : selected;
   const [openCard, setOpenCard] = useState<string | null>(null);
   // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest.
   const showing = selected === NEEDS_YOU ? shownCard(queue, openCard)?.card.id : undefined;
@@ -189,8 +195,9 @@ function App({ views }: { views: SessionViews }) {
       onShortcuts={() => setShortcuts(true)}
       review={session === null ? null : reviewing}
       onReview={setReviewing}
-      footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      footer={[notice ?? footerState(shown), sessionCount(sessions.length)]}
     >
+      {selected === HISTORY && <HistoryView history={bridge().history} now={now} onReopened={setPicked} />}
       {selected === NEEDS_YOU && (
         <NeedsYou
           queue={queue}
