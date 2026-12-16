@@ -2,6 +2,7 @@
 
 import { statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
+import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 
 /**
  * vc's session host module: in `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's
@@ -30,22 +31,35 @@ export function projectFolder(dir: string, base: string): string {
 }
 
 /** vc's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
-const START_FLAGS = new Set(["--fork", "--brief", "--continue", "--force"]);
-const TAKES_VALUE = new Set(["--fork", "--brief"]);
+const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
+const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode"]);
 
 /**
- * vc's arguments for restarting a session in place (plan 7b): the launch's own (`--permission-mode` and the rest),
- * without the ones that start it from somewhere, and `--resume` with the Claude Code session it last ran.
+ * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode from the New
+ * session sheet in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
+ * ran in place of the flags that start it from somewhere (plan 7b).
  */
-export function resumeArgs(extra: readonly string[], sessionId: string): string[] {
+export function sessionArgs(
+  extra: readonly string[],
+  { resume, mode }: { resume: string | null; mode: PermissionMode | null },
+): string[] {
+  const drop = new Set([...(resume ? START_FLAGS : []), ...(mode ? ["--permission-mode"] : [])]);
   const out: string[] = [];
   for (let i = 0; i < extra.length; i++) {
     const arg = extra[i] ?? "";
     const flag = arg.split("=")[0] ?? arg;
-    if (!START_FLAGS.has(flag)) out.push(arg);
+    if (!drop.has(flag)) out.push(arg);
     else if (TAKES_VALUE.has(flag) && !arg.includes("=")) i++;
   }
-  return [...out, "--resume", sessionId];
+  return [...out, ...(resume ? ["--resume", resume] : []), ...(mode ? ["--permission-mode", mode] : [])];
+}
+
+/** A permission mode from the page, checked where it enters main; null asks for the user's own default. */
+export function modeOf(mode: unknown): PermissionMode | null {
+  if (mode === null || mode === undefined) return null;
+  const known = PERMISSION_MODES.find((m) => m === mode);
+  if (!known) throw new Error(`A session's mode must be one of ${PERMISSION_MODES.join(", ")}`);
+  return known;
 }
 
 /** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */

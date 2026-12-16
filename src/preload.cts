@@ -15,7 +15,7 @@ const bridge: KladlerBridge = {
     void ipcRenderer.invoke("sessions:list").then(fn);
     return () => ipcRenderer.off("sessions:changed", listener);
   },
-  start: (cwd) => ipcRenderer.invoke("session:start", cwd),
+  start: (cwd, mode) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null }),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   pickFolder: () => ipcRenderer.invoke("folders:pick"),

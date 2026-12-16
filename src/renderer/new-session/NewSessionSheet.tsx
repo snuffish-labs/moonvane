@@ -1,4 +1,4 @@
-import type { RecentFolder } from "@kladler/core/protocol";
+import type { PermissionMode, RecentFolder } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useState } from "react";
@@ -9,14 +9,27 @@ import "./new-session.css";
 /** Projects that get a number key (1–4) in the sheet. */
 const KEYED = 4;
 
+/** The modes the sheet offers, with what each changes about approval cards; "user" is the user's own default. */
+const MODES: { value: PermissionMode | "user"; label: string; note: string }[] = [
+  { value: "user", label: "Your default", note: "The mode from your Claude Code settings." },
+  { value: "default", label: "Ask first", note: "Every tool that changes something asks with an approval card." },
+  {
+    value: "acceptEdits",
+    label: "Accept edits",
+    note: "File edits run without an approval card. Other tools still ask.",
+  },
+  { value: "plan", label: "Plan only", note: "Claude plans and does not change files." },
+  { value: "auto", label: "Auto", note: "A classifier approves most tools without a card. Only risky ones still ask." },
+];
+
 export type NewSessionProps = {
   open: boolean;
   /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
   recent: RecentFolder[];
   /** The system's folder picker (`kladler.pickFolder()`); null when the user cancels. */
   pickFolder: () => Promise<string | null>;
-  /** Starts the session; a rejection is shown in the sheet, which stays open. */
-  onStart: (cwd: string, firstMessage: string) => Promise<void>;
+  /** Starts the session, in `mode` or (null) the user's default; a rejection is shown in the sheet, which stays open. */
+  onStart: (cwd: string, firstMessage: string, mode: PermissionMode | null) => Promise<void>;
   onClose: () => void;
 };
 
@@ -27,6 +40,7 @@ export type NewSessionProps = {
 export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: NewSessionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [mode, setMode] = useState<(typeof MODES)[number]>(MODES[0] as (typeof MODES)[number]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // A folder from the picker that isn't among the recent ones is listed first.
@@ -43,7 +57,7 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
     setStarting(true);
     setError(null);
     try {
-      await onStart(cwd, message.trim());
+      await onStart(cwd, message.trim(), mode.value === "user" ? null : mode.value);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -108,6 +122,26 @@ export function NewSessionSheet({ open, recent, pickFolder, onStart, onClose }: 
               onChange={(e) => setMessage(e.target.value)}
             />
           </label>
+          <div className="kd-sheet-field">
+            <span className="kd-sheet-label" id="kd-sheet-mode">
+              Mode
+            </span>
+            <RadioGroup
+              className="kd-segmented"
+              aria-labelledby="kd-sheet-mode"
+              value={mode.value}
+              onValueChange={(value) => setMode(MODES.find((m) => m.value === value) ?? mode)}
+            >
+              {MODES.map((m) => (
+                // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+                <label key={m.value} className="kd-segment">
+                  <Radio value={m.value} className="kd-project-radio" />
+                  {m.label}
+                </label>
+              ))}
+            </RadioGroup>
+            <p className="kd-sheet-note">{mode.note}</p>
+          </div>
           {error && (
             <p className="kd-sheet-note kd-sheet-error" role="alert">
               {error}

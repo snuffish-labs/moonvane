@@ -128,3 +128,31 @@
   justify-content: flex-end;
   padding: 0 var(--space-3) var(--space-3);
 }
+
+/* The mode picker: DESIGN.md's segmented control inside a dialog. */
+.kd-segmented {
+  display: flex;
+  align-self: flex-start;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  overflow: hidden;
+}
+.kd-segment {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-segment + .kd-segment {
+  border-left: var(--rule) solid var(--line-control);
+}
+.kd-segment:has([data-checked]) {
+  background: var(--surface-high);
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-segment:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}

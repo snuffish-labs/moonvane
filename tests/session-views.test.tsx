@@ -5,6 +5,7 @@ import type { SessionInfo } from "../src/sessions.js";
 // vc's Session dials a process over a port and its view is a whole React app; the fake records what the store does
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
+const sent = vi.hoisted(() => [] as unknown[]);
 const mounts = vi.hoisted(() => ({ live: [] as string[], log: [] as string[], visible: new Map<string, boolean>() }));
 
 vi.mock("visual-companion/session-view", () => ({
@@ -15,6 +16,7 @@ vi.mock("visual-companion/session-view", () => ({
       id,
       open: () => calls.open++,
       close: () => calls.close++,
+      send: (m: unknown) => sent.push({ id, ...(m as object) }),
       subscribe: () => () => undefined,
       getSnapshot: () => ({
         state: {
@@ -49,6 +51,7 @@ const info = (id: string, state: SessionInfo["state"]): SessionInfo => ({ id, cw
 
 beforeEach(() => {
   made.clear();
+  sent.length = 0;
   mounts.live = [];
   mounts.log = [];
   mounts.visible.clear();
@@ -97,5 +100,13 @@ describe("SessionViews", () => {
     views.sync([info("1", "starting")]);
     views.sync([info("1", "running")]);
     expect(made.get("1")?.open).toBe(2);
+  });
+
+  it("sends a message to a running session, and refuses one that isn't running", () => {
+    const views = new SessionViews();
+    views.sync([info("1", "running"), info("2", "stopped")]);
+    views.send("1", "Looks good");
+    expect(sent).toEqual([{ id: "1", type: "send", text: "Looks good" }]);
+    expect(() => views.send("2", "Hello")).toThrow("isn't running");
   });
 });

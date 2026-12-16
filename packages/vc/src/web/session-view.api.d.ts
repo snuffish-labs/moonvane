@@ -21,6 +21,8 @@ export declare interface SessionState {
 export declare interface Session {
   open(): void;
   close(): void;
+  /** `send` posts a user message, as if typed in the session's chat. */
+  send(m: { type: "send"; text: string }): void;
   subscribe(fn: () => void): () => void;
   /** A new object on every change. */
   getSnapshot(): { state: SessionState };

@@ -117,7 +117,11 @@ describe("the built app", () => {
     expect(await list()).toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
     const other = join(home, "other");
     mkdirSync(other);
-    expect(await page.evaluate(`kladler.start(${JSON.stringify(other)})`)).toBe("2");
+    // The mode is checked where it enters main: the sheet never offers bypassPermissions.
+    await expect(page.evaluate(`kladler.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
+      /must be one of/,
+    );
+    expect(await page.evaluate(`kladler.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
     const processes = () =>
       app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "vc session").length);
     expect(await processes()).toBe(2);
