@@ -446,7 +446,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 - ✓ D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
   `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
   the style guide.
-- D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
+- ✓ D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
   and the PR template asks for the page touched.
 - D4. Reference out of `architecture.md`: `docs/reference/` for settings, profile files and IPC channels, leaving
   `architecture.md` to explain the processes.
