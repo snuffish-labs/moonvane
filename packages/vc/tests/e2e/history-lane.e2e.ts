@@ -72,9 +72,10 @@ describe.skipIf(!canRun)("end to end: the History dialog", () => {
     await expect.poll(() => dialog.locator(".history-preview-title").textContent()).toBe("This one");
     // Left goes to the group header, a second Left folds it.
     await page.keyboard.press("ArrowLeft");
-    await expect.poll(() => focused(app!)).toBe("Today");
+    // Both sessions are seconds old, but a run that crosses midnight groups them under This week, not Today.
+    await expect.poll(() => focused(app!)).toMatch(/^(Today|This week)$/);
     await page.keyboard.press("ArrowLeft");
-    await expect.poll(() => tree.getByRole("treeitem", { name: /Today/ }).first().getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => tree.getByRole("treeitem", { name: /Today|This week/ }).first().getAttribute("aria-expanded")).toBe("false");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(app!)).toBe(B);
