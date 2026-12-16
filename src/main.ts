@@ -44,7 +44,16 @@ import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, PastSession, SettingsSnapshot } from "./ipc.js";
+import type {
+  DevOpsState,
+  DevOpsSyncNote,
+  Inbox,
+  InboxPull,
+  PastDecision,
+  PastScreen,
+  PastSession,
+  SettingsSnapshot,
+} from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -134,6 +143,8 @@ const FOLDERS_RECENT = "folders:recent";
 const CLAUDE_MODE = "claude:default-mode";
 /** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
+const HISTORY_SCREENS = "history:screens";
+const HISTORY_DECISIONS = "history:decisions";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
@@ -671,13 +682,20 @@ function serveReview(appUrl: string): void {
 
 /** A session id the page sent, checked where it enters. */
 /** A past session the page named, from Claude Code's own history: its folder never comes from the page. */
+/** vc's module for History, from vc's build beside the host it forks. */
+const vcHistoryModule = (): Promise<typeof import("visual-companion/history")> =>
+  import(pathToFileURL(vcHistory(vcFolder())).href);
+
+/** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
+const foldersOf = (past: readonly StoredSession[]) => past.map((s) => s.cwd).filter((cwd) => existsSync(cwd));
+const pastFolders = async () => foldersOf(await listHistory());
+
 /** History's list: Claude Code's past sessions, each with how many screens vc showed and decisions it recorded. */
 async function pastSessions(): Promise<PastSession[]> {
-  const vc: typeof import("visual-companion/history") = await import(pathToFileURL(vcHistory(vcFolder())).href);
+  const vc = await vcHistoryModule();
   const screens = vc.screensBySession();
   const past = await listHistory();
-  // Only folders that still exist: git can't find the repository of a deleted one.
-  const decisions = await vc.decisionsBySession(past.map((s) => s.cwd).filter((cwd) => existsSync(cwd)));
+  const decisions = await vc.decisionsBySession(foldersOf(past));
   return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
 }
 
@@ -798,6 +816,16 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
   handle(HISTORY_LIST, () => pastSessions());
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
+    const vc = await vcHistoryModule();
+    const records = await vc.pastDecisions(await pastFolders());
+    return records.map(({ session, ...d }) => ({ sessionId: session, ...d }));
+  });
+  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => {
+    const vc = await vcHistoryModule();
+    // The page gets no paths: a screen row only reopens its session.
+    return vc.pastScreens().map((s) => ({ sessionId: s.session, file: s.file, at: s.at }));
+  });
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {

@@ -59,10 +59,26 @@ export type ReviewBridge = {
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
 export type PastSession = StoredSession & { screens: number; decisions: number };
 
+/** A screen vc showed in a past session: its file name and when it was first shown (ms). */
+export type PastScreen = { sessionId: string; file: string; at: number };
+
+/** A decision record a past session wrote: its number, topic, date (YYYY-MM-DD) and status. */
+export type PastDecision = {
+  sessionId: string;
+  id: string;
+  topic: string;
+  date: string;
+  status: "active" | "superseded" | "revoked";
+};
+
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
   list(): Promise<PastSession[]>;
+  /** Every screen vc showed in a past session, newest first. */
+  screens(): Promise<PastScreen[]>;
+  /** Every decision record a past session wrote in its repository, newest first. */
+  decisions(): Promise<PastDecision[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;
   /** The past sessions archived in History, by id; History hides them until restored. */

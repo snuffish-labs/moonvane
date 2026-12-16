@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Contract } from "../../src/server/decisions/contract.js";
 import { buildRecord, writeRecordFiles } from "../../src/server/decisions/decision-record.js";
-import { decisionsBySession, screensBySession } from "../../src/server/history.js";
+import { decisionsBySession, pastDecisions, pastScreens, screensBySession } from "../../src/server/history.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "./helpers.js";
 
@@ -31,6 +31,21 @@ describe("History's screen counts", () => {
     showed(blog, "run2", X, 1);
     showed(blog, "run3", Y, 1);
     expect(screensBySession({ AGENT_ARTIFACTS_DIR: base })).toEqual({ [X]: 3, [Y]: 1 });
+  });
+
+  it("lists every screen once per session, newest first, with its file and when it was first shown", () => {
+    const base = tempDir();
+    const shop = join(base, "shop");
+    mkdirSync(shop);
+    showed(shop, "run1", X, 2);
+    // The same screen shown again later, in another run of the session, stays one row from its first showing.
+    const again = new SessionFiles(shop, "run2");
+    const first = pastScreens({ AGENT_ARTIFACTS_DIR: base }).find((s) => s.file === "s0.html");
+    appendFileSync(join(again.dir, "screens.jsonl"), `${JSON.stringify({ t: "shown", id: "x", file: "s0.html", path: first?.path, session: X, at: 9 })}\n`);
+    expect(pastScreens({ AGENT_ARTIFACTS_DIR: base }).map((s) => [s.session, s.file, s.at])).toEqual([
+      [X, "s1.html", 1],
+      [X, "s0.html", 0],
+    ]);
   });
 
   it("reads only VC_ARTIFACT_DIR when it is set, and nothing when the folder is missing", () => {
@@ -74,5 +89,10 @@ describe("History's decision counts", () => {
     mkdirSync(sub);
     expect(await decisionsBySession([shop, sub, blog, shop])).toEqual({ [X]: 2, [Y]: 1 });
     expect(await decisionsBySession([tempDir()])).toEqual({});
+    expect((await pastDecisions([shop, blog])).map((d) => [d.id, d.topic, d.session, d.status])).toEqual([
+      ["0002", "Cart", X, "active"],
+      ["0001", "Checkout", X, "active"],
+      ["0001", "Post", Y, "active"],
+    ]);
   });
 });

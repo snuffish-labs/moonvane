@@ -179,6 +179,8 @@ describe("the built app", () => {
     const page = await app.firstWindow();
     // This profile's Claude Code has no history yet; a missing vc build would reject here.
     expect(await page.evaluate("kladler.history.list()")).toEqual([]);
+    expect(await page.evaluate("kladler.history.screens()")).toEqual([]);
+    expect(await page.evaluate("kladler.history.decisions()")).toEqual([]);
   });
 
   it("previews only a past session's id, refusing a path", async () => {
