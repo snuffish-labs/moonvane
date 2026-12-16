@@ -121,14 +121,15 @@ function App({ views }: { views: SessionViews }) {
   const selected = there ? picked : (sessions[0]?.info.id ?? null);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
-  // The chat's last ask for a session's Review tab on This turn, counted so a second ask switches scope again.
-  const [turnAsked, setTurnAsked] = useState<{ session: string; n: number } | null>(null);
+  // The session whose chat asked for its Review tab on This turn, until that view has switched.
+  const [askTurn, setAskTurn] = useState<string | null>(null);
+  const turnShown = useCallback(() => setAskTurn(null), []);
   useEffect(
     () =>
       views.onReview((id) => {
         setPicked(id);
         setReviewing(true);
-        setTurnAsked((t) => ({ session: id, n: (t?.n ?? 0) + 1 }));
+        setAskTurn(id);
       }),
     [views],
   );
@@ -219,7 +220,9 @@ function App({ views }: { views: SessionViews }) {
             reviewed={reviewed}
             send={(text) => views.send(session, text)}
             lines={reviewLines}
-            turnAsked={turnAsked?.session === session ? turnAsked.n : 0}
+            askTurn={askTurn === session}
+            onTurnShown={turnShown}
+            approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
           />
         </div>
       )}

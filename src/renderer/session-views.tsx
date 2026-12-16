@@ -10,6 +10,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Several reconnects in a row failed: its process is likely gone. */
   unreachable: boolean;
   since: number;
+  /** The tool of the session's first approval card waiting for an answer, or null. */
+  approval: string | null;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -17,7 +19,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.ring === b.ring &&
   a.status === b.status &&
   a.connected === b.connected &&
-  a.unreachable === b.unreachable;
+  a.unreachable === b.unreachable &&
+  a.approval === b.approval;
 
 interface View {
   session: Session;
@@ -131,7 +134,7 @@ export class SessionViews {
     const session = createSession(info.id);
     const view: View = {
       session,
-      snap: { info, connected: false, unreachable: false, since: Date.now(), ring: "idle", status: "" },
+      snap: { info, connected: false, unreachable: false, since: Date.now(), ring: "idle", status: "", approval: null },
       unsubscribe: () => undefined,
     };
     this.views.set(info.id, view);
@@ -149,7 +152,16 @@ export class SessionViews {
     const state = view.session.getSnapshot().state;
     const { ring, status } = rowStatus(info.state, state);
     const since = status === view.snap.status ? view.snap.since : Date.now();
-    return { info, connected: state.connected, unreachable: state.unreachable, ring, status, since };
+    const approval = state.cards.find((c) => c.kind === "approval");
+    return {
+      info,
+      connected: state.connected,
+      unreachable: state.unreachable,
+      ring,
+      status,
+      since,
+      approval: approval?.kind === "approval" ? approval.tool : null,
+    };
   }
 
   private emit(): void {
