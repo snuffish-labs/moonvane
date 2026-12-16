@@ -179,6 +179,15 @@
   margin: 0;
   accent-color: var(--primary);
 }
+/* Needs you numbers each option; the key sits at the end of the label's row. */
+.kd-option:has(> .kd-kbd) {
+  grid-template-columns: auto 1fr auto;
+}
+.kd-option > .kd-kbd {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+}
 .kd-option-label {
   font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
 }

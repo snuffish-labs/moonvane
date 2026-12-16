@@ -23,11 +23,20 @@ export function windowKey(e: KeyboardEvent, mac: boolean): string | null {
   return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
 }
 
+/** Inputs that take no text: a key pressed on one is still a shortcut. */
+const PICKS = /^(radio|checkbox|button|submit|reset)$/;
+
+/** Whether a key went into a text field, where single keys are text, not shortcuts. */
+export function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement) return !PICKS.test(target.type);
+  return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
 /** `?` with no ⌘, Ctrl or Alt, and not typed into a text field: single keys never act while typing. */
 export function opensShortcuts(e: KeyboardEvent): boolean {
   if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
-  const t = e.target;
-  return !(t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+  return !typing(e.target);
 }
 
 /** The chip for a ⌘ (Ctrl) key: ⌘N and ⇧⌘R on a Mac, CtrlN and Ctrl⇧R elsewhere. */

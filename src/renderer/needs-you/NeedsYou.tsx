@@ -1,10 +1,11 @@
 import type { Card, CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
+import { typing } from "../keys.js";
 
 /** A card's one line when it is folded: what it asks. */
 export function summaryOf(card: Card): string {
@@ -41,9 +42,10 @@ export function nextCard(
   inView: boolean,
 ): Waiting | undefined {
   const fitting = filtered(waiting, filter);
-  const walk = fitting.length > 0 ? fitting : waiting;
-  const showing = inView ? shownCard(walk, open) : undefined;
-  return walk[(showing ? walk.indexOf(showing) + 1 : 0) % walk.length];
+  // A filter that shows nothing shows no card either: ⌘J opens the oldest.
+  if (fitting.length === 0) return waiting[0];
+  const showing = inView ? shownCard(fitting, open) : undefined;
+  return fitting[(showing ? fitting.indexOf(showing) + 1 : 0) % fitting.length];
 }
 
 /** The card Needs you shows open: the picked one while it waits, else the oldest. */
@@ -73,10 +75,6 @@ interface NeedsYouProps {
   onFilter: (filter: Filter) => void;
 }
 
-/** A key typed into a field is text, not a shortcut. */
-const typing = (e: KeyboardEvent) =>
-  e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
 function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, wrap: boolean): Waiting | undefined {
   if (from === undefined) return undefined;
@@ -87,12 +85,14 @@ function step(list: readonly Waiting[], from: Waiting | undefined, by: 1 | -1, w
 
 /**
  * Needs you (plan steps 4b, N1, N2): every session's open cards, oldest first, one open at a time and the rest folded
- * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping.
- * An answer waits in the window's outbox, folded with Undo (U), before it is sent; each step is announced.
+ * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping,
+ * and / focuses the chips; an open question takes 1–9, ⇧R and ⌘↵. An answer waits in main's outbox, folded with Undo
+ * (U), before it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const { queue, sending, said, open, onOpen, answer, undo, sessionName, covered = false, filter, onFilter } = props;
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
+  const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
   const newest = sending.at(-1)?.card.id;
   // Skip's card: the next one, wrapping to the first.
@@ -109,6 +109,7 @@ export function NeedsYou(props: NeedsYouProps) {
       j: () => go(step(shown, current, 1, false)),
       k: () => go(step(shown, current, -1, false)),
       s: () => go(after),
+      "/": () => section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
       // U undoes the newest answer still in the outbox.
       u: () => {
         if (newest !== undefined) undo(newest);
@@ -117,7 +118,7 @@ export function NeedsYou(props: NeedsYouProps) {
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
       // A held key would undo one answer after another, or run through the cards.
-      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       e.preventDefault();
       act();
     };
@@ -125,7 +126,7 @@ export function NeedsYou(props: NeedsYouProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered]);
   return (
-    <section className="kd-needs" aria-labelledby="kd-needs-title">
+    <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <h1 id="kd-needs-title" className="kd-needs-title">
         Needs you
       </h1>
@@ -166,7 +167,7 @@ export function NeedsYou(props: NeedsYouProps) {
         item === current ? (
           <div key={item.card.id} className="kd-needs-open">
             <span className="kd-needs-session">{sessionName(item.sessionId)}</span>
-            <CardView card={item.card} answer={(_, a) => answer(item, a)} />
+            <CardView card={item.card} keys={!covered} answer={(_, a) => answer(item, a)} />
             {shown.length > 1 && (
               <div className="kd-needs-actions">
                 <Button variant="secondary" kbd="S" onClick={skip}>
