@@ -166,7 +166,7 @@ describe("the Rename sheet", () => {
   it("starts from the session's name and closes once main has the new one", async () => {
     const rename = vi.fn(async () => undefined);
     const onClose = vi.fn();
-    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    render(<RenameSheet name="shop" unnamed="Fix sheet height" rename={rename} onClose={onClose} />);
     const box = screen.getByRole("textbox", { name: "Name" });
     expect(box).toHaveProperty("value", "shop");
     fireEvent.change(box, { target: { value: "Fix the login" } });
@@ -175,12 +175,19 @@ describe("the Rename sheet", () => {
     expect(rename).toHaveBeenCalledWith("Fix the login");
   });
 
+  it("starts empty for a session not renamed yet, offering the name it has without one", () => {
+    render(<RenameSheet name="" unnamed="Fix sheet height" rename={vi.fn()} onClose={vi.fn()} />);
+    const box = screen.getByRole("textbox", { name: "Name" });
+    expect([box.getAttribute("value"), box.getAttribute("placeholder")]).toEqual(["", "Fix sheet height"]);
+    expect(screen.getByText("Leave it empty to call it Fix sheet height again.")).toBeTruthy();
+  });
+
   it("stays open and says why when main can't rename it", async () => {
     const onClose = vi.fn();
     const rename = async () => {
       throw new Error("No session 3");
     };
-    render(<RenameSheet name="shop" folder="shop" rename={rename} onClose={onClose} />);
+    render(<RenameSheet name="shop" unnamed="shop" rename={rename} onClose={onClose} />);
     fireEvent.submit(screen.getByRole("textbox", { name: "Name" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't rename the session: No session 3");
     expect(onClose).not.toHaveBeenCalled();

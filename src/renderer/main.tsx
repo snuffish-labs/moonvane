@@ -68,6 +68,18 @@ function switchTheme(notice: (message: string) => void): void {
     .catch((err: unknown) => notice(`Couldn't switch light or dark: ${errorText(err)}`));
 }
 
+/** A folder dropped on the sidebar's "No sessions yet": a session starts there, and shows once it runs. */
+function startDropped(folder: File, started: (id: string) => void, notice: (message: string) => void): void {
+  const path = bridge().pathOf(folder);
+  if (!path) {
+    notice("That isn't a folder on this computer.");
+    return;
+  }
+  bridge()
+    .start(path)
+    .then(started, (err: unknown) => notice(`Couldn't start a session in ${path}: ${errorText(err)}`));
+}
+
 /** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
 function connection(shown: SessionSnapshot | undefined): string | null {
   if (!shown || shown.connected) return null;
@@ -219,8 +231,8 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   if (!session) return null;
   return (
     <RenameSheet
-      name={nameOf(session)}
-      folder={folderName(session.cwd)}
+      name={session.title ?? ""}
+      unnamed={session.task ?? folderName(session.cwd)}
       rename={(title) => bridge().rename(session.id, title)}
       onClose={onClose}
     />
@@ -367,6 +379,7 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
+      onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
       review={session === null ? null : reviewing}

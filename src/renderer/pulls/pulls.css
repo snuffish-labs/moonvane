@@ -356,3 +356,25 @@
 .kd-pull-foot {
   justify-content: flex-end;
 }
+/* Board V-PRs: the policies as a checklist, a mark before each. */
+.kd-pulls-policies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pulls-policies > li > span[aria-hidden] {
+  display: inline-block;
+  width: var(--space-4);
+  color: var(--fg-2);
+}
+.kd-pulls-policies > li[data-state="passed"] > span[aria-hidden] {
+  color: var(--success);
+}
+.kd-pulls-policies > li[data-state="failed"] > span[aria-hidden] {
+  color: var(--warning);
+}
