@@ -14,7 +14,7 @@ const KEYED = 4;
  * Claude Code's modes, as board C-new offers them. Each says what it changes about approval cards on hover. With none
  * picked, the session starts in the mode from the user's Claude Code settings.
  */
-const MODES: { value: PermissionMode; label: string; note: string }[] = [
+export const MODES: { value: PermissionMode; label: string; note: string }[] = [
   { value: "default", label: "Default", note: "Every tool that changes something asks with an approval card." },
   {
     value: "acceptEdits",
@@ -26,7 +26,7 @@ const MODES: { value: PermissionMode; label: string; note: string }[] = [
 ];
 
 /** The models a session can start with, as Claude Code's aliases; null keeps the one from the user's settings. */
-const MODELS: { value: string | null; label: string }[] = [
+export const MODELS: { value: string | null; label: string }[] = [
   { value: null, label: "Default model" },
   { value: "opus", label: "Opus" },
   { value: "sonnet", label: "Sonnet" },

@@ -1,7 +1,9 @@
-import type { RecentFolder } from "@kladler/core/protocol";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { modKey } from "../keys.js";
+import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 
 export type HomeProps = {
@@ -14,9 +16,22 @@ export type HomeProps = {
   covered: boolean;
   /** The system's folder picker; null when the user cancels. */
   pickFolder: () => Promise<string | null>;
-  /** Starts a session in `cwd` with the first message; a rejection is shown under the box. */
-  onStart: (cwd: string, message: string) => Promise<void>;
+  /**
+   * Starts a session in `cwd` with the first message, in `mode` and on `model` or (null) the user's own; a rejection
+   * is shown under the box.
+   */
+  onStart: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
+  /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
+  onResume: () => void;
+  /** Where a dropped folder is on disk (`kladler.pathOf`); empty for one that isn't on this computer. */
+  pathOf: (folder: File) => string;
 };
+
+/**
+ * The composer's modes. "Default mode" is the user's Claude Code settings' mode, so Claude Code's own "default" (ask
+ * for every change) is left to the ⌘N sheet, where two "Default" entries can't sit side by side.
+ */
+const HOME_MODES = MODES.filter((m) => m.value !== "default");
 
 const FolderIcon = () => (
   <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-home-folder-icon">
@@ -28,9 +43,11 @@ const FolderIcon = () => (
  * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
  * with the folders from the Claude Code history below. The window shows it whenever no session is open.
  */
-export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomeProps) {
+export function Home({ mac, recent, now, covered, pickFolder, onStart, onResume, pathOf }: HomeProps) {
   const mod = mac ? "⌘" : "Ctrl";
   const [folder, setFolder] = useState<string | null>(null);
+  const [mode, setMode] = useState<PermissionMode | null>(null);
+  const [model, setModel] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -47,7 +64,7 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
     setStarting(true);
     setError(null);
     try {
-      await onStart(folder, message.trim());
+      await onStart(folder, message.trim(), mode, model);
     } catch (err) {
       fail(err);
     } finally {
@@ -57,9 +74,10 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const modKey = mac ? e.metaKey : e.ctrlKey;
-      if (covered || !modKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "o") return;
+      if (covered || !modKey || e.altKey || e.key.toLowerCase() !== "o") return;
       e.preventDefault();
-      void choose();
+      if (e.shiftKey) onResume();
+      else void choose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -70,8 +88,19 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
     void start();
   };
 
+  // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
+  // is left to the box.
+  const drop = (e: DragEvent) => {
+    const dropped = e.dataTransfer.files[0];
+    if (!dropped) return;
+    e.preventDefault();
+    const path = pathOf(dropped);
+    if (path) setFolder(path);
+    else setError("That isn't a folder on this computer.");
+  };
+
   return (
-    <div className="kd-home">
+    <section className="kd-home" aria-label="Home" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <div className="kd-home-column">
         <div className="kd-home-head">
           <Spark size={56} label="Klådler" />
@@ -85,7 +114,7 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
             ref={box}
             className="kd-home-message"
             aria-label="What should Claude work on?"
-            placeholder="Describe a task…"
+            placeholder="Describe a task, or paste an issue link…"
             rows={3}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
@@ -96,6 +125,32 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
               <FolderIcon />
               {folder ? folderName(folder) : "Choose folder…"}
             </Button>
+            <select
+              className="kd-home-pick"
+              aria-label="Mode"
+              title="Default mode starts in your Claude Code settings' mode."
+              value={mode ?? ""}
+              onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
+            >
+              <option value="">Default mode</option>
+              {HOME_MODES.map((m) => (
+                <option key={m.value} value={m.value} title={m.note}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="kd-home-pick"
+              aria-label="Model"
+              value={model ?? ""}
+              onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+            >
+              {MODELS.map((m) => (
+                <option key={m.label} value={m.value ?? ""}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
             <span className="kd-home-gap" />
             <Button variant="primary" kbd={`${mod}↵`} disabled={!ready} onClick={() => void start()}>
               Start
@@ -109,9 +164,14 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
         )}
         {recent.length > 0 && (
           <section className="kd-home-folders" aria-labelledby="kd-home-folders">
-            <h2 id="kd-home-folders" className="kd-home-caps">
-              Folders from your Claude Code history
-            </h2>
+            <div className="kd-home-folders-head">
+              <h2 id="kd-home-folders" className="kd-home-caps">
+                Folders from your Claude Code history
+              </h2>
+              <Button variant="quiet" kbd={modKey(mac, "O", true)} onClick={onResume}>
+                Resume a CLI session…
+              </Button>
+            </div>
             {recent.map((f) => (
               <button
                 key={f.path}
@@ -128,11 +188,13 @@ export function Home({ mac, recent, now, covered, pickFolder, onStart }: HomePro
                 <span className="kd-home-folder-path">{shortPath(f.path)}</span>
                 <span className="kd-home-gap" />
                 <span className="kd-home-folder-path">{ageOf(Math.max(0, now - f.lastUsed))}</span>
+                <span className="kd-home-folder-start">Start here</span>
               </button>
             ))}
           </section>
         )}
+        <p className="kd-home-also">Also: drop a folder here to start in it</p>
       </div>
-    </div>
+    </section>
   );
 }
