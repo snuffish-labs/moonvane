@@ -20,6 +20,7 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
+import type { PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
@@ -77,6 +78,11 @@ export type HandoffBridge = {
   write(sessionId: string): Promise<WrittenHandoff>;
   /** Saves the sheet's edits over the outline of a handoff `write` made; its checks stay Klådler's. */
   save(file: string, outline: HandoffOutline): Promise<WrittenHandoff>;
+  /**
+   * Start (HO1d): a fresh session in the folder of the session that wrote the handoff `file`, in `mode` and on `model`
+   * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
+   */
+  start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
 };
 
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
@@ -222,6 +228,17 @@ export type FeedbackBridge = {
   ask(): void;
 };
 
+/** Plans run as phases (plan M4, HO2b). */
+export type PlanBridge = {
+  /**
+   * Run as phases: starts a session in `cwd` on the plan's first phase not done (`docs/plan.md`, else `plan.md`, else
+   * a file the user picks). Resolves with the session and the first message to send it; null when the user cancels.
+   */
+  run(cwd: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string } | null>;
+  /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
+  watch(id: string, fn: (view: PlanView | null) => void): () => void;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -269,6 +286,7 @@ export type KladlerBridge = {
   history: HistoryBridge;
   review: ReviewBridge;
   handoff: HandoffBridge;
+  plan: PlanBridge;
   /** The usage popover's spend per day, for the last week, newest first; only days with spend. */
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */

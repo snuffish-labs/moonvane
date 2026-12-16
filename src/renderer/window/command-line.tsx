@@ -2,6 +2,7 @@
 // the status bar, with the palette's commands and the sessions as completions.
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ranked } from "../fuzzy.js";
 import { typing } from "../keys.js";
 
 /** A command the line runs: `name`, or `session <name>` for the one that takes a session. */
@@ -21,19 +22,20 @@ export interface Completion {
 }
 
 /**
- * The rows for what is typed: the commands that start with it, or, once `session ` is typed, the sessions whose name
- * holds the rest (any case).
+ * The rows for what is typed, matched fuzzily (decision 0018): the commands whose name it matches, or, once
+ * `session ` is typed, the sessions whose name the rest matches. Best first.
  */
 export function complete(commands: readonly LineCommand[], sessions: readonly string[], text: string): Completion[] {
   const [word = "", ...rest] = text.trimStart().split(" ");
   if (rest.length > 0) {
     if (word !== "session") return [];
-    const part = rest.join(" ").trim().toLowerCase();
-    return sessions.filter((s) => s.toLowerCase().includes(part)).map((s) => ({ fill: `session ${s}`, detail: "" }));
+    return ranked(sessions, rest.join(" "), (s) => s).map((s) => ({ fill: `session ${s}`, detail: "" }));
   }
-  return commands
-    .filter((c) => c.name.startsWith(word.toLowerCase()))
-    .map((c) => ({ fill: c.name, detail: c.detail, ...(c.keys ? { keys: c.keys } : {}) }));
+  return ranked(commands, word, (c) => c.name).map((c) => ({
+    fill: c.name,
+    detail: c.detail,
+    ...(c.keys ? { keys: c.keys } : {}),
+  }));
 }
 
 /** Runs the line: the command it names, else the picked row's. Returns why nothing ran, if nothing did. */

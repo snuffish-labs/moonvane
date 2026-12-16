@@ -42,6 +42,7 @@ const parts = {
   markdown: "# Feedback\n\n1. Pin at 10, 20: here",
   context: "Sessions:\n  none",
   png: Buffer.from("png bytes"),
+  more: [],
 };
 const R = "/repos/snuffish/kladler";
 const issue = { number: 12, html_url: "https://github.com/snuffish/kladler/issues/12" };
@@ -81,6 +82,35 @@ describe("fileIssue", () => {
         "Sessions:\n  none",
         "```",
         "</details>",
+      ].join("\n"),
+    );
+  });
+
+  it("stores each other screenshot beside the first and shows them all in the issue", async () => {
+    const dir = `${R}/contents/feedback/2026-12-16-14-26-01`;
+    const { api, seen } = await fakeGitHub({
+      [`GET ${R}/git/ref/heads/feedback`]: { object: { sha: "f00" } },
+      [`PUT ${dir}/screenshot.png`]: {},
+      [`PUT ${dir}/screenshot-2.png`]: {},
+      [`PUT ${dir}/screenshot-3.png`]: {},
+      [`POST ${R}/issues`]: issue,
+    });
+    const more = [Buffer.from("second"), Buffer.from("third")];
+    await fileIssue(api, "snuffish/kladler", "tok", { ...parts, context: "", more });
+    expect(seen.map((s) => `${s.method} ${s.path}`)).toEqual([
+      `GET ${R}/git/ref/heads/feedback`,
+      `PUT ${dir}/screenshot.png`,
+      `PUT ${dir}/screenshot-2.png`,
+      `PUT ${dir}/screenshot-3.png`,
+      `POST ${R}/issues`,
+    ]);
+    expect(seen[3]?.body).toMatchObject({ content: Buffer.from("third").toString("base64") });
+    const raw = "https://github.com/snuffish/kladler/blob/feedback/feedback/2026-12-16-14-26-01";
+    expect(String(seen[4]?.body?.body).split("\n\n")[0]).toBe(
+      [
+        `![The window with the marks](${raw}/screenshot.png?raw=true)`,
+        `![Screenshot 2](${raw}/screenshot-2.png?raw=true)`,
+        `![Screenshot 3](${raw}/screenshot-3.png?raw=true)`,
       ].join("\n"),
     );
   });

@@ -72,7 +72,14 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { editHandoff, handoffChecks, handoffReplyOf, saveHandoff, type WrittenHandoff } from "./handoffs.js";
+import {
+  editHandoff,
+  handoffChecks,
+  handoffReplyOf,
+  saveHandoff,
+  startFromHandoff,
+  type WrittenHandoff,
+} from "./handoffs.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -89,6 +96,7 @@ import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { defaultPlanFile, PlanRuns } from "./plans.js";
 import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
@@ -179,6 +187,11 @@ const REVIEW_REVERT = "review:revert";
 const HANDOFF_WRITE = "handoff:write";
 /** The handoff sheet's edits, saved over a handoff main wrote (HO1c). */
 const HANDOFF_SAVE = "handoff:save";
+/** The handoff sheet's Start: a fresh session from a handoff main wrote (HO1d). */
+const HANDOFF_START = "handoff:start";
+const PLAN_RUN = "plan:run";
+const PLAN_GET = "plan:get";
+const PLAN_CHANGED = "plan:changed";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -259,6 +272,18 @@ async function askProjectDir(): Promise<string | null> {
 const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+/** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
+const plans = new PlanRuns(
+  join(app.getPath("userData"), "plans.json"),
+  (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  (err) => {
+    const id = log.error("following a plan run", err);
+    dialog.showErrorBox(
+      "Klådler lost track of a plan run",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  },
+);
 let saving = Promise.resolve();
 let savingFailed = false;
 
@@ -338,6 +363,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
         if (!quitting) saveOpenSessions(all.open());
+        void plans.sync(list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) })));
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -362,7 +388,9 @@ async function openSessions(sessions: Sessions, argv: string[], failures: string
     fail("Reading the open sessions", err);
     return [];
   });
-  const resumed = await Promise.allSettled(saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model)));
+  const resumed = await Promise.allSettled(
+    saved.map((s) => sessions.start(s.cwd, s.mode, s.resume, s.title, s.model, s.handoff)),
+  );
   resumed.forEach((r, i) => {
     if (r.status === "rejected") fail(`Resuming the session in ${saved[i]?.cwd}`, r.reason);
   });
@@ -837,7 +865,13 @@ function serveFeedback(appUrl: string): void {
     const folder = redact(saved.folder, homedir());
     try {
       const title = titleOf(report, homedir());
-      const parts = { ...saved, folder: basename(saved.folder), title, png: pngOf(report.marked) };
+      const parts = {
+        ...saved,
+        folder: basename(saved.folder),
+        title,
+        png: pngOf(report.marked),
+        more: report.more.map(pngOf),
+      };
       const issue = await fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts);
       log.info(`feedback filed as ${issue.url}`);
       return { folder, issue };
@@ -900,8 +934,11 @@ function askHandoff(request: HandoffRequest): Promise<HandoffOutline> {
   });
 }
 
-/** The handoff files main wrote since launch: the only files the page may save edits over. */
-const handoffFiles = new Set<string>();
+/**
+ * The handoff files main wrote since launch, with the folder and Claude Code session each came from: the only files the
+ * page may save edits over or start from.
+ */
+const handoffFiles = new Map<string, { cwd: string; from: string }>();
 
 /** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
 async function writeHandoff(id: string): Promise<WrittenHandoff> {
@@ -912,7 +949,7 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const outline = await askHandoff({ cwd: info.cwd, sessionId });
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"));
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
-  handoffFiles.add(written.file);
+  handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
   return written;
 }
 
@@ -930,6 +967,56 @@ function serveHandoffs(appUrl: string): void {
     // The page names the file, so it can only be one main wrote: never any other path on disk.
     if (typeof file !== "string" || !handoffFiles.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
     return editHandoff(file, outlineOf(outline));
+  });
+  ipcMain.handle(HANDOFF_START, (e, file: unknown, mode: unknown, model: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_START} is only for Klådler's page`);
+    const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
+    if (typeof file !== "string" || !source || !sessions)
+      throw new Error("Klådler starts only from handoffs it wrote.");
+    return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+  });
+}
+
+/** The plan file to run in `cwd`: its default one, else the one the user picks; null when they cancel. */
+async function planFile(cwd: string): Promise<string | null> {
+  const found = await defaultPlanFile(cwd);
+  if (found) return found;
+  const options: OpenDialogOptions = {
+    title: "Run a plan as phases",
+    defaultPath: cwd,
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+    properties: ["openFile"],
+  };
+  const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/**
+ * Run as phases: a new session in the folder runs the plan's first phase not done. Resolves with the session and the
+ * first message the page sends it, or null when the user cancels picking a plan file.
+ */
+async function runPlan(cwd: string, mode: unknown, model: unknown): Promise<{ id: string; message: string } | null> {
+  if (!sessions) throw new Error("Klådler has no sessions yet");
+  const folder = projectFolder(cwd, app.getPath("home"));
+  const file = await planFile(folder);
+  if (!file) return null;
+  const { phase, message } = await plans.next(file, folder);
+  const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model));
+  await plans.link(id, file, folder, phase);
+  return { id, message };
+}
+
+function servePlans(appUrl: string): void {
+  ipcMain.handle(PLAN_RUN, (e, arg: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_RUN} is only for Klådler's page`);
+    const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
+    return runPlan(cwd, mode, model);
+  });
+  ipcMain.handle(PLAN_GET, (e, id: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${PLAN_GET} is only for Klådler's page`);
+    if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
+    return plans.view(id);
   });
 }
 
@@ -1826,6 +1913,14 @@ app.whenReady().then(async () => {
     const host = vcHost(vcFolder());
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
+    // Before the sessions come back, so each one that ran a phase finds its plan again.
+    await plans.load().catch((err: unknown) => {
+      const id = log.error("reading plans.json", err);
+      dialog.showErrorBox(
+        "Klådler can't read its plan runs",
+        withErrorId(err instanceof Error ? err.message : String(err), id),
+      );
+    });
     sessions = sessionsFor(host, vcPassThrough(argv));
     const failures: string[] = [];
     const first = await openSessions(sessions, argv, failures);
@@ -1840,6 +1935,7 @@ app.whenReady().then(async () => {
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
     serveHandoffs(PAGE_URL);
+    servePlans(PAGE_URL);
     serveUsage(PAGE_URL);
     serveFeedback(PAGE_URL);
     servePulls(PAGE_URL);
