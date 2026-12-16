@@ -25,17 +25,19 @@ class FakeProcess extends EventEmitter implements SessionProcess {
 
 function setup() {
   const forked: FakeProcess[] = [];
+  const resumed: (string | null)[] = [];
   const lists: SessionInfo[][] = [];
   const died: SessionInfo[] = [];
   const sessions = new Sessions(
-    () => {
+    (_cwd, resume) => {
+      resumed.push(resume);
       const p = new FakeProcess();
       forked.push(p);
       return p;
     },
     { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info) },
   );
-  return { sessions, forked, lists, died, last: () => forked.at(-1) as FakeProcess };
+  return { sessions, forked, resumed, lists, died, last: () => forked.at(-1) as FakeProcess };
 }
 
 describe("Sessions", () => {
@@ -120,6 +122,21 @@ describe("Sessions", () => {
     await new Promise((r) => setImmediate(r));
     last().exit(134);
     expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
+  });
+
+  it("restarts a session that died with its conversation where it was", async () => {
+    const { sessions, last, resumed } = setup();
+    const started = sessions.start("/work/a");
+    last().ready();
+    await started;
+    last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(resumed).toEqual([null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b"]);
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
 
   it("errors on a session it doesn't know", async () => {

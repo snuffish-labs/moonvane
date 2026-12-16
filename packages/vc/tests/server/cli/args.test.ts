@@ -11,6 +11,7 @@ describe("server/args.ts vc", () => {
     expect(parseArgs(["--fork", ID, "--brief", "hi there"])).toEqual({
       fork: ID,
       continue: false,
+      resume: null,
       force: false,
       brief: "hi there",
       help: false,
@@ -60,6 +61,12 @@ describe("server/args.ts vc", () => {
     expect(parseArgs(["--continue", "--force"])).toMatchObject({ continue: true, force: true });
     expect(() => parseArgs(["--continue", "--fork", ID])).toThrow(/cannot be used together/);
     expect(() => parseArgs(["--force"])).toThrow(/only goes with --continue/);
+  });
+  it("--resume takes a session id and goes with neither --continue nor --fork", () => {
+    expect(parseArgs(["--resume", ID])).toMatchObject({ resume: ID, continue: false, fork: null });
+    expect(() => parseArgs(["--resume", "../x"])).toThrow(/needs a session id/);
+    expect(() => parseArgs(["--resume", ID, "--continue"])).toThrow(/cannot be used together/);
+    expect(() => parseArgs(["--resume", ID, "--fork", ID])).toThrow(/cannot be used together/);
   });
   it("--host is refused, unknown flags and missing values too, and the retired subcommands", () => {
     expect(() => parseArgs(["--host", "0.0.0.0"])).toThrow(UsageError);
