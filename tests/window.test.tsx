@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { SessionState } from "visual-companion/session-view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ageOf, folderName, shortPath, statusOf } from "../src/renderer/window/sessions.js";
+import { type SessionEntry, Window } from "../src/renderer/window/Window.js";
+
+afterEach(cleanup);
+
+const idle: SessionState = {
+  connected: true,
+  busy: false,
+  stopped: false,
+  cards: [],
+  inbox: [],
+  context: { cwd: "/Users/snuffish/Projects/kladler" },
+};
+
+const entry = (id: string, name: string): SessionEntry => ({
+  id,
+  name,
+  ring: "idle",
+  status: "Idle",
+  age: "now",
+  path: `~/Projects/${name}`,
+});
+
+function win(mac: boolean, sessions: SessionEntry[]) {
+  const onSelect = vi.fn();
+  render(
+    <Window mac={mac} sessions={sessions} selected="a" onSelect={onSelect} footer={["Ready", "2 sessions"]}>
+      <p>stage</p>
+    </Window>,
+  );
+  return onSelect;
+}
+
+describe("the window", () => {
+  it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
+    win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    const rows = screen.getAllByRole("button");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "kladler⌘1Idle · now~/Projects/kladler",
+      "dotfiles⌘2Idle · now~/Projects/dotfiles",
+    ]);
+    expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByText("stage")).toBeTruthy();
+    expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
+  });
+
+  it("selects a session with ⌘ and its number on a Mac", () => {
+    const onSelect = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+    expect(onSelect).toHaveBeenCalledWith("b");
+    fireEvent.keyDown(window, { key: "2", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "3", metaKey: true });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects with Ctrl off a Mac", () => {
+    const onSelect = win(false, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+    fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    expect(onSelect.mock.calls).toEqual([["a"]]);
+    expect(screen.getAllByRole("button")[1]?.textContent).toBe("dotfilesCtrl2Idle · now~/Projects/dotfiles");
+  });
+
+  it("selects a session by clicking its row", () => {
+    const onSelect = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    fireEvent.click(screen.getByText("dotfiles"));
+    expect(onSelect).toHaveBeenCalledWith("b");
+  });
+
+  it("leaves room for the traffic lights only on a Mac", () => {
+    win(true, []);
+    expect(document.querySelector(".kd-titlebar")?.hasAttribute("data-inset")).toBe(true);
+    cleanup();
+    win(false, []);
+    expect(document.querySelector(".kd-titlebar")?.hasAttribute("data-inset")).toBe(false);
+  });
+});
+
+describe("a session row's status", () => {
+  it("puts what needs you before a running turn", () => {
+    const question = { id: "q", kind: "question" as const, questions: [] };
+    expect(statusOf({ ...idle, busy: true, cards: [question] })).toEqual({ ring: "waiting", status: "Question" });
+    expect(statusOf({ ...idle, busy: true, inbox: [{}] })).toEqual({ ring: "waiting", status: "Screen" });
+    expect(statusOf({ ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
+    expect(statusOf({ ...idle, stopped: true })).toEqual({ ring: "idle", status: "Stopped" });
+    expect(statusOf({ ...idle, connected: false })).toEqual({ ring: "idle", status: "Connecting" });
+    expect(statusOf(idle)).toEqual({ ring: "idle", status: "Idle" });
+  });
+
+  it("says how long in the largest whole unit", () => {
+    expect([59_000, 120_000, 3 * 3_600_000 + 5, 26 * 3_600_000].map(ageOf)).toEqual(["now", "2m", "3h", "1d"]);
+  });
+
+  it("names the session by its folder and shortens the home folder to ~", () => {
+    expect(folderName("/Users/snuffish/Projects/kladler")).toBe("kladler");
+    expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");
+    expect(shortPath("/home/snuffish")).toBe("~");
+    expect(shortPath("/srv/app")).toBe("/srv/app");
+  });
+});

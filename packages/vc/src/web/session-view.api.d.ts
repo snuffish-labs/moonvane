@@ -4,10 +4,24 @@ import type { Card, CardAnswer } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 
+/** The part of the session's reduced state that Klådler's window reads; vc's `State` holds more. */
+export declare interface SessionState {
+  connected: boolean;
+  busy: boolean;
+  stopped: boolean;
+  cards: readonly Card[];
+  /** Screens waiting for the user. */
+  inbox: readonly unknown[];
+  context: { cwd: string } | null;
+}
+
 /** A window's connection to its session and the state reduced from it. */
 export declare interface Session {
   open(): void;
   close(): void;
+  subscribe(fn: () => void): () => void;
+  /** A new object on every change. */
+  getSnapshot(): { state: SessionState };
 }
 export declare function createSession(): Session;
 

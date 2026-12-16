@@ -1,0 +1,114 @@
+/* Klådler's window (docs/design/README.md, "Sidebar"; canvas board "First run"). Role tokens only. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.kd-window {
+  display: grid;
+  grid-template: var(--bar-h) minmax(0, 1fr) var(--control-md) / var(--sidebar) minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "side main"
+    "foot foot";
+  height: 100%;
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+
+/* The window is moved by its title bar: the system's own bar is hidden (hiddenInset on macOS). */
+.kd-titlebar {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+/* Room for the traffic lights, which macOS draws over the bar's left end. */
+.kd-titlebar[data-inset] {
+  padding-left: calc(var(--space-4) + var(--space-16));
+}
+.kd-titlebar button {
+  -webkit-app-region: no-drag;
+}
+.kd-titlebar-name {
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+
+.kd-sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding-top: var(--space-3);
+  border-right: var(--rule) solid var(--line);
+}
+.kd-sidebar-caps {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+/* The row is as wide as the sidebar, less its border. */
+.kd-sidebar .kd-session {
+  width: 100%;
+}
+
+.kd-window-main {
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kd-window-footer {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-window-stage {
+  height: 100%;
+}
+
+/* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
+@media (max-width: 959px) {
+  .kd-window {
+    grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
+  }
+  .kd-sidebar-caps {
+    display: none;
+  }
+  /* Hidden from sight only: the row keeps its name and status for a screen reader. */
+  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .kd-sidebar .kd-session {
+    grid-template-columns: var(--ring-md);
+    justify-content: center;
+  }
+}
