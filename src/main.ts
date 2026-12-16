@@ -29,7 +29,7 @@ import {
   sessionCwd,
   sessionTitle,
 } from "@kladler/core";
-import type { MainMsg, StoredSession } from "@kladler/core/protocol";
+import type { MainMsg, PermissionMode, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -996,7 +996,21 @@ async function writeHandoff(id: string): Promise<WrittenHandoff> {
   const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
   const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
   handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
+  await plans.handedOff(id, sessionId, written.file, checks.tokens);
   return written;
+}
+
+/** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
+async function startNext(
+  all: Sessions,
+  file: string,
+  source: { cwd: string; from: string },
+  mode: PermissionMode | null,
+  model: string | null,
+): Promise<{ id: string; message: string }> {
+  const started = await startFromHandoff(all, file, source, mode, model);
+  const next = await plans.continued(started.id, source.from);
+  return next ? { id: started.id, message: `${started.message}\n\n${next.message}` } : started;
 }
 
 function serveHandoffs(appUrl: string): void {
@@ -1019,13 +1033,14 @@ function serveHandoffs(appUrl: string): void {
     const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
     if (typeof file !== "string" || !source || !sessions)
       throw new Error("Klådler starts only from handoffs it wrote.");
-    return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+    return startNext(sessions, file, source, modeOf(mode), modelOf(model));
   });
   ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
     if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
     // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
     const known =
-      typeof file === "string" && (handoffFiles.has(file) || sessions?.list().some((s) => s.handoff?.file === file));
+      typeof file === "string" &&
+      (handoffFiles.has(file) || plans.isHandoff(file) || sessions?.list().some((s) => s.handoff?.file === file));
     if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
     return { ...readHandoff(await readFile(file, "utf8")), file };
   });

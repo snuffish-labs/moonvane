@@ -8,7 +8,9 @@ import { basename, dirname, join, relative } from "node:path";
 import { type Plan, readPlan, SESSION_ID } from "@kladler/core";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
-type PlanRun = { file: string; cwd: string; phases: { phase: number; session: string }[] };
+type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
+/** A phase that ran: its Claude Code session, and once it wrote one, its handoff and the tokens the phase used. */
+type RanPhase = { phase: number; session: string; handoff?: string; tokens?: number | null };
 
 /**
  * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
@@ -22,6 +24,8 @@ export type PlanView = {
   title: string | null;
   phases: { number: number; name: string; done: boolean }[];
   current: number;
+  /** The phases that wrote a handoff: its file and the tokens the phase used then. */
+  handoffs: { number: number; file: string; tokens: number | null }[];
   error: string | null;
 };
 
@@ -77,11 +81,17 @@ async function readRuns(file: string): Promise<PlanRun[]> {
     const phases = run.phases.map((p: unknown) => {
       if (!isObject(p) || !Number.isInteger(p.phase) || typeof p.session !== "string" || !SESSION_ID.test(p.session))
         throw new Error(`${file}: a phase of ${run.file} has no number or session`);
-      return { phase: p.phase as number, session: p.session };
+      const handoff = typeof p.handoff === "string" ? { handoff: p.handoff } : {};
+      const tokens = typeof p.tokens === "number" ? { tokens: p.tokens } : {};
+      return { phase: p.phase as number, session: p.session, ...handoff, ...tokens };
     });
     return { file: run.file, cwd: run.cwd, phases };
   });
 }
+
+/** The first message's line that names a session's phase and asks for its checkboxes and phase_done. */
+const phaseMessage = (phase: { number: number; name: string }, file: string) =>
+  `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`;
 
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
 type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
@@ -130,10 +140,42 @@ export class PlanRuns {
     const plan = readPlan(await readFile(file, "utf8"));
     const phase = plan.phases.find((p) => !p.done);
     if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
-    return {
-      phase: phase.number,
-      message: `Do phase ${phase.number} of ${relative(cwd, file)}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`,
-    };
+    return { phase: phase.number, message: phaseMessage(phase, relative(cwd, file)) };
+  }
+
+  /**
+   * A session `id` started from the handoff that Claude Code session `from` wrote: when `from` ran a phase of a plan,
+   * `id` runs that plan's next phase, its first not done, and the answer says so for its first message. Null otherwise.
+   */
+  async continued(id: string, from: string): Promise<{ phase: number; message: string } | null> {
+    const run = this.#runs.find((r) => r.phases.some((p) => p.session === from));
+    if (!run) return null;
+    const plan = this.#followed.get(run.file)?.plan ?? readPlan(await readFile(run.file, "utf8"));
+    const phase = plan.phases.find((p) => !p.done);
+    if (!phase) return null;
+    await this.link(id, run.file, run.cwd, phase.number);
+    return { phase: phase.number, message: phaseMessage(phase, relative(run.cwd, run.file)) };
+  }
+
+  /**
+   * Session `id`, Claude Code session `claude`, wrote a handoff: kept on the phase it runs, with the tokens it used, for
+   * the Plan pane. Nothing for a session that runs no plan.
+   */
+  async handedOff(id: string, claude: string, file: string, tokens: number | null): Promise<void> {
+    const running = this.#running.get(id);
+    if (!running) return;
+    this.#learn(running, claude);
+    const ran = running.run.phases.find((p) => p.phase === running.phase && p.session === claude);
+    if (!ran) return;
+    ran.handoff = file;
+    ran.tokens = tokens;
+    await this.#save();
+    this.#push(running.run.file);
+  }
+
+  /** True for a handoff a phase of a saved run wrote: the page may read it back. */
+  isHandoff(file: string): boolean {
+    return this.#runs.some((r) => r.phases.some((p) => p.handoff === file));
   }
 
   /** Records that window session `id` runs `phase` of `file`, going on with `file`'s run when there is one. */
@@ -260,6 +302,9 @@ export class PlanRuns {
       title: followed.plan?.title ?? null,
       phases: (followed.plan?.phases ?? []).map(({ number, name, done }) => ({ number, name, done })),
       current: running.phase,
+      handoffs: running.run.phases
+        .filter((p) => p.handoff !== undefined)
+        .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
       error: followed.error,
     };
   }

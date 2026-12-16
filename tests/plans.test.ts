@@ -93,8 +93,44 @@ describe("plan runs", () => {
         { number: 3, name: "Ship it", done: false },
       ],
       current: 2,
+      handoffs: [],
       error: null,
     });
+    await after.sync([]);
+  });
+
+  it("keeps each phase's handoff across a launch, and runs the next phase from it", async () => {
+    const { cwd, plan, profile } = folders();
+    const handoff = join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md");
+    const before = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await before.link("1", plan, cwd, 2);
+    await before.handedOff("2", CLAUDE, handoff, 1);
+    await before.handedOff("1", CLAUDE, handoff, 612_000);
+    expect(before.view("1")?.handoffs).toEqual([{ number: 2, file: handoff, tokens: 612_000 }]);
+    await before.sync([]);
+
+    const after = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await after.load();
+    expect(after.isHandoff(handoff)).toBe(true);
+    expect(after.isHandoff(plan)).toBe(false);
+    expect(await after.continued("5", OTHER)).toBeNull();
+    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    expect(await after.continued("5", CLAUDE)).toEqual({
+      phase: 3,
+      message:
+        "Do phase 3 of docs/plan.md: Ship it. Tick its checkboxes in the file as you finish them, then call phase_done.",
+    });
+    expect(after.view("5")).toMatchObject({ current: 3, handoffs: [{ number: 2, file: handoff, tokens: 612_000 }] });
     await after.sync([]);
   });
 

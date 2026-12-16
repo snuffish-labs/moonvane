@@ -68,6 +68,7 @@ describe("PlanStrip", () => {
         { number: 3, name: "Checkout UI", done: false },
       ],
       current: 2,
+      handoffs: [],
       error: null,
     };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
@@ -85,6 +86,7 @@ describe("PlanStrip", () => {
       title: null,
       phases: [{ number: 1, name: "Map the cart", done: false }],
       current: 1,
+      handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
@@ -100,6 +102,7 @@ describe("PlanStrip", () => {
       title: null,
       phases: [],
       current: 1,
+      handoffs: [],
       error: null,
     };
     render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane={false} onPane={onPane} />);

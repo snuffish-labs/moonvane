@@ -38,7 +38,8 @@ The plan strip across the top of the session shows **PLAN** with the file, then 
 this session's outlined. The chips follow the file, so a box Claude ticks shows at once.
 
 Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
-with the tokens its context holds, then Done, Next or Not started. **Screens** hides the pane; **Review** opens the
+with the tokens its context holds, then Done, Next or Not started. A phase that wrote a handoff shows the tokens it used
+and a link, **Handoff 1 → 2**, that opens the handoff to read. **Screens** hides the pane; **Review** opens the
 Review tab.
 
 ## When a phase is done
@@ -54,4 +55,5 @@ that fails has a ✗. If Claude says it's done before the boxes are ticked, the 
 - **Compact instead** hides it and sends `/compact`.
 
 Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
-next phase, [hand off to a new session](hand-off-to-a-new-session.md).
+next phase, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the handoff runs
+the plan's next phase not done, and its first message names it.

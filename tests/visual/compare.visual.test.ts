@@ -89,6 +89,8 @@ const phasePlan = {
     done: i < 2,
   })),
   current: 2,
+  // Phase 1's session wrote the handoff phase 2 started from.
+  handoffs: [{ number: 1, file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md", tokens: 318_000 }],
   error: null,
 };
 
