@@ -14,7 +14,7 @@ import "../../renderer/panel/panel.css";
 import "../../renderer/session-menu/session-menu.css";
 import "../../renderer/usage/usage.css";
 import "./gallery.css";
-import { EMPTY_USAGE } from "@kladler/core/protocol";
+import { EMPTY_USAGE, type SubagentInfo } from "@kladler/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { FileDiff } from "../../diff.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
@@ -23,6 +23,7 @@ import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
+import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Home } from "../../renderer/home/Home.js";
@@ -247,6 +248,52 @@ function GalleryNewSession() {
     </>
   );
 }
+
+/** Two agents of one session: one still running, one done. */
+const galleryAgents: SubagentInfo[] = [
+  {
+    id: "a1",
+    toolUseId: null,
+    parentId: null,
+    description: "Map the checkout flow",
+    agentType: "Explore",
+    prompt: "Find every file the checkout page uses and how they connect.",
+    status: "completed",
+    background: false,
+    startedAt: Date.now() - 95_000,
+    endedAt: Date.now() - 40_000,
+    tokens: 18_400,
+    toolUses: 9,
+    summary: null,
+    result: "Checkout lives in `src/checkout/`: `Cart.tsx` posts to `api/orders.ts`.",
+    steps: [
+      { kind: "tool", id: "g1", name: "Grep", detail: "checkout", status: "done" },
+      { kind: "text", text: "The page is `src/checkout/Page.tsx`; it renders `Cart` and `Pay`." },
+    ],
+    droppedSteps: 0,
+  },
+  {
+    id: "a2",
+    toolUseId: null,
+    parentId: null,
+    description: "Find the auth code",
+    agentType: "general-purpose",
+    prompt: null,
+    status: "running",
+    background: true,
+    startedAt: Date.now() - 34_000,
+    endedAt: null,
+    tokens: 1_500,
+    toolUses: 2,
+    summary: null,
+    result: null,
+    steps: [
+      { kind: "text", text: "Searching the repo for the login flow." },
+      { kind: "tool", id: "r1", name: "Read", detail: "src/auth/session.ts", status: "running" },
+    ],
+    droppedSteps: 0,
+  },
+];
 
 /** The Rename sheet behind a button, like the ⌘N sheet. */
 function GalleryRename() {
@@ -676,6 +723,18 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           starters={[]}
           onStarter={() => undefined}
           cards={null}
+        />
+      </div>
+      <h2 className="gallery-caps">SUBAGENTS</h2>
+      <div className="gallery-chat">
+        <Subagents
+          slot={{
+            list: galleryAgents,
+            stop: () => undefined,
+            note: () => undefined,
+            noteSent: null,
+            overlay: (c) => c,
+          }}
         />
       </div>
       <h2 className="gallery-caps">CARDS IN THE CHAT</h2>

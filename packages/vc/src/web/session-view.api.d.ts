@@ -1,6 +1,6 @@
 // The types Klådler sees for `visual-companion/session-view`. Klådler's stricter tsconfig doesn't check vc's web
 // source, so these are its whole view of it; session-view.tsx and chat-slot.ts must keep matching it.
-import type { Card, CardAnswer, EffortLevel, ModelOption, UsageInfo } from "@kladler/core/protocol";
+import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 
@@ -76,7 +76,16 @@ export declare interface ChatSlotProps {
   starters: [string, string][];
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
-  subagents: ReactNode;
+  subagents: SubagentSlot;
+}
+
+/** The session's subagents for Klådler's bar and panel; see chat-slot.ts. */
+export declare interface SubagentSlot {
+  list: readonly SubagentInfo[];
+  stop: ((id: string) => void) | undefined;
+  note: (id: string, text: string, pins: number[]) => void;
+  noteSent: { id: string; n: number } | null;
+  overlay: (children: ReactNode) => ReactNode;
 }
 
 /** A mounted session view. */

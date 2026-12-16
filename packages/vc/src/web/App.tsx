@@ -6,12 +6,11 @@ import type { LiveAnnotation, ScreenState } from "../shared/frame-protocol";
 import { createToaster, Toast, ToastAction, ToastClose, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { useRailSplit } from "./panes/Splitter";
 import { HotkeysProvider, matchesKeyboardEvent, useAppHotkeys, useHotkey, type AppHotkey } from "@tanstack/react-hotkeys";
-import { AppHotkeysRoot, Kbd, ShortcutsDialog } from "./chrome/Hotkeys";
+import { AppHotkeysRoot, Kbd, OverlayScope, ShortcutsDialog } from "./chrome/Hotkeys";
 import { useAttachments, type Attachments } from "./chat/attachments";
 import { appendQuote, QuoteButton, quoteBlock, useChatSelection, type QuoteSelection } from "./chat/Quote";
 import type { ContentPart } from "@tanstack/ai";
 import { partText } from "./chat/ChatItem";
-import { SubagentBar, SubagentPanel } from "./chat/Subagents";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
 import { badgeOf, TopBar } from "./chrome/TopBar";
@@ -27,7 +26,7 @@ import { HistoryPanel } from "./panes/HistoryPanel";
 import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
 import type { Session } from "./state/session";
-import type { ChatSlot } from "./chat-slot";
+import type { ChatSlot, SubagentSlot } from "./chat-slot";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
 import type { ScreenBrowse } from "./panes/ContactStrip";
 import { FINDER_KEY, FINDER_TIMEOUT, SHEET_KEY } from "./chrome/pane-keys";
@@ -87,8 +86,6 @@ function Rail(props: {
   }, [messages, onChatInfo]);
   const working = state.busy && !state.cards.length && !state.screen;
   const stop = () => send({ type: "interrupt" });
-  /** The subagent viewer: closed, or open on a task id (null picks the newest). */
-  const [agentView, setAgentView] = useState<{ id: string | null } | null>(null);
 
   /** The user's sent messages, oldest first, for Arrow Up in the composer. */
   const sent = useMemo(() => {
@@ -124,23 +121,13 @@ function Rail(props: {
   };
 
   const answer = (id: string, answer: CardAnswer) => send({ type: "answer", id, answer });
-  const subagents = (
-    <>
-      <SubagentBar subagents={state.subagents} onOpen={(id) => setAgentView({ id })} onStop={props.live ? (id) => send({ type: "stop-subagent", id }) : undefined} />
-      {agentView && (
-        <SubagentPanel
-          subagents={state.subagents}
-          selected={agentView.id}
-          onSelect={(id) => setAgentView({ id })}
-          onClose={() => setAgentView(null)}
-          onStop={(id) => send({ type: "stop-subagent", id })}
-          onNote={(id, text, pins) => send({ type: "subagent-note", id, text, pins })}
-          noteSent={state.noteSent}
-          disabled={!props.live || !state.connected}
-        />
-      )}
-    </>
-  );
+  const subagents: SubagentSlot = {
+    list: state.subagents,
+    stop: props.live && state.connected ? (id) => send({ type: "stop-subagent", id }) : undefined,
+    note: (id, text, pins) => send({ type: "subagent-note", id, text, pins }),
+    noteSent: state.noteSent,
+    overlay: (children) => <OverlayScope scope="subagents">{children}</OverlayScope>,
+  };
 
   return (
     <div className="rail">
