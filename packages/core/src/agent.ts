@@ -256,7 +256,12 @@ export class Agent {
       this.events.onUsage({
         fields: {
           model: c.model || null,
-          context: { tokens: c.totalTokens, max: c.rawMaxTokens, percent: c.percentage },
+          context: {
+            tokens: c.totalTokens,
+            max: c.rawMaxTokens,
+            percent: c.percentage,
+            autoCompact: c.isAutoCompactEnabled ? (c.autoCompactThreshold ?? null) : null,
+          },
         },
       });
     } catch {

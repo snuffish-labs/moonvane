@@ -23,6 +23,7 @@ import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
+import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FeedbackView } from "./feedback/FeedbackView.js";
@@ -631,8 +632,11 @@ function App({ views }: { views: SessionViews }) {
           settings: openSettings,
         }}
       />
-      {/* The shown session's view mounts here; its Review tab and Needs you hide it. */}
-      <div ref={host} className="kd-window-stage" hidden={session === null || reviewing} />
+      {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
+      <div className="kd-window-session" hidden={session === null || reviewing}>
+        <PlanStrip context={shown?.usage.context} />
+        <div ref={host} className="kd-window-stage" />
+      </div>
     </Window>
   );
 }

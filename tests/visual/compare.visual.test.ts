@@ -50,6 +50,57 @@ const sessions: SessionInfo[] = [
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
+/** The I-Phase board's sessions: a plan's phase 2 first. */
+const phaseSessions: SessionInfo[] = [
+  { title: "Checkout rewrite", cwd: "/Users/me/work/shop-web" },
+  { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Docs screenshots", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
+].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
+
+/** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
+const phaseHello = {
+  type: "hello",
+  context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
+  auth: "subscription",
+  threadId: "phase-2",
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", content: "Do phase 2 of docs/plan.md: the payment service." }] },
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          content:
+            "Phase 2 is done. The payment service retries with idempotency keys, the Stripe client is behind `PaymentGateway`, and PR 48 is open.",
+        },
+      ],
+    },
+  ],
+  cards: [],
+  openScreens: [],
+  busy: false,
+  handover: null,
+  stopped: false,
+  // The status bar's session menu: `Opus 5.5 · high · ctx 61%`.
+  settings: {
+    model: null,
+    effort: "high",
+    mode: "default",
+    models: [{ value: "default", displayName: "Opus 5.5", description: "", resolvedModel: null, efforts: ["high"] }],
+  },
+  usage: {
+    model: "claude-opus-5-5",
+    context: { tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 },
+    costUsd: 0,
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    turns: 1,
+    lastTurnMs: null,
+    rateLimits: [],
+  },
+};
+
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
 function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
   return {
@@ -311,6 +362,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       waiting: [],
       inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
       diffs: [],
+    },
+  },
+  {
+    board: "I-Phase",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("meter", { name: "Context used" }).waitFor(),
+    data: {
+      past,
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [phaseHello] },
     },
   },
   {

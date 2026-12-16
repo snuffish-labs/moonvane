@@ -27,7 +27,7 @@ describe("usage meter", () => {
     const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/r", forkOf: null, sessionId: null }, screenUrl: (id) => id });
     const got: ServerMsg[] = [];
     hub.connect({ send: (m) => void got.push(m) });
-    hub.updateUsage({ fields: { model: "claude-opus-5-5", context: { tokens: 1000, max: 200_000, percent: 1 } } });
+    hub.updateUsage({ fields: { model: "claude-opus-5-5", context: { tokens: 1000, max: 200_000, percent: 1, autoCompact: null } } });
     hub.updateUsage({ rateLimit: { window: "five_hour", utilization: 10, resetsAt: null, status: "allowed" } });
     hub.updateUsage({ rateLimit: { window: "five_hour", utilization: 20, resetsAt: null, status: "allowed" } });
     hub.updateUsage({ fields: { costUsd: 0.5, turns: 1 } });
