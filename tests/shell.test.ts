@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   devOpsSyncPath,
+  firstReadHost,
   modeOf,
   onWindowClose,
   opensExternally,
@@ -32,6 +33,11 @@ describe("shell.ts", () => {
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {
     expect(devOpsSyncPath("/p/kladler", null)).toBe("/p/kladler/packages/azure-devops/dist/sync.js");
     expect(devOpsSyncPath("/p/kladler", "/R")).toBe("/R/azure-devops/dist/sync.js");
+  });
+
+  it("finds Claude's first read in the core package vc carries when packaged, else in this repository's build", () => {
+    expect(firstReadHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/first-read-host.js");
+    expect(firstReadHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/first-read-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {

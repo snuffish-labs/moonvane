@@ -1,0 +1,146 @@
+// Claude's first read of teammates' pull requests (plan M3, F2b): each one waiting on you is read on its own, one at
+// a time, once per push, and the reads are kept in first-reads.json in the profile. A read that failed is not tried
+// again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
+
+import { readFile, rename, writeFile } from "node:fs/promises";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import type { FirstRead, FirstReadReply } from "@kladler/core";
+import type { GroupedPull as Grouped } from "./devops-inbox.js";
+import type { FirstReadState } from "./ipc.js";
+
+/** The reads kept, by pull request, with the head each one read. */
+type Kept = Record<string, { head: string; read: FirstRead }>;
+
+const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+function readOf(value: unknown): FirstRead | null {
+  if (!isObject(value) || typeof value.summary !== "string" || !Array.isArray(value.order)) return null;
+  const order = value.order.filter(
+    (o): o is { path: string; why: string } => isObject(o) && typeof o.path === "string" && typeof o.why === "string",
+  );
+  return order.length === value.order.length ? { summary: value.summary, order } : null;
+}
+
+/** The first read's process answer, checked where it enters main. */
+export function replyOf(value: unknown): FirstReadReply {
+  if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
+    return { type: "failed", error: value.error };
+  }
+  const read = isObject(value) && value.type === "read" ? readOf(value.read) : null;
+  if (!read) throw new Error("Claude's first read answered with something that is not a read");
+  return { type: "read", read };
+}
+
+async function readKept(file: string): Promise<Kept> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw err;
+  }
+  const data: unknown = JSON.parse(text);
+  if (!isObject(data) || Array.isArray(data)) throw new Error(`${file} is not an object`);
+  const kept: Kept = {};
+  for (const [key, value] of Object.entries(data)) {
+    const read = isObject(value) ? readOf(value.read) : null;
+    if (!read || !isObject(value) || typeof value.head !== "string") throw new Error(`${file}: ${key} is not a read`);
+    kept[key] = { head: value.head, read };
+  }
+  return kept;
+}
+
+export class FirstReads {
+  readonly #file: string;
+  readonly #read: (pull: Grouped) => Promise<FirstRead>;
+  readonly #changed: () => void;
+  #kept: Kept = {};
+  readonly #failed = new Map<string, { head: string; error: string }>();
+  #queue: Grouped[] = [];
+  #reading: { key: string; head: string } | null = null;
+
+  /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
+  constructor(file: string, read: (pull: Grouped) => Promise<FirstRead>, changed: () => void) {
+    this.#file = file;
+    this.#read = read;
+    this.#changed = changed;
+  }
+
+  async load(): Promise<void> {
+    this.#kept = await readKept(this.#file);
+  }
+
+  /** The state of a pull request's first read at its head, or null when none is kept or coming. */
+  stateOf(p: Pull): FirstReadState | null {
+    const key = pullKey(p);
+    const kept = this.#kept[key];
+    if (kept && kept.head === p.head) return { state: "read", read: kept.read };
+    const failed = this.#failed.get(key);
+    if (failed && failed.head === p.head) return { state: "failed", error: failed.error };
+    if (this.#reading?.key === key && this.#reading.head === p.head) return { state: "reading" };
+    return this.#queue.some((q) => pullKey(q) === key) ? { state: "queued" } : null;
+  }
+
+  /**
+   * After each sync: queues the pull requests waiting on you, or changed since your review, at a head not read yet.
+   * Reads of pull requests no longer open are forgotten, except in organizations that failed this sync.
+   */
+  want(pulls: Grouped[], failedOrgs: string[]): void {
+    const open = new Set(pulls.map(pullKey));
+    for (const key of Object.keys(this.#kept)) {
+      if (!open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`))) delete this.#kept[key];
+    }
+    this.#queue = pulls.filter(
+      (p) => (p.group === "waiting" || p.group === "updated") && p.head !== null && !this.#settled(p),
+    );
+    this.#changed();
+    this.#next();
+  }
+
+  /** At sign-out: nothing more starts; a read already running still ends and is kept. */
+  stop(): void {
+    this.#queue = [];
+  }
+
+  /** Read, failed or being read at its head. */
+  #settled(p: Pull): boolean {
+    const key = pullKey(p);
+    return (
+      this.#kept[key]?.head === p.head ||
+      this.#failed.get(key)?.head === p.head ||
+      (this.#reading?.key === key && this.#reading.head === p.head)
+    );
+  }
+
+  #next(): void {
+    if (this.#reading) return;
+    const pull = this.#queue.shift();
+    if (!pull?.head) return;
+    const reading = { key: pullKey(pull), head: pull.head };
+    this.#reading = reading;
+    this.#changed();
+    this.#read(pull)
+      .then(
+        async (read) => {
+          this.#kept[reading.key] = { head: reading.head, read };
+          await writeFile(`${this.#file}.tmp`, `${JSON.stringify(this.#kept, null, 2)}\n`);
+          await rename(`${this.#file}.tmp`, this.#file);
+        },
+        (err: unknown) => {
+          this.#failed.set(reading.key, {
+            head: reading.head,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        },
+      )
+      .catch((err: unknown) => {
+        this.#failed.set(reading.key, { head: reading.head, error: `The read could not be kept: ${String(err)}` });
+      })
+      .finally(() => {
+        this.#reading = null;
+        this.#changed();
+        this.#next();
+      });
+  }
+}

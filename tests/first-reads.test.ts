@@ -1,0 +1,135 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import type { FirstRead } from "@kladler/core";
+import { describe, expect, it } from "vitest";
+import type { GroupedPull } from "../src/devops-inbox.js";
+import { FirstReads, replyOf } from "../src/first-reads.js";
+
+const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
+  organization: "shop",
+  project: "Payments",
+  projectId: "p1",
+  repository: "web",
+  repositoryId: "r1",
+  id,
+  title: `PR ${id}`,
+  author: { id: "ana", name: "Ana" },
+  created: "2026-12-16T09:00:00Z",
+  draft: false,
+  source: "feature",
+  target: "main",
+  head: "c1",
+  reviewers: [],
+  checks: { build: "none", policies: { passed: 0, required: 0 } },
+  url: "https://dev.azure.com/shop/Payments/_git/web/pullrequest/1",
+  group: "waiting",
+  ...extra,
+});
+const readOf = (p: Pull): FirstRead => ({ summary: `Read ${p.id} at ${p.head}`, order: [] });
+
+/** A read that ends when the test says so, and the pull requests it was asked for, in order. */
+function reader() {
+  const asked: Pull[] = [];
+  const ends: Array<(fail?: string) => void> = [];
+  const read = (p: Pull) =>
+    new Promise<FirstRead>((resolve, reject) => {
+      asked.push(p);
+      ends.push((fail) => (fail ? reject(new Error(fail)) : resolve(readOf(p))));
+    });
+  return { asked, read, end: (fail?: string) => ends.shift()?.(fail) };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+const file = () => join(mkdtempSync(join(tmpdir(), "first-reads-")), "first-reads.json");
+
+describe("Claude's first reads", () => {
+  it("reads only what waits on you, one at a time, and says where each one is", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, () => undefined);
+    const waiting = pull(1);
+    const updated = pull(2, { group: "updated" });
+    reads.want(
+      [waiting, pull(3, { group: "reviewed" }), pull(4, { group: "yours" }), pull(5, { head: null }), updated],
+      [],
+    );
+    expect(r.asked.map((p) => p.id)).toEqual([1]);
+    expect(reads.stateOf(waiting)).toEqual({ state: "reading" });
+    expect(reads.stateOf(updated)).toEqual({ state: "queued" });
+    expect(reads.stateOf(pull(3, { group: "reviewed" }))).toBeNull();
+
+    r.end();
+    await settle();
+    expect(reads.stateOf(waiting)).toEqual({ state: "read", read: readOf(waiting) });
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
+  });
+
+  it("keeps a read per push across restarts, and reads again after a new push", async () => {
+    const at = file();
+    const r = reader();
+    const first = new FirstReads(at, r.read, () => undefined);
+    first.want([pull(1)], []);
+    r.end();
+    await settle();
+
+    const again = reader();
+    const later = new FirstReads(at, again.read, () => undefined);
+    await later.load();
+    later.want([pull(1)], []);
+    expect(again.asked).toEqual([]);
+    expect(later.stateOf(pull(1))).toEqual({ state: "read", read: readOf(pull(1)) });
+
+    later.want([pull(1, { head: "c2" })], []);
+    expect(again.asked.map((p) => p.head)).toEqual(["c2"]);
+  });
+
+  it("shows why a read failed and doesn't try that push again", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, () => undefined);
+    reads.want([pull(1)], []);
+    r.end("Claude is not signed in");
+    await settle();
+    expect(reads.stateOf(pull(1))).toEqual({ state: "failed", error: "Claude is not signed in" });
+    reads.want([pull(1)], []);
+    expect(r.asked).toHaveLength(1);
+  });
+
+  it("forgets reads of closed pull requests, except in organizations that failed to sync", async () => {
+    const at = file();
+    const r = reader();
+    const reads = new FirstReads(at, r.read, () => undefined);
+    reads.want([pull(1), pull(2, { organization: "ops" })], []);
+    r.end();
+    await settle();
+    r.end();
+    await settle();
+    reads.want([], ["ops"]);
+    expect(reads.stateOf(pull(1))).toBeNull();
+    expect(reads.stateOf(pull(2, { organization: "ops" }))).toEqual({
+      state: "read",
+      read: readOf(pull(2, { organization: "ops" })),
+    });
+  });
+
+  it("starts nothing new after sign-out, but keeps the read that was running", async () => {
+    const at = file();
+    const r = reader();
+    const reads = new FirstReads(at, r.read, () => undefined);
+    reads.want([pull(1), pull(2)], []);
+    reads.stop();
+    r.end();
+    await settle();
+    expect(r.asked.map((p) => p.id)).toEqual([1]);
+    expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
+  });
+
+  it("takes only a read or a failure from the read's process", () => {
+    expect(replyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
+    expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }] } })).toEqual({
+      type: "read",
+      read: { summary: "s", order: [{ path: "a", why: "b" }] },
+    });
+    expect(() => replyOf({ type: "read", read: { summary: "s", order: [{ path: 1 }] } })).toThrow(/not a read/);
+  });
+});

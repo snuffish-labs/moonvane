@@ -10,6 +10,7 @@ import { release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { FirstRead, FirstReadRequest } from "@kladler/core";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
@@ -40,10 +41,11 @@ import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff } from "./devops-diff.js";
-import { groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
+import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { diagnostics } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
+import { FirstReads, replyOf } from "./first-reads.js";
 import type {
   DevOpsState,
   DevOpsSyncNote,
@@ -57,6 +59,7 @@ import type {
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import {
@@ -70,6 +73,7 @@ import {
 } from "./settings.js";
 import {
   devOpsSyncPath,
+  firstReadHost,
   modeOf,
   onWindowClose,
   opensExternally,
@@ -1104,6 +1108,9 @@ function setInbox(next: Inbox): void {
 const inboxFailed = (error: string): Inbox =>
   inbox.state === "synced" ? { ...inbox, error } : { state: "failed", error };
 
+/** Each pull request with its first read as it stands now. */
+const withReads = (pulls: GroupedPull[]): InboxPull[] => pulls.map((p) => ({ ...p, firstRead: firstReads.stateOf(p) }));
+
 async function syncedInbox(result: Synced, me: string): Promise<Inbox> {
   const grouped = groupPulls(
     result.pulls,
@@ -1112,7 +1119,83 @@ async function syncedInbox(result: Synced, me: string): Promise<Inbox> {
     result.failures.map((f) => f.organization),
   );
   await writeSeen(seenFile(), grouped.seen);
-  return { state: "synced", at: result.at.toISOString(), pulls: grouped.pulls, failures: result.failures, error: null };
+  const pulls = withReads(grouped.pulls);
+  return { state: "synced", at: result.at.toISOString(), pulls, failures: result.failures, error: null };
+}
+
+/** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
+const clonesRoot = () => join(app.getPath("userData"), "pull-clones");
+/** A read that runs longer than this is stopped and shown as failed. */
+const FIRST_READ_MS = 10 * 60_000;
+
+/** One first read in its own process (decision 0007): it answers once and ends. */
+function askFirstRead(request: FirstReadRequest): Promise<FirstRead> {
+  const path = firstReadHost(root, app.isPackaged ? process.resourcesPath : null);
+  if (!existsSync(path)) throw new Error(`Claude's first read is not built: ${path} is missing. Run npm run vc:build.`);
+  const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "Claude's first read", cwd: request.cwd });
+  log.info(`first read started in ${request.cwd} (pid ${child.pid})`);
+  if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`first read: ${l}`));
+  if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`first read: ${l}`));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Claude's first read took longer than ${FIRST_READ_MS / 60_000} minutes and was stopped`));
+      child.kill();
+    }, FIRST_READ_MS);
+    child.once("message", (value: unknown) => {
+      clearTimeout(timer);
+      try {
+        const reply = replyOf(value);
+        if (reply.type === "read") resolve(reply.read);
+        else reject(new Error(reply.error));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Claude's first read ended (code ${code}) before it answered`));
+    });
+    child.postMessage(request);
+  });
+}
+
+/** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
+async function readPull(pull: GroupedPull): Promise<FirstRead> {
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+  const auth = await authHeader(signIn);
+  const cwd = await checkoutPull(clonesRoot(), pull, auth);
+  const files = await pullDiff(pull, auth, fetch, await pullCache());
+  const ask = {
+    title: pull.title,
+    author: pull.author.name,
+    source: pull.source,
+    target: pull.target,
+    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
+  };
+  return askFirstRead({ cwd, ask });
+}
+
+const firstReads = new FirstReads(
+  join(app.getPath("userData"), "first-reads.json"),
+  (pull) =>
+    readPull(pull).catch((err: unknown) => {
+      log.error(`Claude's first read of pull request ${pull.id}`, err);
+      throw err;
+    }),
+  () => {
+    if (inbox.state === "synced") setInbox({ ...inbox, pulls: withReads(inbox.pulls) });
+  },
+);
+
+/** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
+function afterSync(next: Inbox): void {
+  if (next.state !== "synced") return;
+  firstReads.want(
+    next.pulls,
+    next.failures.map((f) => f.organization),
+  );
+  pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
 }
 
 const devOpsSync = new DevOpsSync(
@@ -1142,7 +1225,11 @@ const devOpsSync = new DevOpsSync(
       for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
       if (!devOpsMe) return;
       // Signed out while this was grouped: the inbox stays signed out.
-      const keep = (next: Inbox) => devOpsSync.running && setInbox(next);
+      const keep = (next: Inbox) => {
+        if (!devOpsSync.running) return;
+        setInbox(next);
+        afterSync(next);
+      };
       syncedInbox(result, devOpsMe).then(keep, (err: unknown) => {
         const id = log.error("grouping the PR inbox", err);
         keep(inboxFailed(withErrorId(err instanceof Error ? err.message : String(err), id)));
@@ -1187,6 +1274,7 @@ function serveDevOps(): void {
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
     devOpsSync.stop();
+    firstReads.stop();
     lastSync = null;
     devOpsMe = null;
     setInbox({ state: "signed-out" });
@@ -1250,6 +1338,8 @@ app.whenReady().then(async () => {
   await loadSettings();
   serveSettings();
   serveDevOps();
+  // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
+  await firstReads.load().catch((err: unknown) => log.error("reading first-reads.json", err));
   void startDevOpsSync();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);

@@ -4,7 +4,10 @@
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import type { InboxPull } from "./ipc.js";
+import type { InboxGroup } from "./ipc.js";
+
+/** A pull request with its inbox group, before main adds its first read. */
+export type GroupedPull = Pull & { group: InboxGroup };
 
 /** Your vote on a pull request, and its head when you cast it, by `pullKey`. */
 export type Seen = Record<string, { vote: number; head: string | null }>;
@@ -20,11 +23,11 @@ export function groupPulls(
   me: string,
   seen: Seen,
   failed: string[],
-): { pulls: InboxPull[]; seen: Seen } {
+): { pulls: GroupedPull[]; seen: Seen } {
   const next: Seen = Object.fromEntries(
     Object.entries(seen).filter(([key]) => failed.some((org) => key.startsWith(`${org}/`))),
   );
-  const grouped = pulls.map((p): InboxPull => {
+  const grouped = pulls.map((p): GroupedPull => {
     if (p.author.id === me) return { ...p, group: "yours" };
     const vote = p.reviewers.find((r) => r.id === me)?.vote ?? 0;
     if (vote === 0) return { ...p, group: "waiting" };
