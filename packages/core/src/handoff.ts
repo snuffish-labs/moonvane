@@ -30,10 +30,15 @@ export type HandoffChecks = {
 /** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to`), the outline and the checks. */
 export type Handoff = { title: string; from: number; to: number; outline: HandoffOutline; checks: HandoffChecks };
 
-/** Main's message to the handoff's process: the Klådler session's Claude Code session, and its folder. */
+/** Main's message to the handoff's process: the Claude Code session to fork, and its folder. */
 export type HandoffRequest = { cwd: string; sessionId: string };
+/** Ask phase N (HO3c): the same, with the question to ask the fork. */
+export type AskRequest = HandoffRequest & { question: string };
 /** The process's one answer. */
-export type HandoffReply = { type: "written"; outline: HandoffOutline } | { type: "failed"; error: string };
+export type HandoffReply =
+  | { type: "written"; outline: HandoffOutline }
+  | { type: "answered"; answer: string }
+  | { type: "failed"; error: string };
 
 /** Only tools that read: the fork writes no file, so the ending session's folder stays as it was. */
 const READ_TOOLS = ["Read", "Grep", "Glob"];
@@ -88,14 +93,21 @@ export function outlineOf(output: unknown): HandoffOutline {
   };
 }
 
+/** How a fork runs: where Claude Code is, its environment, the SDK's query, and how long it may take. */
+type ForkConfig = { claudePath: string; env: Record<string, string | undefined>; query: ReadQuery; timeoutMs: number };
+
 /**
- * Forks the Claude Code session `sessionId` in `cwd` and asks it for the outline; the session itself, its transcript
- * included, stays as it was. Throws with why when the fork fails, isn't on the subscription or runs past `timeoutMs`.
+ * Forks the Claude Code session `sessionId` in `cwd` read-only and asks it `prompt`; the session itself, its transcript
+ * included, stays as it was. Resolves with the result; throws with why (naming `what`) when the fork fails, isn't on
+ * the subscription or runs past its time limit.
  */
-export async function writeHandoff(
+async function askFork(
   { cwd, sessionId }: HandoffRequest,
-  cfg: { claudePath: string; env: Record<string, string | undefined>; query: ReadQuery; timeoutMs: number },
-): Promise<HandoffOutline> {
+  prompt: string,
+  outputFormat: Options["outputFormat"],
+  what: string,
+  cfg: ForkConfig,
+): Promise<{ result: string; structured_output?: unknown }> {
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), cfg.timeoutMs);
   const options: Options = {
@@ -114,25 +126,47 @@ export async function writeHandoff(
     permissionMode: "dontAsk",
     maxTurns: 20,
     systemPrompt: { type: "preset", preset: "claude_code" },
-    outputFormat: { type: "json_schema", schema: SCHEMA },
+    ...(outputFormat ? { outputFormat } : {}),
     abortController,
   };
   try {
-    for await (const msg of cfg.query({ prompt: PROMPT, options })) {
+    for await (const msg of cfg.query({ prompt, options })) {
       if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
       if (msg.type === "result") {
-        if (msg.subtype !== "success") throw new Error(`Claude's handoff stopped: ${msg.subtype}`);
-        return outlineOf(msg.structured_output);
+        if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
+        return msg;
       }
     }
   } catch (err) {
     if (abortController.signal.aborted)
-      throw new Error(`Claude's handoff took longer than ${cfg.timeoutMs / 60_000} minutes and was stopped`);
+      throw new Error(`${what} took longer than ${cfg.timeoutMs / 60_000} minutes and was stopped`);
     throw err;
   } finally {
     clearTimeout(timer);
   }
-  throw new Error("Claude's handoff ended without a result");
+  throw new Error(`${what} ended without a result`);
+}
+
+/** Forks the session and asks it for the outline (HO1a). */
+export async function writeHandoff(request: HandoffRequest, cfg: ForkConfig): Promise<HandoffOutline> {
+  const done = await askFork(request, PROMPT, { type: "json_schema", schema: SCHEMA }, "Claude's handoff", cfg);
+  return outlineOf(done.structured_output);
+}
+
+/**
+ * Ask phase N (HO3c): forks an earlier phase's session and asks it one question, without changing it. Resolves with
+ * its answer as it wrote it.
+ */
+export async function askSession(request: HandoffRequest, question: string, cfg: ForkConfig): Promise<string> {
+  const prompt = [
+    "A later session that carries on this work asks you a question. Answer it from what happened in this session,",
+    "short and specific. Change nothing; read a file only to check a detail. The question:",
+    "",
+    question,
+  ].join("\n");
+  const answer = (await askFork(request, prompt, undefined, "The earlier phase's answer", cfg)).result.trim();
+  if (!answer) throw new Error("The earlier phase answered with nothing");
+  return answer;
 }
 
 /** The outline's sections in the file, in order, with their headings. */

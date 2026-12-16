@@ -21,6 +21,8 @@ export type BridgeData = {
   said?: Record<string, unknown[]>;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
+  /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
+  answer?: string;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -86,7 +88,13 @@ export function installBridge(data: BridgeData): void {
       continueFrom: refused,
     },
     review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
-    handoff: { write: async () => data.handoff ?? refused(), save: refused, start: refused, read: refused },
+    handoff: {
+      write: async () => data.handoff ?? refused(),
+      save: refused,
+      start: refused,
+      read: refused,
+      ask: async () => data.answer ?? refused(),
+    },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);
