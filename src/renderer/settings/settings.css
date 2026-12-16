@@ -240,3 +240,38 @@ dl.kd-settings-rows {
 .kd-settings-project > .kd-settings-row + .kd-settings-row {
   padding-left: var(--space-6);
 }
+
+/* Dock icon picks as the board draws them: the app icon in each look, captioned, the picked one ringed. */
+.kd-dock-tiles {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-3);
+}
+.kd-dock-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-dock-face {
+  display: grid;
+  place-items: center;
+  width: var(--dock-tile);
+  height: var(--dock-tile);
+  /* The app icon's own corner: 185 of its 824px body. */
+  border-radius: calc(var(--dock-tile) * 0.225);
+  background: linear-gradient(var(--surface-raised), var(--surface));
+  box-shadow: inset 0 0 0 var(--rule) var(--line-pop);
+}
+.kd-dock-tile:has([data-checked]) .kd-dock-face {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
+.kd-dock-tile:has(:focus-visible) .kd-dock-face {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

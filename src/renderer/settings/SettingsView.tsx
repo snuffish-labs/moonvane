@@ -566,7 +566,27 @@ function SettingRow({
           onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
         />
       )}
-      {"value" in current && row.options !== ON_OFF && (
+      {"value" in current && row.key === "dockIcon" && (
+        <RadioGroup
+          className="kd-dock-tiles"
+          aria-labelledby={labelId}
+          value={value}
+          onValueChange={(v) => onPick(row.key, String(v))}
+        >
+          {row.options.map((o) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={o.value} className="kd-dock-tile">
+              <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
+              {/* Each tile draws the icon in its own theme; Auto's follows the one showing. */}
+              <span className="kd-dock-face" data-theme={o.value === "auto" ? undefined : (o.value ?? undefined)}>
+                <Spark size={34} />
+              </span>
+              {o.label}
+            </label>
+          ))}
+        </RadioGroup>
+      )}
+      {"value" in current && row.options !== ON_OFF && row.key !== "dockIcon" && (
         <RadioGroup
           className="kd-segmented"
           aria-labelledby={labelId}
