@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { AskRequest, FirstRead, FirstReadRequest, HandoffRequest } from "@kladler/core";
+import type { FirstRead, FirstReadRequest } from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
@@ -21,15 +21,12 @@ import {
   historyPreview,
   listHistory,
   loadToken,
-  outlineOf,
-  readHandoff,
   recentFolders,
   SESSION_ID,
   searchHistory,
-  sessionCwd,
   sessionTitle,
 } from "@kladler/core";
-import type { MainMsg, PermissionMode, StoredSession } from "@kladler/core/protocol";
+import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -74,16 +71,7 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import {
-  answerOf,
-  contextTokens,
-  editHandoff,
-  handoffChecks,
-  handoffReplyOf,
-  saveHandoff,
-  startFromHandoff,
-  type WrittenHandoff,
-} from "./handoffs.js";
+import { contextTokens, Handoffs, handoffChecks } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
   DevOpsState,
@@ -807,6 +795,14 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
   );
 }
 
+/** Answers `channel` for Klådler's page only: any other sender gets an error. */
+function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
+  ipcMain.handle(channel, (e, ...args: unknown[]) => {
+    if (!fromPage(e, PAGE_URL)) throw new Error(`${channel} is only for Klådler's page`);
+    return fn(...args);
+  });
+}
+
 /** The usage popover's spend per day (plan M2 "Cost and usage"). */
 /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
 const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
@@ -1010,93 +1006,12 @@ const handoffHostOf = (): Host => ({
   log,
 });
 
-/**
- * The handoff files main wrote since launch, with the folder and Claude Code session each came from: the only files the
- * page may save edits over or start from.
- */
-const handoffFiles = new Map<string, { cwd: string; from: string }>();
-
-/** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
-async function writeHandoff(id: string): Promise<WrittenHandoff> {
-  const info = sessions?.list().find((s) => s.id === id);
-  if (!sessions || !info) throw new Error(`No session ${id}`);
-  const sessionId = sessions.claudeSession(id);
-  if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-  const outline = await askHost(handoffHostOf(), { cwd: info.cwd, sessionId } satisfies HandoffRequest, handoffReplyOf);
-  const checks = await handoffChecks(info.cwd, await readFile(findTranscript(sessionId), "utf8"), yourPulls());
-  const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
-  handoffFiles.set(written.file, { cwd: info.cwd, from: sessionId });
-  await plans.handedOff(id, sessionId, written.file, checks.tokens);
-  return written;
-}
-
-/** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
-async function startNext(
-  all: Sessions,
-  file: string,
-  source: { cwd: string; from: string },
-  mode: PermissionMode | null,
-  model: string | null,
-): Promise<{ id: string; message: string }> {
-  // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
-  const next = await plans.after(source.from).catch((err: unknown) => {
-    log.error("finding the plan phase after a handoff", err);
-    return null;
-  });
-  const started = await startFromHandoff(all, file, source, mode, model);
-  if (!next) return started;
-  await plans.link(started.id, next.file, next.cwd, next.phase);
-  return { id: started.id, message: `${started.message}\n\n${next.message}` };
-}
-
-function serveHandoffs(appUrl: string): void {
-  ipcMain.handle(HANDOFF_WRITE, (e, id: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_WRITE} is only for Klådler's page`);
-    if (typeof id !== "string") throw new Error("Klådler got a handoff request it can't read.");
-    return writeHandoff(id).catch((err: unknown) => {
-      log.error(`writing a handoff from session ${id}`, err);
-      throw err;
-    });
-  });
-  ipcMain.handle(HANDOFF_SAVE, (e, file: unknown, outline: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_SAVE} is only for Klådler's page`);
-    // The page names the file, so it can only be one main wrote: never any other path on disk.
-    if (typeof file !== "string" || !handoffFiles.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
-    return editHandoff(file, outlineOf(outline));
-  });
-  ipcMain.handle(HANDOFF_START, (e, file: unknown, mode: unknown, model: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_START} is only for Klådler's page`);
-    const source = typeof file === "string" ? handoffFiles.get(file) : undefined;
-    if (typeof file !== "string" || !source || !sessions)
-      throw new Error("Klådler starts only from handoffs it wrote.");
-    return startNext(sessions, file, source, modeOf(mode), modelOf(model));
-  });
-  ipcMain.handle(HANDOFF_READ, async (e, file: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_READ} is only for Klådler's page`);
-    // Only a handoff main wrote or a session started from: the page names the file, so never any other path.
-    const known =
-      typeof file === "string" &&
-      (handoffFiles.has(file) || plans.isHandoff(file) || sessions?.list().some((s) => s.handoff?.file === file));
-    if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
-    return { ...readHandoff(await readFile(file, "utf8")), file };
-  });
-  ipcMain.handle(HANDOFF_ASK, async (e, from: unknown, question: unknown) => {
-    if (!fromPage(e, appUrl)) throw new Error(`${HANDOFF_ASK} is only for Klådler's page`);
-    if (typeof from !== "string" || !SESSION_ID.test(from))
-      throw new Error("Ask phase N needs a Claude Code session id.");
-    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
-    // The folder comes from the session's own transcript, never from the page.
-    try {
-      return await askHost(
-        handoffHostOf(),
-        { cwd: sessionCwd(from), sessionId: from, question: question.trim() } satisfies AskRequest,
-        answerOf,
-      );
-    } catch (err) {
-      log.error(`asking session ${from}`, err);
-      throw err;
-    }
-  });
+function serveHandoffs(handoffs: Handoffs): void {
+  handle(HANDOFF_WRITE, (id) => handoffs.write(id));
+  handle(HANDOFF_SAVE, (file, outline) => handoffs.save(file, outline));
+  handle(HANDOFF_START, (file, mode, model) => handoffs.start(file, mode, model));
+  handle(HANDOFF_READ, (file) => handoffs.read(file));
+  handle(HANDOFF_ASK, (from, question) => handoffs.ask(from, question));
 }
 
 /** The plan file to run in `cwd`: its default one, else the one the user picks; null when they cancel. */
@@ -1265,11 +1180,6 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     vc.postMessage({ type: "tab" } satisfies MainMsg, [port1]);
     e.sender.postMessage(SESSION_PORT, null, [port2]);
   });
-  const handle = (channel: string, fn: (arg: unknown) => unknown) =>
-    ipcMain.handle(channel, (e, arg: unknown) => {
-      if (!fromPage(e, appUrl)) throw new Error(`${channel} is only for Klådler's page`);
-      return fn(arg);
-    });
   handle(SESSIONS_LIST, () => sessions.list());
   handle(SESSION_START, (arg) => {
     const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -2101,7 +2011,15 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);
-    serveHandoffs(PAGE_URL);
+    serveHandoffs(
+      new Handoffs({
+        sessions,
+        plans,
+        ask: (request, parse) => askHost(handoffHostOf(), request, parse),
+        yourPulls,
+        log,
+      }),
+    );
     servePlans(PAGE_URL);
     serveUsage(PAGE_URL);
     serveFeedback(PAGE_URL);
