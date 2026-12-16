@@ -19,13 +19,15 @@ export type VcArgs = {
   brief: string | null;
   help: boolean;
   permissionMode: VcPermissionMode | null;
+  /** `--model`: the model the session starts on (a Claude Code alias or name); null: the user's settings'. */
+  model: string | null;
   /** `--return-to`: where Back hands the session over; null: detected from how vc was started (returnTargetOf). */
   returnTo: ReturnTarget | null;
   /** `--back-to`: with --fork, which session Back hands over; null: the original. */
   backTo: BackTo | null;
 };
 
-export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --resume <session-id>] [--brief <text|path>] [--permission-mode <mode>] [--return-to cli|desktop] [--back-to original|copy]
+export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --resume <session-id>] [--brief <text|path>] [--permission-mode <mode>] [--model <model>] [--return-to cli|desktop] [--back-to original|copy]
 
   --fork <id>     Continue a Claude Code session in the browser as a copy; the original is left as it was, and
                   ⟲ Back returns to it with a hand-back note (handback.md) of what was decided.
@@ -36,6 +38,7 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --
   --permission-mode <mode>
                   ${PERMISSION_MODES.join(" | ")}; default: your settings' defaultMode.
                   "default" asks before every tool your rules don't allow.
+  --model <model> The model to start on: an alias (opus, sonnet, haiku) or a model name; default: your settings'.
   --return-to <x> Where ⟲ Back hands the session over: cli (a claude --resume command) or desktop (opens it
                   in the Claude desktop app). Default: desktop when vc is started from a desktop-app session
                   (CLAUDE_CODE_ENTRYPOINT=claude-desktop), else cli.
@@ -45,7 +48,7 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --
 vc always binds 127.0.0.1; there is no --host.`;
 
 export function parseArgs(argv: string[]): VcArgs {
-  const out: VcArgs = { fork: null, continue: false, resume: null, force: false, brief: null, help: false, permissionMode: null, returnTo: null, backTo: null };
+  const out: VcArgs = { fork: null, continue: false, resume: null, force: false, brief: null, help: false, permissionMode: null, model: null, returnTo: null, backTo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
@@ -69,6 +72,12 @@ export function parseArgs(argv: string[]): VcArgs {
         const m = take();
         if (!(PERMISSION_MODES as readonly string[]).includes(m)) throw new UsageError(`--permission-mode must be one of: ${PERMISSION_MODES.join(", ")}`);
         out.permissionMode = m as VcPermissionMode;
+        break;
+      }
+      case "--model": {
+        const m = take();
+        if (!/^[\w.[\]-]+$/.test(m)) throw new UsageError(`--model needs a model name, not "${m}"`);
+        out.model = m;
         break;
       }
       case "--return-to": {

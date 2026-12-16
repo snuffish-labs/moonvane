@@ -168,8 +168,8 @@ export type KladlerBridge = {
   connect(id?: string): void;
   /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
   sessions(fn: (list: SessionInfo[]) => void): () => void;
-  /** Starts a session in a folder, in `mode` or the user's default; resolves with its id once it is ready. */
-  start(cwd: string, mode?: PermissionMode): Promise<string>;
+  /** Starts a session in a folder, in `mode` and on `model` or the user's own; resolves with its id once it is ready. */
+  start(cwd: string, mode?: PermissionMode, model?: string): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */

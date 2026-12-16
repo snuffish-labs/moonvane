@@ -16,6 +16,7 @@ describe("server/args.ts vc", () => {
       brief: "hi there",
       help: false,
       permissionMode: null,
+      model: null,
       returnTo: null,
       backTo: null,
     });
@@ -55,6 +56,11 @@ describe("server/args.ts vc", () => {
     expect(parseArgs(["--permission-mode=plan"]).permissionMode).toBe("plan");
     expect(() => parseArgs(["--permission-mode", "bypassPermissions"])).toThrow(/must be one of/);
     expect(() => parseArgs(["--permission-mode", "dontAsk"])).toThrow(UsageError);
+  });
+  it("--model takes a model alias or name, and refuses anything else", () => {
+    expect(parseArgs(["--model", "sonnet"]).model).toBe("sonnet");
+    expect(parseArgs(["--model=claude-opus-5-5[1m]"]).model).toBe("claude-opus-5-5[1m]");
+    expect(() => parseArgs(["--model", "a b"])).toThrow(UsageError);
   });
   it("--continue takes --force; neither goes with --fork, and --force needs --continue", () => {
     expect(parseArgs(["--continue"])).toMatchObject({ continue: true, force: false, fork: null });

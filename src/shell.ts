@@ -3,6 +3,7 @@
 import { statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
+import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
 
 /**
@@ -57,15 +58,16 @@ export function projectFolder(dir: string, base: string): string {
 
 /** vc's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
 const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
-const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode"]);
+const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"]);
 
 /**
- * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode from the New
- * session sheet in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
+ * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode and model from the
+ * New session sheet in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
  * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  */
-export function sessionArgs(extra: readonly string[], { resume, mode, from }: SessionStart): string[] {
-  const drop = new Set([...(resume || from ? START_FLAGS : []), ...(mode ? ["--permission-mode"] : [])]);
+export function sessionArgs(extra: readonly string[], { resume, mode, model, from }: SessionStart): string[] {
+  const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
+  const drop = new Set([...(resume || from ? START_FLAGS : []), ...chosen.filter((a) => a.startsWith("--"))]);
   const out: string[] = [];
   for (let i = 0; i < extra.length; i++) {
     const arg = extra[i] ?? "";
@@ -74,7 +76,15 @@ export function sessionArgs(extra: readonly string[], { resume, mode, from }: Se
     else if (TAKES_VALUE.has(flag) && !arg.includes("=")) i++;
   }
   const origin = resume ? ["--resume", resume] : from ? ["--fork", from] : [];
-  return [...out, ...origin, ...(mode ? ["--permission-mode", mode] : [])];
+  return [...out, ...origin, ...chosen];
+}
+
+/** A model from the page or the open sessions file, checked where it enters main; null asks for the user's own. */
+export function modelOf(model: unknown): (typeof MODELS)[number] | null {
+  if (model === null || model === undefined) return null;
+  const known = MODELS.find((m) => m === model);
+  if (!known) throw new Error(`A session's model must be one of ${MODELS.join(", ")}`);
+  return known;
 }
 
 /** A permission mode from the page, checked where it enters main; null asks for the user's own default. */

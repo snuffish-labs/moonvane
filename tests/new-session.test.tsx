@@ -38,7 +38,7 @@ describe("NewSessionSheet", () => {
     ]);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  Fix the cart  " } });
     fireEvent.click(start());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "Fix the cart", null));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "Fix the cart", null, null));
   });
 
   it("picks a project with its number key, but not while typing the message", async () => {
@@ -48,7 +48,7 @@ describe("NewSessionSheet", () => {
     fireEvent.keyDown(start(), { key: "2" });
     expect(radio(/api/).getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true });
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/api", "", null));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/api", "", null, null));
   });
 
   it("lists and picks a folder from the system picker, by its button or ⌘O", async () => {
@@ -59,17 +59,18 @@ describe("NewSessionSheet", () => {
     await waitFor(() => expect(radio(/tool/).getAttribute("aria-checked")).toBe("true"));
     expect(pickFolder).toHaveBeenCalledOnce();
     fireEvent.click(start());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", "", null));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", "", null, null));
   });
 
-  it("starts in the mode picked, each saying what it changes, and Cancel closes", async () => {
+  it("starts in the mode and on the model picked, each mode saying what it changes, and Cancel closes", async () => {
     const { onStart, onClose } = sheet();
     expect(screen.getAllByRole("radio", { name: /^(Default|Accept edits|Plan|Auto)$/ })).toHaveLength(4);
     expect(screen.getByText("Starts in your Claude Code settings' mode unless you pick one.")).toBeTruthy();
     expect(radio(/^Plan$/).closest("label")?.title).toBe("Claude plans and does not change files.");
     fireEvent.click(radio(/^Plan$/));
+    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
     fireEvent.click(start());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan"));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/work/shop", "", "plan", "sonnet"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
   });
