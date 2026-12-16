@@ -584,7 +584,8 @@ function AppBody({
     if (e.key === "Escape") return void (maximized && setMaximized(false));
     // Klådler's own single keys listen on the page's window (? the shortcuts sheet, : the command line, f hints;
     // decision 0016): hand them the key the frame passed up, so they work with focus in a screen too.
-    if (WINDOW_KEYS.includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, shiftKey: e.shiftKey }));
+    // Option may print ? or : (Swerty puts them on the Option layer), so only f, a letter, refuses it.
+    if (WINDOW_KEYS.includes(e.key) && !e.metaKey && !e.ctrlKey && !(e.altKey && e.key === "f")) return void window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, shiftKey: e.shiftKey }));
     const views: [AppHotkey, () => void, boolean][] = [
       [hotkeys["layout.maximize"], () => setMaximized((m) => !m), !phone],
       [hotkeys["screen.back"], () => stepScreen(-1), state.screens.length > 0],
