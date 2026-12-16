@@ -96,6 +96,21 @@ layers and abstractions this app doesn't need.
 - **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
   (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
 
+## Keeping work moving
+
+Snuffish is often away for hours, so an agent that waits stalls the plan.
+
+- **Start the next step yourself.** When a plan step or phase is done, start the next one in `plan.md` without asking.
+- **Run lanes in parallel.** When plan work can run side by side, start it, up to about three code lanes at once.
+  Split by files so lanes don't edit the same ones, and tell the other lanes what you took.
+- **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice, go with
+  your own recommendation, say which you picked in the PR (and in a decision record if someone could question it),
+  and carry on. Ask only when the work truly can't go on without Snuffish, such as a repository setting.
+- **Say when you need them, and when you're done.** Tell Snuffish right away when something needs them, and again
+  when nothing is running any more.
+- **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
+  merge a PR or change `plan.md`. Without one, skip this.
+
 ## Feedback issues
 
 Send feedback files issues labelled `feedback`. Before you start on one, claim it: add the `in progress` label and
@@ -112,6 +127,6 @@ Squash-merge only; the PR title becomes the commit, so write it as a plain sente
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
 turn on squash auto-merge; it merges by itself once CI is green. Keep it mergeable: when `main` moves, merge it in,
 fix conflicts and failures yourself. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
-thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision Snuffish
-hasn't made. Security and signing changes auto-merge like the rest, so their PR description says plainly what they
+thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision only
+Snuffish can make (see *Keeping work moving*). Security and signing changes auto-merge like the rest, so their PR description says plainly what they
 change (the window's isolation, IPC checks, permissions Claude gets, signing).
