@@ -63,6 +63,21 @@ describe("history.ts", () => {
     expect(out[1]).toMatchObject({ gitBranch: null });
   });
 
+  it("listHistory leaves out the sessions other tools run in folders of their own, but keeps hidden folders", async () => {
+    const at = (cwd: string, lastModified: number) => ({ sessionId: ID, summary: cwd, cwd, lastModified });
+    const list = vi.fn(
+      async () =>
+        [
+          at("/u/.claude-mem/observer-sessions", 9),
+          at("/u/.claude-mem/observer-sessions/kladler", 8),
+          at("/u/obs/-2233", 7),
+          at("/u/.dotfiles", 6),
+          at("/u/Projects/shop", 1),
+        ] as SDKSessionInfo[],
+    );
+    expect((await listHistory(list)).map((s) => s.cwd)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
+  });
+
   it("sessionTitle names a live session as History will, and has none before its transcript does", async () => {
     const info = vi.fn(async (id: string) =>
       id === ID
@@ -174,10 +189,5 @@ describe("history.ts recentFolders", () => {
       { path: "/w/c", name: "c", lastUsed: 3, sessions: 1 },
     ]);
     expect(recentFolders(sessions, exists, 2).map((f) => f.path)).toEqual(["/w/a", "/w/b"]);
-  });
-
-  it("leaves out folders other tools run Claude Code in, named by a dash and a number, but keeps hidden ones", () => {
-    const sessions = [s("/u/obs/-2233", 9), s("/u/.dotfiles", 8), s("/u/Projects/shop", 1)];
-    expect(recentFolders(sessions, () => true, 10).map((f) => f.path)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
   });
 });

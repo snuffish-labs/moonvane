@@ -26,14 +26,14 @@ const names = (a: App) => a.page.getByRole("listbox", { name: "Slash commands" }
 
 // ui-sdk's Trigger Menu reads real key and selection events, which jsdom doesn't give it.
 describe.skipIf(!canRun)("end to end: the composer's / menu", () => {
-  it("lists prefix matches before substring ones, and Tab completes the highlighted one", async () => {
+  it("lists fuzzy matches best first, not letters inside a word, and Tab completes the highlighted one", async () => {
     const a = await open();
     const box = a.page.getByLabel("Message Claude");
+    // Letters match in runs or at word starts (decision 0018), so /co finds compact and commit but not recompile.
     await box.pressSequentially("/co");
     await expect.poll(() => names(a)).toEqual([
       expect.stringMatching(/^\/compact\[focus\]/),
       expect.stringMatching(/^\/commit/),
-      expect.stringMatching(/^\/recompile/),
     ]);
     await a.page.keyboard.press("ArrowDown");
     await a.page.keyboard.press("Tab");
