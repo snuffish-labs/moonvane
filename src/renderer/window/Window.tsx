@@ -5,6 +5,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
+import { ranked } from "../fuzzy.js";
 import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
@@ -154,12 +155,9 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
 function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
-    // The completion puts a whole name on the line, so a session of exactly that name wins over one that holds it.
-    const named = (exact: boolean) =>
-      p.sessions.find((s) =>
-        exact ? s.name.toLowerCase() === name.toLowerCase() : s.name.toLowerCase().includes(name.toLowerCase()),
-      );
-    const found = named(true) ?? named(false);
+    // The completion puts a whole name on the line, so a session of exactly that name wins over the best match.
+    const found =
+      p.sessions.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? ranked(p.sessions, name, (s) => s.name)[0];
     if (name && found) return void p.onSelect(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };

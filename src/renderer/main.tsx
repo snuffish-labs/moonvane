@@ -350,18 +350,36 @@ function useHandOff() {
 }
 
 /** The handoff sheet; nothing while no handoff is open. Saving says where the file went, at the status bar. */
-function HandOffSheet(props: { handOff: ReturnType<typeof useHandOff>; notice: (text: string) => void }) {
+function HandOffSheet(props: {
+  handOff: ReturnType<typeof useHandOff>;
+  notice: (text: string) => void;
+  onStarted: (id: string, message: string) => void;
+}) {
   const { open, retry, close } = props.handOff;
   if (!open) return null;
+  return <OpenHandOff key={open.id} open={open} retry={retry} close={close} {...props} />;
+}
+
+/** The open sheet, with the default model read as it opens for Next session's model chip. */
+function OpenHandOff(props: {
+  open: HandingOff;
+  retry: () => void;
+  close: () => void;
+  notice: (text: string) => void;
+  onStarted: (id: string, message: string) => void;
+}) {
+  const defaultModel = useDefaultModel(props.notice);
   return (
     <HandoffSheet
-      key={open.id}
       mac={mac}
-      pending={open.pending}
-      retry={retry}
+      pending={props.open.pending}
+      retry={props.retry}
       save={(file, outline) => bridge().handoff.save(file, outline)}
       onSaved={props.notice}
-      onClose={close}
+      defaultModel={defaultModel}
+      start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
+      onStarted={props.onStarted}
+      onClose={props.close}
     />
   );
 }
@@ -677,7 +695,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
-      <HandOffSheet handOff={handOff} notice={setNotice} />
+      <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
       <Overlays
         open={overlay}

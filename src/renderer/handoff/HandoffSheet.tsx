@@ -1,14 +1,16 @@
 // The handoff sheet (plan M4 HO1c, board I · 2 Review the handoff): Claude writes the handoff from a fork of the
-// session (HO1a), you edit it, and Save only writes your edits over the file. Start and the next session's settings
-// come with HO1d.
+// session (HO1a), you edit it, and Save only writes your edits over the file. Start (HO1d) saves them too, then starts
+// the next session from the handoff with the model and mode picked under Next session.
 
 import type { HandoffOutline } from "@kladler/core";
+import type { PermissionMode } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey } from "../keys.js";
+import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -61,7 +63,57 @@ function tokensAbout(d: Draft): string {
 /** The file from the repository's root, as the board writes it: `docs/handoffs/checkout-rewrite/1-to-2.md`. */
 const inRepo = (file: string) => /docs[\\/]handoffs[\\/].*$/.exec(file)?.[0].replaceAll("\\", "/") ?? file;
 
-function Checks({ handoff }: { handoff: WrittenHandoff }) {
+/** The next session's model and mode, as the New session sheet offers them; null keeps the user's own. */
+type Next = { model: string | null; mode: PermissionMode | null };
+
+/** Next session (board 2): the model and mode it starts with, in the folder this session ran in. */
+function NextSession(props: { next: Next; defaultModel: string | null; tokens: string; set: (next: Next) => void }) {
+  const { next, defaultModel, tokens, set } = props;
+  return (
+    <section className="kd-handoff-next" aria-labelledby="kd-handoff-next">
+      <h3 id="kd-handoff-next" className="kd-handoff-caps">
+        Next session
+      </h3>
+      <div className="kd-handoff-chips">
+        <span className="kd-select">
+          <select
+            className="kd-handoff-chip"
+            aria-label="Model"
+            value={next.model ?? ""}
+            onChange={(e) =>
+              set({ ...next, model: MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null })
+            }
+          >
+            {MODELS.map((m) => (
+              <option key={m.label} value={m.value ?? ""}>
+                {m.value === null ? (defaultModel ?? m.label) : m.label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="kd-select">
+          <select
+            className="kd-handoff-chip"
+            aria-label="Mode"
+            value={next.mode ?? ""}
+            onChange={(e) => set({ ...next, mode: MODES.find((m) => m.value === e.target.value)?.value ?? null })}
+          >
+            <option value="">Your mode</option>
+            {MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="kd-handoff-chip">Same folder</span>
+      </div>
+      <p className="kd-handoff-starts">Starts fresh with this handoff, {tokens}</p>
+    </section>
+  );
+}
+
+function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
   const c = handoff.checks;
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
@@ -85,13 +137,15 @@ function Checks({ handoff }: { handoff: WrittenHandoff }) {
       <p className="kd-sheet-note">
         CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out.
       </p>
+      {children}
     </aside>
   );
 }
 
 /**
  * Mounted while open. `pending` is the handoff main is writing; `retry` asks for it again after a failure. Cancel (Esc)
- * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes.
+ * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
+ * the next session from the file and hands `onStarted` its id and first message, as the New session sheet does.
  */
 export function HandoffSheet(props: {
   mac: boolean;
@@ -100,12 +154,19 @@ export function HandoffSheet(props: {
   save: (file: string, outline: HandoffOutline) => Promise<WrittenHandoff>;
   /** Says where the edits went, once they are saved. */
   onSaved: (text: string) => void;
+  /** The model a session starts on without a pick, in words; null while unknown. */
+  defaultModel: string | null;
+  start: (file: string, mode: PermissionMode | null, model: string | null) => Promise<{ id: string; message: string }>;
+  onStarted: (id: string, message: string) => void;
   onClose: () => void;
 }) {
-  const { mac, pending, retry, save, onSaved, onClose } = props;
+  const { mac, pending, retry, save, onSaved, defaultModel, start, onStarted, onClose } = props;
   const [handoff, setHandoff] = useState<WrittenHandoff | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [next, setNext] = useState<Next>({ model: null, mode: null });
+  // A second ⌘↵ while the first starts would start a second session.
+  const [starting, setStarting] = useState(false);
   useEffect(() => {
     let gone = false;
     setError(null);
@@ -131,11 +192,29 @@ export function HandoffSheet(props: {
       (err: unknown) => setError(`Couldn't save the handoff: ${errorText(err)}`),
     );
   };
+  const startNext = () => {
+    if (!handoff || !draft || starting) return;
+    setStarting(true);
+    save(handoff.file, outlineOfDraft(draft))
+      .then(() => start(handoff.file, next.mode, next.model))
+      .then(
+        ({ id, message }) => {
+          onStarted(id, message);
+          onClose();
+        },
+        (err: unknown) => {
+          setStarting(false);
+          setError(`Couldn't start the next session: ${errorText(err)}`);
+        },
+      );
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-    if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+    if (!mod || e.shiftKey || e.altKey) return;
+    if (e.key.toLowerCase() === "s") saveOnly();
+    else if (e.key === "Enter") startNext();
+    else return;
     e.preventDefault();
-    saveOnly();
   };
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -150,7 +229,9 @@ export function HandoffSheet(props: {
         <header className="kd-handoff-head">
           <div className="kd-handoff-heading">
             <h2 className="kd-handoff-title">Hand off to a new session</h2>
-            <p className="kd-sheet-note">Claude wrote this from this session. Edit anything, then save it.</p>
+            <p className="kd-sheet-note">
+              Claude wrote this from this session. Edit anything; the new session reads it as its first message.
+            </p>
           </div>
           <button type="button" className="kd-handoff-close" aria-label="Close" onClick={onClose}>
             <Kbd keys="Esc" />
@@ -191,7 +272,11 @@ export function HandoffSheet(props: {
               </p>
             )}
           </div>
-          {handoff && <Checks handoff={handoff} />}
+          {handoff && draft && (
+            <Checks handoff={handoff}>
+              <NextSession next={next} defaultModel={defaultModel} tokens={tokensAbout(draft)} set={setNext} />
+            </Checks>
+          )}
         </div>
         <footer className="kd-handoff-foot">
           <p className="kd-sheet-note">This session stays open and in History.</p>
@@ -203,9 +288,14 @@ export function HandoffSheet(props: {
               Try again
             </Button>
           ) : (
-            <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!draft} onClick={saveOnly}>
-              Save only
-            </Button>
+            <>
+              <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!draft || starting} onClick={saveOnly}>
+                Save only
+              </Button>
+              <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!draft || starting} onClick={startNext}>
+                Start
+              </Button>
+            </>
           )}
         </footer>
       </DialogContent>
