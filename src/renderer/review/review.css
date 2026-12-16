@@ -50,6 +50,18 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+.kd-review-title {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-review-verdict {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.kd-review-hunk-count {
+  white-space: nowrap;
+}
 
 .kd-review-note,
 .kd-review-error {
@@ -67,12 +79,126 @@
   flex: 1;
   min-height: 0;
 }
+/* Board V-Review: the file column has its progress and filter on top, the files scroll, Hide viewed sits at the foot. */
 .kd-review-files {
+  display: flex;
   flex: none;
+  flex-direction: column;
   width: var(--review-files);
-  padding: var(--space-2) 0;
   border-right: 1px solid var(--line);
+}
+.kd-review-files-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.kd-review-progress-line {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-review-totals {
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-review-totals [data-kind="add"] {
+  color: var(--done);
+}
+.kd-review-totals [data-kind="del"] {
+  color: var(--error);
+}
+.kd-review-progress {
+  width: 100%;
+  height: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  appearance: none;
+  background: var(--surface-high);
+  overflow: hidden;
+}
+.kd-review-progress::-webkit-progress-bar {
+  background: var(--surface-high);
+}
+.kd-review-progress::-webkit-progress-value {
+  background: var(--done);
+}
+.kd-review-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-review-filter:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-review-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-review-filter input::placeholder {
+  color: var(--fg-3);
+}
+.kd-review-files-list {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+}
+.kd-review-folder {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-review-files-foot,
+.kd-review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-review-files-foot {
+  gap: var(--space-1);
+}
+.kd-review-files-foot button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-review-files-foot button[aria-pressed="true"] {
+  color: var(--fg);
+}
+.kd-review-files-foot button:focus-visible,
+.kd-review-file:focus-visible,
+.kd-review-hunk-head:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-review-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 .kd-review-diffs {
   flex: 1;

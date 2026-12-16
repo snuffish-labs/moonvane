@@ -1,0 +1,104 @@
+import { type RefObject, useState } from "react";
+import type { FileDiff } from "../../diff.js";
+import { FileRow } from "../../ui/components/Diff.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+
+export const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
+
+/** The folder a path is in, with its slash; "" for a file at the root. */
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+
+/** Files in their folders, the folders in the order their first file comes. */
+function byFolder(files: FileDiff[]): [string, FileDiff[]][] {
+  const groups = new Map<string, FileDiff[]>();
+  for (const f of files) groups.set(folderOf(f.path), [...(groups.get(folderOf(f.path)) ?? []), f]);
+  return [...groups];
+}
+
+type Props = {
+  files: FileDiff[];
+  isViewed: (f: FileDiff) => boolean;
+  isChanged: (f: FileDiff) => boolean;
+  onToggleViewed: (f: FileDiff) => void;
+  /** The filter box, which ⌘P focuses. */
+  filter: RefObject<HTMLInputElement | null>;
+};
+
+/**
+ * The review's file column (board V-Review): how many are viewed, a filter, and the files by folder, with Hide viewed
+ * and Group by folder at its foot.
+ */
+export function FileList({ files, isViewed, isChanged, onToggleViewed, filter }: Props) {
+  const [query, setQuery] = useState("");
+  const [hideViewed, setHideViewed] = useState(false);
+  const [grouped, setGrouped] = useState(true);
+  const seen = files.filter(isViewed).length;
+  const added = files.reduce((n, f) => n + f.added, 0);
+  const removed = files.reduce((n, f) => n + f.removed, 0);
+  const shown = files.filter(
+    (f) => f.path.toLowerCase().includes(query.trim().toLowerCase()) && !(hideViewed && isViewed(f)),
+  );
+  const row = (f: FileDiff) => {
+    const name = grouped ? f.path.slice(folderOf(f.path).length) : f.path;
+    return (
+      <FileRow
+        key={f.path}
+        status={STATUS[f.status]}
+        name={f.oldPath ? `${f.oldPath} → ${name}` : name}
+        path={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+        adds={f.added}
+        dels={f.removed}
+        viewed={isViewed(f)}
+        changed={isChanged(f)}
+        onToggleViewed={() => onToggleViewed(f)}
+      />
+    );
+  };
+
+  return (
+    <nav className="kd-review-files" aria-label="Changed files">
+      <div className="kd-review-files-head">
+        <p className="kd-review-progress-line">
+          <span>
+            {seen} of {files.length} viewed
+          </span>
+          <span className="kd-review-totals">
+            <span data-kind="add">+{added}</span> <span data-kind="del">−{removed}</span>
+          </span>
+        </p>
+        <progress className="kd-review-progress" aria-label="Files viewed" value={seen} max={files.length} />
+        <label className="kd-review-filter">
+          <input
+            ref={filter}
+            type="search"
+            aria-label="Filter files"
+            placeholder="Filter files"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Kbd keys="⌘P" />
+        </label>
+      </div>
+      <div className="kd-review-files-list">
+        {grouped
+          ? byFolder(shown).map(([folder, list]) => (
+              <section key={folder} aria-label={folder || "Top folder"}>
+                {folder && <h3 className="kd-review-folder">{folder}</h3>}
+                {list.map(row)}
+              </section>
+            ))
+          : shown.map(row)}
+        {shown.length === 0 && <p className="kd-review-note">No file matches.</p>}
+      </div>
+      <p className="kd-review-files-foot">
+        <button type="button" aria-pressed={hideViewed} onClick={() => setHideViewed(!hideViewed)}>
+          Hide viewed
+        </button>
+        {" · "}
+        <button type="button" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+          Group by folder
+        </button>
+      </p>
+    </nav>
+  );
+}
