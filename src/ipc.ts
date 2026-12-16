@@ -3,6 +3,7 @@
 
 import type { AnswerMsg, PermissionMode, RecentFolder, SessionMatch, StoredSession } from "@kladler/core/protocol";
 import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
+import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
@@ -78,6 +79,23 @@ export type SettingsBridge = {
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
+  devOps: DevOpsBridge;
+};
+
+/** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
+export type DevOpsState =
+  | { state: "signed-out" }
+  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount }
+  /** `via` is null when the kept sign-in itself can't be read. */
+  | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
+
+/** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
+export type DevOpsBridge = {
+  /** Who the kept sign-in is now, asked of Azure DevOps. */
+  account(): Promise<DevOpsState>;
+  /** Checks the sign-in with Azure DevOps, then keeps it in place of any other; rejects, keeping nothing, if refused. */
+  signIn(signIn: DevOpsSignIn): Promise<DevOpsState>;
+  signOut(): Promise<void>;
 };
 
 export type KladlerBridge = {

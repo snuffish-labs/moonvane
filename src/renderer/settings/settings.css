@@ -161,6 +161,23 @@ body {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+/* Accounts: the token field, edged like the search. */
+.kd-settings-token {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.kd-settings-token:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 /* Keyboard: each shortcut a row, its name then its key chip. */
 dl.kd-settings-rows {
   margin: 0;

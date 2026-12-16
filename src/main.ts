@@ -28,6 +28,7 @@ import {
   nativeTheme,
   type OpenDialogOptions,
   protocol,
+  safeStorage,
   screen,
   session,
   shell,
@@ -37,9 +38,10 @@ import {
 import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
 import { answerFor, noticeFor, trayEntries } from "./cards.js";
 import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "./claude-settings.js";
+import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { diagnostics } from "./diagnostics.js";
 import { hunkOf } from "./diff.js";
-import type { SettingsSnapshot } from "./ipc.js";
+import type { DevOpsState, SettingsSnapshot } from "./ipc.js";
 import { openLog, withErrorId } from "./log.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
@@ -923,6 +925,43 @@ function serveSettings(): void {
   });
 }
 
+/** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
+const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json"), safeStorage);
+
+/** Who the kept sign-in is, asked of Azure DevOps each time, since a token can be revoked or run out meanwhile. */
+async function devOpsState(): Promise<DevOpsState> {
+  let via: "token" | "cli" | null = null;
+  try {
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) return { state: "signed-out" };
+    via = signIn.kind;
+    return { state: "signed-in", via, account: await whoAmI(await authHeader(signIn)) };
+  } catch (err) {
+    log.error("reading the Azure DevOps sign-in", err);
+    return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
+function serveDevOps(): void {
+  ipcMain.handle("devops:account", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:account is only for the Settings window");
+    return devOpsState();
+  });
+  ipcMain.handle("devops:sign-in", async (e, value: unknown): Promise<DevOpsState> => {
+    if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
+    const signIn = signInOf(value);
+    // Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in.
+    const account = await whoAmI(await authHeader(signIn));
+    await devOpsSignIn().write(signIn);
+    return { state: "signed-in", via: signIn.kind, account };
+  });
+  ipcMain.handle("devops:sign-out", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
+    return devOpsSignIn().clear();
+  });
+}
+
 function setMenu(): void {
   const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: openSettings };
   Menu.setApplicationMenu(
@@ -978,6 +1017,7 @@ function setMenu(): void {
 app.whenReady().then(async () => {
   await loadSettings();
   serveSettings();
+  serveDevOps();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
