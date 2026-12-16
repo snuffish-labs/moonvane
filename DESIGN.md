@@ -139,12 +139,12 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview and History's preview 420px (`--pr-preview`), docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`).
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview and History's preview 420px (`--pr-preview`), docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
-  - `--radius-full`: status pills and dots only.
+  - `--radius-full`: status pills, dots and switches only.
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 
 ## The status ring
@@ -184,6 +184,12 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`.
 - **Quiet:** no edge, `--fg-2` text; hover fills `--surface-high`. For toolbars.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child, per visual-companion's `CLAUDE.md`. Hidden under a coarse pointer.
+
+### Switch
+
+- For a setting that is on or off (Settings' rows, as the boards draw them): `--switch-w` × `--switch-h`, `--radius-full`, a round knob inset `--space-half`.
+- **Off:** `--surface-high` track, 1px `--line-control` edge, `--fg-2` knob at the left. **On:** `--pick` track and edge, `--on-primary` knob at the right.
+- A native `button` with `role="switch"` and `aria-checked`, named by its row's label; the knob moves without animating. Focus is the usual 2px `--focus` outline.
 
 ### Card
 

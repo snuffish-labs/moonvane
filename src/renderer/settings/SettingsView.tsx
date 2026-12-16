@@ -518,7 +518,17 @@ function SettingRow({
           <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>
         )}
       </div>
-      {"value" in current && (
+      {"value" in current && row.options === ON_OFF && (
+        <button
+          type="button"
+          role="switch"
+          className="kd-switch"
+          aria-labelledby={labelId}
+          aria-checked={value === "on"}
+          onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
+        />
+      )}
+      {"value" in current && row.options !== ON_OFF && (
         <RadioGroup
           className="kd-segmented"
           aria-labelledby={labelId}
