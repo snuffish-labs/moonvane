@@ -22,7 +22,7 @@ import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { shortcutGroups } from "./keys.js";
-import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
+import { type Filter, fits, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
@@ -175,14 +175,16 @@ function App({ views }: { views: SessionViews }) {
     sessionName,
     setNotice,
   );
-  // The card Needs you shows; none outside it, so ⌘J from a session opens the oldest. Answers in the outbox are
-  // skipped: their cards are folded.
-  const showing = selected === NEEDS_YOU ? shownCard(queue.waiting, openCard)?.card.id : undefined;
+  const [filter, setFilter] = useState<Filter>("all");
+  // A card the filter hides opens under All, rather than another card opening in its place.
+  const reveal = (card: Waiting["card"]) => {
+    if (!fits(card, filter)) setFilter("all");
+    setOpenCard(card.id);
+  };
   const next = () => {
-    const at = queue.waiting.findIndex((w) => w.card.id === showing);
-    const to = queue.waiting[(at + 1) % queue.waiting.length];
+    const to = nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
     if (!to) return;
-    setOpenCard(to.card.id);
+    reveal(to.card);
     setPicked(NEEDS_YOU);
   };
   const now = useNow();
@@ -251,9 +253,12 @@ function App({ views }: { views: SessionViews }) {
           onOpen={setOpenCard}
           answer={outbox.put}
           undo={(id) => {
-            void outbox.undo(id).then((back) => back && setOpenCard(id));
+            const item = queue.sending.find((w) => w.card.id === id);
+            void outbox.undo(id).then((back) => back && item && reveal(item.card));
           }}
-          covered={starting}
+          covered={starting || shortcuts}
+          filter={filter}
+          onFilter={setFilter}
           sessionName={sessionName}
         />
       )}

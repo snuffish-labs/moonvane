@@ -279,7 +279,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
   - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;
     closing the window sends what is waiting.
-  - **N2. Filters and keys.** All, Questions, Approvals, Screens; J/K, 1–9, S, /.
+  - **N2. Filters and keys.**
+    - ✓ **N2a.** Chips All, Questions, Approvals (trust prompts count as approvals) with counts; J/K open the next
+      and previous card, S skips round. The Screens chip comes when screens join the queue.
+    - **N2b.** 1–9 picks an option in the open card, ↵ opens a folded row, ⇧R accepts the recommended option, /
+      focuses the filters.
   - **N3. From anywhere.** ⌥⌘J (system-wide) to the next waiting card; the menu-bar status ring with its answer panel.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
