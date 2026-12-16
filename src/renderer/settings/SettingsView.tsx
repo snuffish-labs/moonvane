@@ -225,6 +225,26 @@ export const SECTIONS: Section[] = [
             note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
             options: ON_OFF,
           },
+          {
+            key: "sound",
+            label: "Sound",
+            note: "A soft chime for waiting items only, while Klådler is out of sight.",
+            options: [
+              { value: "off", label: "Off" },
+              { value: "chime", label: "Chime" },
+            ],
+          },
+          {
+            key: "quietHours",
+            label: "Quiet hours",
+            note: "Badge only: no bounce, notification or sound.",
+            options: [
+              { value: "off", label: "Off" },
+              { value: "21:00-07:00", label: "21–07" },
+              { value: "22:00-08:00", label: "22–08" },
+              { value: "23:00-07:00", label: "23–07" },
+            ],
+          },
         ],
       },
       {
@@ -333,7 +353,7 @@ const NOT_SET = "";
 
 /** A row's value, or why it can't be shown. */
 /** Rows whose value is the setting's own text. */
-const AS_IS = ["theme", "textSize", "dockIcon", "dockBounce", "openAt", "queueOrder"] as const;
+const AS_IS = ["theme", "textSize", "dockIcon", "dockBounce", "openAt", "queueOrder", "sound", "quietHours"] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {

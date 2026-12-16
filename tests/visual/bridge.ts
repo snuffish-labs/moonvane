@@ -54,6 +54,7 @@ export function installBridge(data: BridgeData): void {
       hold: async () => null,
       undo: async () => false,
       onJump: off,
+      onChime: off,
       open: async () => {},
       next: async () => null,
     },
