@@ -317,13 +317,16 @@ describe("the built app, launched again", () => {
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
-    const opened = app.waitForEvent("window");
     await app.evaluate(({ Menu }) => {
       for (const item of Menu.getApplicationMenu()?.items ?? []) {
         item.submenu?.items.find((i) => i.label === "Settings…")?.click();
       }
     });
-    const settings = await opened;
+    // After a launch the menu-bar panel may open late, so the next window isn't always Settings.
+    const settingsWindow = () => app.windows().find((w) => w.url() === "app://kladler/settings.html");
+    await expect.poll(settingsWindow).toBeDefined();
+    const settings = settingsWindow();
+    if (!settings) throw new Error("No Settings window");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: `Forget ${join(home, "project")}` }).click();
     const file = join(home, ".config", "kladler", "settings.json");
