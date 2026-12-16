@@ -96,6 +96,12 @@ layers and abstractions this app doesn't need.
 - **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
   (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
 
+## Feedback issues
+
+Send feedback files issues labelled `feedback`. Before you start on one, claim it: add the `in progress` label and
+assign it to Snuffish, so no other agent takes it. Skip any issue that already has `in progress`. The fixing PR says
+`Fixes #N`, which closes the issue; if you drop the work instead, take the label off.
+
 ## Pull requests
 
 Open a draft PR early, fill in the template, and keep it under about 400 changed lines (lockfiles and docs don't
