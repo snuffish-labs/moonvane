@@ -10,11 +10,10 @@ See [docs/architecture.md](docs/architecture.md), and [docs/README.md](docs/READ
 
 New here? [Getting started](docs/guide/getting-started.md) walks you from a fresh clone to a reviewed change.
 
-Klådler starts vc from `packages/vc` (or `VC_HOME`), which must be built:
+Klådler starts vc from `packages/vc` (or `VC_HOME`). `npm start` builds both first, so a pull is never run against an old vc:
 
 ```sh
 npm ci                                        # Klådler and vc: one npm workspace
-npm run vc:build
 npm start -- --dir ~/Projects/<your-project>  # arguments after a second -- go to vc
 npm start -- --dir ~/Projects/<your-project> -- --continue
 ```
