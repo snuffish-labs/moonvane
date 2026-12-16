@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import type { HandoffLink } from "../../handoffs.js";
+import type { PhaseDone } from "../../phase-checks.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
+import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
 import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
@@ -19,6 +21,10 @@ export function ChatColumn(
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
     askPhase: (question: string) => Promise<string>;
+    /** Main's checks of the session's phases, for its Phase done card (HO2c); returns an unsubscribe. */
+    watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
+    /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
+    onWriteHandoff: () => void;
   },
 ) {
   const { busy, stop, handoff } = props;
@@ -43,9 +49,18 @@ export function ChatColumn(
         onRewind={props.rewind}
         starters={props.starters}
         onStarter={props.setDraft}
-        cards={props.cards.map((card) => (
-          <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
-        ))}
+        cards={
+          <>
+            {props.cards.map((card) => (
+              <CardView key={card.id} card={card} answer={props.answer} onReview={props.onReview} />
+            ))}
+            <PhaseDoneFor
+              watch={props.watchPhases}
+              onWrite={props.onWriteHandoff}
+              onCompact={() => props.send("/compact")}
+            />
+          </>
+        }
       />
       {handoff && asking !== null && (
         <AskPhase

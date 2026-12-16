@@ -261,3 +261,50 @@
   display: flex;
   gap: var(--space-2);
 }
+
+/* The Phase done card in a plan session's chat (board I · 1): on the pick surface, with Klådler's checks. */
+.kd-phase-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--pick);
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+}
+.kd-phase-done-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-phase-done-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.kd-phase-done-by {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-phase-done-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.kd-phase-done-checks > li {
+  display: flex;
+  gap: var(--space-1);
+}
+.kd-phase-done-checks > li[data-ok="false"] > [aria-hidden] {
+  color: var(--error);
+}
+.kd-phase-done-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
