@@ -352,7 +352,7 @@ Post.
      - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
-   - **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
+   - ✓ **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
      PR's source commit.
    - **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
      file order it hands back as data.
