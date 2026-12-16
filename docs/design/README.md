@@ -14,7 +14,7 @@ Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**, ic
 
 ## Sidebar
 
-Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧⌘P, count), DevOps (⇧⌘D, count; once an Azure DevOps account is connected), `SESSIONS` (one row each, ⌘1–9), then History (⌘Y) and the usage meters in the footer, where an update notice also appears. Session rows have three lines: name, state and age, project path. Rows are sorted waiting, done, working, idle. A plan run as phases has one row, the newest phase's: the plan's name after a link icon and its phase first (`Phase 2/5 · Done · 1m`); ⌘1–9 and j/k open the newest phase, and earlier phases stay in the window, reached from the Plan pane and History, with the plan's row selected while one is shown. Below 960px the sidebar folds to a rail of status rings.
+Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧⌘P, count), DevOps (⇧⌘D, count; once an Azure DevOps account is connected), `SESSIONS` (one row each, ⌘1–9), then History (⌘Y) and the usage meters in the footer, where an update notice also appears. Session rows have three lines: name, state and age, project path. Rows are sorted waiting, done, working, idle. A plan run as phases has one row, the newest phase's: the plan's name after a link icon and its phase first (`Phase 2/5 · Done · 1m`); ⌘1–9 and j/k open the newest phase, and earlier phases stay in the window, reached from the Plan pane and History, with the plan's row selected while one is shown; one that waits on you shows in Needs you. Below 960px the sidebar folds to a rail of status rings.
 
 ## Views
 

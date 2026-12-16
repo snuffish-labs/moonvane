@@ -1006,54 +1006,70 @@ describe("a row from main's process state", () => {
 });
 
 describe("one sidebar row per plan", () => {
-  const plan = (current: number, file = "docs/plan.md"): PlanView => ({
-    file,
+  const plan = (current: number, path = "/Users/me/work/shop-web/docs/plan.md"): PlanView => ({
+    file: "docs/plan.md",
+    path,
     title: "Checkout rewrite",
     phases: [1, 2, 3, 4, 5].map((n) => ({ number: n, name: `Phase ${n}`, done: n < current })),
     current,
     error: null,
   });
   const shop = (id: string, status = "Idle"): SessionEntry => ({ ...entry(id, "shop-web"), status });
+  const show = (rows: SessionEntry[]) => rows.map((r) => [r.id, r.name, r.status]);
 
   it("replaces phase 2's row with phase 3's when phase 3 starts, named for the plan", () => {
-    const phase2 = new Map([["a", plan(2)]]);
-    expect(planRows([shop("a", "Done"), entry("b", "dotfiles")], phase2).map((r) => [r.id, r.name, r.status])).toEqual([
-      ["a", "Checkout rewrite", "Phase 2/5 · Done"],
-      ["b", "dotfiles", "Idle"],
+    const phase2 = new Map([["1", plan(2)]]);
+    expect(show(planRows([shop("1", "Done"), entry("2", "dotfiles")], phase2))).toEqual([
+      ["1", "Checkout rewrite", "Phase 2/5 · Done"],
+      ["2", "dotfiles", "Idle"],
     ]);
-    const phase3 = new Map([...phase2, ["c", plan(3)]]);
-    const rows = planRows([shop("a", "Done"), entry("b", "dotfiles"), shop("c", "Working")], phase3);
-    expect(rows.map((r) => [r.id, r.name, r.status])).toEqual([
-      ["b", "dotfiles", "Idle"],
-      ["c", "Checkout rewrite", "Phase 3/5 · Working"],
+    const phase3 = new Map([...phase2, ["3", plan(3)]]);
+    const rows = planRows([shop("1", "Done"), entry("2", "dotfiles"), shop("3", "Working")], phase3);
+    expect(show(rows)).toEqual([
+      ["2", "dotfiles", "Idle"],
+      ["3", "Checkout rewrite", "Phase 3/5 · Working"],
     ]);
-    expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["a", "Phase 2/5 · Done"]]);
+    expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["1", "Phase 2/5 · Done"]]);
   });
 
-  it("keeps two plans apart by file and by folder", () => {
+  it("knows a run by its plan file's full path, whatever folder a phase runs in", () => {
     const plans = new Map([
-      ["a", plan(2)],
-      ["b", plan(1, "notes/plan.md")],
-      ["c", plan(1)],
+      ["1", plan(2)],
+      ["2", plan(1, "/Users/me/work/shop-api/docs/plan.md")],
+      ["3", plan(3)],
     ]);
-    const rows = planRows([shop("a"), shop("b"), entry("c", "other")], plans);
-    expect(rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
+    const rows = planRows([shop("1"), shop("2"), entry("3", "elsewhere")], plans);
+    expect(rows.map((r) => [r.id, r.earlierPhases?.map((e) => e.id)])).toEqual([
+      ["2", []],
+      ["3", ["1"]],
+    ]);
+  });
+
+  it("gives a phase run twice the row of its newer session", () => {
+    const plans = new Map([
+      ["1", plan(2)],
+      ["2", plan(2)],
+    ]);
+    expect(planRows([shop("1", "Question"), shop("2", "Working")], plans).map((r) => r.id)).toEqual(["2"]);
   });
 
   it("opens the newest phase with ⌘1 and shows it selected while an earlier phase is open", () => {
     const rows = planRows(
-      [shop("a", "Done"), shop("c", "Working")],
+      [shop("1", "Done"), shop("3", "Working")],
       new Map([
-        ["a", plan(2)],
-        ["c", plan(3)],
+        ["1", plan(2)],
+        ["3", plan(3)],
       ]),
     );
-    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "a" });
+    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "1" });
     const row = screen.getByRole("button", { name: /Checkout rewrite/ });
     expect(row.getAttribute("aria-current")).toBe("true");
     expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
     fireEvent.keyDown(window, { key: "1", metaKey: true });
-    expect(onSelect).toHaveBeenCalledWith("c");
+    expect(onSelect).toHaveBeenCalledWith("3");
+    cleanup();
+    win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null });
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL2 sessions");
   });
 });

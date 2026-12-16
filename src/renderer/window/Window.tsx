@@ -394,7 +394,9 @@ export function Window(props: WindowProps) {
     onHandOff,
   ]);
 
-  const shown = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]).find((s) => s.id === selected);
+  // Every session in the window, with plans' earlier phases that have no row of their own.
+  const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
+  const shown = all.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div className="kd-window">
@@ -518,7 +520,7 @@ export function Window(props: WindowProps) {
             onClose={closeCommand}
           />
         ) : (
-          <StatusWords shown={shown} count={sessions.length} notice={notice} sessionMenu={props.sessionMenu} />
+          <StatusWords shown={shown} count={all.length} notice={notice} sessionMenu={props.sessionMenu} />
         )}
       </footer>
     </div>

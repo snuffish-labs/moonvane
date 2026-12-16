@@ -69,14 +69,14 @@ export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<strin
     if (!plan) return row;
     const of = plan.phases.length > 0 ? `/${plan.phases.length}` : "";
     const phased = { ...row, name: plan.title ?? row.name, status: `Phase ${plan.current}${of} · ${row.status}` };
-    // A plan file is named from its session's folder, so the folder tells two plans with one name apart.
-    const run = `${row.path}\0${plan.file}`;
-    runs.set(run, [...(runs.get(run) ?? []), { row: phased, phase: plan.current }]);
+    runs.set(plan.path, [...(runs.get(plan.path) ?? []), { row: phased, phase: plan.current }]);
     return phased;
   });
   const newest = new Map<string, SessionEntry>();
   for (const phases of runs.values()) {
-    const [last, ...earlier] = [...phases].sort((a, b) => b.phase - a.phase).map((p) => p.row);
+    // Session ids count up as sessions start, so of a phase run twice the later id is the newer session.
+    const newestFirst = [...phases].sort((a, b) => b.phase - a.phase || Number(b.row.id) - Number(a.row.id));
+    const [last, ...earlier] = newestFirst.map((p) => p.row);
     if (last) newest.set(last.id, { ...last, earlierPhases: earlier });
   }
   return named.flatMap((row) => {

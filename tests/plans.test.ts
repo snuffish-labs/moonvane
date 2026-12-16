@@ -67,6 +67,7 @@ describe("plan runs", () => {
     await after.sync([{ id: "4", claude: CLAUDE }]);
     expect(after.view("4")).toEqual({
       file: join("docs", "plan.md"),
+      path: plan,
       title: "Checkout rewrite",
       phases: [
         { number: 1, name: "Payment API", done: true },
