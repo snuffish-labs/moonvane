@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import type { Card } from "@kladler/core/protocol";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { Card, CardAnswer } from "@kladler/core/protocol";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
 import { NeedsYou, shownCard, summaryOf } from "../src/renderer/needs-you/NeedsYou.js";
+import { useOutbox } from "../src/renderer/needs-you/outbox.js";
 
 afterEach(cleanup);
 
@@ -21,15 +22,12 @@ const approval: Waiting = {
   sessionId: "2",
   card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
 };
+const name = (id: string) => `session ${id}`;
 
-function view(queue: Waiting[], ok: boolean | Error = true) {
-  const onOpen = vi.fn();
-  const answer = vi.fn(async () => {
-    if (ok instanceof Error) throw ok;
-    return ok;
-  });
-  render(<NeedsYou queue={queue} open={null} onOpen={onOpen} answer={answer} sessionName={(id) => `session ${id}`} />);
-  return { onOpen, answer };
+function view(queue: Waiting[], sending: Waiting[] = []) {
+  const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
+  render(<NeedsYou queue={queue} sending={sending} said="" open={null} sessionName={name} {...props} />);
+  return props;
 }
 
 describe("Needs you", () => {
@@ -43,23 +41,28 @@ describe("Needs you", () => {
     expect(onOpen).toHaveBeenLastCalledWith("a");
   });
 
-  it("answers in the card's session and announces it", async () => {
+  it("puts an answer in the outbox", () => {
     const { answer } = view([trust]);
     fireEvent.click(screen.getByRole("button", { name: /Trust and load/ }));
     expect(answer).toHaveBeenCalledWith(trust, { trusted: true });
-    expect(await screen.findByText("Answered in session 1.")).toBeTruthy();
   });
 
-  it("says so when the card was answered elsewhere first", async () => {
-    view([trust], false);
-    fireEvent.click(screen.getByRole("button", { name: /Trust and load/ }));
-    expect(await screen.findByText("Not sent: the card in session 1 was already answered or closed.")).toBeTruthy();
+  it("folds an answer in the outbox to a Sending row that Undo or U takes back", () => {
+    const { undo } = view([approval], [trust]);
+    expect(screen.getByText("Sending · session 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    fireEvent.keyDown(window, { key: "u" });
+    expect(undo.mock.calls).toEqual([["t"], ["t"]]);
   });
 
-  it("says why when main could not send the answer", async () => {
-    view([trust], new Error("Klådler got an answer it can't read."));
-    fireEvent.click(screen.getByRole("button", { name: /Trust and load/ }));
-    expect(await screen.findByText("Not sent: Klådler got an answer it can't read.")).toBeTruthy();
+  it("leaves U to a sheet open over it, and ignores a held U", () => {
+    const undo = vi.fn();
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo, said: "", open: null, sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[]} sending={[trust]} covered {...props} />);
+    fireEvent.keyDown(window, { key: "u" });
+    rerender(<NeedsYou queue={[]} sending={[trust]} {...props} />);
+    fireEvent.keyDown(window, { key: "u", repeat: true });
+    expect(undo).not.toHaveBeenCalled();
   });
 
   it("says when nothing waits", () => {
@@ -86,5 +89,50 @@ describe("Needs you", () => {
       "Approve Bash?",
       "Which page first?",
     ]);
+  });
+});
+
+describe("the window's side of the outbox", () => {
+  function outbox(held: boolean | Error = true, undone = true) {
+    const hold = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
+      if (held instanceof Error) throw held;
+      return held;
+    });
+    const undo = vi.fn(async (_id: string) => undone);
+    const onFailure = vi.fn();
+    const hook = renderHook(() => useOutbox({ hold, undo }, name, onFailure));
+    return { hook, hold, undo, onFailure };
+  }
+
+  it("puts an answer in main's outbox and says when it leaves", async () => {
+    const { hook, hold } = outbox();
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
+    expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+  });
+
+  it("says why, here and in the footer, when main didn't take the answer", async () => {
+    const gone = outbox(false);
+    await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
+    expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
+    const refused = outbox(new Error("Klådler got an answer it can't read."));
+    await act(async () => refused.hook.result.current.put(trust, { trusted: true }));
+    expect(refused.hook.result.current.said).toBe("Not sent: Klådler got an answer it can't read.");
+  });
+
+  it("takes an answer back, or says it is too late", async () => {
+    const { hook, undo } = outbox();
+    let back = false;
+    await act(async () => {
+      back = await hook.result.current.undo("t");
+    });
+    expect([back, undo.mock.calls]).toEqual([true, [["t"]]]);
+    expect(hook.result.current.said).toBe("Undone. The card is open again.");
+    const late = outbox(true, false);
+    await act(async () => {
+      back = await late.hook.result.current.undo("t");
+    });
+    expect(back).toBe(false);
+    expect(late.onFailure).toHaveBeenCalledWith("Too late to undo: that answer has left.");
   });
 });
