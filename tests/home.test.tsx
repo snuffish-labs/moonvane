@@ -66,9 +66,8 @@ describe("the home composer", () => {
     );
   });
 
-  it("takes the keys when it shows, and names the model a session starts on without a pick", () => {
+  it("names the model a session starts on without a pick", () => {
     home();
-    expect(document.activeElement).toBe(box());
     const model = screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
     expect(model.selectedOptions[0]?.textContent).toBe("Opus 5.5 · high");
   });

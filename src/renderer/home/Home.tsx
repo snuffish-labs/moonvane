@@ -56,10 +56,6 @@ export function Home(props: HomeProps) {
   const [starting, setStarting] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const ready = folder !== null && message.trim() !== "" && !starting;
-  // Home is where you type the task (board First): the box takes the keys whenever home shows uncovered.
-  useEffect(() => {
-    if (!covered) box.current?.focus();
-  }, [covered]);
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
   const choose = () =>
