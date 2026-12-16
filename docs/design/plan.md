@@ -106,10 +106,21 @@ every test green. M1 builds on it.
         - [x] **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
           steps, an Other answer, option previews in a sandboxed frame) and renders in the chat; vc's question
           prompt and card views go from the slot.
-    - **0d4d. Panes join the feature contract.** `Feature` gains its panes (id, title, view, key); vc registers
-      screens, compare, Live, decisions and the rest, and the renderer lays them out. vc's own App shell goes.
+    - **0d4d. Panes join the feature contract.** Moved into M1 steps 2 and 3 (Snuffish, 2026-12-16): the pane
+      contract and the window's layout are built once, against the real window (title bar, sidebar, sessions) and
+      step 3's one pane model, instead of first rebuilding today's chat-and-stage layout. Until then vc's session
+      view lays out the window, with Klådler's chat and cards in its slot.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
-    renderer.
+    renderer. Three steps, the tests first so nothing goes untested while the entry goes:
+    - **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
+      (folder, ports, the page origin and Live key) instead of running `bin/vc` and reading its
+      `Visual Companion: <url>` line. The `vc` launcher is left only for the terminal until 0d5c.
+    - **0d5b. vc's end-to-end tests drive Klådler's page.** The harness serves `dist/renderer` and hands the page
+      its session through an in-process bridge to a Hub tab (as the session port does), not `/ws`. Tests of the
+      chat and cards now meet Klådler's; the rest keep their checks. One PR per lane of tests if it runs long.
+    - **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
+      its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
+      retires them; `docs/architecture.md` and vc's docs say so.
 
 ## M1 · Daily driver
 
@@ -133,6 +144,9 @@ changed.
 - Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer).
 - One pane model; `⌘L` for the message box.
+- From 0d4d: `Feature` gains its panes (id, title, view, key); vc registers screens, compare, Live, decisions and
+  the rest; Klådler's renderer lays them out beside the chat (built with step 2's window) and vc's own App shell
+  goes.
 
 ### 4. Needs you
 
