@@ -478,6 +478,8 @@ function WindowSample() {
         review={false}
         onReview={() => undefined}
         onTheme={() => undefined}
+        onSettings={() => undefined}
+        onFeedback={() => undefined}
         onDropFolder={() => undefined}
         onNext={() => undefined}
         onNew={() => undefined}

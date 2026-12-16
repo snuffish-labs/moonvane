@@ -78,6 +78,7 @@ sending to the page, which listens with `on`.
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
 | `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
+| `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |
 
 ## Window and Settings
 

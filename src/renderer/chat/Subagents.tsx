@@ -312,6 +312,9 @@ function Panel(props: {
   );
 }
 
+/** Space a, the leader's Subagents, asks the shown session's panel to open as ⇧⌘A does (decision 0016). */
+export const OPEN_SUBAGENTS = "kd-open-subagents";
+
 /**
  * The bar while agents run, and the panel it opens; ⇧⌘A opens the panel, but only from the session shown, since every
  * session's view stays mounted behind it. In the panel, ⌘. stops every running agent. An agent's card waits in the chat and
@@ -330,13 +333,19 @@ export function Subagents({ slot, cards }: { slot: SubagentSlot; cards: readonly
         }
       : undefined;
   useEffect(() => {
+    const shown = () => root.current?.closest("[hidden]") === null;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) !== "⇧a" || root.current?.closest("[hidden]") !== null) return;
+      if (windowKey(e, mac) !== "⇧a" || !shown()) return;
       e.preventDefault();
       setOpen({ id: null });
     };
+    const onLeader = () => shown() && setOpen({ id: null });
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SUBAGENTS, onLeader);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SUBAGENTS, onLeader);
+    };
   }, []);
   return (
     <div ref={root} className="kd-agents-slot">

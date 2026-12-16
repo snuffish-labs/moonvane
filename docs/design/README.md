@@ -22,7 +22,7 @@ Canvas board names are in *italics*.
 
 | View | Board | Must do |
 | --- | --- | --- |
-| First run and home | *First run* | A clean install opens on a composer: "What should Claude work on?", folder chip (⌘O), mode and model chips, Start (⌘↵, disabled until there is text). Below it, folders from the Claude Code history (left out when there is none) and Resume a CLI session (⇧⌘O). The sidebar shows an empty drop target and three setup checks. The same composer is the home view whenever no session is open. |
+| First run and home | *First run* | A clean install opens on a composer: "What should Claude work on?", folder chip (⌘O), mode and model chips, Start (⌘↵, disabled until there is text). Below it and as wide as it, folders from the Claude Code history (left out when there is none), one line each, a long name or path cut short with the full path on hover, and Resume a CLI session (⇧⌘O). The sidebar shows an empty drop target and three setup checks. The same composer is the home view whenever no session is open. |
 | Ways to start a session | *Ways to start a session* | Eight ways in, all ending in a new session row: home composer (⇧⌘N), ⌘N sheet, row right-click or ⌥⌘N (same folder), palette "new", dropping a folder on the window, sidebar or Dock icon, Dock menu "New session in ▸", `kladler .` from a terminal, resume from the CLI. |
 | New session sheet | *Start a session* | Project list (1–4), first message, mode, model. Trust prompt follows if the folder has hooks. |
 | Trust a folder | *Trust a new folder* | First session in a folder with project settings: list its hooks (with the commands), MCP servers and CLAUDE.md. "Trust and load" (⌘↵) or "My settings only". Optional "Remember for this folder". |

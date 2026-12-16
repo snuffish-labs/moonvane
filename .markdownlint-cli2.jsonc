@@ -6,13 +6,14 @@
     "MD013": false
   },
   "globs": ["**/*.md"],
-  // CLAUDE.md is a single `@AGENTS.md` import and the PR template starts at a section, so neither is a page. vc's docs follow vc's own style until its code moves into Klådler's core; fixtures are other projects' files.
+  // CLAUDE.md is a single `@AGENTS.md` import and the PR template starts at a section, so neither is a page. vc's docs follow vc's own style until its code moves into Klådler's core; fixtures are other projects' files, and agent worktrees are other checkouts.
   "ignores": [
     "node_modules/**",
     "**/node_modules/**",
     "packages/vc/**",
     "dist/**",
     "release/**",
+    ".claude/worktrees/**",
     "CLAUDE.md",
     ".github/pull_request_template.md"
   ]

@@ -131,9 +131,26 @@
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* One line per folder: a long name or path ends in an ellipsis, the path giving way first; the row's title has it all. */
+.kd-home-folder-name,
+.kd-home-folder-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-home-folder-name + .kd-home-folder-path {
+  flex-shrink: 4;
+}
+.kd-home-folder-age,
+.kd-home-folder-start {
+  flex: none;
+  white-space: nowrap;
+}
 /* fg-3 never sits on surface-high (DESIGN.md contrast). */
-.kd-home-folder:hover .kd-home-folder-path,
-.kd-home-folder[aria-pressed="true"] .kd-home-folder-path {
+.kd-home-folder:hover :is(.kd-home-folder-path, .kd-home-folder-age),
+.kd-home-folder[aria-pressed="true"] :is(.kd-home-folder-path, .kd-home-folder-age) {
   color: var(--fg-2);
 }
 /* Mode and model, drawn like the secondary buttons beside them. */
@@ -163,6 +180,10 @@
   align-items: center;
   justify-content: space-between;
   padding-right: var(--space-1);
+}
+.kd-home-folder-age {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-home-folder-start {
   color: var(--accent);
