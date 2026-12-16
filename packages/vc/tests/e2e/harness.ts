@@ -74,8 +74,9 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
   });
   hub.setAuth("subscription");
   hub.attachAgent({ sessionId: null, isClosed: false, send: () => {}, interrupt: async () => {}, close: () => {} } as never);
-  // Klådler's sidebar takes 240px (plan 2b1), so the session view gets the 1440px the tests were written for.
-  const page = await (await browser()).newPage({ viewport: { width: 1680, height: 900 } });
+  // Klådler's sidebar takes 240px (plan 2b1) and the chat stays open beside a screen (360px), so the stage keeps
+  // the width the screen tests were written for.
+  const page = await (await browser()).newPage({ viewport: { width: 2040, height: 900 } });
   await bridgeSession(page, hub);
   await page.goto(`${site.origin}/`);
   await page.waitForLoadState("networkidle");
@@ -149,7 +150,7 @@ export async function fromMore(page: Page, item: RegExp | string): Promise<void>
   await page.locator(".more-action").filter({ hasText: item }).click();
 }
 
-/** Opens the chat drawer if it is closed (it closes when a screen arrives). */
+/** Opens the chat drawer if it is closed (Chat or its key closed it). */
 export async function openDrawer(page: Page): Promise<void> {
   if (await page.locator(".body.max").count()) await page.locator(".strip-chat").click();
   await page.locator(".body:not(.max)").waitFor();

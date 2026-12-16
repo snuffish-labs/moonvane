@@ -110,7 +110,9 @@ describe("web sandbox", () => {
       const key = (data: Record<string, unknown>) =>
         act(() => window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: location.origin, data: { vc: "screen", type: "key", shift: false, alt: false, ...data } })));
 
-      // A waiting screen closes the chat drawer (the body is maximized); F opens it and closes it again.
+      // A waiting screen leaves the chat drawer beside it; F closes it (the body is maximized) and opens it again.
+      expect(body.classList.contains("max")).toBe(false);
+      key({ key: "f", code: "KeyF" });
       expect(body.classList.contains("max")).toBe(true);
       key({ key: "f", code: "KeyF" });
       expect(body.classList.contains("max")).toBe(false);
