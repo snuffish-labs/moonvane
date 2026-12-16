@@ -30,6 +30,7 @@ import { HistoryPanel } from "./panes/HistoryPanel";
 import { clearScreenDraft, screenDraftKey } from "./state/screen-draft";
 import { ComparePane, previousVersion } from "./panes/ComparePane";
 import { Session } from "./state/session";
+import type { ChatSlot } from "./chat-slot";
 import { QuestionPrompt } from "./panes/QuestionPane";
 import { ACCEPT_KEY, ScreenPane, type ScreenNav, type ScreenPaneHandle } from "./panes/ScreenPane";
 import type { ScreenBrowse } from "./panes/ContactStrip";
@@ -77,6 +78,8 @@ function Rail(props: {
   header?: ReactNode;
   /** Reports the assistant replies so far and the last one, for the strip's unread count and the latest line. */
   onChatInfo?: (info: ChatInfo) => void;
+  /** Klådler's chat column, which renders the conversation and the message box in place of vc's. */
+  chat?: ChatSlot;
 }) {
   const { state, send, onChatInfo } = props;
   const { attachments } = props.attachments;
@@ -155,6 +158,66 @@ function Rail(props: {
     props.setDraft("");
   };
 
+  const cards = state.cards.map((card: Card) =>
+    card.kind === "approval" ? (
+      <ApprovalCardView key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
+    ) : card.kind === "trust" ? (
+      <TrustCardView key={card.id} card={card} onAnswer={(trusted) => send({ type: "answer", id: card.id, answer: { trusted } })} />
+    ) : (
+      <QuestionPrompt key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
+    ),
+  );
+  const subagents = (
+    <>
+      <SubagentBar subagents={state.subagents} onOpen={(id) => setAgentView({ id })} onStop={props.live ? (id) => send({ type: "stop-subagent", id }) : undefined} />
+      {agentView && (
+        <SubagentPanel
+          subagents={state.subagents}
+          selected={agentView.id}
+          onSelect={(id) => setAgentView({ id })}
+          onClose={() => setAgentView(null)}
+          onStop={(id) => send({ type: "stop-subagent", id })}
+          onNote={(id, text, pins) => send({ type: "subagent-note", id, text, pins })}
+          noteSent={state.noteSent}
+          disabled={!props.live || !state.connected}
+        />
+      )}
+    </>
+  );
+
+  if (props.chat) {
+    return (
+      <div className="rail">
+        {props.chat({
+          header: props.header,
+          messages,
+          busy: state.busy,
+          working,
+          live: props.live,
+          draft: props.draft,
+          setDraft: props.setDraft,
+          send: onComposerSend,
+          stop,
+          rewind: canRewind
+            ? (m) => {
+                send({ type: "rewind", messageId: m.id });
+                props.setDraft(partText(m));
+              }
+            : undefined,
+          commands: state.commands,
+          history: sent,
+          attachments,
+          attach: (files) => void props.attachments.attach(files),
+          removeAttachment: props.attachments.remove,
+          focusSignal: props.focusSignal,
+          starters: STARTERS,
+          cards,
+          subagents,
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="rail">
       {props.header}
@@ -179,31 +242,11 @@ function Rail(props: {
             replies={replies}
           />
         ))}
-        {state.cards.map((card: Card) =>
-          card.kind === "approval" ? (
-            <ApprovalCardView key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
-          ) : card.kind === "trust" ? (
-            <TrustCardView key={card.id} card={card} onAnswer={(trusted) => send({ type: "answer", id: card.id, answer: { trusted } })} />
-          ) : (
-            <QuestionPrompt key={card.id} card={card} onAnswer={(answer) => send({ type: "answer", id: card.id, answer })} />
-          ),
-        )}
+        {cards}
         {working && <Working messages={messages} results={results} since={since} onStop={stop} />}
         <div ref={chatEnd} />
       </div>
-      <SubagentBar subagents={state.subagents} onOpen={(id) => setAgentView({ id })} onStop={props.live ? (id) => send({ type: "stop-subagent", id }) : undefined} />
-      {agentView && (
-        <SubagentPanel
-          subagents={state.subagents}
-          selected={agentView.id}
-          onSelect={(id) => setAgentView({ id })}
-          onClose={() => setAgentView(null)}
-          onStop={(id) => send({ type: "stop-subagent", id })}
-          onNote={(id, text, pins) => send({ type: "subagent-note", id, text, pins })}
-          noteSent={state.noteSent}
-          disabled={!props.live || !state.connected}
-        />
-      )}
+      {subagents}
       <Composer
         disabled={!props.live}
         value={props.draft}
@@ -222,7 +265,7 @@ function Rail(props: {
 }
 
 /** vc's session view. Klådler's renderer hands it the window's `session`; vc's own page lets it make one. */
-export function App({ session }: { session?: Session }) {
+export function App({ session, chat }: { session?: Session; chat?: ChatSlot }) {
   const [own] = useState(() => session ?? new Session());
   useEffect(() => {
     if (session) return;
@@ -231,7 +274,7 @@ export function App({ session }: { session?: Session }) {
   }, [own, session]);
   return (
     <AppHotkeysRoot>
-      <AppBody session={own} />
+      <AppBody session={own} chat={chat} />
     </AppHotkeysRoot>
   );
 }
@@ -259,7 +302,7 @@ function saveDraft(threadId: string, text: string): void {
   }
 }
 
-function AppBody({ session }: { session: Session }) {
+function AppBody({ session, chat }: { session: Session; chat: ChatSlot | undefined }) {
   const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
   const [draft, setDraft] = useState("");
@@ -391,7 +434,8 @@ function AppBody({ session }: { session: Session }) {
     setTab("chat");
     setFocusSignal((n) => n + 1);
   };
-  const chatRoot = useCallback(() => document.querySelector(".rail .chat"), []);
+  // Klådler's chat column (`chat`) draws the conversation as .kd-chat.
+  const chatRoot = useCallback(() => document.querySelector(".rail .chat, .rail .kd-chat"), []);
   const onChatSelection = useCallback((q: QuoteSelection | null) => setQuote((prev) => q ?? (prev?.source === "chat" ? null : prev)), []);
   const onScreenSelection = useCallback((q: QuoteSelection | null) => setQuote((prev) => q ?? (prev?.source === "screen" ? null : prev)), []);
   const dismissQuote = useCallback(() => setQuote(null), []);
@@ -771,6 +815,7 @@ function AppBody({ session }: { session: Session }) {
                   focusSignal={focusSignal}
                   header={drawerHeader}
                   onChatInfo={setChatInfo}
+                  chat={chat}
                 />
               ) : (
                 <div className="rail">

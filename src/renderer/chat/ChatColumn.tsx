@@ -1,0 +1,42 @@
+import type { ChatSlotProps } from "visual-companion/session-view";
+import { ChatLog } from "./ChatLog.js";
+import { Composer } from "./Composer.js";
+
+/**
+ * Klådler's chat column inside vc's session view (plan 0d4c2c2): the drawer's header, the conversation with its
+ * cards, the subagents and the message box. vc still owns the session's state and hands it in.
+ */
+export function ChatColumn(props: ChatSlotProps) {
+  const { busy, stop } = props;
+  return (
+    <div className="kd-column">
+      {props.header}
+      <ChatLog
+        messages={props.messages}
+        busy={busy}
+        working={props.working}
+        onStop={stop}
+        onRewind={props.rewind}
+        starters={props.starters}
+        onStarter={props.setDraft}
+        cards={props.cards}
+      />
+      {props.subagents}
+      <Composer
+        value={props.draft}
+        onChange={props.setDraft}
+        onSend={props.send}
+        onEscape={() => {
+          if (busy) stop();
+        }}
+        disabled={!props.live}
+        commands={props.commands}
+        history={props.history}
+        attachments={props.attachments}
+        onAttach={props.attach}
+        onRemoveAttachment={props.removeAttachment}
+        focusSignal={props.focusSignal}
+      />
+    </div>
+  );
+}

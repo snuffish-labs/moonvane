@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import type { ChatSlot } from "./chat-slot";
 import { Session } from "./state/session";
 import { initPointer } from "./state/pointer";
 import "@ui-sdk/core/web.css";
@@ -20,14 +21,15 @@ export function createSession(): Session {
 
 /**
  * vc's session view (chat, cards and panes) rendered into `el`: vc's own page mounts it, and so does Klådler's
- * renderer (plan 0d4b), which imports it as `visual-companion/session-view` and passes the window's `session`.
+ * renderer (plan 0d4b), which imports it as `visual-companion/session-view` and passes the window's `session` and
+ * its own chat column (`chat`, plan 0d4c2c2).
  */
-export function mountSessionView(el: HTMLElement, session?: Session): void {
+export function mountSessionView(el: HTMLElement, session?: Session, chat?: ChatSlot): void {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
   createRoot(el).render(
     <StrictMode>
-      <App {...(session ? { session } : {})} />
+      <App {...(session ? { session } : {})} chat={chat} />
     </StrictMode>,
   );
 }
