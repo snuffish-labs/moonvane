@@ -60,6 +60,12 @@ function drawn(img: HTMLImageElement, marks: Mark[], k: number): Promise<File> {
   );
 }
 
+/** The image's pixels per CSS pixel as it is shown now; 1 before it is laid out, as the dialog opens. */
+function scale(img: HTMLImageElement): number {
+  const shown = img.getBoundingClientRect().width;
+  return shown > 0 ? img.naturalWidth / shown : 1;
+}
+
 /** What a key does in the open image: ⌘↵ is Done, ⌘Z undoes the last line, and a tool's letter picks it. */
 function keyOf(e: KeyboardEvent): "done" | "undo" | Tool | null {
   const mod = mac ? e.metaKey : e.ctrlKey;
@@ -73,7 +79,7 @@ function keyOf(e: KeyboardEvent): "done" | "undo" | Tool | null {
 function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn: File | null) => void }) {
   const [tool, setTool] = useState<Tool>("pen");
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [size, setSize] = useState<{ w: number; h: number; k: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const image = useRef<HTMLImageElement>(null);
   const { drag, handlers } = useMarking(tool, image, (mark) => setMarks((m) => [...m, mark]));
@@ -82,7 +88,7 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
     const img = image.current;
     if (!img || !size || marks.length === 0) return close(null);
     try {
-      close(await drawn(img, marks, size.k));
+      close(await drawn(img, marks, scale(img)));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -101,7 +107,8 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
       <div className="kd-preview-bar">
         <span className="kd-preview-lang">{alt}</span>
         <RadioGroup
-          className="kd-segmented"
+          // Send feedback's tool row, as it sits in its bar.
+          className="kd-segmented kd-feedback-tools"
           aria-label="Drawing tool"
           value={tool}
           onValueChange={(v) => setTool(TOOLS.find((t) => t.tool === v)?.tool ?? "pen")}
@@ -137,16 +144,9 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
           src={src}
           alt={alt}
           draggable={false}
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            setSize({
-              w: img.naturalWidth,
-              h: img.naturalHeight,
-              k: img.naturalWidth / img.getBoundingClientRect().width,
-            });
-          }}
+          onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
         />
-        {size && <Ink size={size} k={size.k} marks={drag ? [...marks, drag] : marks} />}
+        {size && image.current && <Ink size={size} k={scale(image.current)} marks={drag ? [...marks, drag] : marks} />}
       </div>
     </div>
   );

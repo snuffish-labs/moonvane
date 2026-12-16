@@ -38,7 +38,8 @@ export function useAttachments(onError: (message: string) => void) {
       } catch (e) {
         return onError((e as Error).message);
       }
-      const next = current.current.map((a) => (a.id === id ? read : a));
+      // The same id keeps its thumbnail, so focus can go back to it.
+      const next = current.current.map((a) => (a.id === id ? { ...read, id } : a));
       const problem = attachmentProblem(next);
       if (problem) onError(problem);
       else set(next);
