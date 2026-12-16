@@ -162,6 +162,7 @@ changed.
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
 - A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
+  The Settings window joined it: each section, with a stub of main's bridge.
 
 ### 3. vc's panes in Klådler
 
@@ -245,8 +246,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
     word, ↑ ↓ ↵.
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
-  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, ✓ Screens with each session's count and a row per screen that reopens its session, ✓ Decisions with each session's count and a row per record that reopens its session,
-    ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); screens and decisions in the palette.
+  - ✓ **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (✓ Sessions, with All mixing sessions, screens and records newest first, ✓ Screens with each session's count and a row per screen that reopens its session, ✓ Decisions with each session's count and a row per record that reopens its session,
+    ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); ✓ screens and decisions in the palette (a "Screens and decisions" group whose rows reopen their session).
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
@@ -272,6 +273,13 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       status ring, each on or off.
     - ✓ **S5c.** Advanced: Reveal logs and Copy diagnostics, as Help's menu has them. Ports, export and import, flags
       and Reset wait for a need.
+    - ✓ **S5d.** Projects: the folders Claude Code worked in, newest first, each with the model and mode it sets for
+      itself and the file that sets them, found by the search.
+    - ✓ **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`; Not set leaves it
+      to the project's shared settings, then your defaults.
+    - Visual Companion waits: none of its board's rows (docked or floating inspector, how many screens are kept, phone
+      preview, decisions on screens) has a vc option behind it yet, and the phone layout retires (page G). Each row
+      comes with the vc feature it sets. Projects' Accent, first message and Azure DevOps project wait the same way.
 - **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
@@ -337,10 +345,10 @@ Post.
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
      - **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
-   - **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
+   - ✓ **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
      - ✓ **R4a.** The diff for the window (`kladler.pulls.diff`, `kladler.pulls.lines`): the latest iteration's
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
-     - **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
+     - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
    - ✓ **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
