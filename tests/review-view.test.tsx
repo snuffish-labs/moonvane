@@ -57,6 +57,16 @@ describe("ReviewView", () => {
     expect(screen.getByText("1 of 2 viewed")).toBeTruthy();
   });
 
+  it("forgets what was viewed when it shows another session", async () => {
+    const diff = () => Promise.resolve([changed]);
+    const { rerender } = render(<ReviewView sessionId="1" diff={diff} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
+    rerender(<ReviewView sessionId="2" diff={diff} />);
+    expect(((await screen.findByRole("checkbox", { name: "Viewed src/a.ts" })) as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
   it("asks for the scope picked, starting with the whole session", async () => {
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
     render(<ReviewView sessionId="1" diff={diff} />);

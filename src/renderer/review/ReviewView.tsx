@@ -25,6 +25,10 @@ export function ReviewView({ sessionId, diff }: ReviewProps) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set());
 
+  // What was viewed belongs to one session's review; another session can change a file of the same name.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the reset runs because the session changed.
+  useEffect(() => setViewed(new Set()), [sessionId]);
+
   useEffect(() => {
     let current = true;
     setLoaded({ state: "loading" });
