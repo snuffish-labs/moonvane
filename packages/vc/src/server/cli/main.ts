@@ -297,7 +297,7 @@ async function main(): Promise<number> {
   await server.listen();
   process.stdout.write(`Visual Companion: screens on ${server.screenOrigin}\n`);
   // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
-  const hold = compactHold(() => hub.cards.askCompact());
+  const hold = compactHold((signal) => hub.cards.askCompact(signal));
   connectHostPort(hub, parentPort, hold.plan);
   hub.live.configure({
     proxy: server.live,
@@ -323,6 +323,8 @@ async function main(): Promise<number> {
   async function newAgent(target: LaunchSpec, effectiveTrust: boolean, live: () => boolean): Promise<Agent> {
     // The switcher's values carry into every new session: a rewind, fork or resume keeps them.
     const settings = launchSettings(hub.sessionSettings(), args.permissionMode);
+    // Another Claude Code session gets its own first automatic compact to hold.
+    hold.reset();
     const a: Agent = new Agent(
       {
         claudePath: claudePath(),

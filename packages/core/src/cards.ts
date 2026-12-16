@@ -200,9 +200,10 @@ export class CardBroker {
 
   /**
    * A plan session's first automatic compact is held (plan HO4d): asks whether to hand off or compact. True lets the
-   * next automatic compact go through; cancel counts as compact, so work never stops on it.
+   * next automatic compact go through; cancel counts as compact, so work never stops on it. `signal` closes the card
+   * once the question is moot.
    */
-  askCompact(): Promise<boolean> {
+  askCompact(signal?: AbortSignal): Promise<boolean> {
     const card: CompactCard = { id: this.newId(), kind: "compact" };
     return new Promise((resolve) => {
       const settle = (answer: unknown): boolean => {
@@ -210,7 +211,7 @@ export class CardBroker {
         resolve(answer.compact);
         return true;
       };
-      this.open(card, settle, () => resolve(true));
+      this.open(card, settle, () => resolve(true), signal);
     });
   }
 }

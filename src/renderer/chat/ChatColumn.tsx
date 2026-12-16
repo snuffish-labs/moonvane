@@ -62,7 +62,10 @@ export function ChatColumn(
                 card={card}
                 answer={props.answer}
                 onReview={props.onReview}
-                onHandOff={props.onWriteHandoff}
+                onHandOff={() => {
+                  props.answer(card.id, { compact: false });
+                  props.onWriteHandoff();
+                }}
               />
             ))}
             <PhaseDoneFor

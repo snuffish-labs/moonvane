@@ -38,7 +38,7 @@ export function Panel(props: {
           key={first.card.id}
           card={first.card}
           answer={(_, a) => once(first, a)}
-          // The handoff sheet is the window's: Hand off brings the window up on this card's session.
+          // The handoff sheet is the window's: Hand off brings the window up on this card, still open, to answer there.
           onHandOff={() => onOpen(first.card.id)}
         />
       ) : (

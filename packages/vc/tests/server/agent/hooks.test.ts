@@ -101,10 +101,12 @@ describe("server/agent/hooks.ts edit paths", () => {
 });
 
 describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d)", () => {
-  it("holds the first automatic compact in a plan session and asks, then lets the next through", () => {
+  it("holds the first automatic compact in a plan session and asks, then lets the next through and closes it", () => {
     let asked = 0;
-    const hold = compactHold(async () => {
+    const signals: AbortSignal[] = [];
+    const hold = compactHold(async (signal) => {
       asked++;
+      signals.push(signal);
       return true;
     });
     // A session without a plan is never held.
@@ -116,6 +118,21 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
     expect(asked).toBe(1);
     expect(hold.before("auto")).toEqual({});
     expect(asked).toBe(1);
+    // The compact that went through makes the question moot: its card closes.
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("holds once per Claude Code session: a new one in the window gets its own", () => {
+    let asked = 0;
+    const hold = compactHold(async () => {
+      asked++;
+      return true;
+    });
+    hold.plan();
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    hold.reset();
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    expect(asked).toBe(2);
   });
 
   it("answers PreCompact through the hook it is given", async () => {

@@ -277,5 +277,11 @@ describe("cards.ts askCompact", () => {
     const gone = b.askCompact();
     b.cancelAll("gone");
     expect(await gone).toBe(true);
+    // A question gone moot closes its card, as a compact.
+    const moot = new AbortController();
+    const asked = b.askCompact(moot.signal);
+    moot.abort();
+    expect(await asked).toBe(true);
+    expect(b.cards()).toEqual([]);
   });
 });

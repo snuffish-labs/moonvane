@@ -208,6 +208,7 @@ export function CompactHold({
   onHandOff,
 }: {
   onAnswer: (answer: CompactAnswer) => void;
+  /** The caller's: the window answers the card and opens the sheet; the menu-bar panel opens the window on it. */
   onHandOff: () => void;
 }) {
   return (
@@ -221,13 +222,7 @@ export function CompactHold({
         <Button variant="secondary" onClick={() => onAnswer({ compact: true })}>
           Compact
         </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            onAnswer({ compact: false });
-            onHandOff();
-          }}
-        >
+        <Button variant="primary" onClick={onHandOff}>
           Hand off
         </Button>
       </footer>
@@ -255,7 +250,7 @@ export function CardView(props: {
   /** Needs you's: a question's answer row also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
-  /** A held compact's Hand off: the handoff sheet for the card's session. */
+  /** A held compact's Hand off: in the window, the answer and the handoff sheet for the card's session. */
   onHandOff: () => void;
 }) {
   const { card, answer } = props;

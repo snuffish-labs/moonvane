@@ -287,7 +287,10 @@ export function NeedsYou(props: NeedsYouProps) {
                 answer={(_, a) => answer(item, a)}
                 onSkip={shown.length > 1 ? skip : undefined}
                 onOpen={() => onShowSession(item.sessionId)}
-                onHandOff={() => onHandOff(item.sessionId)}
+                onHandOff={() => {
+                  answer(item, { compact: false });
+                  onHandOff(item.sessionId);
+                }}
               />
             )}
             {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}

@@ -16,25 +16,41 @@ export type HookConfig = {
 };
 
 /**
- * Holds a plan session's first automatic compact, once per session (plan HO4d): `plan()` once Klådler says the session
- * runs a plan's phase, and `before` is the PreCompact hook's answer. A held compact asks "Hand off or compact?"; the
- * next automatic one goes through whatever the answer, so work never stops. A manual `/compact` is never held.
+ * Holds a plan session's first automatic compact, once per Claude Code session (plan HO4d): `plan()` once Klådler says
+ * the window's session runs a plan's phase, `reset()` when another Claude Code session starts in it, and `before` is the
+ * PreCompact hook's answer. A held compact asks "Hand off or compact?"; the next automatic one goes through whatever the
+ * answer, so work never stops, and closes the question. A manual `/compact` is never held.
  */
-export function compactHold(ask: () => Promise<boolean>): {
+export function compactHold(ask: (signal: AbortSignal) => Promise<boolean>): {
   plan: () => void;
+  reset: () => void;
   before: (trigger: "manual" | "auto") => SyncHookJSONOutput;
 } {
   let inPlan = false;
   let held = false;
+  let asking: AbortController | null = null;
+  const close = () => {
+    asking?.abort();
+    asking = null;
+  };
   return {
     plan: () => {
       inPlan = true;
     },
+    reset: () => {
+      close();
+      held = false;
+    },
     before: (trigger) => {
-      if (trigger !== "auto" || !inPlan || held) return {};
+      if (trigger !== "auto" || !inPlan) return {};
+      if (held) {
+        close();
+        return {};
+      }
       held = true;
+      asking = new AbortController();
       // The answer only closes the card: Hand off opens the sheet in the window, and the next compact goes through.
-      void ask();
+      void ask(asking.signal);
       return {
         decision: "block",
         reason: "Klådler held this automatic compact once: the user can hand off to a fresh session instead.",
