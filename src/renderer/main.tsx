@@ -22,7 +22,7 @@ import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { shortcutGroups } from "./keys.js";
-import { type Filter, fits, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
@@ -181,12 +181,19 @@ function App({ views }: { views: SessionViews }) {
     if (!fits(card, filter)) setFilter("all");
     setOpenCard(card.id);
   };
-  const next = () => {
-    const to = nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
+  // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
+  const next = (fromElsewhere = false) => {
+    const to = fromElsewhere
+      ? landingCard(queue.waiting, filter, openCard)
+      : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
     if (!to) return;
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
+  // ⌥⌘J from another app is ⌘J here; the listener reads the latest `next` without subscribing again.
+  const jump = useRef(next);
+  jump.current = next;
+  useEffect(() => bridge().needsYou.onJump(() => jump.current(true)), []);
   const now = useNow();
   // A started session runs, so a failure to send its first message is the message's, not the start's: the footer
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -225,7 +232,7 @@ function App({ views }: { views: SessionViews }) {
       waiting={queue.waiting.length}
       selected={selected}
       onSelect={setPicked}
-      onNext={next}
+      onNext={() => next()}
       onNew={() => {
         setNotice(null);
         setStarting(true);

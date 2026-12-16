@@ -112,6 +112,17 @@ describe("the built app", () => {
     );
   });
 
+  it("holds ⌥⌘J for the whole system, and opens the waiting card in Needs you on it", async () => {
+    const page = await app.firstWindow();
+    expect(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"))).toBe(
+      true,
+    );
+    // The key itself can't be pressed from here; main's handler sends this once the window is forward.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.send("needs-you:jump"));
+    await page.getByRole("heading", { name: "Needs you" }).waitFor();
+    await page.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+  });
+
   it("lists the sessions to the page, starts another one in its own process and stops it", async () => {
     const page = await app.firstWindow();
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");

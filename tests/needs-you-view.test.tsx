@@ -8,6 +8,7 @@ import type { Waiting } from "../src/needs-you.js";
 import {
   type Filter,
   fits,
+  landingCard,
   nextCard,
   shownCard,
   summaryOf,
@@ -148,6 +149,14 @@ describe("Needs you", () => {
     expect(nextCard(queue, "approvals", "t", false)?.card.id).toBe("t");
     expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("t");
     expect(nextCard([], "all", null, true)).toBeUndefined();
+  });
+
+  it("⌥⌘J lands on the card open in Needs you, else the oldest the filter shows", () => {
+    const queue = [trust, question, approval];
+    expect(landingCard(queue, "all", "a")?.card.id).toBe("a");
+    expect(landingCard(queue, "all", null)?.card.id).toBe("t");
+    expect(landingCard(queue, "questions", "a")?.card.id).toBe("q");
+    expect(landingCard([trust], "questions", null)?.card.id).toBe("t");
   });
 
   it("counts a trust prompt as an approval", () => {

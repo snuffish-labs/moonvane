@@ -31,9 +31,16 @@ function filtered(queue: readonly Waiting[], filter: Filter): readonly Waiting[]
   return filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
 }
 
+/** The card Needs you opens on: the open one among those the filter shows, else the oldest waiting card. */
+export function landingCard(waiting: readonly Waiting[], filter: Filter, open: string | null): Waiting | undefined {
+  const fitting = filtered(waiting, filter);
+  // A filter that shows nothing shows no card either.
+  return fitting.length === 0 ? waiting[0] : shownCard(fitting, open);
+}
+
 /**
  * ⌘J's card: the one after the card Needs you shows (none when it isn't shown, so the oldest), among the cards the
- * filter shows, or among every waiting card when it shows none.
+ * filter shows, or the oldest waiting card when it shows none.
  */
 export function nextCard(
   waiting: readonly Waiting[],
@@ -42,7 +49,6 @@ export function nextCard(
   inView: boolean,
 ): Waiting | undefined {
   const fitting = filtered(waiting, filter);
-  // A filter that shows nothing shows no card either: ⌘J opens the oldest.
   if (fitting.length === 0) return waiting[0];
   const showing = inView ? shownCard(fitting, open) : undefined;
   return fitting[(showing ? fitting.indexOf(showing) + 1 : 0) % fitting.length];

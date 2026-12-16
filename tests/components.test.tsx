@@ -80,6 +80,13 @@ describe("QuestionCard in the chat", () => {
     expect(onAnswer).toHaveBeenCalledWith(["Tokens first (recommended)"]);
   });
 
+  it("answers on Ctrl+↵ inside the card too, as Linux and Windows press it", () => {
+    const { onAnswer } = question({ keys: true });
+    fireEvent.click(screen.getByLabelText(/Spark first/));
+    fireEvent.keyDown(screen.getByLabelText(/Spark first/), { key: "Enter", ctrlKey: true });
+    expect(onAnswer.mock.calls).toEqual([[["Spark first"]]]);
+  });
+
   it("in Needs you, still takes a number with an option focused", () => {
     question({ keys: true });
     fireEvent.click(screen.getByLabelText(/Tokens first/));

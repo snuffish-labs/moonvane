@@ -116,7 +116,7 @@ export function QuestionCard({
     if (answer.length > 0) onAnswer(answer);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && e.metaKey) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       submit();
     }

@@ -60,6 +60,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
+        { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
@@ -71,6 +72,12 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[]): Sh
       rows: [
         { keys: modKey(mac, "↵"), name: "Answer the open card: allow, trust and load, or send" },
         { keys: "↵", name: "Deny, from the note" },
+        { keys: "J / K", name: "Open the next or previous card" },
+        { keys: "S", name: "Skip to the next card" },
+        { keys: "1–9", name: "Pick a question's option" },
+        { keys: "⇧R", name: "Pick the recommended option" },
+        { keys: "U", name: "Undo the last answer while it waits to send" },
+        { keys: "/", name: "Go to the filters" },
       ],
     },
     {

@@ -284,7 +284,11 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
       and previous card, S skips round. The Screens chip comes when screens join the queue.
     - ✓ **N2b.** 1–9 picks an option in the open question (each shows its number), ⇧R the recommended one, ⌘↵
       answers from anywhere in the view; ↵ opens a focused folded row; / focuses the filters.
-  - **N3. From anywhere.** ⌥⌘J (system-wide) to the next waiting card; the menu-bar status ring with its answer panel.
+  - **N3. From anywhere.**
+    - ✓ **N3a.** ⌥⌘J (Ctrl+Alt+J elsewhere), held system-wide, brings the window forward on the next waiting card;
+      the `?` sheet lists it and Needs you's single keys.
+    - **N3b.** The menu-bar status ring (its state and count) with a panel to answer the oldest card while
+      minimised.
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).
