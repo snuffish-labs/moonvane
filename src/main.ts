@@ -84,7 +84,7 @@ import type {
   Project,
   SettingsSnapshot,
 } from "./ipc.js";
-import { openLog, shownWith, withErrorId } from "./log.js";
+import { openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
@@ -377,7 +377,18 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         turnsFrom.set(id, child);
         child.on("message", (data) => fromHost(id, child, data));
         // Its own file (plan 7b), written only here, so no two processes rotate the same file.
-        const sessionLog = openLog(app.getPath("logs"), `session-${id}`, LOG_BYTES);
+        let logFailed = false;
+        // Written off the main thread: a session can print many lines a second.
+        const sessionLog = openLineLog(app.getPath("logs"), `session-${id}`, LOG_BYTES, (err) => {
+          const errorId = log.error(`writing session ${id}'s log`, err);
+          // Once per session: a full disk fails every batch the same way.
+          if (logFailed) return;
+          logFailed = true;
+          dialog.showErrorBox(
+            "Klådler can't write a session's log",
+            withErrorId(err instanceof Error ? err.message : String(err), errorId),
+          );
+        });
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
         if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => sessionLog.info(l));

@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openLog, shownWith, withErrorId } from "../src/log.js";
+import { openLineLog, openLog, shownWith, withErrorId } from "../src/log.js";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "kladler-log-"));
 
@@ -61,6 +61,54 @@ describe("log.ts", () => {
     openLog(dir, "main", 100).info("after a restart");
     expect(readFileSync(join(dir, "main.1.log"), "utf8")).toBe(`${"y".repeat(90)}\n`);
     expect(readFileSync(join(dir, "main.log"), "utf8")).toMatch(/info after a restart\n$/);
+  });
+
+  it("writes a line log off the main thread, every line in order", async () => {
+    const dir = join(fresh(), "logs");
+    const failures: unknown[] = [];
+    const log = openLineLog(dir, "session-1", 100_000, (err) => failures.push(err));
+    for (let i = 1; i <= 50; i++) (i % 2 ? log.info : log.warn)(`line ${i}`);
+    // Nothing is written before the main thread moves on.
+    expect(existsSync(log.path)).toBe(false);
+    await log.flushed();
+    log.info("after the first batch");
+    await log.flushed();
+    const lines = readFileSync(log.path, "utf8").trimEnd().split("\n");
+    expect(lines.map((l) => l.replace(/^\S+ /, ""))).toEqual([
+      ...Array.from({ length: 50 }, (_, i) => `${i % 2 ? "warn" : "info"} line ${i + 1}`),
+      "info after the first batch",
+    ]);
+    expect(failures).toEqual([]);
+  });
+
+  it("rotates a line log by size, counting what an earlier run left", async () => {
+    const dir = fresh();
+    writeFileSync(join(dir, "session-1.log"), `${"y".repeat(90)}\n`);
+    const log = openLineLog(dir, "session-1", 100, () => {});
+    for (let i = 1; i <= 8; i++) log.info(`line ${i} ${"x".repeat(40)}`);
+    await log.flushed();
+    const read = (f: string) => readFileSync(join(dir, f), "utf8");
+    expect(readdirSync(dir).sort()).toEqual(["session-1.1.log", "session-1.2.log", "session-1.log"]);
+    expect(read("session-1.log")).toContain("line 8 ");
+    expect(read("session-1.1.log")).toContain("line 7 ");
+    expect(read("session-1.2.log")).toContain("line 6 ");
+    for (const f of readdirSync(dir)) expect(Buffer.byteLength(read(f))).toBeLessThanOrEqual(100);
+  });
+
+  it("reports a line log it can't write, and goes on with the lines after", async () => {
+    const dir = fresh();
+    // A folder where the file should be: every append fails.
+    mkdirSync(join(dir, "session-1.log"));
+    const failures: unknown[] = [];
+    const log = openLineLog(dir, "session-1", 100_000, (err) => failures.push(err));
+    log.info("lost");
+    await log.flushed();
+    expect(failures).toHaveLength(1);
+    rmSync(join(dir, "session-1.log"), { recursive: true });
+    log.info("kept");
+    await log.flushed();
+    expect(failures).toHaveLength(1);
+    expect(readFileSync(log.path, "utf8")).toMatch(/info kept\n$/);
   });
 
   it("puts the id under the message the user sees", () => {
