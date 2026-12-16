@@ -202,9 +202,12 @@ changed.
   - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
     library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
   - ✓ **6b4. This turn.** The session's host posts `turn` when Claude starts one; main keeps the folder as it was
-    then. Since my review comes with 6c, which marks a review.
-- **6c. Comments.** Line comments as drafts; Approve / Request changes sends them to the session as one message. The
-  in-chat approval card opens this view.
+    then.
+- **6c. Comments.**
+  - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
+    (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
+    now the default scope. `ReviewView` takes the session's `send`.
+  - **6c2. From the chat.** The in-chat approval card opens this view scoped to This turn, once the window mounts it.
 
 ### 7. Logs and crashes
 

@@ -52,6 +52,17 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "turn"))).toEqual(["a.md"]);
   });
 
+  it("shows Since my review from the last review, and from the start before one", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "reviewed.txt"), "1\n");
+    expect(paths(await reviews.diff("1", "review"))).toEqual(["reviewed.txt"]);
+    await reviews.reviewed("1");
+    writeFileSync(join(cwd, "after.txt"), "2\n");
+    expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt"]);
+  });
+
   it("shows Branch vs main from where the branch left main", async () => {
     const cwd = repo();
     git(cwd, "switch", "-q", "-c", "feature");

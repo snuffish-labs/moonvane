@@ -430,7 +430,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">REVIEW TAB</h2>
       <div className="gallery-review">
-        <ReviewView sessionId="1" diff={() => Promise.resolve(changes)} />
+        <ReviewView
+          sessionId="1"
+          diff={() => Promise.resolve(changes)}
+          reviewed={() => Promise.resolve()}
+          send={() => undefined}
+        />
       </div>
       <h2 className="gallery-caps">CHAT TEXT</h2>
       <div className="gallery-chat">
