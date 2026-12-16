@@ -74,7 +74,24 @@ function commitOf(v: unknown): string | null {
   return v;
 }
 
-const branch = (ref: unknown) => text(ref, "a branch").replace(/^refs\/heads\//, "");
+/**
+ * Whether `name` is a branch name git takes, by the rules `git check-ref-format --branch` applies: the source branch
+ * goes into a fetch refspec, so a `:`, `..` or leading `-` could fetch something else or read as an option.
+ */
+function isBranchName(name: string): boolean {
+  if (name === "" || name === "@" || name === "HEAD" || name.startsWith("-")) return false;
+  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return false;
+  // Control characters and space, then ~ ^ : ? * [ and \, and the sequences .., // and @{.
+  if ([...name].some((c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f)) return false;
+  if (/[~^:?*[\\]|\.\.|\/\/|@\{/.test(name)) return false;
+  return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
+function branch(ref: unknown): string {
+  const name = text(ref, "a branch").replace(/^refs\/heads\//, "");
+  if (!isBranchName(name)) throw new Error(`Azure DevOps sent a branch name git doesn't take: ${JSON.stringify(name)}`);
+  return name;
+}
 
 /** Azure DevOps' own id for the build policy type. */
 const BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241";
