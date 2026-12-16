@@ -1,0 +1,224 @@
+// Plan runs (plan M4, HO2b): a plan file run one phase per session. Main keeps which Claude Code session ran which
+// phase in plans.json in the profile, and re-reads the plan file when it changes. No Electron import, so tests use
+// real files.
+
+import { type FSWatcher, watch } from "node:fs";
+import { access, readFile, rename, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative } from "node:path";
+import { type Plan, readPlan, SESSION_ID } from "@kladler/core";
+
+/** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
+type PlanRun = { file: string; cwd: string; phases: { phase: number; session: string }[] };
+
+/**
+ * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
+ * now, and the phase this session runs. `error` says why the file can't be read now; the phases are from the last
+ * read that worked.
+ */
+export type PlanView = {
+  file: string;
+  title: string | null;
+  phases: { number: number; name: string; done: boolean }[];
+  current: number;
+  error: string | null;
+};
+
+/** The plan files a run picks without asking, in the order it looks for them. */
+const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
+
+/** The plan file to run in `cwd` without asking: `docs/plan.md`, else `plan.md`; null when neither is there. */
+export async function defaultPlanFile(cwd: string): Promise<string | null> {
+  for (const name of DEFAULT_PLANS) {
+    const file = join(cwd, name);
+    if (
+      await access(file).then(
+        () => true,
+        () => false,
+      )
+    )
+      return file;
+  }
+  return null;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+async function readRuns(file: string): Promise<PlanRun[]> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error(`${file} is not a list of plan runs`);
+  return data.map((run: unknown) => {
+    if (!isObject(run) || typeof run.file !== "string" || typeof run.cwd !== "string" || !Array.isArray(run.phases))
+      throw new Error(`${file}: a plan run has no plan file, folder or phases`);
+    const phases = run.phases.map((p: unknown) => {
+      if (!isObject(p) || !Number.isInteger(p.phase) || typeof p.session !== "string" || !SESSION_ID.test(p.session))
+        throw new Error(`${file}: a phase of ${run.file} has no number or session`);
+      return { phase: p.phase as number, session: p.session };
+    });
+    return { file: run.file, cwd: run.cwd, phases };
+  });
+}
+
+/** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
+type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
+
+/** A window session's run and the phase it runs; its Claude Code session id comes with its first turn. */
+type Running = { run: PlanRun; phase: number };
+
+export class PlanRuns {
+  readonly #file: string;
+  readonly #changed: (id: string, view: PlanView) => void;
+  readonly #failed: (err: unknown) => void;
+  #runs: PlanRun[] = [];
+  readonly #running = new Map<string, Running>();
+  readonly #followed = new Map<string, Followed>();
+  #saving = Promise.resolve();
+
+  /**
+   * `file` is plans.json; `changed` gets a session's view after its plan file changed; `failed` gets a save that
+   * failed or a watcher that stopped.
+   */
+  constructor(file: string, changed: (id: string, view: PlanView) => void, failed: (err: unknown) => void) {
+    this.#file = file;
+    this.#changed = changed;
+    this.#failed = failed;
+  }
+
+  /** Reads the saved runs; before the sessions come back, so `sync` finds the phase each one runs. */
+  async load(): Promise<void> {
+    this.#runs = await readRuns(this.#file);
+  }
+
+  /**
+   * The phase of `file` to run next, its first not done, and the first message that asks a session to do it. Throws
+   * when the file is not a plan or every phase is done.
+   */
+  async next(file: string, cwd: string): Promise<{ phase: number; message: string }> {
+    const plan = readPlan(await readFile(file, "utf8"));
+    const phase = plan.phases.find((p) => !p.done);
+    if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
+    return {
+      phase: phase.number,
+      message: `Do phase ${phase.number} of ${relative(cwd, file)}: ${phase.name}. Tick its checkboxes in the file as you finish them.`,
+    };
+  }
+
+  /** Records that window session `id` runs `phase` of `file`, going on with `file`'s run when there is one. */
+  async link(id: string, file: string, cwd: string, phase: number): Promise<void> {
+    let run = this.#runs.find((r) => r.file === file);
+    if (!run) {
+      run = { file, cwd, phases: [] };
+      this.#runs.push(run);
+    }
+    this.#running.set(id, { run, phase });
+    await this.#follow(file);
+  }
+
+  /**
+   * Called with the window's sessions after each change, each with its Claude Code session once it has one: saves the
+   * session of each phase as it becomes known, finds the run of a session that came back after a restart, and stops
+   * following files no session runs any more.
+   */
+  async sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
+    let learned = false;
+    for (const { id, claude } of sessions) {
+      if (!claude) continue;
+      const running = this.#running.get(id);
+      if (running) learned = this.#learn(running, claude) || learned;
+      else await this.#find(id, claude);
+    }
+    for (const id of this.#running.keys()) if (!sessions.some((s) => s.id === id)) this.#running.delete(id);
+    for (const [file, followed] of this.#followed) {
+      if ([...this.#running.values()].some((r) => r.run.file === file)) continue;
+      followed.watcher?.close();
+      this.#followed.delete(file);
+    }
+    if (learned) await this.#save();
+  }
+
+  /** Notes the Claude Code session that runs a phase; true when it is new. */
+  #learn(running: Running, claude: string): boolean {
+    const { run, phase } = running;
+    if (run.phases.some((p) => p.phase === phase && p.session === claude)) return false;
+    run.phases = [...run.phases.filter((p) => p.phase !== phase), { phase, session: claude }];
+    return true;
+  }
+
+  /** The run and phase of a session that came back after a launch, found by its Claude Code session. */
+  async #find(id: string, claude: string): Promise<void> {
+    const run = this.#runs.find((r) => r.phases.some((p) => p.session === claude));
+    const phase = run?.phases.find((p) => p.session === claude)?.phase;
+    if (!run || phase === undefined) return;
+    this.#running.set(id, { run, phase });
+    await this.#follow(run.file);
+    this.#push(run.file);
+  }
+
+  /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
+  view(id: string): PlanView | null {
+    const running = this.#running.get(id);
+    const followed = running && this.#followed.get(running.run.file);
+    if (!running || !followed) return null;
+    return {
+      file: relative(running.run.cwd, running.run.file),
+      title: followed.plan?.title ?? null,
+      phases: (followed.plan?.phases ?? []).map(({ number, name, done }) => ({ number, name, done })),
+      current: running.phase,
+      error: followed.error,
+    };
+  }
+
+  async #follow(file: string): Promise<void> {
+    if (this.#followed.has(file)) return;
+    const followed: Followed = { plan: null, error: null, watcher: null };
+    this.#followed.set(file, followed);
+    try {
+      followed.watcher = watch(dirname(file), (_event, name) => {
+        if (name === basename(file)) void this.#read(file).then(() => this.#push(file));
+      });
+      followed.watcher.on("error", (err) => this.#failed(err));
+    } catch (err) {
+      // A folder gone since the run started: the strip says so, as for a file that isn't a plan any more.
+      followed.error = err instanceof Error ? err.message : String(err);
+      return;
+    }
+    await this.#read(file);
+  }
+
+  async #read(file: string): Promise<void> {
+    const followed = this.#followed.get(file);
+    if (!followed) return;
+    try {
+      followed.plan = readPlan(await readFile(file, "utf8"));
+      followed.error = null;
+    } catch (err) {
+      followed.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  #push(file: string): void {
+    for (const [id, running] of this.#running) {
+      const view = running.run.file === file ? this.view(id) : null;
+      if (view) this.#changed(id, view);
+    }
+  }
+
+  /** One write at a time, each in one rename, so an older list never lands after a newer one. */
+  #save(): Promise<void> {
+    const runs = this.#runs.filter((r) => r.phases.length > 0);
+    this.#saving = this.#saving
+      .then(async () => {
+        const tmp = `${this.#file}.tmp`;
+        await writeFile(tmp, `${JSON.stringify(runs, null, 2)}\n`);
+        await rename(tmp, this.#file);
+      })
+      .catch(this.#failed);
+    return this.#saving;
+  }
+}

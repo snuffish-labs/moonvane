@@ -95,6 +95,7 @@ export function installBridge(data: BridgeData): void {
       read: refused,
       ask: async () => data.answer ?? refused(),
     },
+    plan: { run: refused, watch: () => () => {} },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);
