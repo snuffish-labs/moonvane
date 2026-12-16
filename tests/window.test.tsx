@@ -1120,6 +1120,46 @@ describe("Settings › Vim in the window", () => {
   const chip = () => screen.queryByTitle(/Keyboard mode/);
   const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
 
+  it("moves focus a pane with a bare h or l on Always, and leaves them alone After Space, in a field or to a view", () => {
+    const view = (
+      <>
+        <div className="rail">
+          <textarea className="kd-composer-box" aria-label="Message Claude" data-view-focus />
+        </div>
+        <div className="pane">
+          <button type="button">Split</button>
+        </div>
+      </>
+    );
+    const { rerender } = render(shown("a", view));
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    const split = screen.getByRole("button", { name: "Split" });
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(split);
+    rerender(shown("a", view, { ...VIM, hlPanes: "always" }));
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(box);
+    // In the message box h is typed, not a move.
+    expect(press("l")).toBe(true);
+    expect(document.activeElement).toBe(box);
+    press("Escape");
+    press("l");
+    expect(document.activeElement).toBe(split);
+    // A view that uses l itself, as vc's Live pane key does, keeps it.
+    const live = (e: KeyboardEvent) => e.key === "l" && e.preventDefault();
+    document.addEventListener("keydown", live);
+    press("h");
+    press("l");
+    document.removeEventListener("keydown", live);
+    expect(document.activeElement).toBe(box);
+    rerender(shown("a", view, { ...VIM, hlPanes: "always", vimKeys: false }));
+    act(() => split.focus());
+    press("h");
+    expect(document.activeElement).toBe(split);
+  });
+
   it("with Vim keys off, Space, f, :, j and G do nothing, the arrows still move, and the mode chip goes", () => {
     withVim({ vimKeys: false });
     const main = screen.getByRole("main");

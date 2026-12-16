@@ -166,7 +166,8 @@ export type SettingKey =
   | "quietHours"
   | "hintLetters"
   | "leaveField"
-  | "leaderPause";
+  | "leaderPause"
+  | "hlPanes";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
