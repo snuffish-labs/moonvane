@@ -583,7 +583,7 @@ describe("the built app, launched again", () => {
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
-    // About 8 times what a launch takes here and 4 times CI's, so only a real slowdown fails it.
+    // About 8 times what a launch takes, locally and on CI (#360), so only a real slowdown fails it.
     expect(windowShown).toBeLessThan(5_000);
     expect(sessionsReady).toBeLessThan(8_000);
   }, 90_000);
