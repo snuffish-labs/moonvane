@@ -1,22 +1,30 @@
 // Handoffs between phases (plan M4, HO1a; decision 0017): what Klådler checks itself, and the file in the repository's
 // `docs/handoffs/`, ignored through `.git/info/exclude` so Klådler never edits a file the user commits. No Electron
-// import: main asks the fork for the outline and passes it in.
+// import: main passes in how to ask the fork, and answers the page's handoff channels with `Handoffs`.
 
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
 import {
+  type AskRequest,
+  findTranscript,
   type Handoff,
   type HandoffChecks,
   type HandoffOutline,
+  type HandoffRequest,
   handoffMarkdown,
   outlineOf,
   readHandoff,
+  SESSION_ID,
+  sessionCwd,
 } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
+import type { Log } from "./log.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
+import type { PlanRuns } from "./plans.js";
 import type { Sessions } from "./sessions.js";
+import { modelOf, modeOf } from "./shell.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
 export type WrittenHandoff = Handoff & { file: string };
@@ -181,4 +189,101 @@ export async function startFromHandoff(
   const link = { file, phase: handoff.from, tokens: Math.round(text.length / 4), from, at: Date.now() };
   const id = await sessions.start(cwd, mode, null, null, model, link);
   return { id, message: handoffMessage(handoff, file, cwd) };
+}
+
+/** What `Handoffs` needs from the rest of main. */
+type HandoffDeps = {
+  sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
+  plans: Pick<PlanRuns, "after" | "handedOff" | "isHandoff" | "link">;
+  /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
+  ask<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T>;
+  /** The user's own pull requests in Azure DevOps; null while signed out. */
+  yourPulls(): readonly Pull[] | null;
+  log: Log;
+};
+
+/**
+ * The page's handoff channels (`handoff:write`, `save`, `start`, `read`, `ask`), each checking what the page sent. It
+ * keeps the handoff files main wrote since launch, with the folder and Claude Code session each came from: the only
+ * files the page may save edits over or start from.
+ */
+export class Handoffs {
+  private files = new Map<string, { cwd: string; from: string }>();
+
+  constructor(private deps: HandoffDeps) {}
+
+  /** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
+  async write(id: unknown): Promise<WrittenHandoff> {
+    if (typeof id !== "string") throw new Error("Klådler got a handoff request it can't read.");
+    try {
+      return await this.writeFrom(id);
+    } catch (err) {
+      this.deps.log.error(`writing a handoff from session ${id}`, err);
+      throw err;
+    }
+  }
+
+  private async writeFrom(id: string): Promise<WrittenHandoff> {
+    const { sessions, plans, ask } = this.deps;
+    const info = sessions.list().find((s) => s.id === id);
+    if (!info) throw new Error(`No session ${id}`);
+    const sessionId = sessions.claudeSession(id);
+    if (!sessionId) throw new Error("This session has no conversation to hand off yet");
+    const outline = await ask({ cwd: info.cwd, sessionId }, handoffReplyOf);
+    const transcript = await readFile(findTranscript(sessionId), "utf8");
+    const checks = await handoffChecks(info.cwd, transcript, this.deps.yourPulls());
+    const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
+    this.files.set(written.file, { cwd: info.cwd, from: sessionId });
+    await plans.handedOff(id, sessionId, written.file, checks.tokens);
+    return written;
+  }
+
+  /** The handoff sheet's edits over a handoff main wrote. */
+  async save(file: unknown, outline: unknown): Promise<WrittenHandoff> {
+    // The page names the file, so it can only be one main wrote: never any other path on disk.
+    if (typeof file !== "string" || !this.files.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
+    return editHandoff(file, outlineOf(outline));
+  }
+
+  /** Start from a handoff: when the session that wrote it ran a phase of a plan, the new one runs the plan's next. */
+  async start(file: unknown, mode: unknown, model: unknown): Promise<{ id: string; message: string }> {
+    const source = typeof file === "string" ? this.files.get(file) : undefined;
+    if (typeof file !== "string" || !source) throw new Error("Klådler starts only from handoffs it wrote.");
+    const { plans, log } = this.deps;
+    // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
+    const next = await plans.after(source.from).catch((err: unknown) => {
+      log.error("finding the plan phase after a handoff", err);
+      return null;
+    });
+    const started = await startFromHandoff(this.deps.sessions, file, source, modeOf(mode), modelOf(model));
+    if (!next) return started;
+    await plans.link(started.id, next.file, next.cwd, next.phase);
+    return { id: started.id, message: `${started.message}\n\n${next.message}` };
+  }
+
+  /** Reads a handoff back, for the banner's Open: only one main wrote, a plan ran, or a session started from. */
+  async read(file: unknown): Promise<WrittenHandoff> {
+    // The page names the file, so never any other path.
+    const known =
+      typeof file === "string" &&
+      (this.files.has(file) ||
+        this.deps.plans.isHandoff(file) ||
+        this.deps.sessions.list().some((s) => s.handoff?.file === file));
+    if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
+    return { ...readHandoff(await readFile(file, "utf8")), file };
+  }
+
+  /** Ask phase N (HO3c): asks the Claude Code session `from` a question in a read-only fork of it. */
+  async ask(from: unknown, question: unknown): Promise<string> {
+    if (typeof from !== "string" || !SESSION_ID.test(from))
+      throw new Error("Ask phase N needs a Claude Code session id.");
+    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
+    // The folder comes from the session's own transcript, never from the page.
+    try {
+      return await this.deps.ask({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }, answerOf);
+    } catch (err) {
+      this.deps.log.error(`asking session ${from}`, err);
+      throw err;
+    }
+  }
 }

@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { answerOf, editHandoff, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
+import { answerOf, editHandoff, Handoffs, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
+import { openLog } from "../src/log.js";
+import type { SessionInfo } from "../src/sessions.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -147,5 +149,59 @@ describe("answerOf", () => {
       "answered with nothing",
     );
     expect(() => answerOf({ type: "written", outline })).toThrow("didn't answer");
+  });
+});
+
+describe("Handoffs", () => {
+  function setup(list: SessionInfo[] = []) {
+    const asked: unknown[] = [];
+    const handoffs = new Handoffs({
+      sessions: { list: () => list, claudeSession: () => null, start: () => Promise.reject(new Error("no start")) },
+      plans: {
+        after: async () => null,
+        handedOff: async () => {},
+        isHandoff: () => false,
+        link: async () => {},
+      },
+      ask: async (request) => {
+        asked.push(request);
+        throw new Error("no fork in this test");
+      },
+      yourPulls: () => null,
+      log: openLog(mkdtempSync(join(tmpdir(), "kladler-handoffs-log-")), "main", 100_000),
+    });
+    return { handoffs, asked };
+  }
+
+  it("saves over, starts from and reads only the handoffs main knows: never another path the page names", async () => {
+    const { handoffs } = setup();
+    const file = join(repo(), "a.txt");
+    await expect(handoffs.save(file, outline)).rejects.toThrow("Klådler saves only handoffs it wrote.");
+    await expect(handoffs.start(file, null, null)).rejects.toThrow("Klådler starts only from handoffs it wrote.");
+    await expect(handoffs.read(file)).rejects.toThrow("Klådler reads only handoffs it wrote or started from.");
+    await expect(handoffs.read(42)).rejects.toThrow("Klådler reads only handoffs it wrote or started from.");
+  });
+
+  it("reads back the handoff a session started from", async () => {
+    const cwd = repo();
+    const written = await saveHandoff(cwd, "Checkout", outline, await handoffChecks(cwd, transcript, null));
+    const link = { file: written.file, phase: 1, tokens: 10, from: "s", at: 0 };
+    const { handoffs } = setup([{ id: "1", cwd, state: "running", startedAt: 0, handoff: link }]);
+    expect(await handoffs.read(written.file)).toMatchObject({ file: written.file, title: "Checkout" });
+  });
+
+  it("asks only a Claude Code session id, with a question", async () => {
+    const { handoffs, asked } = setup();
+    await expect(handoffs.ask("../etc", "Why?")).rejects.toThrow("Ask phase N needs a Claude Code session id.");
+    await expect(handoffs.ask("0b0d7e5c-1d2e-4f3a-9b8c-7d6e5f4a3b2c", " ")).rejects.toThrow(
+      "Ask phase N needs a question.",
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("writes a handoff only from a session it knows", async () => {
+    const { handoffs } = setup();
+    await expect(handoffs.write("9")).rejects.toThrow("No session 9");
+    await expect(handoffs.write(9)).rejects.toThrow("Klådler got a handoff request it can't read.");
   });
 });
