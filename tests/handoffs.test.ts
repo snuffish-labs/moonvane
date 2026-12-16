@@ -10,6 +10,7 @@ import {
   Handoffs,
   handoffChecks,
   handoffReplyOf,
+  midPhase,
   saveHandoff,
 } from "../src/handoffs.js";
 import { openLog } from "../src/log.js";
@@ -182,6 +183,7 @@ describe("Handoffs", () => {
         handedOff: async () => {},
         handoffSource: (file) => (planned?.file === file ? { cwd: planned.cwd, from: planned.from } : null),
         isHandoff: () => false,
+        openSteps: () => null,
         link: async () => {
           linked.push("link");
         },
@@ -296,5 +298,14 @@ describe("after a phase ends", () => {
     const start = fakes("start");
     await afterPhase(ended("auto"), start.seen, start.handoffs, start.send);
     expect(start.sent).toEqual([{ from: "2", step: "failed", error: "No session could start", file: written.file }]);
+  });
+});
+
+describe("a mid-phase handoff", () => {
+  it("takes the phase's open checkboxes as its next steps, and keeps Claude's once the phase is done", () => {
+    expect(midPhase(outline, ["Cart summary", "Error states"]).next).toEqual(["Cart summary", "Error states"]);
+    expect(midPhase(outline, ["Cart summary"]).goal).toBe(outline.goal);
+    expect(midPhase(outline, null)).toBe(outline);
+    expect(midPhase(outline, [])).toBe(outline);
   });
 });

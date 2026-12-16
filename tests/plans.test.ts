@@ -438,4 +438,20 @@ describe("PhasesDone", () => {
     await expect(phases.check("1", 2)).rejects.toThrow("Session 1 has no conversation to check");
     expect(sent).toEqual([]);
   });
+
+  it("gives the open checkboxes of the phase a session runs, until that phase is done", async () => {
+    const { cwd, plan, profile } = folders();
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await runs.link("1", plan, cwd, 2);
+    expect(runs.openSteps("1")).toEqual(["Cart", "Pay"]);
+    expect(runs.openSteps("9")).toBeNull();
+    await runs.link("2", plan, cwd, 1);
+    expect(runs.openSteps("2")).toBeNull();
+    await runs.sync([]);
+  });
 });

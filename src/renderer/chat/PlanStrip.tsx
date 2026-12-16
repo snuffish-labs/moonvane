@@ -19,6 +19,8 @@ export function PlanStrip(props: {
   mac: boolean;
   plan: PlanView | null;
   context: UsageInfo["context"] | undefined;
+  /** In a plan session, Settings' Suggest a handoff at: past it the meter turns peach (HO4c); null outside a plan. */
+  warnAt: number | null;
   onHandOff: () => void;
   /** Whether the Plan pane shows, which the plan file's button toggles. */
   pane: boolean;
@@ -27,7 +29,7 @@ export function PlanStrip(props: {
   return (
     <section aria-label="Plan" className="kd-plan-strip">
       {props.plan && <Phases plan={props.plan} pane={props.pane} onPane={props.onPane} />}
-      {props.context && <ContextMeter context={props.context} />}
+      {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
       <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
         Hand off
       </Button>
@@ -87,9 +89,10 @@ function Phases({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane:
   );
 }
 
-function ContextMeter({ context }: { context: NonNullable<UsageInfo["context"]> }) {
+function ContextMeter({ context, warnAt }: { context: NonNullable<UsageInfo["context"]>; warnAt: number | null }) {
   // Rounded as the status bar's `ctx 61%` is, so the two never disagree.
   const used = Math.round(context.percent);
+  const past = warnAt !== null && used >= warnAt;
   const tick = context.autoCompact === null ? null : Math.round((context.autoCompact / context.max) * 100);
   const compacts = tick === null ? "" : `Claude Code compacts at ${tick}%`;
   // A styled bar rather than <meter>, which can't hold the tick; as the footer's usage bars are.
@@ -99,7 +102,13 @@ function ContextMeter({ context }: { context: NonNullable<UsageInfo["context"]> 
     "aria-valuemin": 0,
     "aria-valuemax": 100,
     "aria-valuenow": used,
-    "aria-valuetext": [`${thousands(context.tokens)} tokens, ${used}%`, compacts].filter(Boolean).join("; "),
+    "aria-valuetext": [
+      `${thousands(context.tokens)} tokens, ${used}%`,
+      past ? `past ${warnAt}%, a good time to hand off` : "",
+      compacts,
+    ]
+      .filter(Boolean)
+      .join("; "),
   };
   return (
     <div className="kd-context">
@@ -109,6 +118,7 @@ function ContextMeter({ context }: { context: NonNullable<UsageInfo["context"]> 
       </span>
       <span
         className="kd-context-bar"
+        data-past={past || undefined}
         // Says what the tick marks to a pointer, as the meter's text does to a screen reader.
         title={compacts || undefined}
         style={{ "--used": `${used}%` } as CSSProperties}

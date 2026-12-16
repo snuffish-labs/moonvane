@@ -336,6 +336,16 @@ export class PlanRuns {
     return true;
   }
 
+  /**
+   * The checkboxes still open in the phase window session `id` runs, while that phase isn't done: a mid-phase
+   * handoff's next steps (HO4c). Null outside a plan, or once the phase is done.
+   */
+  openSteps(id: string): string[] | null {
+    const running = this.#running.get(id);
+    const phase = running && this.#followed.get(running.run.file)?.plan?.phases.find((p) => p.number === running.phase);
+    return phase && !phase.done ? phase.open : null;
+  }
+
   view(id: string): PlanView | null {
     const running = this.#running.get(id);
     const followed = running && this.#followed.get(running.run.file);

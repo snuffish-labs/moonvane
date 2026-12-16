@@ -496,7 +496,7 @@ first.
   - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish/kladler/issues/304)).
   - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
-  - **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
+  - ✓ **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
   - **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish/kladler/issues/307)).
 
 Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue

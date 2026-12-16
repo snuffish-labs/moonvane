@@ -110,6 +110,16 @@ function useUsageWarning(onError: (message: string) => void): number | null {
   return warnAt;
 }
 
+/** Settings › Sessions' Suggest a handoff at, for the plan strip's meter in a plan session; null outside one. */
+function useHandoffAt(inPlan: boolean, onError: (message: string) => void): number | null {
+  const [at, setAt] = useState<number | null>(null);
+  useEffect(
+    () => bridge().onHandoffAt(setAt, (err) => onError(`Couldn't read when to suggest a handoff: ${err.message}`)),
+    [onError],
+  );
+  return inPlan ? at : null;
+}
+
 /** The working spinner from Settings, as an attribute on the page's root that spark.css reads. */
 function useWorkingSpinner(onError: (message: string) => void): void {
   useEffect(
@@ -712,6 +722,7 @@ function App({ views }: { views: SessionViews }) {
   ownStop.current = (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice);
   useEffect(() => views.onStopOwn((id, edit) => ownStop.current(id, edit)), [views]);
   const plan = usePlan(shown?.info.id);
+  const handoffAt = useHandoffAt(plan !== null, setNotice);
   const [planPane, setPlanPane] = useState(true);
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
@@ -901,6 +912,7 @@ function App({ views }: { views: SessionViews }) {
           mac={mac}
           plan={plan}
           context={shown?.usage.context}
+          warnAt={handoffAt}
           onHandOff={onHandOff}
           pane={planPane}
           onPane={() => setPlanPane(!planPane)}

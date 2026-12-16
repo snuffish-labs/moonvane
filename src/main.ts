@@ -194,6 +194,8 @@ const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
+const HANDOFF_AT = "handoff:at";
+const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
 const VIM = "keys:vim";
@@ -920,6 +922,7 @@ function servePulls(): void {
 function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
   handle(USAGE_WARNING, () => settings.usageWarning);
+  handle(HANDOFF_AT, () => settings.handoffAt);
   handle(SPINNER, () => settings.workingSpinner);
   handle(VIM, () => vimOf(settings));
   handle(USAGE_DAYS, () => spend.days(Date.now()));
@@ -1512,6 +1515,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 /** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if ("handoffAt" in change) win?.webContents.send(HANDOFF_AT_CHANGED, settings.handoffAt);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
   if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimOf(settings));
 }
