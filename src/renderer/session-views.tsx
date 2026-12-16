@@ -1,3 +1,4 @@
+import type { UsageInfo } from "@kladler/core/protocol";
 import { createSession, mountSessionView, type Session, type SessionViewHandle } from "visual-companion/session-view";
 import type { SessionInfo } from "../sessions.js";
 import { ChatColumn } from "./chat/ChatColumn.js";
@@ -10,6 +11,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Several reconnects in a row failed: its process is likely gone. */
   unreachable: boolean;
   since: number;
+  /** For the footer's usage meters. */
+  usage: UsageInfo;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -17,7 +20,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.ring === b.ring &&
   a.status === b.status &&
   a.connected === b.connected &&
-  a.unreachable === b.unreachable;
+  a.unreachable === b.unreachable &&
+  a.usage === b.usage;
 
 interface View {
   session: Session;
@@ -117,7 +121,15 @@ export class SessionViews {
     const session = createSession(info.id);
     const view: View = {
       session,
-      snap: { info, connected: false, unreachable: false, since: Date.now(), ring: "idle", status: "" },
+      snap: {
+        info,
+        connected: false,
+        unreachable: false,
+        since: Date.now(),
+        ring: "idle",
+        status: "",
+        usage: session.getSnapshot().state.usage,
+      },
       unsubscribe: () => undefined,
     };
     this.views.set(info.id, view);
@@ -135,7 +147,15 @@ export class SessionViews {
     const state = view.session.getSnapshot().state;
     const { ring, status } = rowStatus(info.state, state);
     const since = status === view.snap.status ? view.snap.since : Date.now();
-    return { info, connected: state.connected, unreachable: state.unreachable, ring, status, since };
+    return {
+      info,
+      connected: state.connected,
+      unreachable: state.unreachable,
+      ring,
+      status,
+      since,
+      usage: state.usage,
+    };
   }
 
   private emit(): void {

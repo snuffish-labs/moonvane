@@ -14,6 +14,7 @@ import "./window/window.css";
 import "./needs-you/needs-you.css";
 import "./review/review.css";
 import "./home/home.css";
+import "./usage/usage.css";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
@@ -22,6 +23,7 @@ import { NeedsYou, shownCard } from "./needs-you/NeedsYou.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
+import { UsageMeters } from "./usage/UsageMeters.js";
 import { ageOf, folderName, shortPath } from "./window/sessions.js";
 import { NEEDS_YOU, type SessionEntry, Window } from "./window/Window.js";
 
@@ -185,6 +187,12 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       footer={[notice ?? footerState(shown), sessions.length === 1 ? "1 session" : `${sessions.length} sessions`]}
+      meters={
+        <UsageMeters
+          sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
+          now={now}
+        />
+      }
     >
       {selected === NEEDS_YOU && (
         <NeedsYou
