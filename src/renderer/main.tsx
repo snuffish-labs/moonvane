@@ -24,6 +24,8 @@ import type { SessionInfo } from "../sessions.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
 import { chime } from "./chime.js";
+import { drawMarks } from "./feedback/draw.js";
+import { FeedbackView } from "./feedback/FeedbackView.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
@@ -297,6 +299,37 @@ function archive(session: SessionInfo, notice: (text: string) => void): void {
     );
 }
 
+/** Where the window is, for feedback: the view's name, and the session's when one is shown. */
+function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
+  if (selected === null) return "Home";
+  if (selected === NEEDS_YOU) return "Needs you";
+  if (selected === PULLS) return "Pull requests";
+  if (selected === HISTORY) return "History";
+  return `${reviewing ? "Review" : "Session"} · ${shown ? nameOf(shown) : selected}`;
+}
+
+/** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */
+function Feedback({ view, onSaved }: { view: string; onSaved: (folder: string) => void }) {
+  const [open, setOpen] = useState<{ shot: string; folder: string } | null>(null);
+  useEffect(() => bridge().feedback.onOpen((shot, folder) => setOpen({ shot, folder })), []);
+  if (!open) return null;
+  return (
+    <FeedbackView
+      mac={mac}
+      shot={open.shot}
+      folder={open.folder}
+      view={view}
+      draw={drawMarks}
+      send={bridge().feedback.send}
+      onSent={(folder) => {
+        setOpen(null);
+        onSaved(folder);
+      }}
+      onClose={() => setOpen(null)}
+    />
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
@@ -534,6 +567,10 @@ function App({ views }: { views: SessionViews }) {
       )}
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      <Feedback
+        view={viewName(selected, shown?.info, reviewing)}
+        onSaved={(folder) => setNotice(`Feedback saved in ${folder}.`)}
+      />
       <Overlays
         open={overlay}
         onClose={() => setOverlay(null)}

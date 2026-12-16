@@ -85,6 +85,14 @@ const bridge: KladlerBridge = {
       ipcRenderer.off("usage:warning-changed", listener);
     };
   },
+  feedback: {
+    onOpen(fn) {
+      const listener = (_e: unknown, shot: string, folder: string) => fn(shot, folder);
+      ipcRenderer.on("feedback:open", listener);
+      return () => ipcRenderer.off("feedback:open", listener);
+    },
+    send: (report) => ipcRenderer.invoke("feedback:send", report),
+  },
   pulls: {
     onChange(fn, onError) {
       // As onUsageWarning: the first reply is stale once a push has come, and unwanted after unsubscribing.

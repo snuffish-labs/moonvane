@@ -16,6 +16,7 @@ import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
+import type { FeedbackReport } from "./feedback.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { ReviewScope } from "./review.js";
@@ -192,6 +193,17 @@ export type DevOpsBridge = {
   signOut(): Promise<void>;
 };
 
+/** Send feedback (plan step 8): Help › Send feedback… (⇧⌘F) freezes the window, and the page marks it up. */
+export type FeedbackBridge = {
+  /**
+   * Calls `fn` each time the user asks to send feedback, with the window as a PNG data URL and the folder feedback is
+   * saved in (home as `~`), until the returned function is called.
+   */
+  onOpen(fn: (shot: string, folder: string) => void): () => void;
+  /** Saves the report as a folder; resolves with its path, home as `~`, or rejects with why. */
+  send(report: FeedbackReport): Promise<string>;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -244,6 +256,7 @@ export type KladlerBridge = {
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
+  feedback: FeedbackBridge;
 };
 
 /**

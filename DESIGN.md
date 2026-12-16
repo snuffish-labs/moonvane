@@ -281,6 +281,9 @@ A card for an `AskUserQuestion` or an approval.
 
 - `--scrim` behind; `--surface-raised`, 1px `--line-pop`, `--radius-2`. A header bar of `--bar-h` with a `--line` rule under it, and Close (`Esc`) at its right.
 - Dialogs are `--dialog` wide. The file preview is the exception: it fills the window but for a `--space-8` margin.
+- Send feedback fills the whole window with no margin or edge, since it shows that window: the screenshot beside a
+  `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
+  mark's note is a popover `--inspector` wide.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
 
 ## App icon and Dock

@@ -439,7 +439,7 @@ describe("the built app", () => {
         ?.items.find((item) => item.role === "help")
         ?.submenu?.items.map((item) => item.label),
     );
-    expect(help).toEqual(["Reveal logs", "Copy diagnostics"]);
+    expect(help).toEqual(["Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
   });
 
   it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
@@ -456,6 +456,34 @@ describe("the built app", () => {
     expect(text).toContain(`  1 running in ${join(home, "project")}`);
     expect(text).toMatch(/ info Klådler [\d.]+ started /);
   });
+
+  it("freezes the window for Help › Send feedback and saves a pinned note as a folder, home as ~", async () => {
+    const page = await app.firstWindow();
+    await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.role === "help")
+        ?.submenu?.items.find((item) => item.label === "Send feedback…")
+        ?.click();
+    });
+    const view = page.getByRole("dialog", { name: "Send feedback" });
+    const shot = view.getByRole("img", { name: /the window/i });
+    await shot.waitFor();
+    await shot.click({ position: { x: 40, y: 40 } });
+    await view.getByRole("textbox", { name: "Note for Pin 1" }).fill("This row");
+    await view.getByRole("textbox", { name: "What happened?" }).fill("The row is wrong");
+    await view.getByRole("button", { name: /Send feedback/ }).click();
+    await page.getByText(/^Feedback saved in ~\/\.config\/kladler\/feedback\//).waitFor();
+    const dir = join(home, ".config", "kladler", "feedback");
+    const [folder] = readdirSync(dir);
+    if (!folder) throw new Error("No feedback folder was saved");
+    expect(readdirSync(join(dir, folder)).sort()).toEqual(["context.txt", "feedback.md", "screenshot.png"]);
+    const md = readFileSync(join(dir, folder, "feedback.md"), "utf8");
+    expect(md).toMatch(/The row is wrong\n\nView: .+\nVersion: Klådler [\d.]+, linux .+, commit [0-9a-f]+\n/);
+    expect(md).toMatch(/1\. Pin at \d+, \d+: This row/);
+    const context = readFileSync(join(dir, folder, "context.txt"), "utf8");
+    expect(context).toContain("  1 running in ~/project");
+    expect(context).not.toContain(home);
+  }, 30_000);
 });
 
 describe("the built app, launched again", () => {

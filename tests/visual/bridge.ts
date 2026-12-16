@@ -101,6 +101,7 @@ export function installBridge(data: BridgeData): void {
       threads: refused,
       post: refused,
     },
+    feedback: { onOpen: off, send: refused },
   };
   Object.assign(globalThis, { kladler: bridge });
 }
