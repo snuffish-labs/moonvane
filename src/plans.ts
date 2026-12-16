@@ -284,7 +284,8 @@ export class PlanRuns {
     for (const [id, running] of this.#running) {
       const key = `${file}#${running.phase}`;
       if (running.run.file !== file || this.#told.has(key)) continue;
-      if (!done(plan, running.phase) || done(before, running.phase) !== false) continue;
+      // Only a phase read as done before is skipped: a half-written file can read without it.
+      if (!done(plan, running.phase) || done(before, running.phase) === true) continue;
       this.#told.add(key);
       this.#done(id, running.phase);
     }

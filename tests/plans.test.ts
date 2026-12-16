@@ -162,6 +162,30 @@ describe("plan runs", () => {
     await runs.sync([]);
   });
 
+  it("tells when the edit before the tick read the phase as missing, as a half-written file does", async () => {
+    const { cwd, plan, profile } = folders();
+    const told: [string, number][] = [];
+    let edited: () => void = () => {};
+    const runs = new PlanRuns(
+      profile,
+      () => edited(),
+      fail,
+      (id, phase) => told.push([id, phase]),
+    );
+    await runs.link("1", plan, cwd, 2);
+    const edit = async (text: string) => {
+      const seen = new Promise<void>((resolve) => {
+        edited = resolve;
+      });
+      writeFileSync(plan, text);
+      await seen;
+    };
+    await edit(PLAN.slice(0, PLAN.indexOf("## 2.")));
+    await edit(PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+    expect(told).toEqual([["1", 2]]);
+    await runs.sync([]);
+  });
+
   it("lists past runs for History, newest first, each phase that ran with its session and tokens", async () => {
     const { cwd, plan, profile } = folders();
     const other = join(cwd, "plan.md");
