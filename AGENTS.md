@@ -22,7 +22,7 @@ for the full life cycle of a change.
   without a display, run it under `xvfb-run -a`.
 - Klådler and vc are one npm workspace: `npm ci` at the root installs both, and `npm test` also runs Klådler's
   tests against vc's real server. Run a vc script with `-w visual-companion` (or from `packages/vc`).
-- `npm start -- --dir <folder>` runs the app. It needs vc built (`npm run vc:build`).
+- `npm start -- --dir <folder>` builds Klådler and vc, then runs the app.
 - Working inside `packages/vc` follows its own `CLAUDE.md` and `AGENTS.md` too. Biome, Knip and the stricter
   tsconfig don't cover it yet; that comes as its code moves into Klådler's core, `packages/core`, which they do
   cover (`npm run typecheck -w @kladler/core`, `npm test -w @kladler/core`).

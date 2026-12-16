@@ -1,17 +1,31 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { findItems, PALETTE_GROUPS, type PaletteItem } from "./items.js";
+import {
+  findItems,
+  nextTab,
+  PALETTE_GROUPS,
+  PALETTE_TABS,
+  type PaletteItem,
+  type PaletteTab,
+  tabItems,
+} from "./items.js";
 import "./palette.css";
 
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
- * the highlighted item and closes. Klådler's window mounts it while open, so each open starts empty.
+ * the highlighted item and closes; Tab and ⇧Tab switch between All and one group. All lists only each group's newest
+ * until something is typed. Klådler's window mounts it while open, so each open starts empty on All.
  */
 export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const shown = findItems(items, query);
+  const [tab, setTab] = useState<PaletteTab>("All");
+  const { shown, more } = tabItems(findItems(items, query), tab, query);
+  const pick = (next: PaletteTab) => {
+    setTab(next);
+    setActive(0);
+  };
   const current = shown[Math.min(active, shown.length - 1)];
   const run = (item: PaletteItem) => {
     onClose();
@@ -22,6 +36,10 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     if (step !== 0 && shown.length > 0) {
       e.preventDefault();
       setActive((i) => (Math.min(i, shown.length - 1) + step + shown.length) % shown.length);
+    } else if (e.key === "Tab") {
+      // Focus stays in the search: Tab steps through the tabs instead of leaving it.
+      e.preventDefault();
+      pick(nextTab(tab, e.shiftKey));
     } else if (e.key === "Enter" && current) {
       e.preventDefault();
       run(current);
@@ -47,8 +65,30 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
           }}
           onKeyDown={onKeyDown}
         />
+        <div className="kd-palette-tabs" role="tablist" aria-label="Show">
+          {PALETTE_TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              className="kd-palette-tab"
+              aria-selected={t === tab}
+              aria-controls="kd-palette-list"
+              tabIndex={-1}
+              onClick={() => pick(t)}
+            >
+              {t}
+            </button>
+          ))}
+          <Kbd keys="⇥" />
+        </div>
         <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">
-          {shown.length === 0 && <p className="kd-palette-note">Nothing matches “{query.trim()}”.</p>}
+          {shown.length === 0 && (
+            <p className="kd-palette-note">
+              {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}
+              {tab !== "All" && ` in ${tab}`}.
+            </p>
+          )}
           {PALETTE_GROUPS.map((group) => {
             const rows = shown.filter((item) => item.group === group);
             return (
@@ -77,6 +117,11 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
                       {item.keys && <Kbd keys={item.keys} />}
                     </div>
                   ))}
+                  {more.has(group) && (
+                    <div className="kd-palette-more" role="presentation">
+                      {more.get(group)} more under {group}
+                    </div>
+                  )}
                 </Fragment>
               )
             );

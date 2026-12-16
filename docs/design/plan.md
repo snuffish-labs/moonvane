@@ -461,8 +461,8 @@ Snuffish on 2026-12-16. Each item is one PR.
   made again when a view changes.
 - ✓ D7a. A decision index with each record's status (`docs/decisions/README.md`), and a docs check that a folder's
   README.md under `docs/` links every page beside it.
-- D7b. vc's old plans in `packages/vc/docs/plans` kept as history or
-  removed.
+- ✓ D7b. vc's old plans in `packages/vc/docs/plans` kept as history (vc's end-to-end tests point to them), with a
+  README that says they describe the retired standalone vc.
 - ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
   outgrows a few words.
 

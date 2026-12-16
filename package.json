@@ -19,7 +19,7 @@
     "compare": "vitest run --config vitest.visual.config.ts tests/visual/compare.visual.test.ts && npm run test:e2e -w visual-companion -- compare-session",
     "vc:build": "npm run core:build && npm run build -w visual-companion",
     "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops && npm run typecheck -w visual-companion && npm test -w visual-companion",
-    "start": "npm run build && electron .",
+    "start": "npm run build && npm run vc:build && electron .",
     "package": "npm run build && electron-builder",
     "gallery": "vite build",
     "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",

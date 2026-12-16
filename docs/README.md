@@ -27,8 +27,9 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 ## Visual Companion
 
 vc's own docs live with its code in [`packages/vc`](../packages/vc): its [README](../packages/vc/README.md),
-[guide](../packages/vc/docs/guide.md), [architecture](../packages/vc/docs/architecture.md) and
-[decisions](../packages/vc/docs/decisions/). Some of them still describe vc as a tool that runs on its own, which
+[guide](../packages/vc/docs/guide.md), [architecture](../packages/vc/docs/architecture.md),
+[decisions](../packages/vc/docs/decisions/) and old [real-session checks](../packages/vc/docs/plans/README.md), kept as
+history. Some of them still describe vc as a tool that runs on its own, which
 [decision 0002](decisions/0002-kladler-orchestrates.md) retired; trust Klådler's docs where the two differ.
 
 ## Adding a page
