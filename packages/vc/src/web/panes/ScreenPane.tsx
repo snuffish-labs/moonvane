@@ -104,6 +104,15 @@ export type ScreenNav = {
 export function ScreenSteps({ nav }: { nav: ScreenNav }) {
   const hotkeys = useAppHotkeys();
   const phone = useMediaQuery(PHONE_QUERY);
+  // The board's header shows only "03 / 03": on a keyboard ⌥← and ⌥→ step, and the strip's frames open a topic.
+  if (!phone)
+    return (
+      <span className="steps">
+        <span className="steps-count" title={`Topic ${nav.index} of ${nav.total}`}>
+          {pad(nav.index)} / {pad(nav.total)}
+        </span>
+      </span>
+    );
   return (
     <span className="steps">
       <button title="Step back to the previous topic" disabled={!nav.onBack} onClick={nav.onBack}>
@@ -112,9 +121,7 @@ export function ScreenSteps({ nav }: { nav: ScreenNav }) {
         <Kbd hotkey={hotkeys["screen.back.arrow"]} />
       </button>
       <span className="steps-count" title={`Topic ${nav.index} of ${nav.total}`}>
-        {pad(nav.index)}
-        {phone ? "/" : " / "}
-        {pad(nav.total)}
+        {pad(nav.index)}/{pad(nav.total)}
       </span>
       <button title="Step forward to the next topic" disabled={!nav.onForward} onClick={nav.onForward}>
         <Kbd hotkey={hotkeys["screen.forward.arrow"]} />

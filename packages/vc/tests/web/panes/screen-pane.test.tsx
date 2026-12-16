@@ -18,10 +18,10 @@ const pane = (extra: Partial<Parameters<typeof ScreenPane>[0]> = {}) =>
   );
 
 describe("the topic count in the pane toolbar", () => {
-  it("counts topics, zero-padded, at the left of the toolbar", () => {
+  it("counts topics, zero-padded, at the left of the toolbar, with no step buttons beside it", () => {
     const { container } = pane({ nav: { index: 3, total: 7 } });
     expect(container.querySelector(".pane-toolbar > .steps .steps-count")?.textContent).toBe("03 / 07");
-    expect(screen.getByRole("button", { name: "Previous topic" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Previous topic" })).toBeNull();
   });
 
   it("falls back to the screen's own index while previewing (no nav)", () => {
