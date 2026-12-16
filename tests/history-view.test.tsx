@@ -2,7 +2,7 @@
 import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge } from "../src/ipc.js";
+import type { HistoryBridge, PastSession } from "../src/ipc.js";
 import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -11,12 +11,13 @@ afterEach(() => {
 });
 
 const NOW = Date.UTC(2026, 11, 16, 12);
-const stored = (n: number, title: string, cwd: string, hoursAgo: number): StoredSession => ({
+const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens = 0): PastSession => ({
   sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${n}`,
   title,
   cwd,
   lastModified: NOW - hoursAgo * 3_600_000,
   gitBranch: n === 1 ? "main" : null,
+  screens,
 });
 const sessions = [
   stored(1, "Fix the Safari export button", "/Users/snuffish/Projects/kladler", 2),
@@ -24,12 +25,12 @@ const sessions = [
 ];
 
 /** History's side of the preload bridge: main and Claude Code's files are across the process boundary. */
-function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: string[] } {
+function fakeHistory(matches: SessionMatch[] = [], listed = sessions): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
   let archived: string[] = [];
   return {
     searched,
-    list: vi.fn(async () => sessions),
+    list: vi.fn(async () => listed),
     search: vi.fn(async (query: string) => {
       searched.push(query);
       return matches;
@@ -167,6 +168,20 @@ describe("History", () => {
     render(<HistoryView history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  });
+
+  it("counts each session's screens, and narrows to the sessions that showed some with Screens", async () => {
+    const withScreens = [stored(1, "Pick the onboarding layout", "/w/shop", 1, 3), ...sessions.slice(1)];
+    render(<HistoryView history={fakeHistory([], withScreens)} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.getByRole("button", { name: /Pick the onboarding layout/ }).textContent).toContain("1h · 3 screens");
+    expect(screen.getByRole("button", { name: /Tidy the dotfiles/ }).textContent).not.toContain("screen");
+    fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
+    expect(names()).toEqual(["Pick the onboarding layout"]);
+    // Archived, its screens no longer count: the filter goes and History shows all.
+    fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[0] as HTMLElement);
+    await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
+    expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
   });
 
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {

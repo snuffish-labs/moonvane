@@ -248,7 +248,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
   - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
     word, ↑ ↓ ↵.
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
-  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, Screens, Decisions,
+  - **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (Sessions, ✓ Screens with each session's count, Decisions,
     ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); screens and decisions in the palette.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more

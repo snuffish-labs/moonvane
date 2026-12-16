@@ -13,17 +13,20 @@ import {
   sessionArgs,
   shouldNotify,
   staysInWindow,
+  vcHistory,
+  vcHome,
   vcHost,
 } from "../src/shell.js";
 
 describe("shell.ts", () => {
-  it("finds vc's session host in VC_HOME, else in a packaged app's resources, else in this repository", () => {
-    const host = "dist/server/cli/host.js";
-    expect(vcHost("/p/kladler", {}, null)).toBe(`/p/kladler/packages/vc/${host}`);
-    expect(vcHost("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
-      `/Applications/Klådler.app/Contents/Resources/vc/${host}`,
+  it("finds vc in VC_HOME, else in a packaged app's resources, else in this repository", () => {
+    expect(vcHome("/p/kladler", {}, null)).toBe("/p/kladler/packages/vc");
+    expect(vcHome("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
+      "/Applications/Klådler.app/Contents/Resources/vc",
     );
-    expect(vcHost("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe(`/opt/vc/${host}`);
+    expect(vcHome("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe("/opt/vc");
+    expect(vcHost("/opt/vc")).toBe("/opt/vc/dist/server/cli/host.js");
+    expect(vcHistory("/opt/vc")).toBe("/opt/vc/dist/server/history.js");
   });
 
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {

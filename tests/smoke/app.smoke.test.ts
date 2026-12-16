@@ -175,6 +175,12 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
   });
 
+  it("lists History with vc's screen counts, loading vc's history module from its build", async () => {
+    const page = await app.firstWindow();
+    // This profile's Claude Code has no history yet; a missing vc build would reject here.
+    expect(await page.evaluate("kladler.history.list()")).toEqual([]);
+  });
+
   it("previews only a past session's id, refusing a path", async () => {
     const page = await app.firstWindow();
     await expect(page.evaluate(`kladler.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);

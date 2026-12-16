@@ -1,7 +1,7 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
-import type { HistoryBridge } from "../../ipc.js";
+import type { HistoryBridge, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -12,7 +12,7 @@ const SEARCH_DELAY_MS = 250;
 
 /** A row of History: a past session, with the transcript's words around a match when the search found one there. */
 export interface HistoryRow {
-  session: StoredSession;
+  session: PastSession;
   snippet: string | null;
 }
 
@@ -22,7 +22,7 @@ export interface HistoryRow {
  * Claude Code lists them.
  */
 export function historyRows(
-  sessions: readonly StoredSession[],
+  sessions: readonly PastSession[],
   query: string,
   matches: readonly SessionMatch[],
   folder: string | null,
@@ -170,19 +170,24 @@ function PreviewPane({ row, preview, now }: { row: HistoryRow; preview: Preview 
   );
 }
 
-/** Which past sessions History lists: every one, the last shown session's folder's, or the archived ones. */
-type Scope = "all" | "project" | "archived";
+/**
+ * Which past sessions History lists: every one, those that showed screens, the last shown session's folder's, or the
+ * archived ones.
+ */
+type Scope = "all" | "screens" | "project" | "archived";
 
-/** All, and This project and Archived when there is something to show under them; nothing with All alone. */
+/** All, and Screens, This project and Archived when there is something to show under them; nothing with All alone. */
 function ScopePicker(props: {
   scope: Scope;
   project: string | null;
+  anyScreens: boolean;
   anyArchived: boolean;
   onScope: (s: Scope) => void;
 }) {
-  const { scope, project, anyArchived, onScope } = props;
+  const { scope, project, anyScreens, anyArchived, onScope } = props;
   const options: { value: Scope; label: string; title?: string }[] = [
     { value: "all", label: "All" },
+    ...(anyScreens ? [{ value: "screens" as const, label: "Screens", title: "Sessions that showed screens" }] : []),
     ...(project === null ? [] : [{ value: "project" as const, label: "This project", title: shortPath(project) }]),
     ...(anyArchived ? [{ value: "archived" as const, label: "Archived" }] : []),
   ];
@@ -226,16 +231,28 @@ function useArchived(
   return [ids, change];
 }
 
+const showedScreens = (s: PastSession) => s.screens > 0;
+
+/** "3 screens", for a past session's line; nothing when it showed none. */
+const screensText = (n: number) => (n === 0 ? "" : ` · ${n} ${n === 1 ? "screen" : "screens"}`);
+
 /** The scope History shows, with nothing left under it showing all, and the rows it lists there. */
 function listed(
-  sessions: readonly StoredSession[] | null,
+  sessions: readonly PastSession[] | null,
   archived: ReadonlySet<string> | null,
   by: { chosen: Scope; project: string | null; query: string; matches: readonly SessionMatch[] },
 ): { scope: Scope; rows: HistoryRow[] } {
-  const empty = (by.chosen === "project" && by.project === null) || (by.chosen === "archived" && !archived?.size);
+  const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
+  const empty =
+    (by.chosen === "project" && by.project === null) ||
+    (by.chosen === "archived" && !archived?.size) ||
+    (by.chosen === "screens" && !live.some(showedScreens));
   const scope = empty ? "all" : by.chosen;
   if (!sessions) return { scope, rows: [] };
-  const pool = sessions.filter((s) => (archived?.has(s.sessionId) ?? false) === (scope === "archived"));
+  const pool =
+    scope === "archived"
+      ? sessions.filter((s) => archived?.has(s.sessionId))
+      : live.filter((s) => scope !== "screens" || showedScreens(s));
   return { scope, rows: historyRows(pool, by.query, by.matches, scope === "project" ? by.project : null) };
 }
 
@@ -259,7 +276,7 @@ export function HistoryView({
   /** The window's session that goes on with the chosen one, reopened or continued in a new session. */
   onReopened: (id: string) => void;
 }) {
-  const [sessions, setSessions] = useState<StoredSession[] | null>(null);
+  const [sessions, setSessions] = useState<PastSession[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
@@ -300,7 +317,13 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ScopePicker scope={scope} project={project} anyArchived={(archived?.size ?? 0) > 0} onScope={setScope} />
+        <ScopePicker
+          scope={scope}
+          project={project}
+          anyScreens={sessions?.some((s) => showedScreens(s) && !archived?.has(s.sessionId)) ?? false}
+          anyArchived={(archived?.size ?? 0) > 0}
+          onScope={setScope}
+        />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -334,6 +357,7 @@ export function HistoryView({
                 <span className="kd-history-meta">
                   {folderName(session.cwd)}
                   {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
+                  {screensText(session.screens)}
                   {reopening === session.sessionId && " · Opening…"}
                 </span>
                 <span className="kd-history-path">{shortPath(session.cwd)}</span>

@@ -8,6 +8,10 @@
     "./session-view": {
       "types": "./src/web/session-view.api.d.ts",
       "default": "./src/web/session-view.tsx"
+    },
+    "./history": {
+      "types": "./src/server/history.api.d.ts",
+      "default": "./dist/server/history.js"
     }
   },
   "scripts": {

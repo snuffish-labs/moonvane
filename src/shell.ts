@@ -6,17 +6,22 @@ import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 import type { SessionStart } from "./sessions.js";
 
 /**
- * vc's session host module: in `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's
- * `packages/vc`, which must be built (`npm run vc:build`).
+ * vc's folder: `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's `packages/vc`,
+ * which must be built (`npm run vc:build`).
  */
-export function vcHost(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
-  const home = env.VC_HOME
+export function vcHome(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
+  return env.VC_HOME
     ? resolve(env.VC_HOME)
     : packagedResources
       ? join(packagedResources, "vc")
       : resolve(kladlerRoot, "packages", "vc");
-  return join(home, "dist", "server", "cli", "host.js");
 }
+
+/** vc's session host module, in vc's folder. */
+export const vcHost = (vc: string) => join(vc, "dist", "server", "cli", "host.js");
+
+/** vc's module for History (screen counts), in vc's folder; main imports it at run time, as it forks the host. */
+export const vcHistory = (vc: string) => join(vc, "dist", "server", "history.js");
 
 /** The Azure DevOps sync process (plan M3, R2): in a packaged app, in its resources; else this repository's build. */
 export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | null): string {

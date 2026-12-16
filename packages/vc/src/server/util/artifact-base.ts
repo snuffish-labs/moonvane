@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -15,4 +16,17 @@ export function isArtifactRoot(root: string, own: string[], env: NodeJS.ProcessE
   if (own.some((o) => resolve(o) === r)) return true;
   if (env.VC_ARTIFACT_DIR) return resolve(env.VC_ARTIFACT_DIR) === r;
   return dirname(r) === resolve(artifactBase(env));
+}
+
+/** Every repo's `<artifact-dir>`, for counting screens across projects in History. */
+export function artifactRoots(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env.VC_ARTIFACT_DIR) return [env.VC_ARTIFACT_DIR];
+  const base = artifactBase(env);
+  try {
+    return readdirSync(base, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => join(base, d.name));
+  } catch {
+    return [];
+  }
 }
