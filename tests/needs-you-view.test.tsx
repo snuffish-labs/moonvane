@@ -18,8 +18,11 @@ import { useOutbox } from "../src/renderer/needs-you/outbox.js";
 
 afterEach(cleanup);
 
+const NOW = Date.UTC(2026, 11, 16, 12);
+
 const trust: Waiting = {
   sessionId: "1",
+  since: NOW - 120_000,
   card: {
     id: "t",
     kind: "trust",
@@ -29,10 +32,12 @@ const trust: Waiting = {
 };
 const approval: Waiting = {
   sessionId: "2",
+  since: NOW - 120_000,
   card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
 };
 const question: Waiting = {
   sessionId: "3",
+  since: NOW - 120_000,
   card: {
     id: "q",
     kind: "question",
@@ -42,9 +47,9 @@ const question: Waiting = {
 const name = (id: string) => `session ${id}`;
 
 /** Needs you with the filter held as the window holds it. */
-function NeedsYou(props: Omit<Parameters<typeof View>[0], "filter" | "onFilter">) {
+function NeedsYou(props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now">) {
   const [filter, setFilter] = useState<Filter>("all");
-  return <View {...props} filter={filter} onFilter={setFilter} />;
+  return <View {...props} now={NOW} filter={filter} onFilter={setFilter} />;
 }
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
@@ -127,10 +132,10 @@ describe("Needs you", () => {
     expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 
-  it("names what each card asks for and lists the keys under the cards", () => {
-    view([trust, question]);
-    expect(screen.getByText("Trust · session 1")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3$/ })).toBeTruthy();
+  it("names what each card asks for and how long it has waited, and lists the keys under the cards", () => {
+    view([trust, { ...question, since: NOW - 3 * 3_600_000 }]);
+    expect(screen.getByText("Trust · session 1").nextElementSibling?.textContent).toBe("2m");
+    expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3 · 3h$/ })).toBeTruthy();
     expect(document.querySelector(".kd-needs-legend")?.textContent).toBe(
       "JK move1–9 pick⌘↵ answerS skipU undo⇧R accept recommended",
     );

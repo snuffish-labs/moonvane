@@ -162,3 +162,9 @@
   letter-spacing: 0;
   text-transform: none;
 }
+/* How long the open card has waited, at the end of its head as on board C-queue. */
+.kd-needs-age {
+  margin-left: auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}

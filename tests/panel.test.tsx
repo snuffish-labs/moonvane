@@ -9,6 +9,7 @@ afterEach(cleanup);
 
 const approval = (id: string): Waiting => ({
   sessionId: "1",
+  since: 0,
   card: { id, kind: "approval", tool: "Bash", detail: "npm test", rule: null },
 });
 

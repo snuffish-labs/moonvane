@@ -4,8 +4,8 @@
 import type { AnswerMsg, Card } from "@kladler/core/protocol";
 import { type CardPort, CardWatcher } from "./card-watcher.js";
 
-/** One card waiting on the user, and the session it blocks. */
-export type Waiting = { sessionId: string; card: Card };
+/** One card waiting on the user, the session it blocks, and when it joined the queue (ms since the epoch). */
+export type Waiting = { sessionId: string; card: Card; since: number };
 
 /**
  * How long an answer from the window waits in the outbox before it leaves, so Undo can take it back
@@ -47,7 +47,7 @@ export class NeedsYou {
     const watcher: CardWatcher = new CardWatcher(
       port,
       {
-        opened: (card) => this.current(sessionId, watcher) && this.add({ sessionId, card }),
+        opened: (card) => this.current(sessionId, watcher) && this.add({ sessionId, card, since: Date.now() }),
         closed: (id) => this.current(sessionId, watcher) && this.remove(sessionId, id),
       },
       (data) => this.current(sessionId, watcher) && this.onBadMessage(sessionId, data),

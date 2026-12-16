@@ -440,6 +440,7 @@ function App({ views }: { views: SessionViews }) {
           filter={filter}
           onFilter={setFilter}
           sessionName={sessionName}
+          now={now}
         />
       )}
       {session !== null && (reviewing || reviewOpened === session) && (

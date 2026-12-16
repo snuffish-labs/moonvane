@@ -67,6 +67,21 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s2/w"]);
   });
 
+  it("stamps each card with when it joined the queue", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12) });
+    try {
+      const { q } = needsYou();
+      const a = new FakePort();
+      q.watch("s1", a);
+      a.card("x");
+      vi.advanceTimersByTime(60_000);
+      a.card("y");
+      expect(q.waiting.map((w) => w.since)).toEqual([Date.UTC(2026, 11, 16, 12), Date.UTC(2026, 11, 16, 12, 1)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("drops a session's cards when its process exits, and keeps the others", () => {
     const { q, queue } = needsYou();
     const a = new FakePort();
