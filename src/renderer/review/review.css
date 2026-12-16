@@ -101,6 +101,28 @@
   text-overflow: ellipsis;
 }
 
+/* Unchanged lines between hunks, a click away: drawn like the hunk head, so it reads as part of the diff's frame. */
+.kd-review-gap {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 var(--space-3);
+  height: var(--diff-row);
+  border: 0;
+  background: var(--surface);
+  color: var(--accent);
+  font: var(--text-xs) / var(--diff-row) var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-review-gap:hover {
+  background: var(--surface-high);
+}
+.kd-review-gap:disabled {
+  color: var(--fg-2);
+  cursor: default;
+}
+
 /* The list is the row's width already; the row's own width would push its counts out of sight. */
 .kd-review-files .kd-file {
   box-sizing: border-box;

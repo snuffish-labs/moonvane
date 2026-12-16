@@ -176,7 +176,7 @@ changed.
   - **3b2. The pane contract.** From 0d4d: vc's session view tells Klådler its panes (id, title, key): screens,
     compare, Live, surfaces, decisions and the rest.
   - **3b3. Klådler lays them out** beside the chat in step 2's window; vc's own top bar and body layout go.
-  - **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
+  - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
@@ -242,8 +242,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 - **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
 - **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
-  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; split diff,
-  show more lines, revert hunk.
+  on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
+  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); split diff, revert hunk.
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.

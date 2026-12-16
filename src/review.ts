@@ -2,7 +2,7 @@
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
 // where its branch left main.
 
-import { branchBase, diffSince, type FileDiff, snapshot } from "./diff.js";
+import { blobLines, branchBase, diffSince, type FileDiff, snapshot } from "./diff.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */
 export type ReviewScope = "turn" | "review" | "session" | "branch";
@@ -48,6 +48,13 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.review = pointOf(session.cwd);
     await session.review;
+  }
+
+  /** A file's lines in session `id`'s repository, by its blob id, for "show more lines". */
+  lines(id: string, blob: string): Promise<string[]> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return blobLines(session.cwd, blob);
   }
 
   async diff(id: string, scope: ReviewScope): Promise<FileDiff[]> {
