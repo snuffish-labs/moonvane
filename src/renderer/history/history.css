@@ -118,13 +118,11 @@
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
 }
+/* --fg-2, not --fg-3: the picked row's --surface-high is too light in Latte for --fg-3 to read. */
 .kd-history-path,
 .kd-history-snippet {
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-history-snippet {
   color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* The preview's text keeps the home composer's measure, however wide the window is. */
 .kd-history-preview {
