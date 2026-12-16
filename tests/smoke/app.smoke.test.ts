@@ -288,7 +288,8 @@ describe("the built app", () => {
     await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
     const file = join(home, ".config", "kladler", "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
-    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
+    // Main writes settings.json before it sets the theme, so wait for the theme too.
+    await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
     await expect.poll(() => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(false);
     // Text size scales every window, the main one too, and stays for the relaunch below.
     await settings.getByText("Large", { exact: true }).click();
@@ -300,6 +301,41 @@ describe("the built app", () => {
         ),
       ),
     ).toEqual(new Set([1.15]));
+    // A custom size: any whole percent, typed into the box, on every window.
+    await settings.getByText("Custom", { exact: true }).click();
+    const percent = settings.getByRole("spinbutton", { name: "Custom text size in percent" });
+    await percent.fill("120");
+    await percent.press("Enter");
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": 120');
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
+      .toBe(1.2);
+    await settings.getByText("Large", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
+    // Reduce motion On stills the main window too, and stays for the relaunch below.
+    await settings.getByRole("radiogroup", { name: "Reduce motion" }).getByText("On", { exact: true }).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"reduceMotion": "on"');
+    await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
+    // Density: Compact tightens the main window's spacing; Comfortable gives it back.
+    const density = () =>
+      page.evaluate("Number(getComputedStyle(document.documentElement).getPropertyValue('--density'))");
+    await settings.getByText("Compact", { exact: true }).click();
+    await expect.poll(density).toBe(0.75);
+    await settings.getByText("Comfortable", { exact: true }).click();
+    await expect.poll(density).toBe(1);
+    // Code font: System swaps the bundled mono font for the system's own in the main window.
+    const mono = () => page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--font-mono')");
+    await settings.getByRole("radiogroup", { name: "Code font" }).getByText("System", { exact: true }).click();
+    await expect.poll(mono).not.toContain("JetBrains Mono");
+    await settings.getByText("JetBrains Mono", { exact: true }).click();
+    await expect.poll(mono).toContain("JetBrains Mono");
+    // Accent: Teal recolours the main window's primary fill; Mauve gives it back.
+    const primary = () => page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--primary')");
+    const mauve = await primary();
+    await settings.getByTitle("Teal").click();
+    await expect.poll(primary).not.toBe(mauve);
+    await settings.getByTitle("Mauve").click();
+    await expect.poll(primary).toBe(mauve);
     // Claude Code's defaults go to Claude Code's own file, not Klådler's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
@@ -496,6 +532,7 @@ describe("the built app, launched again", () => {
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
+    await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
   }, 90_000);
 
   it("forgets a trusted folder from Settings › Permissions", async () => {

@@ -112,17 +112,44 @@ describe("the Settings window", () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeTruthy();
-    expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByText("Latte"));
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    expect(within(theme).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(theme).getByText("Latte"));
+    const motion = screen.getByRole("radiogroup", { name: "Reduce motion" });
+    expect(within(motion).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(motion).getByText("On"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("reduceMotion", "on"));
+    expect(checked("Comfortable")).toEqual([true]);
+    fireEvent.click(screen.getByText("Compact"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("density", "compact"));
+    expect(checked("JetBrains Mono")).toEqual([true]);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Code font" })).getByText("System"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("codeFont", "system"));
+    const accent = screen.getByRole("radiogroup", { name: "Accent" });
+    expect(within(accent).getByRole("radio", { name: "Mauve" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(accent).getByTitle("Teal"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("accent", "teal"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
+    // Custom starts from the size showing, as a percent.
+    fireEvent.click(screen.getByText("Custom"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "100"));
     expect(checked("Auto")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
+  });
+
+  it("takes a custom text size as a percent, sent on Enter", async () => {
+    const onChange = view(undefined, { ...snapshot, textSize: 120 });
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(checked("Custom")).toEqual([true]);
+    const box = screen.getByRole("spinbutton", { name: "Custom text size in percent" }) as HTMLInputElement;
+    expect(box.value).toBe("120");
+    fireEvent.change(box, { target: { value: "135" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "135"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {

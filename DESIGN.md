@@ -31,7 +31,7 @@ vc's rules carry over unchanged. In short:
 ### Catppuccin primitives
 
 | Name | Mocha | Latte |
-|---|---|---|
+| --- | --- | --- |
 | crust | `#11111b` | `#dce0e8` |
 | mantle | `#181825` | `#e6e9ef` |
 | base | `#1e1e2e` | `#eff1f5` |
@@ -53,7 +53,7 @@ vc's rules carry over unchanged. In short:
 `-surface` variants are the state colour mixed into base (16% in Mocha, 12–14% in Latte).
 
 | Role | Mocha (dark) | Latte (light) | Use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--surface` | `#181825` mantle | `#e6e9ef` mantle | Window, rail, drawer, stage |
 | `--surface-raised` | `#1e1e2e` base | `#eff1f5` base | Cards, popovers, the pane, inputs |
 | `--surface-high` | `#313244` surface0 | `#dce0e8` crust | Selected row, hover. `--fg` and `--fg-2` text on it, never `--fg-3` |
@@ -80,14 +80,14 @@ vc's rules carry over unchanged. In short:
 | `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Spark's moon; decorative, never text |
 | `--scrim` | crust at 60% | text at 40% | Behind dialogs |
 
-‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
+Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--pick-surface` for one of `--accent-<pink|blue|teal|green|peach|red>` (with `--primary-<name>-hover`, `-active` and `--pick-surface-<name>`): Mocha as published, Latte darkened in OKLCH for 4.5:1 on mantle like mauve. Waiting, working, done, error and info keep their colours in every accent. ‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
 
 ### AA adjustments (Latte only)
 
 Mocha passes AA everywhere as published. These Latte colours are darkened in OKLCH, hue and chroma kept:
 
 | Catppuccin | Published | Used | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | subtext0 → `--fg-3` | `#6c6f85` | `#65687e` | 4.5:1 on mantle |
 | overlay1 → `--line-control` | `#8c8fa1` | `#828496` | 3:1 on mantle |
 | mauve → `--accent` | `#8839ef` | `#8737ed` | 4.5:1 on mantle (the primary fill keeps `#8839ef`) |
@@ -101,7 +101,7 @@ Mocha passes AA everywhere as published. These Latte colours are darkened in OKL
 ### Contrast (worst case over `--surface` and `--surface-raised`)
 
 | Pair | Mocha | Latte |
-|---|---|---|
+| --- | --- | --- |
 | `--fg` | 11.34 | 6.57 |
 | `--fg-2` | 9.26 | 5.14 |
 | `--fg-3` | 7.37 | 4.50 |
@@ -118,12 +118,12 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 ## Type
 
 - **UI:** Figtree 400/600/700 (`--font-ui`; OFL, Google Fonts, bundle with `@fontsource`). Open and round, clear at 12px.
-- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL). Figures, meters, elapsed times, key hints, tool lines, code, session paths.
+- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, tool lines, code, session paths.
 - **Fallbacks:** `system-ui, -apple-system, "Segoe UI", sans-serif` and `ui-monospace, SFMono-Regular, Menlo, monospace`.
 - **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
 
 | Token | px | Leading | Use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--text-xs` | 11 | 1.4 | Key hints, meters, pill labels (the smallest size) |
 | `--text-sm` | 12 | 1.4 | Buttons, session names, tool lines |
 | `--text-base` | 13 | 1.5 | Body: chat, cards, pane |
@@ -137,7 +137,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 ## Space, size and shape
 
-- **Unit:** 4px × `--density` (1.25 under a coarse pointer), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
+- **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
 - **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview and History's preview 420px (`--pr-preview`), docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
 - **Radii** (the one place Mocka departs from vc, which is square):
@@ -152,7 +152,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 The one "needs me" mark. It appears at 12px in pills, 14px in session rows and question headers, and 16px in the menu bar. Each state is a different shape, so it reads without colour:
 
 | State | Shape | Colour |
-|---|---|---|
+| --- | --- | --- |
 | Idle | Hollow ring, 1.5px stroke | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
 | Working | The Spark, running the Twinkle spinner (below) | `--accent` |
@@ -165,7 +165,7 @@ Errors are not a ring: they are `✗` plus text. Waiting never animates, so anyt
 The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
 | Spinner | Motion | Where |
-|---|---|---|
+| --- | --- | --- |
 | **Twinkle** | The four points light in turn (opacity .35 → 1), the moon circles once per two cycles. 1.6s cycle. | The working spinner: chat "Working" line, session rows, status bar |
 | Orbit | The Spark holds still, the moon circles. 1.6s cycle. | 12–16px: pills, menu bar (frames swapped by the main process) |
 | Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
@@ -238,7 +238,7 @@ A card for an `AskUserQuestion` or an approval.
 - Syntax colours are Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
 
 | Role | Catppuccin | Mocha | Latte |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--code-keyword` | mauve | `#cba6f7` | `#7f2be4` |
 | `--code-tag` | blue | `#89b4fa` | `#0954e2` |
 | `--code-component` | teal | `#94e2d5` | `#006b72` |
@@ -293,7 +293,7 @@ A card for an `AskUserQuestion` or an approval.
 - **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
 | State | Dock icon | Badge | Bounce |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Idle | Mauve star, sky moon | none | no |
 | Waiting | Star and moon peach | count of open items | once, informational, when an item opens unseen |
 | Working | Moon blue | none | no |

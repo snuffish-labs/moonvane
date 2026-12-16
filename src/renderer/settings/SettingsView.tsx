@@ -12,7 +12,9 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
+import { ACCENT_OPTIONS, AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, type OptOut } from "./Accounts.js";
+import { TextSizeControl } from "./TextSizeControl.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 /** `null` is "not set": Claude Code's own default. */
@@ -111,6 +113,21 @@ export const SECTIONS: Section[] = [
               { value: "latte", label: "Latte" },
             ],
           },
+          {
+            key: "accent",
+            label: "Accent",
+            note: "Buttons, picks and the Spark. Waiting stays peach in every accent.",
+            options: ACCENT_OPTIONS,
+          },
+          {
+            key: "density",
+            label: "Density",
+            note: "Compact fits more session rows; touch targets stay 28px.",
+            options: [
+              { value: "comfortable", label: "Comfortable" },
+              { value: "compact", label: "Compact" },
+            ],
+          },
         ],
       },
       {
@@ -126,6 +143,15 @@ export const SECTIONS: Section[] = [
               { value: "large", label: "Large" },
             ],
           },
+          {
+            key: "codeFont",
+            label: "Code font",
+            note: "Used for paths, keys and tool lines.",
+            options: [
+              { value: "jetbrains-mono", label: "JetBrains Mono" },
+              { value: "system", label: "System" },
+            ],
+          },
         ],
       },
       {
@@ -139,6 +165,15 @@ export const SECTIONS: Section[] = [
               { value: "auto", label: "Auto" },
               { value: "mocha", label: "Mocha" },
               { value: "latte", label: "Latte" },
+            ],
+          },
+          {
+            key: "reduceMotion",
+            label: "Reduce motion",
+            note: "Still Spark, no sheen. System follows your computer's setting; On stills every window.",
+            options: [
+              { value: "system", label: "System" },
+              { value: "on", label: "On" },
             ],
           },
         ],
@@ -383,16 +418,32 @@ const ICONS: Record<string, ReactNode> = {
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
 
+/** Rows drawn with their own control, as the board does, not the segmented one. */
+const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent"];
+
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
 /** A row's value, or why it can't be shown. */
 /** Rows whose value is the setting's own text. */
-const AS_IS = ["theme", "textSize", "dockIcon", "dockBounce", "openAt", "queueOrder", "sound", "quietHours"] as const;
+const AS_IS = [
+  "theme",
+  "dockIcon",
+  "density",
+  "codeFont",
+  "accent",
+  "reduceMotion",
+  "dockBounce",
+  "openAt",
+  "queueOrder",
+  "sound",
+  "quietHours",
+] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (isAsIs(key)) return { value: settings[key] };
+  if (key === "textSize") return { value: String(settings.textSize) };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
   if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
@@ -641,7 +692,7 @@ function SettingRow({
 }) {
   const value = "value" in current ? current.value : null;
   // A value set outside Klådler, which it doesn't offer (a full model id, bypassPermissions): shown, not picked.
-  const other = value !== null && !row.options.some((o) => o.value === value);
+  const other = value !== null && !OWN_CONTROLS.includes(row.key) && !row.options.some((o) => o.value === value);
   return (
     <div className="kd-settings-row">
       <div className="kd-settings-text">
@@ -664,6 +715,12 @@ function SettingRow({
           onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
         />
       )}
+      {"value" in current && row.key === "textSize" && (
+        <TextSizeControl labelId={labelId} value={value ?? "default"} onPick={(v) => onPick(row.key, v)} />
+      )}
+      {"value" in current && row.key === "accent" && (
+        <AccentSwatches labelId={labelId} value={value} onPick={(v) => onPick(row.key, v)} />
+      )}
       {"value" in current && row.key === "dockIcon" && (
         <RadioGroup
           className="kd-dock-tiles"
@@ -684,7 +741,7 @@ function SettingRow({
           ))}
         </RadioGroup>
       )}
-      {"value" in current && row.options !== ON_OFF && row.key !== "dockIcon" && (
+      {"value" in current && row.options !== ON_OFF && !OWN_CONTROLS.includes(row.key) && (
         <RadioGroup
           className="kd-segmented"
           aria-labelledby={labelId}

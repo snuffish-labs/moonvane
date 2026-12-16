@@ -1,0 +1,19 @@
+// Markdown lint for Klådler's docs (decision 0015). The rules follow docs/style.md.
+{
+  "config": {
+    "default": true,
+    // DESIGN.md and the design base keep one paragraph per line; rewrapping them would churn pages many PRs edit.
+    "MD013": false
+  },
+  "globs": ["**/*.md"],
+  // CLAUDE.md is a single `@AGENTS.md` import and the PR template starts at a section, so neither is a page. vc's docs follow vc's own style until its code moves into Klådler's core; fixtures are other projects' files.
+  "ignores": [
+    "node_modules/**",
+    "**/node_modules/**",
+    "packages/vc/**",
+    "dist/**",
+    "release/**",
+    "CLAUDE.md",
+    ".github/pull_request_template.md"
+  ]
+}

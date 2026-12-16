@@ -11,7 +11,8 @@
 - [ ] `npm run check` passes
 - [ ] Every behaviour change has a test that fails without it
 - [ ] No TODOs, commented-out code, unused options or silent fallbacks
-- [ ] Docs updated where they apply: `docs/architecture.md`, `docs/decisions/`, `docs/design/plan.md`
+- [ ] Docs: the pages this changes, from AGENTS.md's *Which page a change updates*, are updated, and named here:
+      <!-- e.g. docs/architecture.md (Settings row), plan.md ticked. Or "none" and why. -->
 - [ ] New runtime dependencies (if any) are named below with why
 - [ ] `/code-review` run on the diff; findings and fixes noted below
 

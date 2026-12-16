@@ -34,7 +34,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 - `npm run check` passes and CI is green.
 - Every behaviour change has a test that fails without it.
 - No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
-- Docs match the code: `docs/architecture.md` for structure, `docs/decisions/` for choices, `plan.md` ticked.
+- Docs match the code: each page AGENTS.md's *Which page a change updates* names for the change, and `plan.md` ticked.
 - For UI: it matches its canvas board, with the mockup-vs-build side-by-side in Mocha and Latte attached and each
   remaining difference under *Follow-ups*; role tokens only, keys shown as key chips, reduced motion handled,
   contrast pairs pass (the contrast test from plan step 1), and `/design-review` run on the side-by-side.
@@ -47,12 +47,24 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `verbatimModuleSyntax` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
+| Docs | `npm run lint:docs`: [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) (`.markdownlint-cli2.jsonc`) and `scripts/check-docs.ts`, in its own job on every pull request, prose-only ones too | Markdown that breaks the [style](style.md) rules, a relative link or `#heading` that doesn't exist, an `npm run` script no `package.json` defines, a page under `docs/` its folder's `README.md` doesn't link, an em-dash or a filler word the style guide rules out |
 | Tests | Vitest: Klådler's (with vc's real server) and vc's unit and end-to-end tests in `packages/vc` | Any failing test |
 | Build | `tsc -p tsconfig.build.json` | Any build error |
 | App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc | The window doesn't open on vc's loopback page, or the page can reach Node |
 | Visual and accessibility | `npm run test:visual`: Playwright opens the built component gallery at 1440×900 with reduced motion, saves a screenshot of the Mocha and the Latte half to `dist/screenshots` (uploaded as the `screenshots` artifact), and runs axe-core over the page | A serious or critical axe issue in either mode |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
 | PR size | `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
+
+CI runs these as parallel jobs: the docs check, Klådler's checks, vc's unit tests, and vc's end-to-end tests split over three
+runners. One job, `check`, gathers their results, and it is the status branch protection requires. A pull request
+that only changes prose (`docs/` apart from the board renders, and Markdown at the root or a package's root) skips the
+builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
+because Klådler's page, vc and core build and test each other. A push to `main` always runs everything.
+
+When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put
+`<!-- markdownlint-disable-next-line MD033 -- why -->` on the line above, naming the one rule. The link and script
+check reads no comments: it ignores anything in backticks or a code block, so write a path or command that is meant
+not to exist (a file in another project, a script in a fixture) as code, and fix every other one.
 
 Visual and accessibility gates grow with the UI they check: the contrast test from plan step 1, and screenshots and
 axe over the component gallery from step 2c. Klådler's own views join that check as the renderer brings them (step

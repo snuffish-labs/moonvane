@@ -13,9 +13,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # A pull request that only changes prose skips the builds and tests below; a push to main always runs them.
+  scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.scope.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only "$BASE...$HEAD" | tee /dev/stderr > changed.txt
+            build=$(node --experimental-strip-types --no-warnings scripts/ci-scope.ts < changed.txt)
+          else
+            build=true
+          fi
+          echo "Build and test: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  # Docs are checked on every pull request, prose-only ones included, since those skip the jobs below.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Markdown lint, links and npm scripts named in the docs
+        run: npm run lint:docs
+
+  kladler:
+    name: Klådler
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # Typecheck, build and tests need Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -35,9 +81,8 @@ jobs:
         run: npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run core:build
       - name: Azure DevOps typecheck and tests
         run: npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops
-      - name: vc typecheck, unit tests and build
-        working-directory: packages/vc
-        run: npm run typecheck && npm test && npm run build
+      # The smoke test launches the app, which starts vc's built session host.
+      - run: npm run build -w visual-companion
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
@@ -55,17 +100,6 @@ jobs:
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false
           npm audit --omit=dev --audit-level=critical --workspace visual-companion
-      # The runner image ships Google Chrome; vc's end-to-end tests fail (not skip) in CI without it.
-      # The /vc:onboard e2e runs `rg`, which the runner image lacks; the /vc:api e2e uses curl.
-      - name: vc end-to-end tests
-        working-directory: packages/vc
-        run: |
-          google-chrome --version
-          # packages.microsoft.com answers 403 for the runner's Ubuntu 26.04 list, which fails apt-get update and so the
-          # install; ripgrep comes from Ubuntu's own archive.
-          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
-          sudo apt-get update && sudo apt-get install -y ripgrep
-          npm run test:e2e
       - name: Upload the screenshots
         if: always()
         uses: actions/upload-artifact@v7
@@ -73,6 +107,81 @@ jobs:
           name: screenshots
           path: dist/screenshots
           if-no-files-found: ignore
+
+  vc:
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run core:build
+      - name: vc typecheck, unit tests and build
+        working-directory: packages/vc
+        run: npm run typecheck && npm test && npm run build
+
+  # vc's end-to-end tests run one file at a time, so three runners share the files.
+  vc-e2e:
+    name: vc end-to-end (${{ matrix.shard }}/3)
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The tests serve Klådler's page (dist/renderer) around vc's session view.
+      - run: npm run build && npm run build -w visual-companion
+      # The runner image ships Google Chrome; vc's end-to-end tests fail (not skip) in CI without it.
+      # The /vc:onboard e2e runs `rg`, which the runner image lacks; the /vc:api e2e uses curl.
+      - name: vc end-to-end tests
+        working-directory: packages/vc
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          google-chrome --version
+          # packages.microsoft.com answers 403 for the runner's Ubuntu 26.04 list, which fails apt-get update and so the
+          # install; ripgrep comes from Ubuntu's own archive.
+          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y ripgrep
+          npm run test:e2e -- --shard="$SHARD/3"
+
+  # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
+  # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
+  check:
+    needs: [scope, docs, kladler, vc, vc-e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          BUILD: ${{ needs.scope.outputs.build }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r --arg build "$BUILD" \
+            '[to_entries[] | .value.result | select(. != "success" and (. != "skipped" or $build == "true"))] | length')
+          if [ "$bad" != 0 ]; then
+            echo "::error::A CI job failed, was cancelled, or was skipped though the change needs it."
+            exit 1
+          fi
 
   pr-size:
     if: github.event_name == 'pull_request'

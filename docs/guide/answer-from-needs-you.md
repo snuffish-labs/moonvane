@@ -1,0 +1,35 @@
+# Answer from Needs you
+
+Needs you holds everything that waits on you, from every session: questions, approvals and screens to review. Open
+it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many cards wait.
+
+## Answer a card
+
+1. Press ⌘0. One card is open; the rest are folded to rows under it.
+2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
+   can also type your own answer.
+3. For an approval, read the command or the change it asks for.
+4. Press ⌘↵ to answer: allow, send your pick, or trust and load.
+5. A screen opens in its session with ↵, since you pick on it there.
+
+## Take an answer back
+
+An answer waits a few seconds before it goes, folded with **Undo**. Press U to take the last one back. How long it
+waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds.
+
+## Move through the queue
+
+| Key | Does |
+| --- | --- |
+| J, K | Open the next or previous card |
+| S | Skip to the next card |
+| ⌘J | Go to the next card that waits, from anywhere in the window |
+| ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
+| / | Go to the filter chips: All, Questions, Approvals, Screens |
+| ↵ | Open the card's session |
+
+## When the window is hidden
+
+A card that arrives while you are elsewhere still reaches you: the Dock badge counts the cards, the Dock bounces
+when the queue fills, and the menu-bar status ring shows that something waits. Settings › Needs you & alerts turns
+each of these on and off, and sets whether the bounce happens once or until you look.

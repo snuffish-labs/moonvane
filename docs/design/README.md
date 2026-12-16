@@ -21,7 +21,7 @@ Top to bottom: Needs you (⌘0, count), New session (⌘N), Pull requests (⇧�
 Canvas board names are in *italics*.
 
 | View | Board | Must do |
-|---|---|---|
+| --- | --- | --- |
 | First run and home | *First run* | A clean install opens on a composer: "What should Claude work on?", folder chip (⌘O), mode and model chips, Start (⌘↵, disabled until there is text). Below it, folders from the Claude Code history (left out when there is none) and Resume a CLI session (⇧⌘O). The sidebar shows an empty drop target and three setup checks. The same composer is the home view whenever no session is open. |
 | Ways to start a session | *Ways to start a session* | Eight ways in, all ending in a new session row: home composer (⇧⌘N), ⌘N sheet, row right-click or ⌥⌘N (same folder), palette "new", dropping a folder on the window, sidebar or Dock icon, Dock menu "New session in ▸", `kladler .` from a terminal, resume from the CLI. |
 | New session sheet | *Start a session* | Project list (1–4), first message, mode, model. Trust prompt follows if the folder has hooks. |
@@ -46,6 +46,7 @@ Canvas board names are in *italics*.
 | Send feedback | Page H: *Send feedback* | ⇧⌘F or Help › Send feedback… from any view freezes the window. Pin (C), Box (B), Pen (P) and Arrow (A) mark it, each mark with a numbered note; ⌘Z undoes. "What happened?" must have text before Send (⌘↵). Klådler adds the view, version and commit, sessions and the end of the main log, with the home folder as `~` and tokens taken out; the unmarked screenshot is optional. Send saves a folder on this computer and files a GitHub issue labelled `feedback`. Esc cancels. |
 | States | *States* | Empty, loading and error for the queue, session and lists, in both themes. Page F adds them for the PR inbox and DevOps: sign-in expired, offline, no access to a repo, no active sprint. Errors are a banner, never a modal; a state says what still works; drafts are never lost; only a sign-in that blocks you reaches Needs you. |
 | Dock and menu bar | *Answer while minimised* | Dock right-click menu with answer submenus; menu-bar status ring with a panel to answer while minimised; ⌥⌘J jumps to the next waiting item from any app. |
+| Handoffs between phases | Page I: *Overview*, *1–4* | An idea, not planned. A plan run as phases: a plan strip with a context meter, a Phase done card, a handoff sheet Claude fills and you edit (⇧⌘H), the next phase as a fresh session that starts from it, the chain as one sidebar row and in History, and "Ask phase N" on an earlier session as a fork. Handoffs are saved in the repo, git-ignored; the next phase starts on its own by default. |
 | Small things | *Small things* | Narrow window (rail sidebar, single column), update ready (installs on quit), About card. Page F draws the PR review and DevOps below 960px (one column, file list and tabs as sheets). |
 
 ## Cross-cutting rules
@@ -61,7 +62,7 @@ Canvas board names are in *italics*.
 ## Decisions log
 
 | Date | Decision |
-|---|---|
+| --- | --- |
 | 2026-12-15 | Layout concept: Queue (sidebar plus a cross-session Needs you queue, ⌘K palette). |
 | 2026-12-15 | Look: Mocka (Catppuccin Mocha and Latte, darkened for AA). |
 | 2026-12-15 | Identity is not built on the "å"; it should still feel like Claude without copying Claude's mark. The state mark is called the status ring. |

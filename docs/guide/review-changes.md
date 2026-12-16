@@ -1,0 +1,40 @@
+# Review Claude's changes
+
+Each session has a Review tab that shows what Claude changed, like a pull request page. It reads the folder with git,
+so the folder must be a git repository.
+
+## Open it
+
+Press ⇧⌘R in a session, or **Review this turn** on an approval card in the chat, which opens it on This turn. Press
+⇧⌘R again to go back to the chat.
+
+## Pick what to compare
+
+The scope picker at the top decides where the diff starts:
+
+| Scope | Shows changes since |
+| --- | --- |
+| This turn | The latest turn started |
+| Since my review | You last pressed Approve or Request changes; this is where it opens |
+| Whole session | The session started |
+| Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
+
+Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
+
+## Read the files
+
+1. Go through the file list. It counts how many you have viewed.
+2. Press V to mark a file viewed. It folds to its header.
+3. Switch between **Unified** and **Split** to read the diff one way or side by side.
+4. Press **Show _n_ unchanged lines** between hunks for more context.
+
+## Comment and send
+
+1. Press **+** beside a line and write a comment. **Add comment** (⌘↵) keeps it as a draft; Esc cancels.
+2. Press **Request changes** (⇧⌘↵) to send every draft to Claude as one message, or **Approve** (⌘↵) when it looks
+   right. Either one moves **Since my review** to now.
+
+## Undo one change
+
+**Revert hunk** takes one hunk back out of the file, after you confirm with **Revert**. It changes the file, not
+git's index, and fails if the file no longer matches the hunk.
