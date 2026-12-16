@@ -1,0 +1,239 @@
+/* Send feedback (board *Send feedback*): it covers the whole window it shows, so it has no margin like a dialog. */
+/* ui-sdk's dialog rules (from vc's view) would size, pad and round it like a sheet. */
+.kd-feedback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-0);
+  background: var(--surface);
+  color: var(--fg);
+}
+.kd-feedback-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--bar-h);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+}
+.kd-feedback-title {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: 700;
+}
+.kd-feedback-where {
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  color: var(--fg-3);
+}
+.kd-feedback-tools {
+  align-self: center;
+  margin: 0 auto;
+}
+.kd-feedback-tools .kd-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-feedback-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-feedback-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--space-4);
+}
+.kd-feedback-shot {
+  position: relative;
+  flex: none;
+  border: var(--rule) solid var(--line-frame);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+/* The whole window fits beside the side panel and under the bar, at its own aspect. */
+.kd-feedback-shot > img {
+  display: block;
+  max-width: calc(100vw - var(--pr-preview) - 2 * var(--space-4) - 3 * var(--rule));
+  max-height: calc(100dvh - var(--bar-h) - 2 * var(--space-4) - 3 * var(--rule));
+}
+.kd-feedback-mark {
+  position: absolute;
+}
+.kd-feedback-box {
+  position: absolute;
+  border: calc(var(--rule) * 2) solid var(--pick);
+  pointer-events: none;
+}
+.kd-feedback-mark > * {
+  pointer-events: auto;
+}
+.kd-feedback-num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 var(--text-xs) / 1 var(--font-mono);
+}
+.kd-feedback-mark > .kd-feedback-num {
+  position: absolute;
+  cursor: pointer;
+}
+.kd-feedback-pin > .kd-feedback-num {
+  translate: -50% -50%;
+}
+.kd-feedback-box > .kd-feedback-num {
+  top: 0;
+  left: 100%;
+  translate: -50% -50%;
+}
+.kd-feedback-mark > .kd-feedback-num:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-feedback-note {
+  position: absolute;
+  top: calc(100% + var(--space-3));
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--inspector);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  cursor: auto;
+}
+.kd-feedback-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kd-feedback-kind {
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  color: var(--fg-3);
+}
+.kd-feedback-note .kd-feedback-kind {
+  color: var(--accent);
+}
+.kd-feedback-hint {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--fg-3);
+}
+.kd-feedback-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--pr-preview);
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+}
+.kd-feedback-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.kd-feedback-label {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-feedback-summary {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-feedback-cap {
+  margin: 0 0 var(--space-1);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+.kd-feedback-marks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-feedback-item {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-feedback-item:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-feedback-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-feedback-empty {
+  color: var(--fg-3);
+}
+.kd-feedback-include {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+.kd-feedback-include > input {
+  margin: var(--space-half) 0 0;
+  accent-color: var(--pick);
+}
+.kd-feedback-value,
+.kd-feedback-path {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+.kd-feedback-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-feedback-foot > .kd-button {
+  justify-content: center;
+}

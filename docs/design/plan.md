@@ -283,7 +283,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 Asked for by Snuffish on 2026-12-16, to test the app by hand and send what they find to Claude. Board *Send feedback*
 (canvas page *H · Feedback while testing*). Where it goes is [decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md).
 
-- [ ] **F1. Capture and save.** ⇧⌘F or Help › Send feedback… freezes the window as a screenshot; Pin (C) and Box (B)
+- ✓ **F1. Capture and save.** ⇧⌘F or Help › Send feedback… freezes the window as a screenshot; Pin (C) and Box (B)
   marks with numbered notes, "What happened?", and the context Claude needs (the view, version and commit, sessions,
   the end of `main.log`) with the home folder as `~` and tokens taken out. Send saves a folder under
   `userData/feedback`: `feedback.md`, the marked `screenshot.png` and `context.txt`.
