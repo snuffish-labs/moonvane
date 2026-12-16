@@ -31,8 +31,13 @@ describe.skipIf(!canRun)("end to end: the window's Review tab", () => {
     await page.getByRole("button", { name: "Session", exact: true }).click();
     await expect.poll(() => page.locator(".kd-window-stage > .kd-window-stage").isVisible()).toBe(true);
     expect(await page.locator(".kd-review").isVisible()).toBe(false);
-    await page.keyboard.press("Control+L");
-    await expect.poll(() => focusInView(app!)).toBe(true);
+    // The view turns its keys back on in its next render, so press until it has.
+    await expect
+      .poll(async () => {
+        await page.keyboard.press("Control+L");
+        return focusInView(app!);
+      })
+      .toBe(true);
     await page.keyboard.press("Control+Shift+R");
     await expect.poll(() => page.locator(".kd-review").isVisible()).toBe(true);
     expect(await page.locator(".kd-review").getAttribute("data-mark")).toBe("kept");
