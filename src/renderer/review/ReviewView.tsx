@@ -22,7 +22,7 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
 
 type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
 
-const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
+export const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
 
 type ReviewProps = {
   sessionId: string;
@@ -50,12 +50,12 @@ const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.r
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Each file marked viewed, with its blob then: a file Claude edits again gets a new blob and comes back. */
-type Viewed = ReadonlyMap<string, string | null>;
+export type Viewed = ReadonlyMap<string, string | null>;
 // Kept per session while the page lives, so switching sessions or tabs, which remounts the view, keeps it.
 const viewedBySession = new Map<string, Viewed>();
 const NONE: Viewed = new Map();
-const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
-const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
+export const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
+export const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
 export function ReviewView(props: ReviewProps) {
   const { sessionId, diff, reviewed, send, lines, revert, askTurn, onTurnShown, approvalWaiting } = props;
@@ -217,14 +217,16 @@ export function ReviewView(props: ReviewProps) {
                 key={f.path}
                 file={f}
                 folded={isViewed(viewed, f)}
-                drafts={drafts.filter((d) => d.path === f.path)}
-                writing={writing?.path === f.path ? writing : null}
-                onWrite={setWriting}
-                onAdd={(d) => {
-                  setDrafts((was) => [...was, d]);
-                  setWriting(null);
+                comments={{
+                  drafts: drafts.filter((d) => d.path === f.path),
+                  writing: writing?.path === f.path ? writing : null,
+                  onWrite: setWriting,
+                  onAdd: (d) => {
+                    setDrafts((was) => [...was, d]);
+                    setWriting(null);
+                  },
+                  onDiscard: (d) => setDrafts((was) => was.filter((x) => x !== d)),
                 }}
-                onDiscard={(d) => setDrafts((was) => was.filter((x) => x !== d))}
                 lines={() => lines(sessionId, f.blob ?? "")}
                 revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
                 split={split}
@@ -253,18 +255,23 @@ export function ReviewView(props: ReviewProps) {
   );
 }
 
-type FileDiffProps = {
-  file: FileDiff;
-  folded: boolean;
+/** A file's draft comments and the one being written; a read-only diff (a teammate's pull request) has none. */
+type FileComments = {
   drafts: DraftComment[];
   writing: Spot | null;
   onWrite: (spot: Spot | null) => void;
   onAdd: (draft: DraftComment) => void;
   onDiscard: (draft: DraftComment) => void;
+};
+
+type FileDiffProps = {
+  file: FileDiff;
+  folded: boolean;
+  comments?: FileComments;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
-  /** Takes one hunk back out of the file; the diff reads again once it is done. */
-  revert: (hunk: Hunk) => Promise<void>;
+  /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
+  revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
 };
@@ -277,14 +284,14 @@ type Whole =
 type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
-function FileDiffView(props: FileDiffProps) {
-  const { file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines, revert, split } = props;
+export function FileDiffView(props: FileDiffProps) {
+  const { file, folded, comments, lines, revert, split } = props;
   const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
-  const revertable = file.status === "modified" || file.status === "renamed";
+  const revertable = revert && (file.status === "modified" || file.status === "renamed");
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
 
   const openGap = (gap: Gap) => {
@@ -302,12 +309,12 @@ function FileDiffView(props: FileDiffProps) {
     const spot = spotOf(l);
     return (
       <div className="kd-review-row">
-        {commentable ? (
+        {comments && commentable ? (
           <button
             type="button"
             className="kd-review-add"
             aria-label={`Comment on line ${spot.line}${spot.removed ? ", removed" : ""}`}
-            onClick={() => onWrite(spot)}
+            onClick={() => comments.onWrite(spot)}
           >
             +
           </button>
@@ -336,6 +343,8 @@ function FileDiffView(props: FileDiffProps) {
 
   /** A line's draft comments and the box being written on it. */
   const notes = (l: Line) => {
+    if (!comments) return null;
+    const { drafts, writing, onWrite, onAdd, onDiscard } = comments;
     const spot = spotOf(l);
     return (
       <>

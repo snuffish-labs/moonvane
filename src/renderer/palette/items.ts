@@ -5,9 +5,10 @@ import { modKey } from "../keys.js";
 import { summaryOf } from "../needs-you/NeedsYou.js";
 import { SECTIONS } from "../settings/SettingsView.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
+import type { PastRecord } from "./records.js";
 
 /** The palette's groups, in the order it lists them (docs/design/README.md, "Palette"). */
-export const PALETTE_GROUPS = ["Needs you", "Sessions", "Commands", "Settings"] as const;
+export const PALETTE_GROUPS = ["Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"] as const;
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number];
 
 /** One thing the palette can jump to or run. */
@@ -41,6 +42,10 @@ export interface PaletteContext {
   /** The selected session's id, for its Review tab; null with none selected. */
   session: string | null;
   sessionName(id: string): string;
+  /** Past sessions' screens and decision records. */
+  records: readonly PastRecord[];
+  /** Goes on with a past session, as History's Reopen does. */
+  reopen(sessionId: string): void;
   openCard(item: Waiting): void;
   select(id: string): void;
   newSession(): void;
@@ -52,8 +57,9 @@ export interface PaletteContext {
 }
 
 /**
- * Every item the palette lists: the cards that wait, the sessions, the window's commands with their keys, then every
- * Settings row, which opens Settings searching for that row.
+ * Every item the palette lists: the cards that wait, the sessions, past sessions' screens and decision records (each
+ * reopening its session), the window's commands with their keys, then every Settings row, which opens Settings
+ * searching for that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
   const cards = c.queue.map((w) => ({
@@ -71,6 +77,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...(i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
     run: () => c.select(s.id),
   }));
+  const records = c.records.map((r) => ({
+    id: r.id,
+    group: "Screens and decisions" as const,
+    label: r.label,
+    detail: r.detail,
+    run: () => c.reopen(r.sessionId),
+  }));
   const command = (id: string, label: string, keys: string, run: () => void): PaletteItem => ({
     id: `command-${id}`,
     group: "Commands",
@@ -82,6 +95,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   return [
     ...cards,
     ...sessions,
+    ...records,
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),

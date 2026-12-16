@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ageOf, folderName, rowStatus, shortPath, statusOf } from "../src/renderer/window/sessions.js";
-import { HISTORY, NEEDS_YOU, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import { HISTORY, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -46,6 +46,7 @@ function win(
       mac={mac}
       sessions={sessions}
       waiting={2}
+      pulls={3}
       review={false}
       onReview={onReview}
       onNext={onNext}
@@ -73,11 +74,12 @@ describe("the window", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
       "New session⌘N",
+      "Pull requests3⇧⌘P",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
     ]);
-    expect(rows[2]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[3]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("Ready2 sessions");
   });
@@ -96,7 +98,7 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation")).getAllByRole("button")[3]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation")).getAllByRole("button")[4]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -125,6 +127,14 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "y", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^History/ }));
     expect(onSelect.mock.calls).toEqual([[HISTORY], [HISTORY]]);
+  });
+
+  it("opens Pull requests with ⇧⌘P or its entry", () => {
+    const onSelect = win(true, [entry("a", "kladler")]);
+    fireEvent.keyDown(window, { key: "P", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "p", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
+    expect(onSelect.mock.calls).toEqual([[PULLS], [PULLS]]);
   });
 
   it("opens the New session sheet with ⌘N or its entry", () => {

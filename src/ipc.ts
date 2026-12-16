@@ -11,7 +11,7 @@ import type {
   SessionPreview,
   StoredSession,
 } from "@kladler/core/protocol";
-import type { ClaudeDefaults, RuleList } from "./claude-settings.js";
+import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { Waiting } from "./needs-you.js";
@@ -98,6 +98,8 @@ export type HistoryBridge = {
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
+/** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
+export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
 export type SettingKey = "theme" | Switch | "model" | "defaultMode" | "usageWarning";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
@@ -119,6 +121,13 @@ export type SettingsBridge = {
   revealLogs(): Promise<void>;
   /** Puts the versions, the sessions and the end of main's log on the clipboard; rejects when the log can't be read. */
   copyDiagnostics(): Promise<void>;
+  /** The folders Claude Code worked in, newest first, each read afresh with its own Claude Code settings. */
+  projects(): Promise<Project[]>;
+  /**
+   * Sets or, with null, removes a project's own model or mode in its `.claude/settings.local.json`, then lists the
+   * projects again. Rejects for a folder that isn't one of the projects.
+   */
+  setProject(path: string, key: "model" | "defaultMode", value: string | null): Promise<Project[]>;
   devOps: DevOpsBridge;
 };
 
