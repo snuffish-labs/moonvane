@@ -111,7 +111,16 @@ every test green. M1 builds on it.
       step 3's one pane model, instead of first rebuilding today's chat-and-stage layout. Until then vc's session
       view lays out the window, with Klådler's chat and cards in its slot.
   - **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
-    renderer.
+    renderer. Three steps, the tests first so nothing goes untested while the entry goes:
+    - **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
+      (folder, ports, the page origin and Live key) instead of running `bin/vc` and reading its
+      `Visual Companion: <url>` line. The `vc` launcher is left only for the terminal until 0d5c.
+    - **0d5b. vc's end-to-end tests drive Klådler's page.** The harness serves `dist/renderer` and hands the page
+      its session through an in-process bridge to a Hub tab (as the session port does), not `/ws`. Tests of the
+      chat and cards now meet Klådler's; the rest keep their checks. One PR per lane of tests if it runs long.
+    - **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
+      its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
+      retires them; `docs/architecture.md` and vc's docs say so.
 
 ## M1 · Daily driver
 
