@@ -49,7 +49,15 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
-import { changeOf, DEFAULT_SETTINGS, readSettings, type Settings, themeSource, writeSettings } from "./settings.js";
+import {
+  archiveChange,
+  changeOf,
+  DEFAULT_SETTINGS,
+  readSettings,
+  type Settings,
+  themeSource,
+  writeSettings,
+} from "./settings.js";
 import {
   devOpsSyncPath,
   modeOf,
@@ -124,6 +132,8 @@ const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
 const HISTORY_PREVIEW = "history:preview";
+const HISTORY_ARCHIVED = "history:archived";
+const HISTORY_ARCHIVE = "history:archive";
 /** The palette's Open Settings: the same window as the menu's Settings…. */
 const SETTINGS_OPEN = "settings:open";
 /** How many recent folders the New session sheet offers. */
@@ -751,6 +761,15 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return searchHistory(query, ids);
   });
   // Core checks it is a session id before reading anything.
+  handle(HISTORY_ARCHIVED, () => settings.archivedSessions);
+  handle(HISTORY_ARCHIVE, async (arg) => {
+    const { id, archived } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof id !== "string" || !SESSION_ID.test(id) || typeof archived !== "boolean") {
+      throw new Error("Archiving takes a past session's id and whether to archive it");
+    }
+    await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
+    return settings.archivedSessions;
+  });
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);

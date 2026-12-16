@@ -26,6 +26,7 @@ const sessions = [
 /** History's side of the preload bridge: main and Claude Code's files are across the process boundary. */
 function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: string[] } {
   const searched: string[] = [];
+  let archived: string[] = [];
   return {
     searched,
     list: vi.fn(async () => sessions),
@@ -35,6 +36,11 @@ function fakeHistory(matches: SessionMatch[] = []): HistoryBridge & { searched: 
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    archived: vi.fn(async () => archived),
+    archive: vi.fn(async (id: string, on: boolean) => {
+      archived = on ? [...archived, id] : archived.filter((a) => a !== id);
+      return archived;
+    }),
     preview: vi.fn(async (id: string) => {
       if (id === sessions[1]?.sessionId) throw new Error("The transcript is gone");
       return {
@@ -179,5 +185,22 @@ describe("History", () => {
     writeText.mockRejectedValueOnce(new Error("Not allowed"));
     fireEvent.click(screen.getByRole("button", { name: "Back to CLI" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Couldn't copy the command: Not allowed"));
+  });
+
+  it("archives a session out of the list, shows it under Archived, and restores it", async () => {
+    const history = fakeHistory();
+    render(<HistoryView history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    await waitFor(() => expect(names()).toHaveLength(2));
+    // No filter to pick while nothing is archived and no session is shown.
+    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[1] as HTMLElement);
+    await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
+    expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);
+    fireEvent.click(screen.getByRole("radio", { name: "Archived" }));
+    expect(names()).toEqual(["Tidy the dotfiles"]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    // Nothing archived is left, so History shows all again and the filter goes.
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.queryByRole("radio", { name: "Archived" })).toBeNull();
   });
 });
