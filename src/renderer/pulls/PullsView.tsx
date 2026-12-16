@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { type KeyboardEvent, useEffect, useState } from "react";
 import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
@@ -15,6 +16,17 @@ const GROUPS: { group: InboxGroup; title: string }[] = [
   { group: "reviewed", title: "You reviewed" },
   { group: "yours", title: "Yours" },
 ];
+
+/** The inbox's filter tabs (board V-PRs): pull requests others asked you to review, yours, or every one. */
+const FILTERS = [
+  { value: "assigned", label: "Assigned to me", fits: (p: InboxPull) => p.group !== "yours" },
+  { value: "mine", label: "Mine", fits: (p: InboxPull) => p.group === "yours" },
+  { value: "all", label: "All active", fits: () => true },
+] as const;
+type PullFilter = (typeof FILTERS)[number]["value"];
+
+/** A group's own tag on its rows, beside the title. */
+const GROUP_TAGS: Partial<Record<InboxGroup, string>> = { updated: "updated since your review" };
 
 /** A vote in Azure DevOps's own words. */
 const VOTES: Record<number, string> = {
@@ -84,11 +96,19 @@ function syncedWhen(at: string, now: number): string {
   return age === "now" ? "synced just now" : `synced ${age} ago`;
 }
 
-function Row({ pull, now, picked, onPick }: { pull: InboxPull; now: number; picked: boolean; onPick: () => void }) {
+function Row(props: { pull: InboxPull; now: number; picked: boolean; onPick: () => void; onReview: () => void }) {
+  const { pull, now, picked, onPick, onReview } = props;
+  // Enter on the picked row starts its review, as the preview's Start review ↵ says.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    onReview();
+  };
+  const tag = GROUP_TAGS[pull.group];
   // Picked by a click or Enter only: following focus or the pointer would change the preview on the way to its link.
   return (
     <li>
-      <button type="button" className="kd-pulls-row" aria-pressed={picked} onClick={onPick}>
+      <button type="button" className="kd-pulls-row" aria-pressed={picked} onClick={onPick} onKeyDown={onKeyDown}>
         <span className="kd-pulls-avatar" aria-hidden="true">
           {initials(pull.author.name)}
         </span>
@@ -97,11 +117,18 @@ function Row({ pull, now, picked, onPick }: { pull: InboxPull; now: number; pick
             <span className="kd-pulls-id">!{pull.id}</span>
             <span className="kd-pulls-name">{pull.title}</span>
             {pull.draft && <span className="kd-pulls-tag">draft</span>}
-            <BuildTag checks={pull.checks} />
+            {tag && (
+              <span className="kd-pulls-tag" data-group={pull.group}>
+                {tag}
+              </span>
+            )}
             <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
           </span>
-          <span className="kd-pulls-meta">
-            {pull.group === "yours" ? "You" : pull.author.name} · {pull.repository} · {pull.target} ← {pull.source}
+          <span className="kd-pulls-line">
+            <span className="kd-pulls-meta">
+              {pull.group === "yours" ? "You" : pull.author.name} · {pull.repository} · {pull.target} ← {pull.source}
+            </span>
+            <BuildTag checks={pull.checks} />
           </span>
         </span>
       </button>
@@ -113,8 +140,10 @@ function Row({ pull, now, picked, onPick }: { pull: InboxPull; now: number; pick
 function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
   if (!firstRead) return null;
   return (
-    <>
-      <h3 className="kd-pulls-preview-head">Claude's first read</h3>
+    <section className="kd-pulls-read" aria-label="Claude's first read">
+      <h3 className="kd-pulls-read-head">
+        <span aria-hidden="true">✦</span> Claude's first read
+      </h3>
       {firstRead.state === "queued" && <p className="kd-pulls-note">Claude reads this after the ones before it.</p>}
       {firstRead.state === "reading" && <p className="kd-pulls-note">Claude is reading this pull request.</p>}
       {firstRead.state === "failed" && (
@@ -133,7 +162,7 @@ function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
           </ol>
         </>
       )}
-    </>
+    </section>
   );
 }
 
@@ -144,14 +173,15 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
         !{pull.id} · {pull.project} · {pull.repository}
       </p>
       <h2 className="kd-pulls-preview-title">{pull.title}</h2>
-      <p className="kd-pulls-meta">
+      <p className="kd-pulls-by">
+        <span className="kd-pulls-avatar" aria-hidden="true">
+          {initials(pull.author.name)}
+        </span>
         {pull.author.name} wants to merge {pull.source} into {pull.target} · {ageSince(pull.created, now)}
         {pull.draft && " · draft"}
       </p>
       <FirstReadPart firstRead={pull.firstRead} />
-      <h3 className="kd-pulls-preview-head">Checks</h3>
-      <Checks checks={pull.checks} />
-      <h3 className="kd-pulls-preview-head">Reviewers</h3>
+      <h3 className="kd-pulls-caps">Reviewers</h3>
       {pull.reviewers.length === 0 && <p className="kd-pulls-note">No reviewers yet.</p>}
       <ul className="kd-pulls-reviewers">
         {pull.reviewers.map((r) => (
@@ -169,23 +199,46 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
           </li>
         ))}
       </ul>
+      <h3 className="kd-pulls-caps">Policies</h3>
+      <Checks checks={pull.checks} />
       <span className="kd-pulls-actions">
-        <Button variant="primary" onClick={onReview}>
-          Review changes
+        <Button variant="primary" kbd="↵" onClick={onReview}>
+          Start review
         </Button>
         <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps ↗
+          Open in DevOps ↗
         </a>
       </span>
     </aside>
   );
 }
 
-/** "synced 2m ago", and why the latest sync failed while the list is the last good one. */
+/** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
+export function sourceOf(pulls: InboxPull[]): string | null {
+  const projects = [...new Set(pulls.map((p) => `${p.organization}/${p.project}`))];
+  if (projects.length === 0) return null;
+  return projects.length === 1 ? (projects[0] ?? null) : `${projects.length} projects`;
+}
+
+/** The pull request Review next opens: the first waiting on you, else the first updated since your review. */
+export function nextToReview(pulls: InboxPull[]): InboxPull | undefined {
+  return pulls.find((p) => p.group === "waiting") ?? pulls.find((p) => p.group === "updated");
+}
+
+/** "Azure DevOps · contoso/web · synced 2m ago", as the head's right side says it. */
 function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; now: number }) {
+  const source = sourceOf(inbox.pulls);
+  return (
+    <p className="kd-pulls-sync">
+      Azure DevOps{source && ` · ${source}`} · {syncedWhen(inbox.at, now)}
+    </p>
+  );
+}
+
+/** Why the latest sync failed while the list is the last good one, and organizations it couldn't read. */
+function SyncErrors({ inbox }: { inbox: Extract<Inbox, { state: "synced" }> }) {
   return (
     <>
-      <p className="kd-pulls-note">Azure DevOps · {syncedWhen(inbox.at, now)}</p>
       {inbox.error && (
         <p className="kd-pulls-error" role="alert">
           The latest sync failed, so this is the list from before: {inbox.error}
@@ -197,6 +250,46 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
         </p>
       ))}
     </>
+  );
+}
+
+/** The view's head (board V-PRs): the title, the filter tabs with counts, where the list comes from, Review next. */
+function Head(props: {
+  inbox: Inbox;
+  all: InboxPull[];
+  now: number;
+  filter: PullFilter;
+  onFilter: (filter: PullFilter) => void;
+  next: InboxPull | undefined;
+  onReview: (pull: InboxPull) => void;
+}) {
+  const { inbox, all, now, filter, onFilter, next, onReview } = props;
+  return (
+    <header className="kd-pulls-head">
+      <h1 className="kd-pulls-title">Pull requests</h1>
+      {inbox.state === "synced" && (
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Show"
+          value={filter}
+          onValueChange={(v) => onFilter(FILTERS.find((f) => f.value === v)?.value ?? "assigned")}
+        >
+          {FILTERS.map((f) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={f.value} className="kd-segment">
+              <Radio value={f.value} className="kd-sr-only" />
+              {f.label} · {all.filter(f.fits).length}
+            </label>
+          ))}
+        </RadioGroup>
+      )}
+      {inbox.state === "synced" && <SyncLine inbox={inbox} now={now} />}
+      {next && (
+        <Button variant="primary" onClick={() => onReview(next)}>
+          Review next
+        </Button>
+      )}
+    </header>
   );
 }
 
@@ -217,7 +310,7 @@ export function PullsView({
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `kladler.pulls.diff`, `lines`, `threads` and `post`, for Review changes. */
+  /** The bridge's `kladler.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<FileDiff[]>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
@@ -231,10 +324,18 @@ export function PullsView({
   const [picked, setPicked] = useState<string | null>(null);
   // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
   const [reviewing, setReviewing] = useState<string | null>(null);
-  const pulls =
+  const [filter, setFilter] = useState<PullFilter>("assigned");
+  const all =
     inbox.state === "synced" ? GROUPS.flatMap(({ group }) => inbox.pulls.filter((p) => p.group === group)) : [];
+  const fits = FILTERS.find((f) => f.value === filter)?.fits ?? (() => true);
+  const pulls = all.filter(fits);
   const shown = pulls.find((p) => keyOf(p) === picked) ?? pulls[0];
-  const reviewed = pulls.find((p) => keyOf(p) === reviewing);
+  const reviewed = all.find((p) => keyOf(p) === reviewing);
+  const next = nextToReview(all);
+  const review = (p: InboxPull) => {
+    setPicked(keyOf(p));
+    setReviewing(keyOf(p));
+  };
   // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
@@ -254,8 +355,8 @@ export function PullsView({
     );
   return (
     <section className="kd-pulls" aria-label="Pull requests">
+      <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
       <div className="kd-pulls-main">
-        <h1 className="kd-pulls-title">Pull requests</h1>
         {inbox.state === "signed-out" && (
           <>
             <p className="kd-pulls-note">
@@ -272,10 +373,11 @@ export function PullsView({
             Couldn't read your pull requests from Azure DevOps: {inbox.error}
           </p>
         )}
-        {inbox.state === "synced" && <SyncLine inbox={inbox} now={now} />}
-        {inbox.state === "synced" && pulls.length === 0 && (
+        {inbox.state === "synced" && <SyncErrors inbox={inbox} />}
+        {inbox.state === "synced" && all.length === 0 && (
           <p className="kd-pulls-note">No open pull request waits on you, and you have none open.</p>
         )}
+        {all.length > 0 && pulls.length === 0 && <p className="kd-pulls-note">None here. All active shows them all.</p>}
         {GROUPS.map(({ group, title }) => {
           const rows = pulls.filter((p) => p.group === group);
           if (rows.length === 0) return null;
@@ -286,23 +388,21 @@ export function PullsView({
               </h2>
               <ul className="kd-pulls-list">
                 {rows.map((p) => (
-                  <Row key={keyOf(p)} pull={p} now={now} picked={p === shown} onPick={() => setPicked(keyOf(p))} />
+                  <Row
+                    key={keyOf(p)}
+                    pull={p}
+                    now={now}
+                    picked={p === shown}
+                    onPick={() => setPicked(keyOf(p))}
+                    onReview={() => review(p)}
+                  />
                 ))}
               </ul>
             </section>
           );
         })}
       </div>
-      {shown && (
-        <Preview
-          pull={shown}
-          now={now}
-          onReview={() => {
-            setPicked(keyOf(shown));
-            setReviewing(keyOf(shown));
-          }}
-        />
-      )}
+      {shown && <Preview pull={shown} now={now} onReview={() => review(shown)} />}
     </section>
   );
 }

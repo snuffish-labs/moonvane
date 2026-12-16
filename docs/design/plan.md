@@ -160,8 +160,8 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
   floating vc toolbars, screens in the app theme.
 - [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
-- [ ] **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
-  requests inbox*), one PR each.
+- ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
+  requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
 - [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
 - [ ] **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo, a script that shoots the
   build with the same example data and writes side-by-sides, uploaded by CI with each PR.
