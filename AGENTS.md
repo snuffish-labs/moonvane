@@ -68,7 +68,7 @@ for the full life cycle of a change.
 | A token, a component or how something looks | `DESIGN.md` |
 | How to run, build or install Klådler | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
-| A choice someone could reasonably question | A new record in `docs/decisions/` |
+| A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
 | A plan step, finished | Tick it in `docs/design/plan.md` |
 | A word for a new thing | `docs/glossary.md` |
 | A new page | Its kind and place from `docs/README.md`, and a line there |

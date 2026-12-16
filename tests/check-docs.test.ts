@@ -58,4 +58,23 @@ describe("docProblems", () => {
     });
     expect(docProblems(root, ["README.md"], ["package.json"])).toEqual([]);
   });
+
+  it("reports a page under docs/ that its folder's README.md doesn't link", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/decisions/README.md": "# Decisions\n\n- [0001](0001-a.md)\n",
+      "docs/decisions/0001-a.md": "# 0001\n",
+      "docs/decisions/0002-b.md": "# 0002\n",
+      "packages/vc/README.md": "# vc\n",
+      "packages/vc/AGENTS.md": "# Agents\n",
+    });
+    const files = [
+      "docs/decisions/README.md",
+      "docs/decisions/0001-a.md",
+      "docs/decisions/0002-b.md",
+      "packages/vc/README.md",
+      "packages/vc/AGENTS.md",
+    ];
+    expect(docProblems(root, files, ["package.json"])).toEqual(["docs/decisions/README.md: doesn't link 0002-b.md"]);
+  });
 });
