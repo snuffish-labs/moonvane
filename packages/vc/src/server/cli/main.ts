@@ -38,7 +38,7 @@ import { codeSince } from "../screens/compare-code.js";
 import { diffScreens } from "../screens/screen-diff.js";
 import { cropDrawings, type DrawingShape } from "../screens/drawings.js";
 import { gitCommonDir, headSha } from "../util/git.js";
-import { continueTarget, markHandedOver, readLastSession, resumeLine, writeLastSession, type ContinueTarget } from "../session/last-session.js";
+import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarget, writeLastSession, type ContinueTarget } from "../session/last-session.js";
 
 /** Project root: the nearest folder above this file with a package.json (works from src and dist). */
 export function projectRoot(from = dirname(fileURLToPath(import.meta.url))): string {
@@ -118,13 +118,14 @@ async function main(): Promise<number> {
   let token: string;
   let brief: string | null = null;
   let cwd: string;
-  /** `--continue`: the last vc session of this folder, in place or (after Back to CLI) as a copy. */
+  /** `--continue` or `--resume`: a session of this folder, in place or (after Back to CLI) as a copy. */
   let cont: ContinueTarget | null = null;
   try {
     token = loadToken();
     if (args.brief) brief = readBrief(args.brief);
     cwd = args.fork ? sessionCwd(args.fork) : process.cwd();
     if (args.continue) cont = continueTarget(readLastSession(artifactRoot(cwd)), cwd, args.force);
+    else if (args.resume) cont = resumeTarget(args.resume, readLastSession(artifactRoot(cwd)), cwd);
   } catch (e) {
     if (e instanceof AuthError || e instanceof UsageError || e instanceof Error) {
       process.stderr.write(`vc: ${e.message}\n`);

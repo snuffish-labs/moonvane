@@ -19,8 +19,8 @@ any new runtime dependency.
 - Each file is rotated before it would pass 1 MB, keeping two old ones (`main.1.log`, `main.2.log`).
 - Files live in Electron's logs folder: `~/Library/Logs/Klådler` on macOS, `~/.config/Klådler/logs` on Linux.
 - An error the user sees gets a six-character hex id, written with its stack in the log and shown under the message.
-- The main process writes `main.log`; vc's output goes to `vc.log`, stdout as `info` and stderr as `warn`. Each
-  session's process gets its own file in plan step 7b.
+- The main process writes `main.log`; each session's output goes to `session-<id>.log` (plan step 7b), stdout as
+  `info` and stderr as `warn`.
 
 ## Consequences
 

@@ -26,6 +26,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (m.type === "card" && typeof m.card === "object" && m.card !== null) return { type: "card", card: m.card as Card };
   if (m.type === "card-closed" && typeof m.id === "string") return { type: "card-closed", id: m.id };
   if (m.type === "ready") return { type: "ready" };
+  if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
   return null;
 }
 
