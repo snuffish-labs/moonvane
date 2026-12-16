@@ -35,7 +35,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -100,6 +100,10 @@ describe("Klådler's settings", () => {
     expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');
     expect(changeOf("forgetFolder", "/work/a", now)).toEqual({ trustedFolders: { "/work/b": "cd" } });
     expect(() => changeOf("forgetFolder", "/work/c", now)).toThrow("/work/c is not a remembered folder");
+    expect(changeOf("readAgain", "shop/r1", { ...now, neverRead: { "shop/r1": "api", "shop/r2": "web" } })).toEqual({
+      neverRead: { "shop/r2": "web" },
+    });
+    expect(() => changeOf("readAgain", "shop/r9", now)).toThrow("shop/r9 is not opted out");
   });
 
   it("archive a past session once, and restore it", () => {
