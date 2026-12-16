@@ -130,6 +130,7 @@ const bridge: KladlerBridge = {
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
+    setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
