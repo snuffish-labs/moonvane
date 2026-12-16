@@ -9,6 +9,7 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine, FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
+import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { familyOf, tokenize } from "./syntax.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -30,6 +31,8 @@ type ReviewProps = {
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
+  /** The bridge's `kladler.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
+  lines: (sessionId: string, blob: string) => Promise<string[]>;
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
@@ -46,7 +49,7 @@ const NONE: Viewed = new Map();
 const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) === f.blob;
 const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
-export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
+export function ReviewView({ sessionId, diff, reviewed, send, lines }: ReviewProps) {
   const [scope, setScope] = useState<ReviewScope>("review");
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
@@ -186,6 +189,7 @@ export function ReviewView({ sessionId, diff, reviewed, send }: ReviewProps) {
                   setWriting(null);
                 }}
                 onDiscard={(d) => setDrafts((was) => was.filter((x) => x !== d))}
+                lines={() => lines(sessionId, f.blob ?? "")}
               />
             ))}
           </section>
@@ -219,70 +223,116 @@ type FileDiffProps = {
   onWrite: (spot: Spot | null) => void;
   onAdd: (draft: DraftComment) => void;
   onDiscard: (draft: DraftComment) => void;
+  /** The file's lines now, read when a gap is first opened. */
+  lines: () => Promise<string[]>;
 };
 
-/** One file's hunks; a viewed file folds to its header. Each line takes a comment. */
-function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard }: FileDiffProps) {
+/** The file's lines now, for the gaps between hunks: read once, the first time one opens. */
+type Whole =
+  { state: "unread" } | { state: "reading" } | { state: "read"; lines: string[] } | { state: "error"; message: string };
+
+/** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
+function FileDiffView({ file, folded, drafts, writing, onWrite, onAdd, onDiscard, lines }: FileDiffProps) {
   const family = familyOf(file.path);
+  const [whole, setWhole] = useState<Whole>({ state: "unread" });
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
+
+  const openGap = (gap: Gap) => {
+    setOpen((was) => new Set(was).add(gap.before));
+    if (whole.state !== "unread" && whole.state !== "error") return;
+    setWhole({ state: "reading" });
+    lines().then(
+      (read) => setWhole({ state: "read", lines: read }),
+      (err: unknown) => setWhole({ state: "error", message: errorText(err) }),
+    );
+  };
+
+  const row = (l: Line, key: string) => {
+    const spot = spotOf(l);
+    return (
+      <div key={key}>
+        <div className="kd-review-row">
+          <button
+            type="button"
+            className="kd-review-add"
+            aria-label={`Comment on line ${spot.line}${spot.removed ? ", removed" : ""}`}
+            onClick={() => onWrite(spot)}
+          >
+            +
+          </button>
+          <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
+            {tokenize(l.text, family).map((t, j) =>
+              t.role ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+                <Code key={j} kind={t.role}>
+                  {t.text}
+                </Code>
+              ) : (
+                t.text
+              ),
+            )}
+          </DiffLine>
+        </div>
+        {drafts
+          .filter((d) => same(d, spot))
+          .map((d) => (
+            <Comment key={d.text} author="You" when="draft">
+              <p className="kd-review-comment">{d.text}</p>
+              <span>
+                <Button variant="quiet" onClick={() => onDiscard(d)}>
+                  Discard
+                </Button>
+              </span>
+            </Comment>
+          ))}
+        {writing && same(writing, spot) && <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />}
+      </div>
+    );
+  };
+
+  const gaps = new Map(gapsOf(file).map((g) => [g.before, g]));
+  const gapView = (before: number) => {
+    const gap = gaps.get(before);
+    if (!gap) return null;
+    if (open.has(before) && whole.state === "read") {
+      return gapLines(gap, whole.lines).map((l) => row(l, `gap ${l.new}`));
+    }
+    const size = gap.to === null ? null : gap.to - gap.from + 1;
+    return (
+      <button
+        key={`gap ${before}`}
+        type="button"
+        className="kd-review-gap"
+        disabled={open.has(before) && whole.state === "reading"}
+        onClick={() => openGap(gap)}
+      >
+        {size === null ? "Show the rest of the file" : `Show ${size} unchanged ${size === 1 ? "line" : "lines"}`}
+      </button>
+    );
+  };
+
   return (
     <article className="kd-review-file" aria-label={file.path}>
       <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
+      {!folded && whole.state === "error" && (
+        <p className="kd-review-error" role="alert">
+          {whole.message}
+        </p>
+      )}
       {!folded &&
-        file.hunks.map((h) => (
+        file.hunks.map((h, i) => (
           <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk">
+            {gapView(i)}
             <div className="kd-review-hunk-head">
               @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
             </div>
-            {h.lines.map((l, i) => {
-              const spot = spotOf(l);
-              return (
-                // Lines have no identity of their own; a hunk's lines only change when the whole list is replaced.
-                // biome-ignore lint/suspicious/noArrayIndexKey: the index is the line's place in an immutable hunk.
-                <div key={i}>
-                  <div className="kd-review-row">
-                    <button
-                      type="button"
-                      className="kd-review-add"
-                      aria-label={`Comment on line ${spot.line}${spot.removed ? ", removed" : ""}`}
-                      onClick={() => onWrite(spot)}
-                    >
-                      +
-                    </button>
-                    <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
-                      {tokenize(l.text, family).map((t, j) =>
-                        t.role ? (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-                          <Code key={j} kind={t.role}>
-                            {t.text}
-                          </Code>
-                        ) : (
-                          t.text
-                        ),
-                      )}
-                    </DiffLine>
-                  </div>
-                  {drafts
-                    .filter((d) => same(d, spot))
-                    .map((d) => (
-                      <Comment key={d.text} author="You" when="draft">
-                        <p className="kd-review-comment">{d.text}</p>
-                        <span>
-                          <Button variant="quiet" onClick={() => onDiscard(d)}>
-                            Discard
-                          </Button>
-                        </span>
-                      </Comment>
-                    ))}
-                  {writing && same(writing, spot) && (
-                    <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />
-                  )}
-                </div>
-              );
-            })}
+            {/* A hunk's lines only change when the whole list is replaced, so a line's place is its identity. */}
+            {h.lines.map((l, j) => row(l, `line ${j}`))}
           </div>
         ))}
+      {!folded && <div className="kd-review-hunk">{gapView(file.hunks.length)}</div>}
     </article>
   );
 }

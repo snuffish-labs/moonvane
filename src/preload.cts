@@ -34,6 +34,7 @@ const bridge: KladlerBridge = {
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
+    lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
   },
   settings: {
     onChange(fn) {

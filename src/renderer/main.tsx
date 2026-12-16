@@ -29,6 +29,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 /** The Review tab's diff from main; one function, since the view reloads when it changes. */
 const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
+const reviewLines = bridge().review.lines;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -166,6 +167,7 @@ function App({ views }: { views: SessionViews }) {
             diff={reviewDiff}
             reviewed={reviewed}
             send={(text) => views.send(session, text)}
+            lines={reviewLines}
           />
         </div>
       )}

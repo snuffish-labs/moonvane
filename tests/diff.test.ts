@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { branchBase, diffSince, snapshot } from "../src/diff.js";
+import { blobLines, branchBase, diffSince, snapshot } from "../src/diff.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -46,6 +46,15 @@ describe("diffSince", () => {
     expect(renamed).toMatchObject({ path: "new.txt", blob: null });
     writeFileSync(join(cwd, "a.txt"), "c\n");
     expect((await diffSince(cwd, "HEAD"))[0]?.blob).toBe(git(cwd, "hash-object", "a.txt").trim());
+  });
+
+  it("reads a file's lines by the blob id a diff gave, and refuses anything else", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    writeFileSync(join(cwd, "a.txt"), "one\ntwo\n");
+    const [file] = await diffSince(cwd, "HEAD");
+    expect(await blobLines(cwd, file?.blob ?? "")).toEqual(["one", "two"]);
+    await expect(blobLines(cwd, "HEAD:a.txt")).rejects.toThrow("Not a git blob id");
+    await expect(blobLines(cwd, "--help")).rejects.toThrow("Not a git blob id");
   });
 
   it("counts untracked files as added and leaves ignored ones out", async () => {
