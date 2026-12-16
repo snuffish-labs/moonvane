@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { USAGE_WARNINGS } from "../../settings.js";
+import { SWITCHES, type Switch } from "../../switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
@@ -32,6 +33,11 @@ const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
 ];
 
 const CLAUDE_FILE = "~/.claude/settings.json";
+
+const ON_OFF = [
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
+];
 
 /** Every section and row, in order; the palette lists the rows too (plan M2 P2). */
 export const SECTIONS: Section[] = [
@@ -96,6 +102,29 @@ export const SECTIONS: Section[] = [
     title: "Needs you & alerts",
     groups: [
       {
+        title: "When a card waits",
+        rows: [
+          {
+            key: "notifications",
+            label: "Notifications",
+            note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
+            options: ON_OFF,
+          },
+          {
+            key: "dockBadge",
+            label: "Badge on the app icon",
+            note: "How many cards wait, on Klådler's icon. On a Mac the Dock also bounces once when the first one opens.",
+            options: ON_OFF,
+          },
+          {
+            key: "statusRing",
+            label: "Status ring in the menu bar",
+            note: "The Spark with the waiting count, a menu to answer cards and the answer panel.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
         title: "Usage",
         rows: [
           {
@@ -124,10 +153,7 @@ export const SECTIONS: Section[] = [
             key: "systemJump",
             label: "Next waiting card from any app",
             note: "Brings Klådler forward on the next card that waits, even from another app. Off leaves the key to other apps.",
-            options: [
-              { value: "on", label: "On" },
-              { value: "off", label: "Off" },
-            ],
+            options: ON_OFF,
           },
         ],
       },
@@ -135,13 +161,15 @@ export const SECTIONS: Section[] = [
   },
 ];
 
+const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
+
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
 /** A row's value, or why it can't be shown. */
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
-  if (key === "systemJump") return { value: settings.systemJump ? "on" : "off" };
+  if (isSwitch(key)) return { value: settings[key] ? "on" : "off" };
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if ("error" in settings.claude) return { error: settings.claude.error };
   return { value: settings.claude[key] };

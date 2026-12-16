@@ -249,6 +249,16 @@ describe("the built app", () => {
     expect(readFileSync(file, "utf8")).toContain('"systemJump": false');
     await settings.getByText("On", { exact: true }).click();
     await expect.poll(held).toBe(true);
+    // Needs you & alerts: the trust card waits, so the badge counts it until the badge is turned off.
+    await settings.getByRole("button", { name: "Needs you & alerts" }).click();
+    const badge = () => app.evaluate(({ app }) => app.getBadgeCount());
+    const before = await badge();
+    expect(before).toBeGreaterThan(0);
+    await settings.getByText("Off", { exact: true }).nth(1).click();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBadge": false');
+    expect(await badge()).toBe(0);
+    await settings.getByText("On", { exact: true }).nth(1).click();
+    await expect.poll(badge).toBe(before);
     await settings.close();
   }, 30_000);
 

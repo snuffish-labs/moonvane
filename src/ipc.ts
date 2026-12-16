@@ -9,6 +9,7 @@ import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { Settings } from "./settings.js";
 import type { DaySpend } from "./spend.js";
+import type { Switch } from "./switches.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -62,7 +63,7 @@ export type HistoryBridge = {
 
 /** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & { claude: ClaudeDefaults | { error: string } };
-export type SettingKey = "theme" | "systemJump" | "model" | "defaultMode" | "usageWarning";
+export type SettingKey = "theme" | Switch | "model" | "defaultMode" | "usageWarning";
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
