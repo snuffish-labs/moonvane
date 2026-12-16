@@ -254,8 +254,19 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-caps,
+  .kd-sidebar-caps {
+    display: none;
+  }
+  /* On the rail the usage stacks its two figures, without their names. */
   .kd-sidebar-foot {
+    padding: var(--space-2) var(--space-1);
+  }
+  .kd-sidebar-foot .kd-usage-trigger {
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+  }
+  .kd-sidebar-foot .kd-usage-name {
     display: none;
   }
   .kd-sidebar-entry {

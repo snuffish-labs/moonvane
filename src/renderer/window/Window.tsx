@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -105,17 +106,18 @@ function statusWords(shown: SessionEntry | undefined, count: number): string {
 const OWN_VIEWS: Record<string, string> = { [NEEDS_YOU]: "Needs you", [PULLS]: "Pull requests", [HISTORY]: "History" };
 
 /**
- * Where the window is: the shown session's ring, folder and name (and Review while its review shows), or one of the
- * window's own views across all projects. Home, with nothing selected, has none.
+ * Where the window is: the shown session's ring, folder and name, then its Review (⇧⌘R) to open, or Review while it
+ * shows; or one of the window's own views across all projects. Home, with nothing selected, has none.
  */
 function Breadcrumb(props: {
+  mac: boolean;
   selected: string | null;
   shown: SessionEntry | undefined;
   waiting: number;
   review: boolean | null;
   onReview: (open: boolean) => void;
 }) {
-  const { selected, shown, waiting, review, onReview } = props;
+  const { mac, selected, shown, waiting, review, onReview } = props;
   const own = selected === null ? undefined : OWN_VIEWS[selected];
   if (!shown && !own) return <div className="kd-crumb" />;
   return (
@@ -136,6 +138,11 @@ function Breadcrumb(props: {
           <span aria-hidden="true">/</span>
           <span className="kd-crumb-title">Review</span>
         </>
+      )}
+      {review === false && (
+        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
+          Review
+        </Button>
       )}
     </nav>
   );
@@ -200,7 +207,7 @@ export function Window(props: WindowProps) {
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <span className="kd-titlebar-name">Klådler</span>
-        <Breadcrumb selected={selected} shown={shown} waiting={waiting} review={review} onReview={onReview} />
+        <Breadcrumb mac={mac} selected={selected} shown={shown} waiting={waiting} review={review} onReview={onReview} />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" />

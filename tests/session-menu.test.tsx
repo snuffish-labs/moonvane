@@ -49,7 +49,7 @@ describe("the session menu", () => {
   });
 
   it("says when the mode is the user's own default, which the session doesn't report", () => {
-    expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5");
+    expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5 · Your default mode");
     menu(true, { mode: null });
     const modes = screen.getByRole("radiogroup", { name: "Mode" });
     expect(within(modes).queryByRole("radio", { checked: true })).toBeNull();

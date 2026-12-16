@@ -73,7 +73,8 @@ export function UsageMeters({ sessions, now, spendByDay, warnAt }: UsageMetersPr
         <span className="kd-sr-only">Usage and limits:</span>
         {windows.map((w) => (
           <span key={w.window} className="kd-usage-chip" data-status={w.status}>
-            {`${w.short} ${percent(w.reading)}`}
+            <span className="kd-usage-name">{`${w.short} `}</span>
+            {percent(w.reading)}
           </span>
         ))}
       </PopoverTrigger>

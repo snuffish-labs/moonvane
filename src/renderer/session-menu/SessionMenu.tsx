@@ -47,13 +47,16 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
   return EFFORT_LEVELS.filter((e) => s.models.some((m) => m.efforts.includes(e)));
 }
 
+/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
+const OWN_MODE = "Your default mode";
+
 /**
- * The trigger's words in the status bar: `Opus 5.5 · high · ctx 41%`. The mode shows only when it isn't Ask or the
- * user's own default, so Plan or Auto edits stay in sight.
+ * The trigger's words in the status bar: `Opus 5.5 · high · ctx 41%`. Ask goes unsaid; any other mode shows, and so
+ * does the user's own default, which may be one that edits without asking.
  */
 export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
   const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
-  const mode = s.mode === null || s.mode === "default" ? null : (MODE_NAMES[s.mode] ?? s.mode);
+  const mode = s.mode === "default" ? null : s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
   return [model, s.effort, mode, context === null ? null : `ctx ${Math.round(context.percent)}%`]
     .filter(Boolean)
     .join(" · ");

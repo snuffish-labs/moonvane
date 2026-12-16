@@ -149,11 +149,14 @@ describe("the window", () => {
     expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
   });
 
-  it("opens the selected session's review with ⇧⌘R, and its name in the breadcrumb goes back", () => {
+  it("opens the selected session's review with ⇧⌘R or the breadcrumb's Review, and its name goes back", () => {
     const onReview = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), onReview);
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
-    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("~/Projects/kladler/kladler");
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
+      "~/Projects/kladler/kladlerReview⇧⌘R",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
     cleanup();
     win(true, [entry("a", "kladler")], vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       review: true,
@@ -161,7 +164,7 @@ describe("the window", () => {
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
     expect(crumb.textContent).toBe("~/Projects/kladler/kladler/Review");
     fireEvent.click(within(crumb).getByRole("button", { name: "kladler" }));
-    expect(onReview.mock.calls).toEqual([[true], [false]]);
+    expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
   });
 
   it("names the window's own views across all projects in the breadcrumb, and home has none", () => {
