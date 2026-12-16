@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from "@testing-library/react";
+import { detectPlatform } from "@tanstack/react-hotkeys";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { chatProps, stubSocket, testChat, testSession } from "../session";
@@ -62,6 +63,19 @@ describe("chat over useChat and AG-UI", () => {
       ["assistant", "hello back"],
       ["system", "Stopped."],
     ]);
+  });
+
+  it("⌘L asks the chat column to focus the message box", async () => {
+    const s = fakeSocket();
+    render(<App session={testSession()} chat={testChat} />);
+    await tick();
+    await s.push(hello());
+    await tick();
+    expect(chatProps().focusSignal).toBe(0);
+    const mod = detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true };
+    fireEvent.keyDown(document.body, { key: "l", code: "KeyL", ...mod });
+    fireEvent.keyUp(document.body, { key: "l", code: "KeyL", ...mod });
+    expect(chatProps().focusSignal).toBe(1);
   });
 
   it("streams text token by token into the column's messages", async () => {
