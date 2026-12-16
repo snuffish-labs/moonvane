@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import type { ApprovalCard, Card, Question, QuestionCard, TrustCard } from "./protocol.js";
+import type { ApprovalCard, Card, FolderSettings, Question, QuestionCard, TrustCard } from "./protocol.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -169,9 +169,9 @@ export class CardBroker {
     });
   }
 
-  /** Bare start: ask once before project hooks and settings load. Cancel counts as "no". */
-  askTrust(cwd: string): Promise<boolean> {
-    const card: TrustCard = { id: this.newId(), kind: "trust", cwd };
+  /** Bare start: ask once before project hooks and settings load, showing what they are. Cancel counts as "no". */
+  askTrust(cwd: string, settings: FolderSettings): Promise<boolean> {
+    const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
       const settle = (answer: unknown): boolean => {
         if (!isObj(answer) || typeof answer.trusted !== "boolean") return false;
