@@ -87,9 +87,8 @@ export type CarriedState = Pick<ScreenResult, "choices" | "fields" | "ranks" | "
 
 export type AuthState = "starting" | "subscription" | "failed";
 
-/** Permission modes vc offers (flag and switcher); bypassPermissions and dontAsk are left out on purpose. */
-export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
-export type VcPermissionMode = (typeof PERMISSION_MODES)[number];
+/** Permission modes vc offers (flag and switcher), shared with Klådler's New session sheet. */
+export { PERMISSION_MODES, type PermissionMode as VcPermissionMode } from "@kladler/core/protocol";
 
 
 /**

@@ -34,6 +34,7 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { Sessions } from "./sessions.js";
 import {
+  modeOf,
   onWindowClose,
   opensExternally,
   PAGE_CSP,
@@ -41,7 +42,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
-  resumeArgs,
+  sessionArgs,
   shouldNotify,
   staysInWindow,
   vcHost,
@@ -131,10 +132,9 @@ function vcPassThrough(argv: string[]): string[] {
  */
 function sessionsFor(host: string, extra: string[]): Sessions {
   return new Sessions(
-    (cwd, resume) => {
+    (cwd, start) => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
-      // A restart goes on with the conversation the process last ran, not where the launch started it (plan 7b).
-      return utilityProcess.fork(host, resume ? resumeArgs(extra, resume) : extra, {
+      return utilityProcess.fork(host, sessionArgs(extra, start), {
         cwd,
         stdio: "pipe",
         serviceName: "vc session",
@@ -380,9 +380,10 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
       return fn(arg);
     });
   handle(SESSIONS_LIST, () => sessions.list());
-  handle(SESSION_START, (cwd) => {
+  handle(SESSION_START, (arg) => {
+    const { cwd, mode } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
-    return sessions.start(projectFolder(cwd, app.getPath("home")));
+    return sessions.start(projectFolder(cwd, app.getPath("home")), modeOf(mode));
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
@@ -444,7 +445,7 @@ app.whenReady().then(async () => {
     servePage(join(root, "dist", "renderer"));
     // The window loads the page from Klådler itself once the session takes its tabs.
     sessions = sessionsFor(host, vcPassThrough(argv));
-    const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()));
+    const first = await sessions.start(projectFolder(dir, process.env.INIT_CWD ?? process.cwd()), null);
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview(PAGE_URL);

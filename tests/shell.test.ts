@@ -3,12 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  modeOf,
   onWindowClose,
   opensExternally,
   PAGE_URL,
   pageFile,
   projectFolder,
-  resumeArgs,
+  sessionArgs,
   shouldNotify,
   staysInWindow,
   vcHost,
@@ -35,14 +36,29 @@ describe("shell.ts", () => {
 
   it("restarts a session with the launch's settings, resuming it in place instead of where it first started", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
-    expect(resumeArgs(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"], id)).toEqual([
+    const resume = (extra: string[]) => sessionArgs(extra, { resume: id, mode: null });
+    expect(resume(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"])).toEqual([
       "--permission-mode",
       "plan",
       "--return-to=desktop",
       "--resume",
       id,
     ]);
-    expect(resumeArgs(["--fork=abc", "--continue", "--force"], id)).toEqual(["--resume", id]);
+    expect(resume(["--fork=abc", "--continue", "--force"])).toEqual(["--resume", id]);
+  });
+
+  it("starts a session in the sheet's mode instead of the launch's, and passes the launch's on otherwise", () => {
+    const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
+    expect(sessionArgs(extra, { resume: null, mode: null })).toEqual(extra);
+    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits" })).toEqual([
+      "--brief",
+      "Fix it",
+      "--permission-mode",
+      "acceptEdits",
+    ]);
+    expect(modeOf(undefined)).toBeNull();
+    expect(modeOf("auto")).toBe("auto");
+    expect(() => modeOf("bypassPermissions")).toThrow(/must be one of/);
   });
 
   it("keeps only vc's origin in the window and hands http(s) links out", () => {

@@ -25,25 +25,25 @@ class FakeProcess extends EventEmitter implements SessionProcess {
 
 function setup() {
   const forked: FakeProcess[] = [];
-  const resumed: (string | null)[] = [];
+  const starts: { resume: string | null; mode: string | null }[] = [];
   const lists: SessionInfo[][] = [];
   const died: SessionInfo[] = [];
   const sessions = new Sessions(
-    (_cwd, resume) => {
-      resumed.push(resume);
+    (_cwd, start) => {
+      starts.push(start);
       const p = new FakeProcess();
       forked.push(p);
       return p;
     },
     { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info) },
   );
-  return { sessions, forked, resumed, lists, died, last: () => forked.at(-1) as FakeProcess };
+  return { sessions, forked, starts, lists, died, last: () => forked.at(-1) as FakeProcess };
 }
 
 describe("Sessions", () => {
   it("starts a session in its own process and resolves once that is ready", async () => {
     const { sessions, last, lists } = setup();
-    const started = sessions.start("/work/a");
+    const started = sessions.start("/work/a", null);
     expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "starting" }]);
     expect(sessions.process("1")).toBeUndefined();
     last().ready();
@@ -54,8 +54,8 @@ describe("Sessions", () => {
 
   it("runs several sessions side by side", async () => {
     const { sessions, forked } = setup();
-    const a = sessions.start("/work/a");
-    const b = sessions.start("/work/b");
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
     for (const p of forked) p.ready();
     expect([await a, await b]).toEqual(["1", "2"]);
     expect(sessions.process("1")).not.toBe(sessions.process("2"));
@@ -64,7 +64,7 @@ describe("Sessions", () => {
 
   it("fails start with the process's stderr when it ends before it is ready", async () => {
     const { sessions, last, died } = setup();
-    const started = sessions.start("/work/a");
+    const started = sessions.start("/work/a", null);
     last().stderr.write("no token\n");
     await new Promise((r) => setImmediate(r));
     last().exit(1);
@@ -80,13 +80,13 @@ describe("Sessions", () => {
       },
       { forked: () => {}, changed: () => {}, died: () => {} },
     );
-    await expect(sessions.start("/work/a")).rejects.toThrow("vc is not built");
+    await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
   });
 
   it("keeps a stopped session in the list, without an error", async () => {
     const { sessions, last, died } = setup();
-    const started = sessions.start("/work/a");
+    const started = sessions.start("/work/a", null);
     last().ready();
     await started;
     await sessions.stop("1");
@@ -100,7 +100,7 @@ describe("Sessions", () => {
 
   it("restarts a session in the same folder under the same id", async () => {
     const { sessions, forked } = setup();
-    const started = sessions.start("/work/a");
+    const started = sessions.start("/work/a", null);
     forked[0]?.ready();
     await started;
     const restarted = sessions.restart("1");
@@ -115,7 +115,7 @@ describe("Sessions", () => {
 
   it("reports a running session whose process dies", async () => {
     const { sessions, last, died } = setup();
-    const started = sessions.start("/work/a");
+    const started = sessions.start("/work/a", null);
     last().ready();
     await started;
     last().stderr.write("out of memory\n");
@@ -124,9 +124,9 @@ describe("Sessions", () => {
     expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
   });
 
-  it("restarts a session that died with its conversation where it was", async () => {
-    const { sessions, last, resumed } = setup();
-    const started = sessions.start("/work/a");
+  it("restarts a session that died with its conversation where it was, in the mode it started in", async () => {
+    const { sessions, last, starts } = setup();
+    const started = sessions.start("/work/a", "plan");
     last().ready();
     await started;
     last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
@@ -135,7 +135,10 @@ describe("Sessions", () => {
     await new Promise((r) => setImmediate(r));
     last().ready();
     await restarted;
-    expect(resumed).toEqual([null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b"]);
+    expect(starts).toEqual([
+      { resume: null, mode: "plan" },
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan" },
+    ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
 
