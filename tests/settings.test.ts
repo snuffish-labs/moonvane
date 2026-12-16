@@ -47,7 +47,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ]\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -79,6 +79,8 @@ describe("Klådler's settings", () => {
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
       ['{"statusRing":0}', /"statusRing" is not true or false/],
       ['{"archivedSessions":"abc"}', /"archivedSessions" is not a list of session ids/],
+      ['{"hintLetters":"dvorak"}', /Hint letters must be one of home-row, alphabet/],
+      ['{"vimKeys":"no"}', /"vimKeys" is not true or false/],
     ] as const) {
       writeFileSync(f, content);
       await expect(readSettings(f)).rejects.toThrow(error);
@@ -124,6 +126,11 @@ describe("Klådler's settings", () => {
     expect(changeOf("notifications", "off", now)).toEqual({ notifications: false });
     expect(changeOf("dockBadge", "off", now)).toEqual({ dockBadge: false });
     expect(changeOf("statusRing", "on", now)).toEqual({ statusRing: true });
+    expect(changeOf("vimKeys", "off", now)).toEqual({ vimKeys: false });
+    expect(changeOf("modeChip", "off", now)).toEqual({ modeChip: false });
+    expect(changeOf("listWrap", "on", now)).toEqual({ listWrap: true });
+    expect(changeOf("hintLetters", "alphabet", now)).toEqual({ hintLetters: "alphabet" });
+    expect(() => changeOf("hintLetters", "qwerty", now)).toThrow(/Hint letters must be one of/);
     expect(() => changeOf("__proto__", "x", now)).toThrow('There is no setting "__proto__"');
     // Only a trust card adds a trusted folder; the window can only forget one.
     expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');

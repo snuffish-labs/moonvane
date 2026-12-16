@@ -91,6 +91,7 @@ describe("the Settings window", () => {
       "Accounts",
       "Projects",
       "Keyboard",
+      "Vim",
       "Visual Companion",
       "Advanced",
       "Klådler · About",
@@ -300,6 +301,21 @@ describe("the Settings window", () => {
     const everywhere = screen.getByLabelText("Everywhere");
     expect(everywhere.textContent).toContain("Show History");
     expect(everywhere.textContent).toContain("⌘Y");
+  });
+
+  it("turns the Vim keys and the mode chip off, picks the hint letters and turns wrapping on, under Vim", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(["Vim keys", "Mode chip", "Wrap at the ends"].map(on)).toEqual([true, true, false]);
+    expect(checked("Home row")).toEqual([true]);
+    fireEvent.click(screen.getByRole("switch", { name: "Vim keys" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("vimKeys", "off"));
+    fireEvent.click(screen.getByRole("switch", { name: "Mode chip" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("modeChip", "off"));
+    fireEvent.click(screen.getByRole("radio", { name: "Alphabet" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintLetters", "alphabet"));
+    fireEvent.click(screen.getByRole("switch", { name: "Wrap at the ends" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
