@@ -39,7 +39,16 @@ export type {
 } from "./first-read.js";
 export { signalsOf } from "./first-read.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
-export type { AskRequest, Handoff, HandoffChecks, HandoffOutline, HandoffReply, HandoffRequest } from "./handoff.js";
+export type {
+  AskRequest,
+  Handoff,
+  HandoffChecks,
+  HandoffOutline,
+  HandoffReply,
+  HandoffRequest,
+  OpenPull,
+  TestRun,
+} from "./handoff.js";
 export { handoffMarkdown, outlineOf, readHandoff } from "./handoff.js";
 export {
   findInTranscript,

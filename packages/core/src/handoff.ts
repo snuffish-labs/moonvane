@@ -17,6 +17,11 @@ export type HandoffOutline = {
   questions: string[];
 };
 
+/** The last test run in a session: its command, whether it passed, how many tests passed if it said, and when. */
+export type TestRun = { command: string; passed: boolean; count: number | null; at: number };
+/** A pull request open from the session's branch. */
+export type OpenPull = { number: number; url: string };
+
 /** What Klådler checks itself instead of taking Claude's word for it; null where git has none (no commit, detached). */
 export type HandoffChecks = {
   branch: string | null;
@@ -25,6 +30,10 @@ export type HandoffChecks = {
   uncommitted: number;
   /** How full the ending session's context was; null when its transcript doesn't say. */
   tokens: number | null;
+  /** The session's last test run; null when it ran none. */
+  tests: TestRun | null;
+  /** The pull request open from the branch, "none", or null when nothing could tell (and in older handoffs). */
+  pull: OpenPull | "none" | null;
 };
 
 /** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to`), the outline and the checks. */
@@ -183,6 +192,22 @@ const CHECKS = "Klådler's checks";
 const NONE = "None.";
 const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
 
+/** "passed · 212 · 2026-12-16T21:04:00.000Z · npm test": the command last, since it may hold anything. */
+const testsText = (t: TestRun) =>
+  [t.passed ? "passed" : "failed", ...(t.count === null ? [] : [t.count]), new Date(t.at).toISOString(), t.command].join(" · ");
+
+function testsOf(text: string): TestRun | null {
+  const m = /^(passed|failed) · (?:(\d+) · )?(\S+) · (.+)$/.exec(text);
+  if (!m) return null;
+  return { passed: m[1] === "passed", count: m[2] === undefined ? null : Number(m[2]), at: Date.parse(m[3] ?? ""), command: m[4] ?? "" };
+}
+
+function pullOf(text: string): OpenPull | "none" | null {
+  if (text === "none") return "none";
+  const m = /^(\d+) · (\S+)$/.exec(text);
+  return m ? { number: Number(m[1]), url: m[2] ?? "" } : null;
+}
+
 /** The handoff as Markdown, as `readHandoff` reads it back. */
 export function handoffMarkdown(h: Handoff): string {
   const body = SECTIONS.map(([key, heading]) => {
@@ -197,6 +222,8 @@ export function handoffMarkdown(h: Handoff): string {
     `- Last commit: ${c.commit ?? "none"}`,
     `- Uncommitted: ${c.uncommitted ? files : "none"}`,
     `- Tokens used: ${c.tokens ?? "unknown"}`,
+    `- Tests: ${c.tests ? testsText(c.tests) : "none"}`,
+    `- Pull request: ${c.pull === null ? "unknown" : c.pull === "none" ? "none" : `${c.pull.number} · ${c.pull.url}`}`,
   ];
   return [`# Handoff ${h.from} → ${h.to} · ${h.title}\n`, ...body, `## ${CHECKS}\n\n${checks.join("\n")}\n`].join("\n");
 }
@@ -230,11 +257,15 @@ export function readHandoff(markdown: string): Handoff {
   const outline = Object.fromEntries(
     SECTIONS.map(([key, heading]) => [key, key === "goal" || key === "done" ? section(heading) : items(heading)]),
   ) as HandoffOutline;
+  const said = (label: string) => items(CHECKS).find((l) => l.startsWith(`${label}: `))?.slice(label.length + 2);
   const check = (label: string) => {
-    const hit = items(CHECKS).find((l) => l.startsWith(`${label}: `));
+    const hit = said(label);
     if (hit === undefined) throw new Error(`Not a handoff: its checks don't say "${label}"`);
-    return hit.slice(label.length + 2);
+    return hit;
   };
+  // Handoffs written before Klådler checked tests and the pull request don't say them.
+  const tests = said("Tests");
+  const pull = said("Pull request");
   const orNull = (v: string) => (v === "none" || v === "unknown" ? null : v);
   const tokens = orNull(check("Tokens used"));
   return {
@@ -247,6 +278,8 @@ export function readHandoff(markdown: string): Handoff {
       commit: orNull(check("Last commit")),
       uncommitted: Number.parseInt(check("Uncommitted"), 10) || 0,
       tokens: tokens === null ? null : Number(tokens),
+      tests: tests === undefined ? null : testsOf(tests),
+      pull: pull === undefined ? null : pullOf(pull),
     },
   };
 }
