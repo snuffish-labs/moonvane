@@ -16,7 +16,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `sessions:list` | ask | `sessions(fn)` | The sessions main runs, once, as `fn` subscribes. |
 | `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
-| `session:start` | ask | `start(cwd, mode, model)` | Starts a session in a folder; resolves with its id. |
+| `session:start` | ask | `start(cwd, mode, model)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
@@ -25,13 +25,14 @@ sending to the page, which listens with `on`.
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
+| `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `setupChecks()` | Home's setup checks. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
 | `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's Vim keys, Mode chip, Hint letters and Wrap at the ends, once. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after any of them changes. |
-| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in. |
+| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
 
 ## Needs you
@@ -72,7 +73,7 @@ sending to the page, which listens with `on`.
 | `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, linked to it; resolves with its id and the first message to send. |
 | `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
-| `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. |
+| `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. Only in a folder main handed out. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
 | `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with Klådler's checks, once, as `fn` subscribes; null before any. |

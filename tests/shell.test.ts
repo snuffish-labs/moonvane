@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import {
   devOpsSyncPath,
   firstReadHost,
   handoffHost,
+  KnownFolders,
   modelOf,
   modeOf,
   onWindowClose,
@@ -106,6 +107,23 @@ describe("shell.ts", () => {
     expect(opensExternally("https://example.com/")).toBe(true);
     expect(opensExternally("file:///etc/passwd")).toBe(false);
     expect(opensExternally("javascript:alert(1)")).toBe(false);
+  });
+
+  it("accepts only folders main handed the page or its sessions run in, and refuses any other with a clear error", () => {
+    const home = mkdtempSync(join(tmpdir(), "kladler-known-"));
+    const [picked, running, other] = ["picked", "running", "other"].map((n) => join(home, n));
+    for (const f of [picked, running, other]) mkdirSync(f ?? "");
+    const known = new KnownFolders(() => [running ?? ""]);
+    expect(() => known.check(picked, home)).toThrow("isn't a folder you picked, dropped or worked in");
+    known.hand([picked ?? ""]);
+    expect(known.check(picked, home)).toBe(picked);
+    // Relative to home, as the page may send it.
+    expect(known.check("picked", home)).toBe(picked);
+    expect(known.check(running, home)).toBe(running);
+    // It exists, but main never handed it out.
+    expect(() => known.check(other, home)).toThrow(`${other} isn't a folder you picked, dropped or worked in`);
+    expect(() => known.check(join(home, "gone"), home)).toThrow("does not exist");
+    expect(() => known.check(42, home)).toThrow("A session's folder must be a string");
   });
 
   it("gives web permissions only to Klådler's own pages, and only to copy text", () => {

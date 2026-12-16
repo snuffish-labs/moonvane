@@ -11,7 +11,7 @@ import { handoffChecks } from "./handoffs.js";
 import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { Sessions } from "./sessions.js";
-import { modelOf, modeOf, projectFolder } from "./shell.js";
+import { modelOf, modeOf } from "./shell.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
 type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
@@ -392,12 +392,13 @@ export async function runPlan(
     sessions: Pick<Sessions, "start">;
     plans: Pick<PlanRuns, "next" | "link">;
     pick(folder: string): Promise<string | null>;
-    home: string;
+    /** The folder the page sent, checked: one main handed out (`KnownFolders`). */
+    folder(cwd: string): string;
   },
 ): Promise<{ id: string; message: string } | null> {
   const { cwd, mode, model } = isObject(arg) ? arg : {};
   if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
-  const folder = projectFolder(cwd, deps.home);
+  const folder = deps.folder(cwd);
   const file = (await defaultPlanFile(folder)) ?? (await deps.pick(folder));
   if (!file) return null;
   const { phase, message } = await deps.plans.next(file, folder);

@@ -113,6 +113,7 @@ import {
   devOpsSyncPath,
   firstReadHost,
   handoffHost,
+  KnownFolders,
   modelOf,
   modeOf,
   onWindowClose,
@@ -227,6 +228,8 @@ const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
+/** The preload says which folder the user dropped, as it hands the page its path. */
+const FOLDERS_DROPPED = "folders:dropped";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -345,6 +348,9 @@ function vcPassThrough(argv: string[]): string[] {
   const i = argv.indexOf("--");
   return i >= 0 ? argv.slice(i + 1) : [];
 }
+
+/** The folders the page may name: those main handed it, and its sessions' own. */
+const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?? []);
 
 /**
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
@@ -999,7 +1005,14 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
 
 function servePlans(all: Sessions): void {
-  handle(PLAN_RUN, (arg) => runPlan(arg, { sessions: all, plans, pick: pickPlanFile, home: app.getPath("home") }));
+  handle(PLAN_RUN, (arg) =>
+    runPlan(arg, {
+      sessions: all,
+      plans,
+      pick: pickPlanFile,
+      folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+    }),
+  );
   handle(PLAN_GET, (id) => {
     if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
     return plans.view(id);
@@ -1102,8 +1115,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   handle(SESSIONS_LIST, () => sessions.list());
   handle(SESSION_START, (arg) => {
     const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
-    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
-    return sessions.start(projectFolder(cwd, app.getPath("home")), modeOf(mode), null, null, modelOf(model));
+    return sessions.start(knownFolders.check(cwd, app.getPath("home")), modeOf(mode), null, null, modelOf(model));
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
@@ -1123,10 +1135,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
       properties: ["openDirectory", "createDirectory"],
     };
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    return r.canceled ? null : (r.filePaths[0] ?? null);
+    const picked = r.canceled ? null : (r.filePaths[0] ?? null);
+    if (picked) knownFolders.hand([picked]);
+    return picked;
+  });
+  ipcMain.on(FOLDERS_DROPPED, (e, path: unknown) => {
+    if (fromPage(e, PAGE_URL) && typeof path === "string") return knownFolders.hand([path]);
+    log.warn(`refused ${FOLDERS_DROPPED} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
   handle(LAUNCH_OPEN_AT, () => settings.openAt);
-  handle(FOLDERS_RECENT, async () => recentFolders(await listHistory(), existsSync, RECENT_FOLDERS));
+  handle(FOLDERS_RECENT, async () => {
+    const recent = recentFolders(await listHistory(), existsSync, RECENT_FOLDERS);
+    knownFolders.hand(recent.map((f) => f.path));
+    return recent;
+  });
   handle(SETUP_CHECKS, () =>
     setupChecks({
       env: process.env,
@@ -1154,16 +1176,17 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     }),
   );
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
-  handle(CLAUDE_MODE, (cwd) => {
-    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
-    return readDefaultMode(claudeSettingsFile(), cwd);
-  });
+  handle(CLAUDE_MODE, (cwd) => readDefaultMode(claudeSettingsFile(), knownFolders.check(cwd, app.getPath("home"))));
   handle(CLAUDE_MODEL, () => {
     const now = Date.now();
     if (!modelLabel || now - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: now, label: readModelLabel() };
     return modelLabel.label;
   });
-  handle(HISTORY_LIST, () => pastSessions());
+  handle(HISTORY_LIST, async () => {
+    const past = await pastSessions();
+    knownFolders.hand(past.map((s) => s.cwd));
+    return past;
+  });
   handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
     const vc = await vcHistoryModule();
     const records = await vc.pastDecisions(await pastFolders());

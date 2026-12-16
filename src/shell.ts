@@ -61,6 +61,30 @@ export function projectFolder(dir: string, base: string): string {
   return path;
 }
 
+/**
+ * The folders main handed the page (picked, dropped, recent or from History) and the ones its sessions run in: the
+ * only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page that names any
+ * other folder is refused, even one that exists.
+ */
+export class KnownFolders {
+  private handed = new Set<string>();
+
+  constructor(private running: () => readonly string[]) {}
+
+  /** Remembers folders as main hands them to the page. */
+  hand(paths: readonly string[]): void {
+    for (const p of paths) this.handed.add(resolve(p));
+  }
+
+  /** The folder `cwd` the page sent, checked: a string, a folder that exists, and one main knows. */
+  check(cwd: unknown, base: string): string {
+    if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
+    const path = projectFolder(cwd, base);
+    if (this.handed.has(path) || this.running().includes(path)) return path;
+    throw new Error(`${path} isn't a folder you picked, dropped or worked in, so Klådler won't start Claude there.`);
+  }
+}
+
 /** vc's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
 const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
 const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"]);
