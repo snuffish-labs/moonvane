@@ -124,6 +124,21 @@ export const SECTIONS: Section[] = [
           },
         ],
       },
+      {
+        title: "Icon and motion",
+        rows: [
+          {
+            key: "dockIcon",
+            label: "Dock icon",
+            note: "Auto matches the theme. Macs only.",
+            options: [
+              { value: "auto", label: "Auto" },
+              { value: "mocha", label: "Mocha" },
+              { value: "latte", label: "Latte" },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -286,6 +301,7 @@ const NOT_SET = "";
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
   if (key === "theme") return { value: settings.theme };
   if (key === "textSize") return { value: settings.textSize };
+  if (key === "dockIcon") return { value: settings.dockIcon };
   if (key === "dockBounce") return { value: settings.dockBounce };
   if (key === "openAt") return { value: settings.openAt };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
@@ -550,7 +566,27 @@ function SettingRow({
           onClick={() => onPick(row.key, value === "on" ? "off" : "on")}
         />
       )}
-      {"value" in current && row.options !== ON_OFF && (
+      {"value" in current && row.key === "dockIcon" && (
+        <RadioGroup
+          className="kd-dock-tiles"
+          aria-labelledby={labelId}
+          value={value}
+          onValueChange={(v) => onPick(row.key, String(v))}
+        >
+          {row.options.map((o) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={o.value} className="kd-dock-tile">
+              <Radio value={o.value ?? NOT_SET} className="kd-sr-only" />
+              {/* Each tile draws the icon in its own theme; Auto's follows the one showing. */}
+              <span className="kd-dock-face" data-theme={o.value === "auto" ? undefined : (o.value ?? undefined)}>
+                <Spark size={34} />
+              </span>
+              {o.label}
+            </label>
+          ))}
+        </RadioGroup>
+      )}
+      {"value" in current && row.options !== ON_OFF && row.key !== "dockIcon" && (
         <RadioGroup
           className="kd-segmented"
           aria-labelledby={labelId}

@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { OpenAt } from "../settings.js";
-import { NEEDS_YOU } from "./window/Window.js";
-
-/** The window's home, picked on purpose: shown even while sessions are open, until the user picks something else. */
-export const HOME = "home";
+import { HOME, NEEDS_YOU } from "./window/Window.js";
 
 /** Where the window keeps the folder of the session it showed last, for Open at launch's Last session. */
 export const LAST_SHOWN = "kladler.lastShown";

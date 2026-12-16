@@ -104,11 +104,14 @@ describe("the Settings window", () => {
     expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).getAttribute("aria-checked")).toBe(
       "true",
     );
-    fireEvent.click(screen.getByText("Latte"));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
     expect(checked("Default")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
+    expect(checked("Auto")).toEqual([true]);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
   });
 
   it("sets the usage warning under Needs you & alerts, Off included", async () => {
@@ -124,7 +127,7 @@ describe("the Settings window", () => {
   it("shows why a change was refused", async () => {
     view(vi.fn(async () => Promise.reject(new Error("disk full"))));
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
-    fireEvent.click(screen.getByText("Mocha"));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByText("Mocha"));
     expect((await screen.findByRole("alert")).textContent).toBe("disk full");
   });
 
