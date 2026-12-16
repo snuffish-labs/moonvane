@@ -5,8 +5,8 @@ import type { ScreenOutcome } from "./show-screen.js";
 
 /**
  * What the user's answer to a screen brings to Claude, built once for every way it gets there: the
- * `show_screen` tool result, a chat message (`wait: false`, or a screen brought back after a restart)
- * and the files `vc show` writes. The rules live here: pen strokes stay out of the JSON (the crop shows
+ * `show_screen` tool result or a chat message (`wait: false`, or a screen brought back after a restart).
+ * The rules live here: pen strokes stay out of the JSON (the crop shows
  * them), arrows and elements stay in, the crops come after the JSON and the pasted images last.
  */
 export type SentAnswer = Extract<ScreenOutcome, { status: "sent" }>;
@@ -90,19 +90,6 @@ export function toMessage(kind: MessageKind, c: AnswerContent): { text: string; 
   const payload = extra ? { result: c.result, ...(c.combined ? { combined: c.combined } : {}), ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}) } : c.result;
   const text = [LEAD_IN[kind](c.file), "", "```json", JSON.stringify(payload, null, 2), "```"].join("\n");
   return { text, images: [...c.crops.map((data) => ({ mimeType: "image/png", data })), ...c.pasted] };
-}
-
-/** What `vc show` returns: the outcome with crops named in the JSON and the pasted images written as files. */
-export function toCliFiles(c: AnswerContent, writePasted: (images: ImageInput[]) => string[]) {
-  const pastedImages = writePasted(c.pasted);
-  return {
-    status: "sent" as const,
-    file: c.file,
-    result: c.result,
-    ...(c.combined ? { combined: c.combined } : {}),
-    ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}),
-    ...(pastedImages.length ? { pastedImages } : {}),
-  };
 }
 
 /**

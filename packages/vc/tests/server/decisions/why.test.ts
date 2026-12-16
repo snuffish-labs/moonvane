@@ -2,8 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runWhy } from "../../../src/server/cli/decisions.js";
-import { formatWhy, parseWhyTarget, repoPath, rowsIn, why } from "../../../src/server/decisions/why.js";
+import { repoPath, rowsIn, why } from "../../../src/server/decisions/why.js";
 import type { DecisionRecord } from "../../../src/server/decisions/records.js";
 import { CardBroker } from "@kladler/core";
 import { AUTO_ALLOWED_TOOLS, WHY_TOOL } from "../../../src/server/agent/permissions.js";
@@ -54,9 +53,7 @@ function repo() {
 }
 
 describe("server/why.ts", () => {
-  it("parses path:line and keeps paths inside the repository", () => {
-    expect(parseWhyTarget("src/a.ts:12")).toEqual({ path: "src/a.ts", line: 12 });
-    expect(parseWhyTarget("src/a.ts")).toEqual({ path: "src/a.ts", line: null });
+  it("keeps paths inside the repository", () => {
     expect(repoPath("/r", "/r/src", "a.ts")).toBe("src/a.ts");
     expect(repoPath("/r", "/r", "../x")).toBeNull();
     expect(repoPath("/r", "/r", "..")).toBeNull();
@@ -87,30 +84,14 @@ describe("server/why.ts", () => {
     }
     const none = await why(root, "src/other.ts", null);
     expect(none.records).toEqual([]);
-    expect(formatWhy(none)).toContain("No active decision record lists src/other.ts.");
-    const text = formatWhy(built);
-    expect(text).toContain("0001  toolbar  active  2026-12-04  (wrote this line)");
-    expect(text).toContain("Recommended: a (overridden)");
-    expect(text).toContain("Scores:      b 7");
-    expect(text).toContain("Comment:     #save: keep it dark");
-    expect(text).toContain("1 legacy record (Markdown only) not checked.");
+    expect(none.note).toContain("No active decision record lists src/other.ts.");
+    expect(built.records[0]).toMatchObject({ topic: "toolbar", status: "active", date: "2026-12-04", comments: [{ selector: "#save", note: "keep it dark" }] });
   });
 
-  it("vc why: a number prints the record, a legacy number says so, a path outside the repo fails", async () => {
-    const { root } = repo();
-    const byId = await runWhy(root, "1");
-    expect(byId.text).toContain("0001  toolbar  active");
-    expect((await runWhy(root, "0")).text).toContain("legacy record");
-    await expect(runWhy(root, "7")).rejects.toThrow(/no decision record 0007/);
-    await expect(runWhy(join(root, "src"), "../../x.ts")).rejects.toThrow(/not inside the repository/);
-    expect((await runWhy(join(root, "src"), "toolbar.tsx:2")).records[0]!.match).toBe("line");
-  });
-
-  it("vc why: a repo reached through a symlink resolves paths against git's real root", async () => {
+  it("a repo reached through a symlink resolves paths against git's real root", async () => {
     const { root } = repo();
     const link = join(tempDir(), "link");
     symlinkSync(root, link);
-    expect((await runWhy(join(link, "src"), "toolbar.tsx:2")).records[0]!.match).toBe("line");
     expect(repoPath(root, link, join(link, "src", "toolbar.tsx"))).toBe("src/toolbar.tsx");
     expect(repoPath(root, link, "src/not-yet.ts")).toBe("src/not-yet.ts");
     expect(repoPath(root, link, "../x.ts")).toBeNull();

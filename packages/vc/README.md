@@ -19,7 +19,6 @@ It runs `npm ci` and `npm run build`, then links `~/.local/bin/vc`. Builds are n
 
 Auth uses your Claude subscription. Run `claude setup-token` and save the token in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "…"}}`, mode 0600. `vc` reads it from there, because Claude Code never passes that variable to the commands it runs. `vc` refuses to start if Claude Code would bill an API key instead.
 
-Run `vc doctor` to check the setup. It checks the Node version, the build, the token file, the `claude` binary, Chrome for Compare, the artifact folder, a local port and how the browser opens. It prints a fix for each problem and exits 1 if vc can't run. It sends no prompt and spends no tokens.
 
 ## Use
 
@@ -29,12 +28,6 @@ vc --fork "$CLAUDE_CODE_SESSION_ID" # continue the session you are in as a copy;
 vc --continue                       # resume the last vc session of this folder, in place
 vc --brief "Show me 3 header styles"
 vc --no-open --port 4321
-vc doctor                           # check this machine's setup
-vc show layout.html                 # from a terminal: one screen to the running vc, answer printed as JSON
-vc decisions [--all]                # print this repo's decision log
-vc decisions --records              # list the decision records in docs/decisions
-vc why <path[:line] | NNNN>         # the decision records behind a file, a line, or a number
-vc check [--base <ref>] [--url <u>] # decision records against the code, for CI (no token needed)
 ```
 
 `vc --fork` continues a session in the browser as a copy and leaves the original's transcript alone. **⟲ Back** returns to the original: it writes `handback.md` (the copy's id, the picks, each build contract's state, Claude's last reply) in the vc session folder and prints one line naming it, which reaches the launching session when vc runs as its background job. `--back-to copy` hands over the copy instead, and the original is then the older one. `vc --continue` picks up the last vc session of the current folder in place (the same session id, its trust answer and its screens); when vc stops it prints that command. After **⟲ Back to CLI** the terminal may be using the session, so `--continue` forks it instead; add `--force` to resume in place once the terminal is closed. **⟲ Back to CLI** denies anything still waiting, stops the turn and shows the `claude --resume` command for the session it returns to.

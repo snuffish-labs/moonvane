@@ -32,7 +32,7 @@ describe("server/session-files.ts", () => {
     for (const bad of ["../x.png", "a/../../x.png", "sub/x.png", "..png", "x.html", ".hidden.png"]) expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();
   });
 
-  it("writeFile takes the raster images a vc show screen links to, never SVG or a disguised name", () => {
+  it("writeFile takes raster images, never SVG or a disguised name", () => {
     const files = new SessionFiles(tempDir(), "s1");
     for (const ok of ["shot-img1.jpg", "shot-img2.jpeg", "shot-img3.gif", "shot-img4.webp"]) expect(files.writeFile(ok, Buffer.from("x"))).toBe(`${files.content}/${ok}`);
     for (const bad of ["a.svg", "a.png.exe", "../x.jpg", "a.jpg/b"]) expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();

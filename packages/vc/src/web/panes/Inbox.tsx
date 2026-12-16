@@ -7,10 +7,9 @@ import { INBOX_KEY } from "../chrome/pane-keys";
 /** The pane's own key (src/web/chrome/pane-keys.ts). */
 export { INBOX_KEY };
 
-/** Main, a subagent's description, or Terminal. */
+/** Main, or a subagent's description. */
 export function askerTag(a: Asker | undefined): string {
   if (!a || a.kind === "main") return "Main";
-  if (a.kind === "cli") return "Terminal";
   return a.label || "Subagent";
 }
 

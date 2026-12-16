@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerContent, composeAnswer, needsCrop, outcomeToolResult, toCliFiles, toMessage, type SentAnswer } from "../../../src/server/screens/answer.js";
+import { answerContent, composeAnswer, needsCrop, outcomeToolResult, toMessage, type SentAnswer } from "../../../src/server/screens/answer.js";
 import type { DrawingShape } from "../../../src/server/screens/drawings.js";
 
 const shape = (over: Partial<DrawingShape> = {}): DrawingShape => ({ x: 90, y: 90, w: 70, h: 70, width: 800, note: "this", elements: ["#sq"], ...over });
@@ -68,13 +68,4 @@ describe("server/screens/answer.ts", () => {
     expect(JSON.parse(m.text.split("```json\n")[1]!.split("\n```")[0]!)).toEqual(result());
   });
 
-  it("vc show: the crops named in the JSON, the pasted images written as files", async () => {
-    const pasted = { mimeType: "image/png", data: "QUJD" };
-    const c = await answerContent(sent({ images: [pasted] }), crops);
-    const written: unknown[] = [];
-    const out = toCliFiles(c, (images) => (written.push(...images), ["/s/a-pasted-1.png"]));
-    expect(written).toEqual([pasted]);
-    expect(out).toMatchObject({ status: "sent", file: "a.html", pastedImages: ["/s/a-pasted-1.png"] });
-    expect(out.result.drawings?.[0]).toMatchObject({ image: "/x/a-1.png" });
-  });
 });

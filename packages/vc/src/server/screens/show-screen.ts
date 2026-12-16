@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { checkScreenResult } from "../session/caps.js";
-import { followedRecommendation, VIA_VC_SHOW } from "../decisions/decisions.js";
+import { followedRecommendation } from "../decisions/decisions.js";
 import { decisionLog } from "../decisions/decision-log.js";
 import { readSkillRecord, saveSkillRecord } from "../decisions/skill-records.js";
 import { ContractRowSchema, CONTRACT_MAX_ROWS, GENERATED_SCREEN, submitContract, type ContractStore } from "../decisions/contract.js";
@@ -62,12 +62,12 @@ export function screenConfidence(html: string): Confidence | undefined {
 /** Main's screens when no asker is named. */
 export const MAIN_ASKER: Asker = { kind: "main" };
 
-/** One open screen per asker: main, each subagent, and `vc show`. */
+/** One open screen per asker: main and each subagent. */
 export const askerKey = (a: Asker) => (a.kind === "subagent" ? `subagent:${a.id ?? ""}` : a.kind);
 
 /** What `show` may be told about a screen. */
 /** `onOpen`: called with the card once it is open, before the promise settles. */
-export type ShowOpts = { via?: "cli"; wait?: boolean; asker?: Asker; onOpen?: (card: ScreenCard) => void };
+export type ShowOpts = { wait?: boolean; asker?: Asker; onOpen?: (card: ScreenCard) => void };
 
 /**
  * The screens waiting for the user, any number of askers at once (the inbox). `show` blocks until
@@ -90,8 +90,6 @@ export class ScreenBroker {
   private heads = new Map<string, string | null>();
   /** The last result the user sent per screen file: a new version of that screen starts from it. */
   private results = new Map<string, ScreenResult>();
-  /** Screens `vc show` sent, by id: kept until the session id is known, so their log line says so. */
-  private via = new Map<string, "cli">();
   /** Screens brought back after a restart that no longer wait: logged as done, so a later restart leaves them closed. */
   private done = new Set<string>();
 
@@ -200,7 +198,6 @@ export class ScreenBroker {
   }
 
   /**
-   * `via: "cli"`: sent by `vc show` from a terminal; logged so, and never restored after a restart.
    * `wait: false`: resolves at once with `shown`; the screen stays open and its answer goes to
    * `onDetachedAnswer`. `asker` (default main): the screen supersedes only that asker's open screen.
    * Throws when CAPS.openScreens other screens already wait.
@@ -208,7 +205,7 @@ export class ScreenBroker {
   show(file: string, html: string, replaces?: string, opts?: Omit<ShowOpts, "wait"> & { wait?: true }): Promise<BlockingOutcome>;
   show(file: string, html: string, replaces: string | undefined, opts: ShowOpts & { wait: boolean }): Promise<ScreenOutcome>;
   show(file: string, html: string, replaces?: string, opts: ShowOpts = {}): Promise<ScreenOutcome> {
-    const asker = opts.asker ?? (opts.via === "cli" ? { kind: "cli" as const } : MAIN_ASKER);
+    const asker = opts.asker ?? MAIN_ASKER;
     const key = askerKey(asker);
     const own = [...this.open.values()].filter((o) => askerKey(o.card.asker ?? MAIN_ASKER) === key);
     if (this.open.size - own.length >= CAPS.openScreens) {
@@ -218,7 +215,6 @@ export class ScreenBroker {
     for (const o of own) this.finish(o.card.id, "superseded");
     const id = this.newId();
     this.paths.set(id, path);
-    if (opts.via) this.via.set(id, opts.via);
     this.total += 1;
     const confidence = screenConfidence(html);
     const card: ScreenCard = { id, file, index: this.total, total: this.total, url: this.urlFor(id), asker, openedAt: this.now(), ...(confidence ? { confidence } : {}) };
@@ -291,7 +287,6 @@ export class ScreenBroker {
       ...v,
       followedRecommendation: followedRecommendation(v.choices, v.recommended),
       head: this.heads.get(id) ?? null,
-      ...(this.via.has(id) ? { via: VIA_VC_SHOW } : {}),
       timestamp: Date.now(),
     });
     this.results.set(file, v);
@@ -339,9 +334,8 @@ export class ScreenBroker {
   }
 
   private log(card: ScreenCard): void {
-    const via = this.via.get(card.id);
     const subagent = card.asker?.kind === "subagent";
-    this.files.appendScreenLog({ t: "shown", id: card.id, file: card.file, path: this.paths.get(card.id)!, session: this.session!, at: Date.now(), ...(via ? { via } : {}), ...(subagent ? { asker: "subagent" as const } : {}), ...(this.done.has(card.id) ? { done: true as const } : {}) });
+    this.files.appendScreenLog({ t: "shown", id: card.id, file: card.file, path: this.paths.get(card.id)!, session: this.session!, at: Date.now(), ...(subagent ? { asker: "subagent" as const } : {}), ...(this.done.has(card.id) ? { done: true as const } : {}) });
   }
 
   private finish(id: string, status: ScreenStatus, result?: ScreenResult, reason?: CancelReason, images: ImageInput[] = [], combined: string | null = null): boolean {

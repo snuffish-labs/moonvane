@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { runShow } from "../../src/server/cli/show.js";
-import { tempDir } from "../server/helpers.js";
-import { writeFileSync } from "node:fs";
 import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
 
 let app: App | null = null;
@@ -19,22 +16,17 @@ const PICK = (rec: string) => `<div class="options">
 </div>`;
 
 describe.skipIf(!canRun)("end to end: the question inbox (D4)", () => {
-  it("two screens open (Claude's and vc show's), answered out of order from the Inbox", async () => {
-    app = await openApp({}, { cliToken: "e2e-token" });
-    const { hub, page, server } = app;
+  it("two screens open (Claude's and a subagent's), answered out of order from the Inbox", async () => {
+    app = await openApp();
+    const { hub, page } = app;
     const claude = hub.screens.show("claude.html", PICK("a"));
-    const dir = tempDir("vc-e2e-inbox-");
-    writeFileSync(join(dir, "term.html"), PICK("b"));
-    const run = runShow(
-      { file: join(dir, "term.html"), port: null, timeoutSec: null },
-      { root: dir, repo: null, list: () => [{ pid: process.pid, port: server.ports[0]!, token: "e2e-token", cwd: dir, repo: null, at: 1 }], log: () => {} },
-    );
+    const sub = hub.screens.show("sub.html", PICK("b"), undefined, { asker: { kind: "subagent", id: "t1", label: "Explore" } });
     // The untouched Claude screen gives way to the newer one.
-    await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("term.html");
+    await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("sub.html");
     const inbox = page.getByRole("button", { name: /Inbox/ });
     await expect.poll(() => inbox.textContent()).toContain("2");
     await inbox.click();
-    await expect.poll(() => page.locator(".inbox-list li").allTextContents()).toEqual([expect.stringMatching(/^claude\.htmlMain/), expect.stringMatching(/^term\.htmlTerminal/)]);
+    await expect.poll(() => page.locator(".inbox-list li").allTextContents()).toEqual([expect.stringMatching(/^claude\.htmlMain/), expect.stringMatching(/^sub\.htmlExplore/)]);
     await page.locator(".inbox-list").getByText("claude.html").click();
     await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("claude.html");
     await frame(page).getByText("Split").click();
@@ -42,12 +34,11 @@ describe.skipIf(!canRun)("end to end: the question inbox (D4)", () => {
     const r = await claude;
     expect(r).toMatchObject({ status: "sent", file: "claude.html", result: { choices: ["b"] } });
     // The next in the inbox opens by itself.
-    await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("term.html");
+    await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("sub.html");
     await expect.poll(() => page.getByRole("button", { name: /Inbox/ }).count()).toBe(0);
     await frame(page).getByText("Plain").click();
     await page.getByRole("button", { name: /^Send to Claude/ }).click();
-    const out = await run;
-    expect(JSON.parse(out.stdout)).toMatchObject({ status: "sent", file: "term.html", result: { choices: ["a"] } });
+    expect(await sub).toMatchObject({ status: "sent", file: "sub.html", result: { choices: ["a"] } });
   });
 
   it("a screen that arrives while the user is mid-edit waits in the inbox, with a toast", async () => {

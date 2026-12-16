@@ -59,7 +59,6 @@ describe("inbox state (D4)", () => {
 
   it("names the asker and the wait", () => {
     expect(askerTag(undefined)).toBe("Main");
-    expect(askerTag({ kind: "cli" })).toBe("Terminal");
     expect(askerTag({ kind: "subagent", id: "x", label: "Explore the header" })).toBe("Explore the header");
     expect(age(1000, 1000 + 20_000)).toBe("just now");
     expect(age(1000, 1000 + 5 * 60_000)).toBe("5 min");
@@ -116,7 +115,7 @@ describe("Inbox in the pane (D4)", () => {
     await tick();
     const a = card("a", 1);
     await sock.push(helloMsg([a]));
-    await sock.push({ type: "screen", screen: card("b", 2, { kind: "cli" }) });
+    await sock.push({ type: "screen", screen: card("b", 2, { kind: "subagent", id: "t1", label: "Explore" }) });
     await tick();
     expect(container.querySelector("iframe.screen-frame")?.getAttribute("src")).toContain("/b");
   });

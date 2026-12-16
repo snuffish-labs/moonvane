@@ -16,15 +16,10 @@ describe("server/args.ts vc", () => {
       open: false,
       port: 4242,
       help: false,
-      doctor: false,
       permissionMode: null,
       returnTo: null,
       backTo: null,
       dev: false,
-      show: null,
-      decisions: null,
-      why: null,
-      check: null,
     });
     expect(parseArgs([])).toMatchObject({ fork: null, brief: null, open: true, port: 0 });
   });
@@ -62,39 +57,6 @@ describe("server/args.ts vc", () => {
     expect(() => parseArgs(["--permission-mode", "bypassPermissions"])).toThrow(/must be one of/);
     expect(() => parseArgs(["--permission-mode", "dontAsk"])).toThrow(UsageError);
   });
-  it("doctor is a subcommand with no arguments", () => {
-    expect(parseArgs(["doctor"]).doctor).toBe(true);
-    expect(() => parseArgs(["doctor", "--port", "1"])).toThrow(/no arguments/);
-    expect(() => parseArgs(["--no-open", "doctor"])).toThrow(/Unknown argument/);
-  });
-  it("show takes one .html file, --port and --timeout", () => {
-    expect(parseArgs(["show", "a.html"]).show).toEqual({ file: "a.html", port: null, timeoutSec: null });
-    expect(parseArgs(["show", "--port", "4242", "dir/a.html", "--timeout=90"]).show).toEqual({ file: "dir/a.html", port: 4242, timeoutSec: 90 });
-    expect(() => parseArgs(["show"])).toThrow(/needs a screen file/);
-    expect(() => parseArgs(["show", "a.html", "b.html"])).toThrow(/one screen file/);
-    expect(() => parseArgs(["show", "a.png"])).toThrow(/end in .html/);
-    expect(() => parseArgs(["show", "a.html", "--port", "0"])).toThrow(/1-65535/);
-    expect(() => parseArgs(["show", "a.html", "--timeout", "-1"])).toThrow(/above 0/);
-    expect(() => parseArgs(["show", "a.html", "--timeout"])).toThrow(/needs a value/);
-    expect(() => parseArgs(["show", "a.html", "--no-open"])).toThrow(/Unknown argument for vc show/);
-  });
-  it("decisions takes only --all", () => {
-    expect(parseArgs(["decisions"]).decisions).toEqual({ all: false });
-    expect(parseArgs(["decisions", "--all"]).decisions).toEqual({ all: true });
-    expect(() => parseArgs(["decisions", "--port", "1"])).toThrow(/only --all or --records/);
-    expect(parseArgs(["decisions", "--records"]).decisions).toEqual({ all: false, records: true });
-    expect(() => parseArgs(["decisions", "--all", "--records"])).toThrow(/only --all or --records/);
-    expect(parseArgs(["decisions", "revoke", "3", "--reason", "went  back"]).decisions).toEqual({ all: false, revoke: { id: "0003", reason: "went back" } });
-    expect(parseArgs(["decisions", "revoke", "--reason=x", "0012"]).decisions?.revoke).toEqual({ id: "0012", reason: "x" });
-    expect(() => parseArgs(["decisions", "revoke", "3"])).toThrow(/--reason/);
-    expect(() => parseArgs(["decisions", "revoke", "abc", "--reason", "x"])).toThrow(/record number/);
-    expect(() => parseArgs(["decisions", "revoke", "1", "2", "--reason", "x"])).toThrow(/one record/);
-    expect(parseArgs(["why", "src/a.ts:3"]).why).toEqual({ target: "src/a.ts:3", json: false });
-    expect(parseArgs(["why", "--json", "0003"]).why).toEqual({ target: "0003", json: true });
-    expect(() => parseArgs(["why"])).toThrow(/one file/);
-    expect(() => parseArgs(["why", "a", "--x"])).toThrow(/Unknown argument/);
-    expect(parseArgs([]).show).toBeNull();
-  });
   it("--continue takes --force; neither goes with --fork, and --force needs --continue", () => {
     expect(parseArgs(["--continue"])).toMatchObject({ continue: true, force: false, fork: null });
     expect(parseArgs(["--continue", "--force"])).toMatchObject({ continue: true, force: true });
@@ -105,12 +67,13 @@ describe("server/args.ts vc", () => {
     expect(parseArgs([]).dev).toBe(false);
     expect(parseArgs(["--dev", "--continue"])).toMatchObject({ dev: true, continue: true });
   });
-  it("--host is refused, unknown flags and missing values too", () => {
+  it("--host is refused, unknown flags and missing values too, and the retired subcommands", () => {
     expect(() => parseArgs(["--host", "0.0.0.0"])).toThrow(UsageError);
     expect(() => parseArgs(["--host=0.0.0.0"])).toThrow(/127.0.0.1 only/);
     expect(() => parseArgs(["--fork"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--fork", "--no-open"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--bogus"])).toThrow(/Unknown/);
+    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
   });
   it("--brief reads a file when one exists", () => {
     const f = join(tempDir(), "brief.md");

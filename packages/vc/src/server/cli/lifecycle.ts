@@ -19,8 +19,6 @@ export const realClock: Clock = {
 export class IdleWatch {
   private clients = 0;
   private busy = false;
-  /** A `vc show` screen is waiting for the user: its caller is still there. */
-  private waiting = false;
   private last: number;
   private timer: unknown = null;
 
@@ -48,11 +46,6 @@ export class IdleWatch {
     this.touch();
   }
 
-  setWaiting(waiting: boolean): void {
-    this.waiting = waiting;
-    this.touch();
-  }
-
   stop(): void {
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
@@ -60,11 +53,11 @@ export class IdleWatch {
 
   private arm(): void {
     this.stop();
-    if (this.clients > 0 || this.busy || this.waiting) return;
+    if (this.clients > 0 || this.busy) return;
     const left = Math.max(0, this.last + this.timeoutMs - this.clock.now());
     this.timer = this.clock.setTimeout(() => {
       this.timer = null;
-      if (this.clients === 0 && !this.busy && !this.waiting && this.clock.now() - this.last >= this.timeoutMs) this.onIdle();
+      if (this.clients === 0 && !this.busy && this.clock.now() - this.last >= this.timeoutMs) this.onIdle();
       else this.arm();
     }, left);
   }

@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changedSinceBase } from "../../../src/server/decisions/check.js";
 import { changedSince, headSha, isRefArg } from "../../../src/server/util/git.js";
 import { tempDir } from "../helpers.js";
 
@@ -27,8 +26,6 @@ describe("server/git.ts", () => {
     expect(isRefArg("HEAD~1")).toBe(true);
     for (const bad of ["", "-p", `--output=${join(repo, "pwned")}`, "a\nb"]) expect(isRefArg(bad)).toBe(false);
     expect(await changedSince(repo, `--output=${join(repo, "pwned")}`)).toBeNull();
-    expect(existsSync(join(repo, "pwned"))).toBe(false);
-    await expect(changedSinceBase(repo, `--output=${join(repo, "pwned")}`)).rejects.toThrow(/not a branch/);
     expect(existsSync(join(repo, "pwned"))).toBe(false);
   });
 });

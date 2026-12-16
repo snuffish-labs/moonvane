@@ -19,17 +19,9 @@ import {
 import { hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { startDevWatch } from "./dev.js";
-import { formatChecks, runChecks } from "./doctor.js";
-import { allDecisions, listRecords, latestDecisions, revokeRecord, runWhy } from "./decisions.js";
-import { repoRoot } from "../decisions/decision-record.js";
-import { annotations, formatReport } from "../decisions/check.js";
-import { runCheck } from "./check.js";
-import { formatLive } from "../decisions/check-live.js";
-import { writeRunFile, type RunFile } from "./running.js";
-import { runShow } from "./show.js";
-import { cliShow } from "../screens/cli-show.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
+import { repoRoot } from "../decisions/decision-record.js";
 import { AppServer } from "../http/http.js";
 import { Hub } from "../session/hub.js";
 import { SessionRunner } from "../session/session-runner.js";
@@ -108,57 +100,6 @@ async function main(): Promise<number> {
   }
 
   const root = projectRoot();
-  if (args.doctor) {
-    const cwd = process.cwd();
-    const { text, code } = formatChecks(
-      await runChecks({ root, cwd, env: process.env, nodeVersion: process.version, platform: process.platform, claudePath: claudePath(), artifactRoot: artifactRoot(cwd) }),
-    );
-    process.stdout.write(text);
-    return code;
-  }
-  // `vc show` and `vc decisions` set exitCode instead of returning it: run() exits at once on a
-  // non-zero code, which could cut off stdout to a pipe.
-  if (args.show) {
-    const cwd = process.cwd();
-    const ac = new AbortController();
-    const interrupt = () => ac.abort();
-    process.once("SIGINT", interrupt);
-    process.once("SIGTERM", interrupt);
-    const r = await runShow(args.show, { root: artifactRoot(cwd), repo: gitCommonDir(cwd), signal: ac.signal, log: (line) => process.stderr.write(line + "\n") });
-    process.stdout.write(r.stdout);
-    process.exitCode = r.code;
-    return 0;
-  }
-  if (args.decisions) {
-    const at = artifactRoot(process.cwd());
-    try {
-      const rv = args.decisions.revoke;
-      if (rv) process.stdout.write(revokeRecord(await repoRoot(process.cwd()), rv.id, rv.reason));
-      else if (args.decisions.records) process.stdout.write(listRecords(await repoRoot(process.cwd())));
-      else process.stdout.write(args.decisions.all ? allDecisions(at) : latestDecisions(at));
-    } catch (e) {
-      process.stderr.write(`vc: ${(e as Error).message}\n`);
-      process.exitCode = 1;
-    }
-    return 0;
-  }
-  if (args.check) {
-    const r = await runCheck(args.check, { cwd: process.cwd(), root });
-    process.stdout.write(args.check.json ? JSON.stringify(r, null, 2) + "\n" : formatReport(r) + (r.live ? formatLive(r.live) : ""));
-    if (process.env.GITHUB_ACTIONS === "true" && !args.check.json) process.stdout.write(annotations(r.findings));
-    process.exitCode = r.code;
-    return 0;
-  }
-  if (args.why) {
-    try {
-      const r = await runWhy(process.cwd(), args.why.target);
-      process.stdout.write(args.why.json ? JSON.stringify(r, null, 2) + "\n" : r.text);
-    } catch (e) {
-      process.stderr.write(`vc: ${(e as Error).message}\n`);
-      process.exitCode = 1;
-    }
-    return 0;
-  }
   const missing = missingBuild(root);
   if (missing) {
     process.stderr.write(missing + "\n");
@@ -208,8 +149,6 @@ async function main(): Promise<number> {
   let pluginWarned = false;
   let server: AppServer | null = null;
   let stopping = false;
-  /** This run's entry for `vc show`; it follows the session to another repo. */
-  let runFile: RunFile | null = null;
 
   /** Which subagent made each vc tool call (D4's inbox tags). */
   const askers = new AskerIndex();
@@ -283,7 +222,6 @@ async function main(): Promise<number> {
       sessionCwd: (id) => sessionCwd(id),
       historyMessages: (id) => historyMessages(id),
       rewindAt: async (t) => rewindPoint(await storedMessages(t.sessionId), t),
-      moved: (c) => runFile?.move(artifactRoot(c), c, gitCommonDir(c)),
       stopping: () => stopping,
     },
     startLock,
@@ -308,7 +246,6 @@ async function main(): Promise<number> {
     hub.stop(true);
     idle.stop();
     runner.release();
-    runFile?.release();
     const done = () => process.exit(process.exitCode ?? 0);
     setTimeout(done, 3000).unref();
     void server?.close().then(done, done);
@@ -338,7 +275,7 @@ async function main(): Promise<number> {
       input,
       asker,
     );
-  /** Crops the boxes a user drew on a screen, for show_screen and `vc show`. */
+  /** Crops the boxes a user drew on a screen, for show_screen. */
   const drawings = (file: string, shapes: DrawingShape[]) => {
     const url = (f: string) => {
       const id = hub.screens.idOf(f);
@@ -348,8 +285,6 @@ async function main(): Promise<number> {
   };
   installStopHandlers(process, shutdown);
 
-  /** `vc show`'s key: only in this run's file under `.visual-companion/running/`, mode 0600. */
-  const cliToken = newSecret();
   // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
   // window loads the page from Klådler itself (plan 0d4a).
   const parentPort = (process as { parentPort?: HostPort }).parentPort;
@@ -362,12 +297,6 @@ async function main(): Promise<number> {
     webDist: join(root, "dist", "web"),
     runtimeDist: join(root, "dist", "runtime"),
     dev: args.dev,
-    cliShow: {
-      token: cliToken,
-      pid: process.pid,
-      handle: (body, signal) =>
-        cliShow({ broker: hub.screens, files, notice: (t) => hub.notice(t), stopped: () => hub.isStopped || stopping, drawings, setWaiting: (w) => idle.setWaiting(w) }, body, signal),
-    },
     ...(parentPort && pageOrigin && liveKey ? { kladler: { pageOrigin, liveKey } } : {}),
   });
   await server.listen(args.port);
@@ -381,11 +310,6 @@ async function main(): Promise<number> {
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
     crop: (url, shapes) => cropDrawings({ shoot: browser.shoot, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes),
   });
-  try {
-    runFile = writeRunFile(artifacts, { pid: process.pid, port: server.ports[0]!, token: cliToken, cwd, repo: gitCommonDir(cwd), at: Date.now() });
-  } catch (e) {
-    process.stderr.write(`vc: vc show will not find this app: ${(e as Error).message}\n`);
-  }
   if (args.dev) {
     const app = server;
     startDevWatch(root, () => app.reloadClients());

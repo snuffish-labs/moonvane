@@ -13,21 +13,7 @@ vc --fork "$CLAUDE_CODE_SESSION_ID"  # continue the session you are in as a copy
 vc --continue                        # resume the last vc session of this folder, in place (--force after Back to CLI)
 vc --permission-mode acceptEdits     # default | acceptEdits | plan | auto
 vc --no-open --port 4321             # print the URL instead of opening a browser
-vc doctor                            # check Node, the build, the token, Claude Code, Chrome, folders and ports
-vc show layout.html                  # from a terminal: one screen to the running vc; prints the answer as JSON
-vc decisions                         # print the decision log of this repo's last vc session (--all: every session)
-vc decisions --records               # list the decision records in docs/decisions
-vc why src/settings/Page.tsx:42      # the decision records behind a file or a line
-vc check --base origin/main          # check decision records against the code (CI); --url re-compares live
 ```
-
-If vc won't start, or Compare and Diff fail, run `vc doctor` first. ✗ marks something vc can't run without, and ! marks something that only limits a feature, such as Chrome for Compare. Each problem comes with the fix.
-
-`vc show <file.html>` lets a Claude session in a terminal ask one question with vc's screens, without moving the whole session over with `vc --fork`. Start `vc` in the same repository first. The screen opens in the session that vc is running, beside any screens already waiting there, tagged **Terminal** in the [inbox](#several-questions-at-once), and the chat notes that a terminal sent it. The command waits until you press **Send**, then prints the same `{status, file, result}` JSON that `show_screen` returns. Drawn boxes and pasted images come back as file paths (each drawing's `image`, and `pastedImages`). Images the HTML links to with a relative path (`<img src>` or CSS `url()`) are sent along when they are PNG, JPEG, GIF or WebP files in the screen's folder. vc's own Claude is not told about the screen or the answer. The answer goes into that session's `results.jsonl` and `decisions.md`, marked as coming from a terminal.
-
-The command exits 0 when the user sent an answer. It exits 3, still printing the JSON, when the screen was superseded (another `vc show` sent a screen first: every terminal counts as one asker, with one screen open at a time), cancelled, or timed out (`--timeout <seconds>`). It exits 1 on an error, for example when no vc is running, or when 8 screens already wait there. A screen vc's own Claude shows waits beside it rather than replacing it, and Claude's **Stop** leaves it open. Ctrl-C takes the screen back out of the pane. If several vc apps run for the repository, pick one with `--port <n>`. Claude Code's Bash tool stops a command after 2 minutes by default, so a Claude that runs `vc show` should run it in the background or pass a longer Bash timeout. vc finds itself through `.visual-companion/running/<pid>.json` in the artifact folder, which holds the port and the key for `vc show` (mode 0600, removed when vc stops).
-
-`vc decisions` prints the decision log of the repository's last vc session as markdown, together with the picks of every session that session continues. `vc decisions --all` prints every vc session of the repository, oldest first, each with only its own picks. Both read the files described under [Screens](#screens) and change nothing, so you can pipe the output.
 
 `vc` prints its URL (`http://127.0.0.1:<port>/`, no key) and opens it. A new session first asks whether to load the folder's project settings and hooks (**Trust**), or to run with your user settings only.
 
@@ -75,7 +61,7 @@ Ranked lists get drag handles and numbers. A mockup can follow the order live:
 
 Each screen is saved under `~/.cache/agent-artifacts/<repo>/.visual-companion/<app-session>/content/`, never overwritten. Every send is written to `result.json` next to it (the latest; `results.jsonl` keeps all), and the click path to `events` (past 5 MB it moves to `events.1` and a new file starts).
 
-`decisions.md` in the same folder is the session's decision log, rewritten after every send: per screen, the options you picked (by title), any parts mixed in from other options, the one Claude recommended and whether you followed or overrode it, the commit the code was at, and your message. Each `results.jsonl` line carries the same: `labels` (value → title), `recommended`, `followedRecommendation` and `head`. Each line also names the Claude Code `session` it was made in. When you go on with a session in a later vc run (**Resume session**, `vc --continue`, or a fork from **History**), `decisions.md` starts with that session's earlier picks, and those of every session it continued in turn. A screen a terminal sent with `vc show` gets a **From:** line, and its `results.jsonl` line has `"via": "vc show"`. Such a screen is never brought back after vc stops. When a `/vc:` skill saved a record, `decisions.md` ends with a **Records** list naming each one (skill, slug, file, when).
+`decisions.md` in the same folder is the session's decision log, rewritten after every send: per screen, the options you picked (by title), any parts mixed in from other options, the one Claude recommended and whether you followed or overrode it, the commit the code was at, and your message. Each `results.jsonl` line carries the same: `labels` (value → title), `recommended`, `followedRecommendation` and `head`. Each line also names the Claude Code `session` it was made in. When you go on with a session in a later vc run (**Resume session**, `vc --continue`, or a fork from **History**), `decisions.md` starts with that session's earlier picks, and those of every session it continued in turn. When a `/vc:` skill saved a record, `decisions.md` ends with a **Records** list naming each one (skill, slug, file, when).
 
 If vc stops while a screen is waiting (it crashed, you pressed Ctrl-C, or you switched sessions), open that session again from **History**, with `vc --fork <session-id>` or `vc --continue`, or press **Resume session** when Claude Code stopped. Its screens come back in the pane, and the one that was waiting waits again. Claude's original call ended with the old run, so **Send** delivers your answer to Claude as a chat message. A screen you left on purpose, with **Stop** or **Back to CLI**, is not reopened. Screens are not brought back for **New session** or a rewind. A restored screen's `files/` images are read from the folder that screen was saved in, so they show as before.
 
@@ -145,47 +131,11 @@ A decision record keeps an approved build's decision true after the session: wha
 
 A `.md` with no `.json` beside it is a record from before vc wrote JSON. vc lists it as **legacy** and never checks it.
 
-**Supersede and revoke.** A new build of the same topic replaces the earlier decision. When you press **Save to repo** and an active record has the same topic, or Claude passed `supersedes: "NNNN"` to `submit_contract`, the chip already says **supersedes NNNN**, and a card asks before anything changes. Allow, and the new record says `supersedes: NNNN` while the older one becomes `superseded` by it: only its status changes (its JSON status fields and its `.md` status line), nothing else in either file. Deny, and the new record is saved without touching the older one. To withdraw a decision without a replacement, run `vc decisions revoke NNNN --reason "…"`. Commit `docs/decisions/` with the change.
+**Supersede and revoke.** A new build of the same topic replaces the earlier decision. When you press **Save to repo** and an active record has the same topic, or Claude passed `supersedes: "NNNN"` to `submit_contract`, the chip already says **supersedes NNNN**, and a card asks before anything changes. Allow, and the new record says `supersedes: NNNN` while the older one becomes `superseded` by it: only its status changes (its JSON status fields and its `.md` status line), nothing else in either file. Deny, and the new record is saved without touching the older one. To withdraw a decision without a replacement, set its `status` to `revoked` with a `revoked.reason` in its JSON and its `.md` status line. Commit `docs/decisions/` with the change.
 
-**Seeing them.** **History** has a **Decisions** tab: the repository's records newest first, with their status, filtered by file, topic or number. A record opens read-only with its mockup copy and its Markdown, and **Replaced by** and **Replaces** step through a supersede chain. `vc decisions --records` prints the same list in a terminal. Under them, **Skill records in this session** lists the notes the `/vc:` skills saved (see [Skills](skills.md#files-the-skills-write)); these live in the session folder, not in the repository.
-
-**Why is this here?** `vc why <path>` prints the active records that own a file, newest first: the pick, the recommendation and whether you followed it, scores, comments, the mockup copy and the contract rows whose label or selector shows up in the file. `vc why <path>:<line>` keeps only records whose build wrote that line: git blame's commit for the line must come after the record's agreed commit and no later than the commit that added the record (or the line and the record are both not committed yet). `vc why NNNN` prints one record. `--json` prints the same as JSON. In a session Claude has the same as `mcp__vc__why`, a read-only tool that needs no approval.
+**Seeing them.** **History** has a **Decisions** tab: the repository's records newest first, with their status, filtered by file, topic or number. A record opens read-only with its mockup copy and its Markdown, and **Replaced by** and **Replaces** step through a supersede chain. Under them, **Skill records in this session** lists the notes the `/vc:` skills saved (see [Skills](skills.md#files-the-skills-write)); these live in the session folder, not in the repository.
 
 **Claude knows them.** A new session starts with an index of the repository's active records in its prompt (number, topic, files and the pick; up to 40, newest first). The first time Claude edits a file an active record owns in a session, vc adds a note to that edit: the file implements decision NNNN, keep to it or say the change supersedes it. The note never blocks the edit. `/vc:redesign` and `/vc:suggest` read the records too.
-
-### vc check
-
-`vc check` compares the decision records with the code. It needs no Claude session and no token, so it runs in CI. It exits 0 when everything is fine, 1 on drift, and 2 when it could not run (an unknown `--base`, no Chrome for `--url`, an address that is not on this machine).
-
-- **Always:** every record's JSON is valid, its mockup copy is there, and supersede links point both ways. A broken record is an error.
-- **`--base <ref>`:** files changed since the merge base with that ref (commits and uncommitted changes) that an active record owns. Each is a warning naming the record and what to do: compare the change against the mockup, or save a new record that supersedes it. A record added or changed in the same diff is its own build, so its files are not warned about. Because it reads the git diff, it also catches changes made with shell commands that vc's edit hooks never saw.
-- **`--url http://localhost:PORT`:** for each active record, vc serves the committed mockup the way the app shows it and screenshots it and the record's page path on that origin, at the recorded widths and themes. Drift is a contract row with a selector that fails (label text, dark or light), or a match more than `--tolerance` points (default 2) below the match you approved. The address must be on this machine (`localhost`, `127.0.0.1` or `[::1]`), as for Compare. Chrome comes from `VC_CHROME`, `CHROME` or the usual install paths.
-- `--only 0003,0007` checks only those records, `--fail-on warn` turns warnings into failures, and `--json` prints the report as JSON. On GitHub Actions each finding is also printed as a `::warning` or `::error` annotation on the file.
-
-A GitHub Actions job that builds the app, serves it on localhost and checks the records against it:
-
-```yaml
-decisions:
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0 # vc check --base needs the base branch's history
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 22
-    - run: npm ci && npm run build
-    # vc itself, built once (it is not on npm).
-    - run: git clone --depth 1 https://github.com/<owner>/visual-companion ../vc && npm --prefix ../vc ci && npm --prefix ../vc run build
-    # Serve the built app on localhost in the background, then wait for it.
-    - run: npx vite preview --port 4173 --strictPort &
-    - run: for i in $(seq 30); do curl -sf http://localhost:4173 >/dev/null && break; sleep 1; done
-    # On a pull_request event: static checks against the PR's base, then the live re-compare. The runner image has Chrome.
-    - run: node ../vc/bin/vc check --base origin/${{ github.base_ref }}
-    - run: node ../vc/bin/vc check --url http://localhost:4173
-```
-
-The static step only warns by default; add `--fail-on warn` to make it fail the job.
 
 ## Skills
 
@@ -215,7 +165,7 @@ To build without the combined screen, tell Claude so. It then asks on a **Build 
 
 ## Several questions at once
 
-Claude, its subagents and `vc show` from a terminal can each have a screen waiting at the same time (up to 8). They wait side by side, and you answer them in any order. With two or more waiting, the screen header shows **Inbox** with a count (<kbd>I</kbd>): its list names each screen, who asked (Main, the subagent's description, or Terminal) and how long it has waited, the least sure questions first (low, then medium confidence), then the oldest. Click one to open it; what you picked on the others stays put. After **Send**, the next one in that order opens. A new screen opens by itself unless you are in the middle of one (picked, typed or commented and not sent yet); then it waits in the inbox and a note above the footer names it. Each asker has one screen open: a new one from the same asker replaces its last. A subagent's screens close when it ends.
+Claude and its subagents can each have a screen waiting at the same time (up to 8). They wait side by side, and you answer them in any order. With two or more waiting, the screen header shows **Inbox** with a count (<kbd>I</kbd>): its list names each screen, who asked (Main, the subagent's description, or Terminal) and how long it has waited, the least sure questions first (low, then medium confidence), then the oldest. Click one to open it; what you picked on the others stays put. After **Send**, the next one in that order opens. A new screen opens by itself unless you are in the middle of one (picked, typed or commented and not sent yet); then it waits in the inbox and a note above the footer names it. Each asker has one screen open: a new one from the same asker replaces its last. A subagent's screens close when it ends.
 
 ## Screens that do not wait
 

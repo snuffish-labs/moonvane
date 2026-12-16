@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppServer } from "../../../src/server/http/http.js";
 import { Hub, type Client } from "../../../src/server/session/hub.js";
-import { listRecords } from "../../../src/server/cli/decisions.js";
 import type { DecisionRecord } from "../../../src/server/decisions/records.js";
 import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
@@ -136,14 +135,5 @@ describe("server/records-view.ts: the Decisions tab", () => {
     expect((got.filter((m) => m.type === "contract").at(-1) as { contract: { supersedes?: string } }).contract.supersedes).toBeUndefined();
     hub.contracts.save({ screen: "other.html", version: 1, state: "approved", reminded: false, file: "c.html", rows: [], updatedAt: 2 });
     expect((got.filter((m) => m.type === "contract").at(-1) as { contract: { supersedes?: string } }).contract.supersedes).toBeUndefined();
-  });
-
-  it("vc decisions --records lists them with status, pick and files", () => {
-    const text = listRecords(repo());
-    expect(text).toContain("0003  settings  active  2026-12-04");
-    expect(text).toContain("      picked Icons; supersedes 0002");
-    expect(text).toContain("0002  settings  superseded by 0003");
-    expect(text).toContain("0001  0001. old  legacy, not checked");
-    expect(listRecords(tempDir())).toContain("No decision records");
   });
 });

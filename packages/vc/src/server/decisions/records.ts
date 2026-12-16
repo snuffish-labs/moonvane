@@ -40,7 +40,7 @@ export type RecordPick = {
 };
 
 export type RecordCompare = {
-  /** The page's path on the app, without origin: `vc check --url` puts its own origin in front. */
+  /** The page's path on the app, without origin. */
   path: string | null;
   widths: number[];
   themes: ("light" | "dark")[];
@@ -167,7 +167,7 @@ export function renderRecordMd(r: DecisionRecord, jsonName: string): string {
     out.push("", "## Files", "");
     for (const f of r.code.files) out.push(`- \`${f}\``);
   }
-  out.push("", "_Written by Visual Companion when the build was approved against the mockup. `vc check` reads the JSON beside it._", "");
+  out.push("", "_Written by Visual Companion when the build was approved against the mockup. Visual Companion reads the JSON beside it._", "");
   return out.join("\n");
 }
 
@@ -262,12 +262,6 @@ export type JsonRecord = Extract<FoundRecord, { kind: "json" }>;
 
 export const jsonRecords = (found: FoundRecord[]): JsonRecord[] => found.filter((f): f is JsonRecord => f.kind === "json");
 export const activeRecords = (found: FoundRecord[]): JsonRecord[] => jsonRecords(found).filter((f) => f.record.status === "active");
-
-/** The record of that number, JSON or legacy; null when there is none. */
-export function findRecord(root: string, id: string): FoundRecord | null {
-  const want = padId(id.replace(/^0+(?=\d)/, ""));
-  return loadRecords(root).find((r) => r.id === want) ?? null;
-}
 
 // --- rewriting ---------------------------------------------------------------------------------
 

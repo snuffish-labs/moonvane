@@ -89,7 +89,7 @@ describe("Hub: subagent screens end with the subagent", () => {
     droppedSteps: 0,
   });
 
-  it("cancels a subagent's screens when it stops; Stop spares them and vc show's; hello lists every open one", async () => {
+  it("cancels a subagent's screens when it stops; Stop spares them; hello lists every open one", async () => {
     const files = new SessionFiles(tempDir(), "app");
     const hub = new Hub({ files, context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock: new FakeClock() });
     const got: ServerMsg[] = [];
@@ -100,19 +100,16 @@ describe("Hub: subagent screens end with the subagent", () => {
     expect(hub.subagentLabel("A")).toBe("Explore the header");
     const main = hub.screens.show("m.html", "m");
     const a = hub.screens.show("a.html", "a", undefined, { asker: sub("A") });
-    const cli = hub.screens.show("q.html", "q", undefined, { via: "cli" });
     hub.handle(t, { type: "send", text: "go" });
     hub.handle(t, { type: "interrupt" });
     expect(await main).toEqual({ status: "cancelled", file: "m.html" });
-    expect(hub.screens.openScreens().map((c) => c.file)).toEqual(["a.html", "q.html"]);
+    expect(hub.screens.openScreens().map((c) => c.file)).toEqual(["a.html"]);
     hub.updateSubagent(info("A", "stopped"));
     expect(await a).toEqual({ status: "cancelled", file: "a.html" });
     const late: ServerMsg[] = [];
     hub.connect({ send: (m) => void late.push(m) });
     const hello = late.find((m) => m.type === "hello") as Extract<ServerMsg, { type: "hello" }>;
-    expect(hello.openScreens.map((c) => c.file)).toEqual(["q.html"]);
-    hub.stop();
-    expect(await cli).toEqual({ status: "cancelled", file: "q.html" });
+    expect(hello.openScreens).toEqual([]);
   });
 });
 
