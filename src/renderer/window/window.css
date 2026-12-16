@@ -465,7 +465,7 @@ body,
 .kd-window-review {
   height: 100%;
 }
-/* The plan strip over the stage, which takes the rest. */
+/* The plan strip over the stage and the Plan pane, which take the rest. */
 .kd-window-session {
   display: flex;
   flex-direction: column;
@@ -474,9 +474,15 @@ body,
 .kd-window-session[hidden] {
   display: none;
 }
-.kd-window-session > .kd-window-stage {
+.kd-window-session > .kd-window-body {
+  display: flex;
   flex: 1;
   min-height: 0;
+}
+/* The stage takes what the Plan pane leaves. */
+.kd-window-body > .kd-window-stage {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
