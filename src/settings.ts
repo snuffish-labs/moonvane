@@ -13,6 +13,9 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 
 export const DOCK_ICONS = ["auto", "mocha", "latte"] as const;
 export type DockIcon = (typeof DOCK_ICONS)[number];
+/** System follows the OS; On reduces motion in every window, whatever the OS says. Chromium has no way to force it off. */
+export const REDUCE_MOTIONS = ["system", "on"] as const;
+export type ReduceMotion = (typeof REDUCE_MOTIONS)[number];
 
 export const DOCK_BOUNCES = ["never", "once", "until-seen"] as const;
 export type DockBounce = (typeof DOCK_BOUNCES)[number];
@@ -43,6 +46,7 @@ export type Settings = {
   textSize: TextSize;
   /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
   dockIcon: DockIcon;
+  reduceMotion: ReduceMotion;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -75,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
   dockIcon: "auto",
+  reduceMotion: "system",
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -109,6 +114,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme = DEFAULT_SETTINGS.theme,
     textSize = DEFAULT_SETTINGS.textSize,
     dockIcon = DEFAULT_SETTINGS.dockIcon,
+    reduceMotion = DEFAULT_SETTINGS.reduceMotion,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -131,6 +137,7 @@ export async function readSettings(file: string): Promise<Settings> {
     theme: themeOf(theme),
     textSize: textSizeOf(textSize),
     dockIcon: dockIconOf(dockIcon),
+    reduceMotion: reduceMotionOf(reduceMotion),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -200,6 +207,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "theme") return { theme: themeOf(value) };
   if (key === "textSize") return { textSize: textSizeOf(value) };
   if (key === "dockIcon") return { dockIcon: dockIconOf(value) };
+  if (key === "reduceMotion") return { reduceMotion: reduceMotionOf(value) };
   if (key === "dockBounce") return { dockBounce: dockBounceOf(value) };
   if (key === "openAt") return { openAt: openAtOf(value) };
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
@@ -281,6 +289,12 @@ function themeOf(value: unknown): Theme {
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (!known) throw new Error(`The text size must be one of ${TEXT_SIZES.join(", ")}`);
+  return known;
+}
+
+function reduceMotionOf(value: unknown): ReduceMotion {
+  const known = REDUCE_MOTIONS.find((m) => m === value);
+  if (!known) throw new Error(`Reduce motion must be one of ${REDUCE_MOTIONS.join(", ")}`);
   return known;
 }
 

@@ -141,6 +141,15 @@ export const SECTIONS: Section[] = [
               { value: "latte", label: "Latte" },
             ],
           },
+          {
+            key: "reduceMotion",
+            label: "Reduce motion",
+            note: "Still Spark, no sheen. System follows your computer's setting; On stills every window.",
+            options: [
+              { value: "system", label: "System" },
+              { value: "on", label: "On" },
+            ],
+          },
         ],
       },
     ],
@@ -388,7 +397,17 @@ const NOT_SET = "";
 
 /** A row's value, or why it can't be shown. */
 /** Rows whose value is the setting's own text. */
-const AS_IS = ["theme", "textSize", "dockIcon", "dockBounce", "openAt", "queueOrder", "sound", "quietHours"] as const;
+const AS_IS = [
+  "theme",
+  "textSize",
+  "dockIcon",
+  "reduceMotion",
+  "dockBounce",
+  "openAt",
+  "queueOrder",
+  "sound",
+  "quietHours",
+] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 
 function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {

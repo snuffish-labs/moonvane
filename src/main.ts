@@ -1020,7 +1020,30 @@ app.on("before-quit", (e) => {
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => w.webContents.setZoomFactor(zoomFactor(settings.textSize)));
+  reduceMotion(w.webContents);
 });
+
+/**
+ * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window, so every rule that already
+ * honours it stills the page, through Chromium's own media emulation (the DevTools protocol, the only way to set a
+ * media feature at run time). System clears it.
+ */
+function reduceMotion(contents: Electron.WebContents): void {
+  const on = settings.reduceMotion === "on";
+  if (!on && !contents.debugger.isAttached()) return;
+  try {
+    if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
+  } catch (err) {
+    // Another DevTools client can hold the window; motion then follows the system there.
+    log.error("attaching for reduced motion", err);
+    return;
+  }
+  contents.debugger
+    .sendCommand("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
+    })
+    .catch((err: unknown) => log.error("setting reduced motion", err));
+}
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => {
   doneUnseen = false;
@@ -1155,9 +1178,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   if (change.statusRing !== undefined) applyStatusRing();
   // The theme can change what Auto shows too.
   applyDock();
-  if (change.textSize !== undefined) {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-  }
+  applyToWindows(change);
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
   if ("readCode" in change || "neverRead" in change) followReadSettings();
@@ -1170,6 +1191,14 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 function followReadSettings(): void {
   if (inbox.state === "synced") afterSync(inbox);
   else firstReads.stop();
+}
+
+/** The settings every window shows alike: text size and reduced motion. */
+function applyToWindows(change: Partial<Settings>): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
+    if (change.reduceMotion) reduceMotion(w.webContents);
+  }
 }
 
 /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
