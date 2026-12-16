@@ -128,6 +128,7 @@
   --palette: 600px;
   --settings-nav: 232px;
   --usage: 320px; /* the usage popover */
+  --search: 320px; /* the title bar's ⌘K search */
   --session-menu: 320px; /* the session menu */
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
