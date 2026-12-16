@@ -13,7 +13,8 @@ const MODELS = [
   row("opus", "claude-opus-5-5", "Opus"),
   row("sonnet", "claude-sonnet-5-5", "Sonnet"),
 ];
-const label = (settings: Settings) => defaultModel({ settings: async () => settings, models: async () => MODELS });
+const label = (settings: Settings, env: Record<string, string> = {}) =>
+  defaultModel({ env, settings: async () => settings, models: async () => MODELS });
 
 describe("the default model's label", () => {
   it("names the model Claude Code's default is today, with no effort when none is set", async () => {
@@ -28,6 +29,19 @@ describe("the default model's label", () => {
 
   it("takes an effort set for every model", async () => {
     expect(await label({ effortLevel: "high" })).toBe("Opus 5.5 · high");
+  });
+
+  it("takes the effort saved for a model named by a dated or 1M-context id", async () => {
+    const settings = {
+      modelSettings: { "claude-opus-5-5": { effortLevel: "low" as const } },
+      effortLevel: "high" as const,
+    };
+    expect(await label({ ...settings, model: "claude-opus-5-5[1m]" })).toBe("Opus 5.5 · low");
+  });
+
+  it("lets the environment's model and effort outrank the settings, as Claude Code does", async () => {
+    const env = { ANTHROPIC_MODEL: "sonnet", CLAUDE_CODE_EFFORT_LEVEL: "max" };
+    expect(await label({ model: "opus", effortLevel: "high" }, env)).toBe("Sonnet 5.5 · max");
   });
 
   it("names a full model id from the settings too", async () => {

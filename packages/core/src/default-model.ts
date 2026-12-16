@@ -5,9 +5,12 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type ModelInfo, query, resolveSettings, type Settings } from "@anthropic-ai/claude-agent-sdk";
+import { EFFORT_LEVELS, type EffortLevel } from "./protocol.js";
 
 export type DefaultModelSources = {
-  /** The user's merged Claude Code settings. */
+  /** The environment sessions get: `ANTHROPIC_MODEL` and `CLAUDE_CODE_EFFORT_LEVEL` outrank the settings. */
+  env: Record<string, string | undefined>;
+  /** The user's Claude Code settings (user and managed; a session loads its project's only once trusted). */
   settings: () => Promise<Settings>;
   /** Claude Code's model list, with what each alias resolves to now. */
   models: () => Promise<ModelInfo[]>;
@@ -21,15 +24,23 @@ export function modelName(id: string): string | null {
   return m[3] ? `${family} ${m[2]}.${m[3]}` : `${family} ${m[2]}`;
 }
 
+/** `claude-opus-5-5[1m]` or a dated id → `claude-opus-5-5`, the key Claude Code saves a model's settings under. */
+const canonical = (id: string) => id.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+
+const effortIn = (value: string | undefined): EffortLevel | undefined => EFFORT_LEVELS.find((e) => e === value);
+
 /** The default model and effort, as the sheet and home show them: `Opus 5.5 · high`, or `Opus 5.5` with no effort set. */
 export async function defaultModel(from: DefaultModelSources): Promise<string> {
   const [settings, models] = await Promise.all([from.settings(), from.models()]);
-  const picked = settings.model ?? "default";
+  const picked = from.env.ANTHROPIC_MODEL || settings.model || "default";
   const row = models.find((m) => m.value === picked) ?? models.find((m) => m.resolvedModel === picked);
   const id = row?.resolvedModel ?? picked;
   const name = modelName(id) ?? row?.displayName ?? id;
-  // /effort saves per model; an older settings file has one effort for all.
-  const effort = settings.modelSettings?.[id]?.effortLevel ?? settings.effortLevel;
+  // /effort saves per model, by its canonical name; an older settings file has one effort for all.
+  const effort =
+    effortIn(from.env.CLAUDE_CODE_EFFORT_LEVEL) ??
+    settings.modelSettings?.[canonical(id)]?.effortLevel ??
+    settings.effortLevel;
   return effort ? `${name} · ${effort}` : name;
 }
 
@@ -44,8 +55,11 @@ const LIST_MS = 15_000;
 
 /** The real sources: the settings cascade read in-process, and the model list from a Claude Code that sends nothing. */
 export function claudeSources(env: Record<string, string | undefined>): DefaultModelSources {
+  // Never a project's settings: Klådler's own folder isn't one the user trusted, and its hooks mustn't run for a label.
+  const cwd = homedir();
   return {
-    settings: async () => (await resolveSettings()).effective,
+    env,
+    settings: async () => (await resolveSettings({ cwd, settingSources: ["user"] })).effective,
     models: async () => {
       // Sends nothing, and ends once the list is in, so Claude Code isn't left waiting for a message.
       let done: () => void = () => undefined;
@@ -54,7 +68,10 @@ export function claudeSources(env: Record<string, string | undefined>): DefaultM
           done = resolve;
         });
       })();
-      const q = query({ prompt: idle, options: { pathToClaudeCodeExecutable: claudePath(), env } });
+      const q = query({
+        prompt: idle,
+        options: { pathToClaudeCodeExecutable: claudePath(), env, cwd, settingSources: ["user"] },
+      });
       const timer = setTimeout(() => q.close(), LIST_MS);
       try {
         return await q.supportedModels();

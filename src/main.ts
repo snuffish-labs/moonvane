@@ -937,14 +937,10 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     return readDefaultMode(claudeSettingsFile(), cwd);
   });
-  // A label only: when Claude Code can't say, the log has why and the picker says "Default model".
-  handle(CLAUDE_MODEL, async () => {
-    try {
-      return await defaultModel(claudeSources(buildSdkEnv(process.env, loadToken())));
-    } catch (err) {
-      log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
-      return null;
-    }
+  handle(CLAUDE_MODEL, () => {
+    const now = Date.now();
+    if (!modelLabel || now - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: now, label: readModelLabel() };
+    return modelLabel.label;
   });
   handle(HISTORY_LIST, () => pastSessions());
   handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
@@ -1327,6 +1323,22 @@ const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
 function setInbox(next: Inbox): void {
   inbox = next;
   win?.webContents.send(PULLS_CHANGED, inbox);
+}
+
+/**
+ * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
+ * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+ */
+const MODEL_LABEL_MS = 60_000;
+let modelLabel: { at: number; label: Promise<string | null> } | null = null;
+
+async function readModelLabel(): Promise<string | null> {
+  try {
+    return await defaultModel(claudeSources(buildSdkEnv(process.env, loadToken())));
+  } catch (err) {
+    log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }
 
 /** A failed sync keeps the last good pull requests and says why beside them. */
