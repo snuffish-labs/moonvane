@@ -69,7 +69,7 @@ import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
-import { parseReport, pngOf, redact, saveFeedback } from "./feedback.js";
+import { parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
 import {
@@ -864,11 +864,11 @@ function serveFeedback(appUrl: string): void {
     log.info(`feedback saved in ${saved.folder}`);
     const folder = redact(saved.folder, homedir());
     try {
-      const summary = redact(report.summary, homedir());
+      const title = titleOf(report, homedir());
       const parts = {
         ...saved,
         folder: basename(saved.folder),
-        summary,
+        title,
         png: pngOf(report.marked),
         more: report.more.map(pngOf),
       };

@@ -81,7 +81,8 @@ export function FeedbackView(props: FeedbackViewProps) {
 
   // Screenshots still being read: Send waits for them, so none is left out.
   const [reading, setReading] = useState(0);
-  const canSend = summary.trim() !== "" && !sending && reading === 0;
+  // A mark's note can say it all, so "What happened?" is needed only when no mark has one.
+  const canSend = (summary.trim() !== "" || marks.some((m) => m.note.trim() !== "")) && !sending && reading === 0;
   const doSend = async () => {
     const img = image.current;
     if (!canSend || !img) return;
@@ -252,6 +253,7 @@ export function FeedbackView(props: FeedbackViewProps) {
                 <textarea
                   className="kd-sheet-message kd-feedback-summary"
                   rows={3}
+                  placeholder="Optional when a mark's note says it"
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                 />

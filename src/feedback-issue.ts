@@ -37,12 +37,12 @@ export async function ghToken(runGh: Run = run): Promise<string> {
 }
 
 /**
- * What the issue is made of: the folder's name, its feedback.md and context.txt, the marked screenshot, and the other
+ * What the issue is made of: the folder's name, its title, feedback.md and context.txt, the marked screenshot, and the other
  * screenshots the user added.
  */
 export type IssueParts = {
   folder: string;
-  summary: string;
+  title: string;
   markdown: string;
   context: string;
   png: Buffer;
@@ -91,7 +91,6 @@ export async function fileIssue(
   const shot = await store("screenshot.png", parts.png);
   const more: string[] = [];
   for (const [i, png] of parts.more.entries()) more.push(`![Screenshot ${i + 2}](${await store(moreName(i), png)})`);
-  const title = parts.summary.split("\n")[0]?.slice(0, 80) ?? parts.folder;
   const body = [
     `![The window with the marks](${shot})`,
     ...more,
@@ -101,7 +100,7 @@ export async function fileIssue(
       ? ["<details><summary>context.txt</summary>", "", "```", parts.context, "```", "</details>"]
       : []),
   ].join("\n");
-  const issue = await call("POST", "/issues", { title, body, labels: [LABEL] });
+  const issue = await call("POST", "/issues", { title: parts.title, body, labels: [LABEL] });
   if (typeof issue?.number !== "number" || typeof issue.html_url !== "string") {
     throw new Error("GitHub made the issue but didn't say where");
   }

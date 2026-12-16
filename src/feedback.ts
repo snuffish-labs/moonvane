@@ -20,7 +20,7 @@ export type Mark = (
 
 /** What the feedback view sends when the user presses Send. */
 export type FeedbackReport = {
-  /** "What happened?": never empty. */
+  /** "What happened?": empty only when a mark's note says it. */
   summary: string;
   /** Where the window was, such as "Review · Fix sheet height"; null when the user left it out. */
   view: string | null;
@@ -55,7 +55,6 @@ export function parseReport(value: unknown): FeedbackReport {
     return r[key];
   };
   const summary = text("summary").trim();
-  if (!summary) throw new Error("The feedback says nothing about what happened");
   const marked = text("marked");
   if (!marked.startsWith(PNG)) throw new Error("The marked screenshot is not a PNG");
   const original = r.original === null ? null : text("original");
@@ -66,10 +65,14 @@ export function parseReport(value: unknown): FeedbackReport {
     if (typeof m !== "string" || !m.startsWith(PNG)) throw new Error("One of the other screenshots is not a PNG");
     return m;
   });
+  const marks = r.marks.map(parseMark);
+  if (!summary && !marks.some((m) => m.note.trim())) {
+    throw new Error("The feedback says nothing: no word on what happened and no note on a mark");
+  }
   return {
     summary,
     view: r.view === null ? null : text("view"),
-    marks: r.marks.map(parseMark),
+    marks,
     marked,
     original,
     more,
@@ -134,8 +137,7 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
     [
       `# Feedback, ${at.toISOString()}`,
       "",
-      report.summary,
-      "",
+      ...(report.summary ? [report.summary, ""] : []),
       ...(report.view === null ? [] : [`View: ${report.view}`]),
       ...(report.version ? [`Version: ${ctx.version}`] : []),
       "",
@@ -164,6 +166,11 @@ export function feedbackMarkdown(report: FeedbackReport, ctx: FeedbackContext, a
 
 /** The file the `i`th other screenshot is saved as, after the marked one: `screenshot-2.png`, `screenshot-3.png`, … */
 export const moreName = (i: number) => `screenshot-${i + 2}.png`;
+/** The issue's title: the first line of what happened, else of the first mark's note, cleaned before it is cut. */
+export function titleOf(report: FeedbackReport, home: string): string {
+  const text = report.summary || report.marks.find((m) => m.note.trim())?.note.trim() || "";
+  return redact(text.split("\n")[0] ?? "", home).slice(0, 80);
+}
 
 /** The folder's name: the time it was sent, sortable, safe on every file system. */
 export function folderName(at: Date): string {

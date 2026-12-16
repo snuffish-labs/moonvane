@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type FeedbackReport, folderName, parseReport, redact, saveFeedback } from "../src/feedback.js";
+import { type FeedbackReport, folderName, parseReport, redact, saveFeedback, titleOf } from "../src/feedback.js";
 
 const PNG = `data:image/png;base64,${Buffer.from("png bytes").toString("base64")}`;
 const report: FeedbackReport = {
@@ -70,6 +70,10 @@ describe("parseReport", () => {
     expect(parseReport({ ...report, summary: "  The count is off by one\n" })).toEqual(report);
   });
 
+  it("takes a report with nothing on what happened when a mark's note says it", () => {
+    expect(parseReport({ ...report, summary: " " })).toEqual({ ...report, summary: "" });
+  });
+
   it("takes pen strokes and arrows by their points, and refuses a stroke of one point or an arrow with three", () => {
     const pen = {
       kind: "pen",
@@ -87,7 +91,9 @@ describe("parseReport", () => {
   });
 
   it("refuses a report that says nothing, a screenshot that isn't a PNG, or a mark it doesn't know", () => {
-    expect(() => parseReport({ ...report, summary: " " })).toThrow("says nothing");
+    const blank = report.marks.map((m) => ({ ...m, note: " " }));
+    expect(() => parseReport({ ...report, summary: " ", marks: blank })).toThrow("says nothing");
+    expect(() => parseReport({ ...report, summary: " ", marks: [] })).toThrow("says nothing");
     expect(() => parseReport({ ...report, marked: "data:text/html,<b>" })).toThrow("not a PNG");
     expect(() => parseReport({ ...report, more: [PNG, "data:image/jpeg;base64,AA=="] })).toThrow(
       "One of the other screenshots is not a PNG",
@@ -137,6 +143,12 @@ describe("saveFeedback", () => {
     expect(md).not.toContain("context.txt");
   });
 
+  it("leaves out what happened when it is empty, and goes straight to the view", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "feedback-"));
+    const { markdown } = await saveFeedback(dir, { ...report, summary: "" }, ctx, at);
+    expect(markdown).toContain("# Feedback, 2026-12-16T14:26:01.123Z\n\nView: Review · Fix sheet height\n");
+  });
+
   it("saves the other screenshots after the marked one, and lists them in feedback.md", async () => {
     const dir = await mkdtemp(join(tmpdir(), "feedback-"));
     const two = `data:image/png;base64,${Buffer.from("second").toString("base64")}`;
@@ -156,5 +168,23 @@ describe("saveFeedback", () => {
 
   it("names the folder by the time it was sent", () => {
     expect(folderName(at)).toBe("2026-12-16-14-26-01");
+  });
+});
+
+describe("titleOf", () => {
+  it("cleans the line before it cuts it, so a cut doesn't keep part of a token or the home folder", () => {
+    const summary = `${"x".repeat(60)} /Users/me/a ${"a1".repeat(26)}`;
+    expect(titleOf({ ...report, summary }, "/Users/me")).toBe(`${"x".repeat(60)} ~/a [removed]`);
+  });
+
+  it("is the first line of what happened, else of the first mark with a note", () => {
+    expect(titleOf({ ...report, summary: "The count is off by one\nand more" }, "/Users/me")).toBe(
+      "The count is off by one",
+    );
+    const marks = [
+      { ...report.marks[1], note: " " },
+      { ...report.marks[2], note: " Too tight\nhere" },
+    ] as FeedbackReport["marks"];
+    expect(titleOf({ ...report, summary: "", marks }, "/Users/me")).toBe("Too tight");
   });
 });

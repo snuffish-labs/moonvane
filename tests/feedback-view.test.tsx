@@ -71,6 +71,20 @@ describe("the feedback view", () => {
     });
   });
 
+  it("sends with only a mark's note, and not with a mark that has none", async () => {
+    const { shot, send } = open();
+    fireEvent.pointerDown(shot, { button: 0, clientX: 100, clientY: 50 });
+    const note = screen.getByRole("textbox", { name: "Note for Pin 1" });
+    fireEvent.keyDown(note, { key: "Enter" });
+    expect(sendButton()).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Pin 1" }));
+    const reopened = screen.getByRole("textbox", { name: "Note for Pin 1" });
+    fireEvent.change(reopened, { target: { value: "Should say the title" } });
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ summary: "", marks: [{ note: "Should say the title" }] });
+  });
+
   it("pins a note where you click, in the screenshot's own pixels, numbered in the list", () => {
     const { shot } = open();
     fireEvent.pointerDown(shot, { button: 0, clientX: 100, clientY: 50 });
