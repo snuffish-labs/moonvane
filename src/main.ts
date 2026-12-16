@@ -634,10 +634,10 @@ function serveSettings(): void {
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     const claude = claudeChangeOf(key, value);
-    const change = claude ? null : changeOf(key, value);
     return inTurn(async () => {
+      // Against the settings when its turn comes, so two quick changes don't undo each other.
       if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
-      else await saveSettings(change ?? {});
+      else await saveSettings(changeOf(key, value, settings));
       await pushSettings();
     });
   });

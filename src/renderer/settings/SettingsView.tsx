@@ -107,6 +107,7 @@ type Props = {
   settings: SettingsSnapshot;
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
+  onForgetFolder: (cwd: string) => Promise<void>;
   mac: boolean;
 };
 
@@ -118,10 +119,16 @@ function rulesFor(settings: SettingsSnapshot, query: string): Record<RuleList, s
   return query ? { allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) } : rules;
 }
 
+/** Folders the trust card remembered, A to Z, that match a search. */
+const foldersFor = (settings: SettingsSnapshot, query: string) =>
+  Object.keys(settings.trustedFolders)
+    .filter((cwd) => cwd.toLowerCase().includes(query))
+    .sort();
+
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
-export function SettingsView({ settings, onChange, onRemoveRule, mac }: Props) {
+export function SettingsView({ settings, onChange, onRemoveRule, onForgetFolder, mac }: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +153,10 @@ export function SettingsView({ settings, onChange, onRemoveRule, mac }: Props) {
         groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q)) })),
       }))
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
-        .filter((s) => s.groups.length > 0 || (s.rules && anyRule(rulesFor(settings, q))))
+        .filter(
+          (s) =>
+            s.groups.length > 0 || (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)),
+        )
     : SECTIONS.filter((s) => s.id === shown);
 
   const shownError = (work: Promise<void>) => {
@@ -215,6 +225,9 @@ export function SettingsView({ settings, onChange, onRemoveRule, mac }: Props) {
                 searching={q !== ""}
                 onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
               />
+            )}
+            {s.rules && (!q || foldersFor(settings, q).length > 0) && (
+              <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
             )}
           </section>
         ))}
@@ -299,4 +312,32 @@ function Rules({
       </div>
     </div>
   ));
+}
+
+function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (cwd: string) => void }) {
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Trusted folders</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <span className="kd-settings-note">
+            Kept by Klådler. A session in one of these loads its project settings without asking, until they change.
+          </span>
+        </div>
+        {folders.length === 0 && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">No folder is remembered. The trust card can remember one.</span>
+          </div>
+        )}
+        {folders.map((cwd) => (
+          <div key={cwd} className="kd-settings-row">
+            <code className="kd-settings-rule">{cwd}</code>
+            <Button variant="secondary" aria-label={`Forget ${cwd}`} onClick={() => onForget(cwd)}>
+              Forget
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }

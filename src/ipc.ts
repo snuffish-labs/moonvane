@@ -44,6 +44,8 @@ export type SettingsBridge = {
   set(key: SettingKey, value: string | null): Promise<void>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
+  /** Forgets a folder the trust card remembered: its next session asks again. */
+  forgetFolder(cwd: string): Promise<void>;
 };
 
 export type KladlerBridge = {

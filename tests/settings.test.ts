@@ -40,11 +40,14 @@ describe("Klådler's settings", () => {
   });
 
   it("check a change from the Settings window", () => {
-    expect(changeOf("theme", "mocha")).toEqual({ theme: "mocha" });
-    expect(() => changeOf("theme", "dark")).toThrow(/must be one of/);
-    expect(() => changeOf("__proto__", "x")).toThrow('There is no setting "__proto__"');
-    // Only a trust card adds a trusted folder.
-    expect(() => changeOf("trustedFolders", {})).toThrow('There is no setting "trustedFolders"');
+    const now = { theme: "system" as const, trustedFolders: { "/work/a": "ab", "/work/b": "cd" } };
+    expect(changeOf("theme", "mocha", now)).toEqual({ theme: "mocha" });
+    expect(() => changeOf("theme", "dark", now)).toThrow(/must be one of/);
+    expect(() => changeOf("__proto__", "x", now)).toThrow('There is no setting "__proto__"');
+    // Only a trust card adds a trusted folder; the window can only forget one.
+    expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');
+    expect(changeOf("forgetFolder", "/work/a", now)).toEqual({ trustedFolders: { "/work/b": "cd" } });
+    expect(() => changeOf("forgetFolder", "/work/c", now)).toThrow("/work/c is not a remembered folder");
   });
 
   it("pin Electron's colour scheme for Mocha and Latte, and follow the system otherwise", () => {
