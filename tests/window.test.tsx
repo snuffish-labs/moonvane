@@ -58,6 +58,7 @@ function win(
       onArchive={onArchive}
       selected="a"
       meters={null}
+      setup={null}
       banner={null}
       onSelect={onSelect}
       onTheme={vi.fn()}

@@ -3,7 +3,7 @@
 // chat slot (0d4c2c2).
 
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
-import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { sessionShortcuts } from "visual-companion/session-view";
 import "../ui/fonts.js";
@@ -21,9 +21,11 @@ import type { SettingMsg } from "visual-companion/session-view";
 import type { Inbox } from "../ipc.js";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
+import type { SetupCheck } from "../setup-checks.js";
 import { bridge } from "./bridge.js";
 import { HistoryView } from "./history/HistoryView.js";
 import { Home } from "./home/Home.js";
+import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, shortcutGroups } from "./keys.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -124,6 +126,18 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
       .then(setRecent, (err: unknown) => onError(`Couldn't read recent folders: ${errorText(err)}`));
   }, [onError]);
   return recent;
+}
+
+/** Home's setup checks, read each time home shows (a sign-in or a build may have changed meanwhile). */
+function useSetupChecks(home: boolean, onError: (message: string) => void): ReactNode {
+  const [checks, setChecks] = useState<SetupCheck[]>([]);
+  useEffect(() => {
+    if (!home) return;
+    bridge()
+      .setupChecks()
+      .then(setChecks, (err: unknown) => onError(`Couldn't check the setup: ${errorText(err)}`));
+  }, [home, onError]);
+  return home ? <SetupChecks checks={checks} /> : null;
 }
 
 /** The home composer, shown whenever no session is open. */
@@ -280,6 +294,7 @@ function App({ views }: { views: SessionViews }) {
   const [notice, setNotice] = useState<string | null>(null);
   const warnAt = useUsageWarning(setNotice);
   const inbox = useInbox(setNotice);
+  const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>
     bridge()
       .openSettings(find)
@@ -419,6 +434,7 @@ function App({ views }: { views: SessionViews }) {
           />
         )
       }
+      setup={setup}
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}

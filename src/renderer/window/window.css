@@ -283,7 +283,8 @@ body,
     width: auto;
   }
   .kd-sidebar-caps,
-  .kd-sidebar-empty {
+  .kd-sidebar-empty,
+  .kd-setup {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */

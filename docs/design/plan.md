@@ -160,12 +160,12 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   folder; usage at the sidebar's foot; the dashed drop target (PR 184).
 - [ ] **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
   floating vc toolbars, screens in the app theme.
-- [ ] **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
+- ✓ **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
   - ✓ **MM4a. The sheet:** projects with session counts, Claude Code's modes, Cancel and the trust line (PR 186),
     and the model, passed at launch (PR 189).
-  - [ ] **MM4b. Home's composer:** mode and model under the box, "Start here" on each folder, "Resume a CLI
-    session" (⇧⌘O, opens History), and a folder dropped on home starts a session there.
-  - [ ] **MM4c. Setup checks** at the sidebar's foot on home: Claude Code found and signed in, Visual Companion
+  - ✓ **MM4b. Home's composer:** mode and model under the box, "Start here" on each folder, "Resume a CLI
+    session" (⇧⌘O, opens History), and a folder dropped on home becomes its folder (PR 194).
+  - ✓ **MM4c. Setup checks** at the sidebar's foot on home: Claude Code found and signed in, Visual Companion
     ready, how alerts arrive.
 - ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
   requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.

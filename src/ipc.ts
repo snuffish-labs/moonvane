@@ -20,6 +20,7 @@ import type { Waiting } from "./needs-you.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { Settings } from "./settings.js";
+import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
 
@@ -185,6 +186,8 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
+  /** Home's setup checks (board *First run*): Claude Code found and signed in, vc built, how alerts arrive. */
+  setupChecks(): Promise<SetupCheck[]>;
   /**
    * Opens the Settings window, or brings it forward (the palette's Open Settings); with `find`, searching for it (a
    * row's label, plan M2 P2).
