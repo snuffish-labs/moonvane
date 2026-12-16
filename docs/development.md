@@ -61,6 +61,9 @@ that only changes prose (`docs/` apart from the board renders, and Markdown at t
 builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the workflow included, runs them all,
 because Klådler's page, vc and core build and test each other. A push to `main` always runs everything. A newer push
 to a pull request cancels its older run; runs on `main` are never cancelled, so every merge is checked.
+Branch protection also requires a pull request to be up to date with `main` before it merges, so two pull requests
+that pass on their own can't break `main` together. When one falls behind, auto-merge waits: merge `main` in (or
+`gh api -X PUT repos/snuffish/kladler/pulls/<n>/update-branch`) and its CI runs again.
 
 The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
