@@ -62,7 +62,8 @@ export function pullOf(organization: string, p: Json): Pull {
     draft: p.isDraft === true,
     source: branch(p.sourceRefName),
     target: branch(p.targetRefName),
-    head: text(head.commitId, "a source commit"),
+    // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
+    head: typeof head.commitId === "string" ? head.commitId : null,
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map(reviewerOf) : [],
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };

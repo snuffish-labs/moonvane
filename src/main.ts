@@ -974,7 +974,12 @@ const inboxFailed = (error: string): Inbox =>
   inbox.state === "synced" ? { ...inbox, error } : { state: "failed", error };
 
 async function syncedInbox(result: Synced, me: string): Promise<Inbox> {
-  const grouped = groupPulls(result.pulls, me, await readSeen(seenFile()));
+  const grouped = groupPulls(
+    result.pulls,
+    me,
+    await readSeen(seenFile()),
+    result.failures.map((f) => f.organization),
+  );
   await writeSeen(seenFile(), grouped.seen);
   return { state: "synced", at: result.at.toISOString(), pulls: grouped.pulls, failures: result.failures, error: null };
 }

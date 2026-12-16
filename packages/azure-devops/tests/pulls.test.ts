@@ -64,6 +64,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     url: "https://dev.azure.com/shop/Payments/_git/web%20shop/pullrequest/7",
   });
   expect(() => pullOf("shop", { ...pr(7, "x"), title: 3 })).toThrow("Azure DevOps sent a title without text");
+  expect(pullOf("shop", { ...pr(7, "x"), lastMergeSourceCommit: undefined }).head).toBeNull();
 });
 
 it("takes only a sync request from main", () => {
