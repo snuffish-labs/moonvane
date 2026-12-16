@@ -117,3 +117,67 @@
 .kd-review-hunk .kd-diff-line {
   grid-template-columns: 4ch 4ch 2ch max-content;
 }
+
+/* A line takes a comment from the + at its left, shown on hover or focus. */
+.kd-review-row {
+  display: flex;
+  align-items: stretch;
+}
+.kd-review-row .kd-diff-line {
+  flex: 1;
+}
+.kd-review-add {
+  width: 2ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 600 var(--text-sm) var(--font-mono);
+  cursor: pointer;
+  opacity: 0;
+}
+.kd-review-add:focus-visible,
+.kd-review-row:hover .kd-review-add,
+:root[data-pointer="coarse"] .kd-review-add {
+  opacity: 1;
+}
+
+.kd-review-comment {
+  margin: 0;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+.kd-review-box-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.kd-review-input {
+  min-height: calc(var(--diff-row) * 3);
+  padding: var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+}
+
+.kd-review-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.kd-review-drafts {
+  margin-right: auto;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-review-foot .kd-review-error {
+  flex-basis: 100%;
+  padding: 0;
+}

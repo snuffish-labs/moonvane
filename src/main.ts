@@ -80,6 +80,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
+const REVIEW_DONE = "review:done";
 /** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_QUEUE = "needs-you:queue";
@@ -301,7 +302,7 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
-const SCOPES: readonly ReviewScope[] = ["turn", "session", "branch"];
+const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
 
 /** The Review tab's diffs: a session's changes in one scope. */
 function serveReview(appUrl: string): void {
@@ -310,6 +311,11 @@ function serveReview(appUrl: string): void {
     const known = SCOPES.find((s) => s === scope);
     if (typeof sessionId !== "string" || !known) throw new Error("Klådler got a review request it can't read.");
     return reviews.diff(sessionId, known);
+  });
+  ipcMain.handle(REVIEW_DONE, (e, sessionId: unknown) => {
+    if (!fromPage(e, appUrl)) throw new Error(`${REVIEW_DONE} is only for Klådler's page`);
+    if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
+    return reviews.reviewed(sessionId);
   });
 }
 

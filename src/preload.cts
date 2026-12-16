@@ -31,6 +31,7 @@ const bridge: KladlerBridge = {
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
+    reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
   },
 };
 electron.contextBridge.exposeInMainWorld("kladler", bridge);
