@@ -129,8 +129,12 @@ describe("web sandbox", () => {
       key({ key: ":", code: "Period", shift: true });
       key({ key: "f", code: "KeyF" });
       key({ key: "x", code: "KeyX" });
+      // Swerty types : and ? with Option; f with Option is another key and stays in the view.
+      key({ key: ":", code: "Period", shift: true, alt: true });
+      key({ key: "?", code: "Minus", shift: true, alt: true });
+      key({ key: "f", code: "KeyF", alt: true });
       window.removeEventListener("keydown", onPage);
-      expect(page).toEqual(["?", ":", "f"]);
+      expect(page).toEqual(["?", ":", "f", ":", "?"]);
 
       // Send is Mod+Shift+Enter; the frame cannot claim a modifier it has no field for.
       key({ key: "Enter", code: "Enter", shift: true, meta: true, ctrl: true });
