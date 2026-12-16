@@ -53,8 +53,8 @@ describe("the shortcuts sheet", () => {
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
     fireEvent.change(find, { target: { value: "live" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
-    fireEvent.change(find, { target: { value: "⌘N" } });
-    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Start a session"]);
+    fireEvent.change(find, { target: { value: "⇧⌘N" } });
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home: what should Claude work on?"]);
     fireEvent.change(find, { target: { value: "zebra" } });
     expect(screen.queryAllByRole("term")).toEqual([]);
     expect(dialog.textContent).toContain("No shortcut matches “zebra”.");
