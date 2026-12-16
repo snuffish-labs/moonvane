@@ -491,6 +491,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        messages={[]}
         setup={null}
         meters={
           <UsageMeters
@@ -611,6 +612,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           pickFolder={async () => null}
           onStart={async () => undefined}
+          onRunPlan={async () => undefined}
           onResume={() => undefined}
           pathOf={() => ""}
         />
@@ -650,6 +652,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onRename={() => undefined}
           onArchive={() => undefined}
           onHandOff={() => undefined}
+          onRunPlan={() => undefined}
         />
         <GalleryRename />
       </div>

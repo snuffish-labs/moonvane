@@ -3,6 +3,7 @@ import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
+import type { PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 
 /**
@@ -23,6 +24,8 @@ export type BridgeData = {
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
   answer?: string;
+  /** The plan each session runs a phase of, by session id. */
+  plans?: Record<string, PlanView>;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -95,7 +98,13 @@ export function installBridge(data: BridgeData): void {
       read: refused,
       ask: async () => data.answer ?? refused(),
     },
-    plan: { run: refused, watch: () => () => {} },
+    plan: {
+      run: refused,
+      watch: (id, fn) => {
+        fn(data.plans?.[id] ?? null);
+        return () => {};
+      },
+    },
     spendByDay: async () => [],
     onUsageWarning: (fn) => {
       fn(80);

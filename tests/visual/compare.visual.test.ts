@@ -77,6 +77,19 @@ const phaseSessions: SessionInfo[] = [
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
+/** The board's plan: five phases, the first two done, phase 2 this session's. */
+const phasePlan = {
+  file: "docs/plan.md",
+  title: "Checkout rewrite",
+  phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
+    number: i + 1,
+    name,
+    done: i < 2,
+  })),
+  current: 2,
+  error: null,
+};
+
 /** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
 const phaseHello = {
   type: "hello",
@@ -472,6 +485,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
     },
   },
   {
@@ -485,6 +499,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [phaseHello] },
+      plans: { "1": phasePlan },
       handoff,
     },
   },

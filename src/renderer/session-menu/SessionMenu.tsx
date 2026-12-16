@@ -134,10 +134,13 @@ export function SessionMenu(props: {
   onArchive: () => void;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
   onHandOff: () => void;
+  /** Run as phases: a new session in this one's folder on its plan's first phase not done. */
+  onRunPlan: () => void;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const [open, setOpen] = useState(false);
-  // Hand off, Rename and Archive open a sheet or take the session away from under the menu, so it closes first.
+  // Hand off, Run as phases, Rename and Archive open a sheet or another session, or take this one away from under the
+  // menu, so it closes first.
   const closing = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -198,6 +201,9 @@ export function SessionMenu(props: {
         <div className="kd-session-menu-actions">
           <Button variant="quiet" kbd={modKey(mac, "H", true)} onClick={closing(props.onHandOff)}>
             Hand off…
+          </Button>
+          <Button variant="quiet" onClick={closing(props.onRunPlan)}>
+            Run as phases…
           </Button>
           <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
             Rename
