@@ -3,13 +3,30 @@
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
+import type { RuleList } from "../../claude-settings.js";
 import type { SettingKey, SettingsSnapshot } from "../../ipc.js";
+import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 
 /** `null` is "not set": Claude Code's own default. */
 type Row = { key: SettingKey; label: string; note: string; options: { value: string | null; label: string }[] };
-/** `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. */
-type Section = { id: string; title: string; claude?: boolean; groups: { title: string; rows: Row[] }[] };
+/**
+ * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: the section lists
+ * Claude Code's permission rules after its rows.
+ */
+type Section = {
+  id: string;
+  title: string;
+  claude?: boolean;
+  rules?: boolean;
+  groups: { title: string; rows: Row[] }[];
+};
+
+const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
+  { list: "allow", title: "Allowed without asking", empty: "No tool runs without asking." },
+  { list: "ask", title: "Always ask", empty: "No rule asks every time." },
+  { list: "deny", title: "Never allowed", empty: "No tool is refused by a rule." },
+];
 
 const CLAUDE_FILE = "~/.claude/settings.json";
 
@@ -70,6 +87,7 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
 ];
 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
@@ -88,10 +106,22 @@ const matches = (row: Row, query: string) =>
 type Props = {
   settings: SettingsSnapshot;
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
+  onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   mac: boolean;
 };
 
-export function SettingsView({ settings, onChange, mac }: Props) {
+/** The rules shown for a search: all of them without one. */
+function rulesFor(settings: SettingsSnapshot, query: string): Record<RuleList, string[]> | { error: string } {
+  if ("error" in settings.claude) return settings.claude;
+  const { rules } = settings.claude;
+  const keep = (list: string[]) => list.filter((r) => r.toLowerCase().includes(query));
+  return query ? { allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) } : rules;
+}
+
+const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
+  !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
+
+export function SettingsView({ settings, onChange, onRemoveRule, mac }: Props) {
   const [shown, setShown] = useState(SECTIONS[0]?.id);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -116,15 +146,14 @@ export function SettingsView({ settings, onChange, mac }: Props) {
         groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q)) })),
       }))
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
-        .filter((s) => s.groups.length > 0)
+        .filter((s) => s.groups.length > 0 || (s.rules && anyRule(rulesFor(settings, q))))
     : SECTIONS.filter((s) => s.id === shown);
 
-  const change = (key: SettingKey, value: string) => {
+  const shownError = (work: Promise<void>) => {
     setError(null);
-    onChange(key, value === NOT_SET ? null : value).catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : String(err)),
-    );
+    work.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   };
+  const change = (key: SettingKey, value: string) => shownError(onChange(key, value === NOT_SET ? null : value));
 
   return (
     <div className="kd-settings">
@@ -180,6 +209,13 @@ export function SettingsView({ settings, onChange, mac }: Props) {
                 </div>
               </div>
             ))}
+            {s.rules && (
+              <Rules
+                rules={rulesFor(settings, q)}
+                searching={q !== ""}
+                onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
+              />
+            )}
           </section>
         ))}
       </main>
@@ -229,4 +265,38 @@ function SettingRow({
       )}
     </div>
   );
+}
+
+function Rules({
+  rules,
+  searching,
+  onRemove,
+}: {
+  rules: Record<RuleList, string[]> | { error: string };
+  searching: boolean;
+  onRemove: (list: RuleList, rule: string) => void;
+}) {
+  if ("error" in rules) {
+    return <p className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {rules.error}</p>;
+  }
+  return RULE_GROUPS.filter((g) => !searching || rules[g.list].length > 0).map((g) => (
+    <div key={g.list} className="kd-settings-group">
+      <h2 className="kd-settings-caps">{g.title}</h2>
+      <div className="kd-settings-rows">
+        {rules[g.list].length === 0 && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">{g.empty}</span>
+          </div>
+        )}
+        {rules[g.list].map((rule) => (
+          <div key={rule} className="kd-settings-row">
+            <code className="kd-settings-rule">{rule}</code>
+            <Button variant="secondary" aria-label={`Remove ${rule}`} onClick={() => onRemove(g.list, rule)}>
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  ));
 }

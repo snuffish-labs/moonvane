@@ -9,14 +9,23 @@ import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 /** The model aliases Claude Code resolves to the newest of each family. */
 export const MODELS = ["opus", "sonnet", "haiku"] as const;
 
+/** Claude Code's permission rule lists: run without asking, always ask, never run. */
+export const RULE_LISTS = ["allow", "ask", "deny"] as const;
+export type RuleList = (typeof RULE_LISTS)[number];
+
 export type ClaudeDefaults = {
   /** `model`: an alias, a full model id set elsewhere, or null for Claude Code's own default. */
   model: string | null;
   /** `permissions.defaultMode`: as the file has it, which may be a mode Klådler doesn't offer; null when unset. */
   defaultMode: string | null;
+  /** `permissions.allow`, `.ask` and `.deny`: rules like `Bash(npm test)`, in the file's order. */
+  rules: Record<RuleList, string[]>;
 };
 
-export type ClaudeChange = { model: (typeof MODELS)[number] | null } | { defaultMode: PermissionMode | null };
+export type ClaudeChange =
+  | { model: (typeof MODELS)[number] | null }
+  | { defaultMode: PermissionMode | null }
+  | { removeRule: { list: RuleList; rule: string } };
 
 /** Claude Code's defaults; none set when the file isn't there. Throws on a file Claude Code couldn't read either. */
 export async function readClaudeDefaults(file: string): Promise<ClaudeDefaults> {
@@ -26,11 +35,20 @@ export async function readClaudeDefaults(file: string): Promise<ClaudeDefaults> 
   if (typeof permissions !== "object" || permissions === null || Array.isArray(permissions)) {
     throw new Error(`${file}: "permissions" is not an object`);
   }
-  const { defaultMode = null } = permissions as Record<string, unknown>;
+  const p = permissions as Record<string, unknown>;
+  const { defaultMode = null } = p;
   if (defaultMode !== null && typeof defaultMode !== "string") {
     throw new Error(`${file}: "permissions.defaultMode" is not a string`);
   }
-  return { model, defaultMode };
+  const rules = { allow: [], ask: [], deny: [] } as Record<RuleList, string[]>;
+  for (const list of RULE_LISTS) {
+    const value = p[list] ?? [];
+    if (!Array.isArray(value) || value.some((r) => typeof r !== "string")) {
+      throw new Error(`${file}: "permissions.${list}" is not a list of rules`);
+    }
+    rules[list] = value as string[];
+  }
+  return { model, defaultMode, rules };
 }
 
 /**
@@ -53,7 +71,14 @@ export async function writeClaudeDefault(link: string, change: ClaudeChange): Pr
       throw new Error(`${file}: "permissions" is not an object`);
     }
     const permissions: Record<string, unknown> = { ...before };
-    if (change.defaultMode === null) delete permissions.defaultMode;
+    if ("removeRule" in change) {
+      const { list, rule } = change.removeRule;
+      const rules = permissions[list];
+      if (!Array.isArray(rules) || !rules.includes(rule)) {
+        throw new Error(`"${rule}" is not in ${file}'s permissions.${list} any more`);
+      }
+      permissions[list] = rules.filter((r) => r !== rule);
+    } else if (change.defaultMode === null) delete permissions.defaultMode;
     else permissions.defaultMode = change.defaultMode;
     data.permissions = permissions;
   }
@@ -82,7 +107,15 @@ export function claudeChangeOf(key: unknown, value: unknown): ClaudeChange | nul
     if (!mode) throw new Error(`The permission mode must be one of ${PERMISSION_MODES.join(", ")}`);
     return { defaultMode: mode };
   }
+  if (key === "removeRule") return { removeRule: ruleOf(value) };
   return null;
+}
+
+function ruleOf(value: unknown): { list: RuleList; rule: string } {
+  const { list, rule } = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const known = RULE_LISTS.find((l) => l === list);
+  if (!known || typeof rule !== "string") throw new Error("A rule to remove needs its list and its text");
+  return { list: known, rule };
 }
 
 async function readObject(file: string): Promise<Record<string, unknown>> {
