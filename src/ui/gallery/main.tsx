@@ -19,6 +19,7 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxPull } from "../../ipc.js";
+import { DEFAULT_KEY_MAP } from "../../key-map.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
@@ -489,7 +490,7 @@ function WindowSample() {
         onReview={() => undefined}
         onTheme={() => undefined}
         onSettings={() => undefined}
-        vim={vimOf(DEFAULT_SETTINGS)}
+        vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         onNext={() => undefined}

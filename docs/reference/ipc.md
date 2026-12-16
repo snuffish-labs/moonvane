@@ -30,8 +30,8 @@ sending to the page, which listens with `on`.
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
-| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's Vim keys, Mode chip, Hint letters and Wrap at the ends, once. |
-| `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after any of them changes. |
+| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key map (`keys.json`), once. |
+| `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
 
@@ -110,7 +110,8 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
-| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain` | Changes one setting; main checks each change. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
+| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
 | `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
 | `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |

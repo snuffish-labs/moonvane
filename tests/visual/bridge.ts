@@ -134,6 +134,7 @@ export function installBridge(data: BridgeData): void {
         hintLetters: "home-row",
         listWrap: false,
         hlPanes: "after-space",
+        keys: { leader: "Space", hints: "f", command: ":" },
       });
       return () => {};
     },
@@ -149,6 +150,8 @@ export function installBridge(data: BridgeData): void {
       readAgain: refused,
       revealLogs: refused,
       copyDiagnostics: refused,
+      openKeyMap: refused,
+      resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
       devOps: { account: refused, signIn: refused, signOut: refused },

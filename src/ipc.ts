@@ -18,13 +18,14 @@ import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { WrittenHandoff } from "./handoffs.js";
+import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, VimSettings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -141,6 +142,9 @@ export type SettingsSnapshot = Settings & {
   file: string;
   /** Whether the system opens Klådler at login; the system keeps it, not settings.json (Settings › General). */
   launchAtLogin: boolean;
+  /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
+  keyMap: KeyMap;
+  keysFile: string;
 };
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
@@ -167,7 +171,8 @@ export type SettingKey =
   | "hintLetters"
   | "leaveField"
   | "leaderPause"
-  | "hlPanes";
+  | "hlPanes"
+  | KeyRow;
 
 /** The settings, for the Settings window (plan M2); main answers only that window. */
 export type SettingsBridge = {
@@ -190,6 +195,10 @@ export type SettingsBridge = {
   neverRead(key: string): Promise<void>;
   /** Takes a repository off the opt out again. */
   readAgain(key: string): Promise<void>;
+  /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
+  openKeyMap(): Promise<void>;
+  /** Puts the leader, hint and command line keys back to Space, f and :. */
+  resetKeyMap(): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
   /** Opens the system's About panel for Klådler: its name, version and icon. */
@@ -313,7 +322,7 @@ export type KladlerBridge = {
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
-  onVimKeys(fn: (vim: VimSettings) => void, onError: (err: Error) => void): () => void;
+  onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;
