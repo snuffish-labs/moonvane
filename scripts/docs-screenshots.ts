@@ -4,12 +4,16 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-/** The guide's pictures, from the board whose example data shows the view, in Mocha. */
+/** The guide's pictures, from the board whose example data shows the view: Mocha for dark mode, Latte for light. */
 const SHOTS = {
   "home.png": "First-mocha.png",
+  "home-latte.png": "First-latte.png",
   "needs-you.png": "C-queue-mocha.png",
+  "needs-you-latte.png": "C-queue-latte.png",
   "new-session.png": "C-new-mocha.png",
+  "new-session-latte.png": "C-new-latte.png",
   "review.png": "V-Review-mocha.png",
+  "review-latte.png": "V-Review-latte.png",
 } as const;
 
 /** Copies each picture from `from` (compare's build shots) to `to`, and fails on any `npm run compare` didn't take. */
