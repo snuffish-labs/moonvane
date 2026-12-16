@@ -136,7 +136,9 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
     const key = e.key.toLowerCase();
     const action = ACTIONS[key];
     const c = offered[Math.max(indexOf(e.target as Element), 0)];
-    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    // Letters typed in a box (your own comment, Post's sheet) are text, not keys.
+    const typing = (e.target as Element).closest("input, textarea, [contenteditable]") !== null;
+    const plain = !(typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
     if (plain && c && key === "n") next(e.target as Element);
     else if (plain && c && action) action(c);
     else return inner(e);

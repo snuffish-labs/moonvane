@@ -582,6 +582,12 @@ describe("the pull request inbox", () => {
     expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(2);
 
     const review = screen.getByRole("region", { name: "Review !31" });
+    // A letter typed in a box is text, not a key.
+    const box = document.createElement("textarea");
+    review.append(box);
+    fireEvent.keyDown(box, { key: "a" });
+    expect(screen.queryByText(/draft comment ·/)).toBeNull();
+    box.remove();
     fireEvent.keyDown(review, { key: "a" });
     expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
     expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
