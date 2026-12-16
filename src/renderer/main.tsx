@@ -17,6 +17,7 @@ import "./review/review.css";
 import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
+import type { SettingMsg } from "visual-companion/session-view";
 import type { Waiting } from "../needs-you.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
@@ -27,7 +28,7 @@ import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/
 import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { ReviewView } from "./review/ReviewView.js";
-import { SessionMenu } from "./session-menu/SessionMenu.js";
+import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { ShortcutsSheet } from "./shortcuts/ShortcutsSheet.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -229,6 +230,26 @@ function App({ views }: { views: SessionViews }) {
   // vc's hotkeys act on the whole page (⇧⌘↵ is also Request changes), so its view unmounts behind the Review tab.
   useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
   const shown = sessions.find((s) => s.info.id === selected);
+  // The session menu's changes; one the session can't take goes to the footer, and vc's own refusals to its toast.
+  const configure = (id: string, msg: SettingMsg) => {
+    try {
+      views.configure(id, msg);
+    } catch (err) {
+      setNotice(`Couldn't change the session: ${errorText(err)}`);
+    }
+  };
+  // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
+  const reset = async (id: string, cwd: string) => {
+    try {
+      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd));
+      await views.configureInTurn(id, msgs);
+      setNotice(
+        kept ? `Reset, but your default mode, ${kept}, isn't one Klådler sets; the mode stays as it was.` : null,
+      );
+    } catch (err) {
+      setNotice(`Couldn't reset the session: ${errorText(err)}`);
+    }
+  };
   return (
     <Window
       mac={mac}
@@ -252,11 +273,16 @@ function App({ views }: { views: SessionViews }) {
             settings={shown.settings}
             current={shown.usage.model}
             live={shown.info.state === "running" && shown.connected}
-            change={(msg) => {
+            change={(msg) => configure(shown.info.id, msg)}
+            onReset={() => {
+              const { id, cwd } = shown.info;
+              void reset(id, cwd);
+            }}
+            onCompact={() => {
               try {
-                views.configure(shown.info.id, msg);
+                views.send(shown.info.id, "/compact");
               } catch (err) {
-                setNotice(`Couldn't change the session: ${errorText(err)}`);
+                setNotice(`Couldn't compact the session: ${errorText(err)}`);
               }
             }}
           />

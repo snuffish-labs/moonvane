@@ -1,8 +1,8 @@
-import { lstatSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeChangeOf, readClaudeDefaults, writeClaudeDefault } from "../src/claude-settings.js";
+import { claudeChangeOf, readClaudeDefaults, readDefaultMode, writeClaudeDefault } from "../src/claude-settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "claude-settings-")), ".claude", "settings.json");
 const home = () => mkdtempSync(join(tmpdir(), "claude-settings-"));
@@ -85,5 +85,24 @@ describe("Claude Code's defaults", () => {
     });
     expect(() => claudeChangeOf("removeRule", { list: "defaultMode", rule: "x" })).toThrow(/needs its list/);
     expect(claudeChangeOf("theme", "latte")).toBeNull();
+  });
+});
+
+describe("the mode a session starts in", () => {
+  it("takes the project's local settings, then its shared ones, then the user's", async () => {
+    const dir = home();
+    const user = join(dir, "user.json");
+    const project = join(dir, "project");
+    mkdirSync(join(project, ".claude"), { recursive: true });
+    expect(await readDefaultMode(user, project)).toBeNull();
+    writeFileSync(user, JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }));
+    expect(await readDefaultMode(user, project)).toBe("acceptEdits");
+    writeFileSync(join(project, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+    expect(await readDefaultMode(user, project)).toBe("plan");
+    writeFileSync(
+      join(project, ".claude", "settings.local.json"),
+      JSON.stringify({ permissions: { defaultMode: "auto" } }),
+    );
+    expect(await readDefaultMode(user, project)).toBe("auto");
   });
 });

@@ -433,6 +433,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           current="claude-opus-5-5"
           live
           change={() => undefined}
+          onReset={() => undefined}
+          onCompact={() => undefined}
         />
       </div>
       <h2 className="gallery-caps">MENU-BAR PANEL</h2>

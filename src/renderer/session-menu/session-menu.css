@@ -67,3 +67,8 @@
   border-left: 0;
   border-top: var(--rule) solid var(--line-control);
 }
+.kd-session-menu-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
