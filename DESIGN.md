@@ -302,6 +302,7 @@ A card for an `AskUserQuestion` or an approval.
 - File row: viewed checkbox (filled `--done` when viewed), `A`/`M`/`D` in mono, name, `+n` `−n`. "changed" tag in the waiting pill style.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
 - Teammate's thread on a pull request (board V-PR): a card on `--surface-raised` with a 1px `--line` edge and `--radius-2`; the author's avatar, the name in bold, then "in DevOps · 40m" in mono `--text-xs` `--fg-3`, the state as a pill at the end of that line; Reply under the text.
+- Chapter row (board PRV-Chapters): its number in a ring (the done ring once every file is viewed), the title in bold, the story under it in `--fg-2`, files and minutes ("skim") in mono at the end; the open one on `--surface-high`.
 - **Draft comment** (anything Claude wrote for you to send): 1px dashed `--accent` edge, header the Spark and "Suggested comment · draft, only you see it" in bold UI `--text-sm`, buttons from the left: Add to my review (primary, A), Edit (E), Discard (quiet, X).
 
 ### Chat text

@@ -9,6 +9,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
+import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { PostSheet } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
@@ -272,6 +273,9 @@ export function PullReview({
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
   const files = loaded.state === "ready" ? inReadOrder(loaded.value, pull.firstRead) : [];
+  const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
+  const lensOf = useChapters(chapters, files, () => refocus());
+  const { lens, listed } = lensOf;
   const shown = shownSpots(files, (f) => isViewed(viewed, f));
   const underOf = (t: PullThread) => {
     const at = threadSpot(t);
@@ -342,6 +346,7 @@ export function PullReview({
       setPosting(true);
       return;
     }
+    if (lensOf.onKey(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -355,7 +360,7 @@ export function PullReview({
     if (file) toggle(file);
   };
 
-  const seen = files.filter((f) => isViewed(viewed, f)).length;
+  const seen = listed.filter((f) => isViewed(viewed, f)).length;
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
@@ -405,6 +410,7 @@ export function PullReview({
           </span>
           {pull.author.name}
         </span>
+        <LensSwitch chapters={chapters !== null} lens={lens} onLens={lensOf.setLens} />
         <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
           {postLabel(sendable.length)}
         </Button>
@@ -429,13 +435,32 @@ export function PullReview({
       {loaded.state === "ready" && files.length === 0 && (
         <p className="kd-review-note">This pull request changes no files.</p>
       )}
-      {files.length > 0 && (
+      {lens === "chapters" && files.length > 0 && (
+        <Chapters
+          chapters={chapters}
+          files={files}
+          why={whyOf(pull)}
+          isViewed={(path) => files.some((f) => f.path === path && isViewed(viewed, f))}
+          onToggle={(path) => files.filter((f) => f.path === path).forEach(toggle)}
+          at={lensOf.at}
+          onAt={lensOf.setAt}
+          onRead={lensOf.read}
+        />
+      )}
+      {lens === "files" && files.length > 0 && (
         <div className="kd-review-body">
-          <Walkthrough pull={pull} files={files} seen={seen} split={split} onSplit={setSplit} />
+          <Walkthrough
+            pull={pull}
+            files={listed}
+            seen={seen}
+            split={split}
+            onSplit={setSplit}
+            chapter={lensOf.chapter}
+          />
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
           <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
             {aboveFiles}
-            {files.map((f) => (
+            {listed.map((f) => (
               <FileDiffView
                 key={f.path}
                 file={f}
@@ -476,21 +501,33 @@ export function PullReview({
         post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
         setDrafts={setDrafts}
         refocus={refocus}
+        keys={keysFor(chapters !== null, lens)}
       />
     </section>
   );
 }
 
-/** The keys the review answers to, as its foot lists them. */
-const KEYS = [
-  ["V", "viewed"],
-  ["N", "next suggestion"],
-  ["A", "add"],
-  ["E", "edit"],
-  ["X", "discard"],
-  ["⌘↵", "post"],
-  ["Esc", "pull requests"],
-] as const;
+/** The keys the review answers to, as its foot lists them; with chapters, theirs too. */
+function keysFor(chapters: boolean, lens: "files" | "chapters"): [string, string][] {
+  const lensKeys: [string, string][] =
+    lens === "chapters"
+      ? [
+          ["[ ]", "chapter"],
+          ["↵", "read chapter"],
+          ["⇧C", "files"],
+        ]
+      : [["⇧C", "chapters"]];
+  return [
+    ["V", "viewed"],
+    ["N", "next suggestion"],
+    ["A", "add"],
+    ["E", "edit"],
+    ["X", "discard"],
+    ...(chapters ? lensKeys : []),
+    ["⌘↵", "post"],
+    ["Esc", "pull requests"],
+  ];
+}
 
 /** "AL" for Anna Lind: the first letters of the first two words. */
 const initials = (name: string) =>
@@ -507,6 +544,10 @@ function postLabel(n: number): string {
   return n === 1 ? "Post 1 comment" : `Post ${n} comments`;
 }
 
+/** Why Claude put each file where it is in its reading order, by path. */
+const whyOf = (pull: InboxPull) =>
+  new Map(pull.firstRead?.state === "read" ? pull.firstRead.read.order.map((o) => [o.path, o.why]) : []);
+
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -519,8 +560,10 @@ function Walkthrough(props: {
   seen: number;
   split: boolean;
   onSplit: (split: boolean) => void;
+  /** The chapter Read this chapter narrowed the files to, and the way back to all of them. */
+  chapter: { n: number; title: string; onAll: () => void } | null;
 }) {
-  const { pull, files, seen, split, onSplit } = props;
+  const { pull, files, seen, split, onSplit, chapter } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
   const goTo = (path: string) => {
@@ -536,6 +579,14 @@ function Walkthrough(props: {
         {read && <Spark size={12} />}
         {read ? "Suggested order" : "Files"}
       </h3>
+      {chapter && (
+        <p className="kd-pull-walk-chapter">
+          Chapter {chapter.n}: {chapter.title}
+          <Button variant="quiet" onClick={chapter.onAll}>
+            All files
+          </Button>
+        </p>
+      )}
       <ol className="kd-pull-walk-list">
         {files.map((f, i) => (
           <li key={f.path}>
@@ -612,6 +663,7 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
 function PostFoot({
+  keys,
   pull,
   drafts,
   sendable,
@@ -630,12 +682,13 @@ function PostFoot({
   post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
+  keys: [string, string][];
 }) {
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
       <footer className="kd-review-foot kd-pull-keys">
-        {KEYS.map(([keys, what]) => (
+        {keys.map(([keys, what]) => (
           <span key={what}>
             {keys} {what}
           </span>

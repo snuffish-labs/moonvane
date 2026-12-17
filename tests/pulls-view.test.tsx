@@ -457,6 +457,69 @@ describe("the pull request inbox", () => {
     expect(within(walk).getByText("1 of 3 files viewed")).toBeTruthy();
   });
 
+  it("reads a pull request chapter by chapter: ⇧C, [ ] between chapters, ↵ narrows the files to one", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [
+          { path: "client.ts", why: "The new client." },
+          { path: "pay.ts", why: "Moves to it." },
+        ],
+        comments: [],
+        signals: null,
+        chapters: [
+          { title: "The new client", story: "Adds it.", note: "", paths: ["client.ts"], minutes: 5 },
+          {
+            title: "Payments move",
+            story: "Uses it.",
+            note: "Check the ack.",
+            paths: ["pay.ts", "lock.json"],
+            minutes: 0,
+          },
+        ],
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1" });
+    await screen.findByRole("article", { name: "client.ts" });
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    const list = screen.getByRole("navigation", { name: "Chapters" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
+    expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
+    fireEvent.keyDown(review, { key: "]" });
+    const open = screen.getByRole("region", { name: "Payments move" });
+    expect(open.textContent).toContain("Check the ack.");
+    expect(open.textContent).toContain("Files in this chapter · 0 of 2 viewed");
+    expect(within(open).getByText("Moves to it.")).toBeTruthy();
+    // Viewing every file of a chapter ticks it in the list.
+    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed pay.ts" }));
+    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed lock.json" }));
+    expect(within(list).getAllByRole("button")[1]?.querySelector(".kd-ring")?.getAttribute("data-state")).toBe("done");
+    fireEvent.keyDown(review, { key: "Enter" });
+    const walk = screen.getByRole("navigation", { name: "Changed files" });
+    expect(walk.textContent).toContain("Chapter 2: Payments move");
+    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["pay.ts", "lock.json"]);
+    fireEvent.click(within(walk).getByRole("button", { name: "All files" }));
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
