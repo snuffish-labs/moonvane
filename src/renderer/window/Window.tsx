@@ -69,6 +69,8 @@ interface WindowProps {
   onFeedback: () => void;
   /** ⌘R: rename the selected session. */
   onRename: () => void;
+  /** ⌘D: mark the selected session done, or not done. */
+  onMarkDone: () => void;
   /** ⌘⌫: archive the selected session. */
   onArchive: () => void;
   /** ⇧⌘H: the handoff sheet for the selected session. */
@@ -103,16 +105,18 @@ type KeyProps = Pick<
   | "review"
   | "onReview"
   | "onRename"
+  | "onMarkDone"
   | "onArchive"
   | "onHandOff"
 >;
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘⌫ Archive, ⇧⌘H Hand off. */
+/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
   if (review === null) return undefined;
   if (key === "⇧r") return () => p.onReview(!review);
   if (key === "r") return p.onRename;
+  if (key === "d") return p.onMarkDone;
   if (key === "backspace") return p.onArchive;
   if (key === "⇧h") return p.onHandOff;
   return undefined;
@@ -350,6 +354,7 @@ export function Window(props: WindowProps) {
     review,
     onReview,
     onRename,
+    onMarkDone,
     onArchive,
     onHandOff,
     onTheme,
@@ -376,6 +381,7 @@ export function Window(props: WindowProps) {
     review,
     onReview,
     onRename,
+    onMarkDone,
     onArchive,
     onHandOff,
     onTheme,
@@ -414,6 +420,7 @@ export function Window(props: WindowProps) {
         review,
         onReview,
         onRename,
+        onMarkDone,
         onArchive,
         onHandOff,
       });
@@ -434,6 +441,7 @@ export function Window(props: WindowProps) {
     review,
     onReview,
     onRename,
+    onMarkDone,
     onArchive,
     onHandOff,
     vim,

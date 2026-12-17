@@ -292,6 +292,8 @@ export type KladlerBridge = {
   rename(id: string, title: string): Promise<void>;
   /** Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. */
   archive(id: string): Promise<void>;
+  /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
+  markDone(id: string, done: boolean): Promise<void>;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */

@@ -70,6 +70,12 @@
 }
 .kd-session-menu-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* A label squeezed onto two lines reads as two buttons; a row too full wraps instead. */
+.kd-session-menu-actions > * {
+  flex-shrink: 0;
 }

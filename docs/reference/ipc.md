@@ -21,6 +21,7 @@ sending to the page, which listens with `on`.
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
 | `session:archive` | ask | `archive(id)` | Ends a session and takes it off the list (⌘⌫). |
+| `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |

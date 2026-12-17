@@ -33,8 +33,9 @@ import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
+import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
-import { PullsView, pullsCount } from "../../renderer/pulls/PullsView.js";
+import { PullsView } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
@@ -497,6 +498,7 @@ function WindowSample() {
         onShortcuts={() => undefined}
         onPalette={() => undefined}
         onRename={() => undefined}
+        onMarkDone={() => undefined}
         onArchive={() => undefined}
         onHandOff={() => undefined}
         selected={selected}
@@ -661,6 +663,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onReset={() => undefined}
           onCompact={() => undefined}
           onRename={() => undefined}
+          done={false}
+          onMarkDone={() => undefined}
           onArchive={() => undefined}
           onHandOff={() => undefined}
           onRunPlan={() => undefined}
