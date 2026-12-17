@@ -1081,11 +1081,7 @@ function servePlans(all: Sessions): void {
     return plans.view(id);
   });
   handle(PHASE_GET, (id) => phasesDone.get(id));
-  // Before the archive, while the session still counts as running its phase.
-  handle(PLAN_STOP, async (id) => {
-    await plans.stop(idOf(id));
-    await all.archive(idOf(id));
-  });
+  handle(PLAN_STOP, (id) => plans.stop(idOf(id), () => all.archive(idOf(id))));
 }
 
 /** A session id the page sent, checked where it enters. */

@@ -269,11 +269,13 @@ export class PlanRuns {
   }
 
   /**
-   * Stop on a phase started on its own (HO4b): session `id` no longer runs its phase, so the run goes back to how it
-   * was before it started, with the record it took over put back. Nothing for a session that runs no plan.
+   * Stop on a phase started on its own (HO4b): once `end` has ended session `id`, it no longer runs its phase, so the
+   * run goes back to how it was before it started, with the record it took over put back. A failed `end` leaves the
+   * run as it was. Nothing more for a session that runs no plan.
    */
-  async stop(id: string): Promise<void> {
+  async stop(id: string, end: () => Promise<void>): Promise<void> {
     const running = this.#running.get(id);
+    await end();
     if (!running) return;
     this.#running.delete(id);
     const { run, phase, claude, replaced } = running;
@@ -289,10 +291,12 @@ export class PlanRuns {
   /** Notes the Claude Code session that runs a phase; true when it is new. */
   #learn(running: Running, claude: string): boolean {
     const { run, phase } = running;
+    const record = run.phases.find((p) => p.phase === phase);
+    if (record?.session === claude) return false;
+    // A session started from a mid-phase handoff has taken this phase over: its writer, still open, leaves it be.
+    if (record && running.claude !== undefined && record.session !== running.claude) return false;
+    if (record && running.claude === undefined) running.replaced = record;
     running.claude = claude;
-    if (run.phases.some((p) => p.phase === phase && p.session === claude)) return false;
-    const replaced = run.phases.find((p) => p.phase === phase);
-    if (replaced) running.replaced = replaced;
     run.phases = [...run.phases.filter((p) => p.phase !== phase), { phase, session: claude }];
     return true;
   }

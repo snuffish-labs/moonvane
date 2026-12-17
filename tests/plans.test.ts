@@ -164,7 +164,13 @@ describe("plan runs", () => {
       { id: "2", claude: OTHER },
     ]);
     expect(await sessionsOf(runs)).toEqual([[2, OTHER]]);
-    await runs.stop("2");
+    // The writer is still open: later syncs, whatever their order, leave the phase with the session that took it over.
+    await runs.sync([
+      { id: "2", claude: OTHER },
+      { id: "1", claude: CLAUDE },
+    ]);
+    expect(await sessionsOf(runs)).toEqual([[2, OTHER]]);
+    await runs.stop("2", async () => {});
     expect(await sessionsOf(runs)).toEqual([[2, CLAUDE]]);
     expect(runs.isHandoff(handoff)).toBe(true);
     // Once phase 2 ended, the next session runs phase 3; Stop forgets it, and the plan's record ends at phase 2 again.
@@ -178,7 +184,14 @@ describe("plan runs", () => {
       [2, CLAUDE],
       [3, THIRD],
     ]);
-    await runs.stop("3");
+    // A session that couldn't be ended keeps its phase.
+    await expect(
+      runs.stop("3", async () => {
+        throw new Error("It didn't stop");
+      }),
+    ).rejects.toThrow("It didn't stop");
+    expect(runs.view("3")).toMatchObject({ current: 3 });
+    await runs.stop("3", async () => {});
     expect(runs.view("3")).toBeNull();
     await runs.sync([{ id: "1", claude: CLAUDE }]);
 
