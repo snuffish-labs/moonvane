@@ -150,11 +150,22 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "The packaged app still runs after 20 s"; exit 0; fi
           # macOS writes the crash report a few seconds after the crash, as an .ips file named after the app.
           sleep 10
-          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" -exec head -c 20000 {} \; 2>/dev/null || true
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" -print0 2>/dev/null |
+            xargs -0 -n1 python3 -c '
+          import json, sys
+          text = open(sys.argv[1]).read()
+          report = json.loads(text[text.index("\n") + 1:])
+          print("crash message:", json.dumps(report.get("asi")), json.dumps(report.get("exception")))
+          images = report["usedImages"]
+          thread = report["threads"][report["faultingThread"]]
+          for f in thread["frames"][:30]:
+              image = images[f["imageIndex"]]
+              print(image.get("name"), f.get("symbol", ""), f.get("symbolLocation", ""), hex(f["imageOffset"]))
+          ' || true
           echo "The packaged app quit within 20 s"
           exit 1
-      # Issue 566, diagnosis only: which fuse, turned off on a copy of the app, lets it start. Removed with the fix.
-      - name: Packaged app starts without each fuse
+      # Issue 566, diagnosis only: whether a copy without the fuses, or with an ASCII executable name, starts. Removed with the fix.
+      - name: Packaged app variants start
         if: failure() && runner.os == 'macOS'
         shell: bash
         env:
@@ -162,17 +173,23 @@ jobs:
         run: |
           app=$(pwd)/$(cut -d/ -f1-3 <<< "$EXE")
           node node_modules/@electron/fuses/dist/bin.js read --app "$app"
-          for fuse in EnableCookieEncryption EnableEmbeddedAsarIntegrityValidation OnlyLoadAppFromAsar; do
-            copy=$(mktemp -d); cp -R "$app" "$copy/"
-            app2="$copy/$(basename "$app")"
-            node node_modules/@electron/fuses/dist/bin.js write --app "$app2" "$fuse=off" > /dev/null
+          fuses=node_modules/@electron/fuses/dist/bin.js
+          try() {
+            local name=$1 app2=$2 exe=$3
             codesign --force --deep --sign - "$app2"
             profile=$(mktemp -d); project=$(mktemp -d)
-            "$app2/Contents/MacOS/$(basename "$EXE")" --user-data-dir="$profile" --dir "$project" > "$profile/out" 2>&1 &
+            "$app2/Contents/MacOS/$exe" --user-data-dir="$profile" --dir "$project" > "$profile/out" 2>&1 &
             pid=$!
             sleep 20
-            if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "$fuse off: still runs after 20 s"; else echo "$fuse off: quit"; tail -3 "$profile/out"; fi
-          done
+            if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "$name: still runs after 20 s"; else echo "$name: quit"; fi
+          }
+          copy=$(mktemp -d); cp -R "$app" "$copy/"; app2="$copy/$(basename "$app")"
+          node $fuses write --app "$app2" EnableCookieEncryption=off EnableEmbeddedAsarIntegrityValidation=off OnlyLoadAppFromAsar=off > /dev/null
+          try "the three fuses off" "$app2" "$(basename "$EXE")"
+          copy=$(mktemp -d); cp -R "$app" "$copy/Kladler.app"; app2="$copy/Kladler.app"
+          mv "$app2/Contents/MacOS/$(basename "$EXE")" "$app2/Contents/MacOS/Kladler"
+          plutil -replace CFBundleExecutable -string Kladler "$app2/Contents/Info.plist"
+          try "an ASCII executable name" "$app2" Kladler
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
