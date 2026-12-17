@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,12 +57,19 @@ class RealHost extends EventEmitter implements SessionProcess {
   private child;
   /** The signal that ended it, once it has. */
   signal: Promise<NodeJS.Signals | null>;
+  /** The pid of the process it started, as Claude Code stands in for, once it has said it. */
+  started: Promise<number>;
   constructor(ignoreTerm: boolean) {
     super();
-    const script = `${ignoreTerm ? 'process.on("SIGTERM", () => {});' : ""} process.send({ type: "ready" }); setInterval(() => {}, 1000);`;
+    // It starts a child of its own that never exits, as vc starts Claude Code, and prints its pid.
+    const child = `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); console.log(c.pid);`;
+    const script = `${ignoreTerm ? 'process.on("SIGTERM", () => {});' : ""} ${child} process.send({ type: "ready" }); setInterval(() => {}, 1000);`;
     this.child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
     // Sessions listens as soon as it forks, before the child can have sent anything.
     this.child.on("message", (m) => this.emit("message", m));
+    const out = this.child.stdout;
+    if (!out) throw new Error("spawned with stdout piped, so it has one");
+    this.started = new Promise((resolve) => out.once("data", (d: Buffer) => resolve(Number(d.toString()))));
     this.signal = new Promise((resolve) =>
       this.child.on("exit", (code, sig) => {
         this.emit("exit", code ?? 128);
@@ -86,30 +93,40 @@ class RealHost extends EventEmitter implements SessionProcess {
   }
 }
 
+/** Whether a process still runs: one that has exited but isn't reaped yet (Z, left to whatever adopted it) doesn't. */
+function alive(pid: number): boolean {
+  const stat = spawnSync("ps", ["-o", "stat=", "-p", String(pid)])
+    .stdout.toString()
+    .trim();
+  return stat !== "" && !stat.startsWith("Z");
+}
+
 describe("ending a session's process", () => {
   const withHost = (ignoreTerm: boolean) => {
     const host = new RealHost(ignoreTerm);
-    const killed: [string, number][] = [];
+    const killed: [string, number, number[] | Error][] = [];
     const sessions = new Sessions(() => host, {
       forked: () => {},
       changed: () => {},
       died: () => {},
-      killed: (id, pid) => killed.push([id, pid]),
+      killed: (id, pid, also) => killed.push([id, pid, also]),
     });
     return { host, killed, sessions };
   };
 
   it(
-    "sends SIGKILL to one that ignores SIGTERM for KILL_MS, and says so once, however often it is stopped",
+    "sends SIGKILL to one that ignores SIGTERM for KILL_MS and to the process it started, and says so once, however often it is stopped",
     async () => {
       const { host, killed, sessions } = withHost(true);
       await sessions.start("/work/a", null);
       const pid = host.pid;
+      const child = await host.started;
       const started = Date.now();
       await Promise.all([sessions.stop("1"), sessions.stop("1")]);
       expect(Date.now() - started).toBeGreaterThanOrEqual(KILL_MS - 50);
       expect(await host.signal).toBe("SIGKILL");
-      expect(killed).toEqual([["1", pid]]);
+      expect(killed).toEqual([["1", pid, [child]]]);
+      await expect.poll(() => alive(child)).toBe(false);
       expect(sessions.list()).toMatchObject([{ state: "stopped" }]);
     },
     KILL_MS + 5_000,
@@ -124,6 +141,8 @@ describe("ending a session's process", () => {
       expect(await host.signal).toBe("SIGTERM");
       await new Promise((r) => setTimeout(r, KILL_MS + 200));
       expect(killed).toEqual([]);
+      // vc's shutdown would have ended it; this stand-in host has none.
+      process.kill(await host.started, "SIGKILL");
     },
     KILL_MS + 5_000,
   );

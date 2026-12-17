@@ -224,6 +224,7 @@ const HANDOFF_READ = "handoff:read";
 const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
+const PLAN_STOP = "plan:stop";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_GET = "phase:get";
 const PHASE_DONE = "phase:done";
@@ -458,9 +459,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
-      killed(id, pid) {
-        // SIGKILL skips vc's own shutdown, which closes Claude Code: say so, in case that one outlives it.
-        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid}); its Claude Code may still be running`;
+      killed(id, pid, also) {
+        const started = Array.isArray(also)
+          ? also.length > 0
+            ? `, and the processes it started (${also.join(", ")})`
+            : ""
+          : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
+        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid})${started}`;
         log.warn(`session ${id} ${said}`);
         sessionLogOf(id).warn(said);
       },
@@ -1080,6 +1085,7 @@ function servePlans(all: Sessions): void {
     return plans.view(id);
   });
   handle(PHASE_GET, (id) => phasesDone.get(id));
+  handle(PLAN_STOP, (id) => plans.stop(idOf(id), () => all.archive(idOf(id))));
 }
 
 /** A session id the page sent, checked where it enters. */

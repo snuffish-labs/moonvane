@@ -34,6 +34,9 @@
 .kd-pulls-main > :not(.kd-pulls-group) {
   margin-inline: var(--space-4);
 }
+.kd-pulls-main > .kd-empty {
+  align-self: stretch;
+}
 .kd-pulls-title {
   margin: 0;
   font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
