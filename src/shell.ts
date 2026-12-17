@@ -172,7 +172,8 @@ export function pageFile(webDist: string, url: string): { path: string; type: st
     return null;
   }
   if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
-  const [, name] = /^\/assets\/(\w[\w.-]*)$/.exec(u.pathname) ?? [];
+  // Shiki and its grammars sit in assets/highlight (decision 0024); no other folder is served.
+  const [, name] = /^\/assets\/((?:highlight\/)?\w[\w.-]*)$/.exec(u.pathname) ?? [];
   const page = PAGES[u.pathname] ?? null;
   const path = page ? join(webDist, page) : name ? join(webDist, "assets", name) : null;
   const type = path ? PAGE_TYPES[extname(path)] : undefined;
