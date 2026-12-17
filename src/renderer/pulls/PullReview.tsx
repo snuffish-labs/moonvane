@@ -597,6 +597,8 @@ export function PullReview({
           onRead={lensOf.read}
         />
       )}
+      {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
+      {tab === "files" && lens === "files" && files.length === 0 && loaded.state !== "loading" && askBox}
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
