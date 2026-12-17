@@ -468,6 +468,7 @@ describe("the pull request inbox", () => {
           { path: "src/pay.ts", line: 40, text: "Off screen." },
         ],
         signals: null,
+        chapters: null,
       },
     };
     render(

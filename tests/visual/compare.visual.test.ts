@@ -458,6 +458,7 @@ const reviewedPull: InboxPull = pull({
         { path: "src/payments/PaymentRetryWorker.ts", line: 58, text: "Logs the card BIN at info level. Intended?" },
       ],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+      chapters: null,
     },
   },
 });
