@@ -466,6 +466,7 @@ const inboxSample: Inbox = {
           ],
           comments: [],
           signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+          chapters: null,
         },
       },
     },
@@ -896,6 +897,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   { path: "src/ui/components/Spark.tsx", line: 40, text: "Is the reduced-motion case covered?" },
                 ],
                 signals: null,
+                chapters: null,
               },
             },
           }}

@@ -409,7 +409,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
-Three slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
+Four slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
 1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
@@ -459,6 +459,9 @@ Post.
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
+4. **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish/kladler/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
+   - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish/kladler/issues/456)).
+   - [ ] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish/kladler/issues/457)).
 
 ## M4 · Handoffs between phases
 

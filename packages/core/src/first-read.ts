@@ -22,15 +22,22 @@ export type SuggestedComment = { path: string; line: number; text: string };
 export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boolean };
 
 /**
- * A summary for the inbox's preview, every changed file once in the order to review them with why, and the comments
- * Claude would leave, which the review view offers as drafts only you see (plan M3 T4). `signals` is null in reads
- * kept from before they were asked for.
+ * One part of the pull request to read as a whole (board PRV-Chapters): what it is, its story in one line, what to
+ * check in it, its files, and about how many minutes it takes (0: skim it).
+ */
+export type Chapter = { title: string; story: string; note: string; paths: string[]; minutes: number };
+
+/**
+ * A summary for the inbox's preview, every changed file once in the order to review them with why, the comments
+ * Claude would leave, which the review view offers as drafts only you see (plan M3 T4), and the chapters that hold
+ * every changed file once. `signals` and `chapters` are null in reads kept from before they were asked for.
  */
 export type FirstRead = {
   summary: string;
   order: { path: string; why: string }[];
   comments: SuggestedComment[];
   signals: ReadSignals | null;
+  chapters: Chapter[] | null;
 };
 
 /** Main's message to the first read's process: the worktree to read in, and what to tell Claude. */
@@ -71,8 +78,26 @@ const SCHEMA = {
     minutes: { type: "integer", description: "About how many minutes a careful review of this pull request takes." },
     likelyBugs: { type: "integer", description: "How many of the changes are likely bugs; 0 when none are." },
     testsAdded: { type: "boolean", description: "Whether the pull request adds or changes tests." },
+    chapters: {
+      type: "array",
+      description: "The pull request split into parts to read one after another; every changed file in exactly one.",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "A few words." },
+          story: { type: "string", description: "What this part does, in one short sentence." },
+          note: {
+            type: "string",
+            description: "What to check closely in it, in one or two sentences; empty if nothing.",
+          },
+          paths: { type: "array", items: { type: "string" } },
+          minutes: { type: "integer", description: "About how many minutes it takes to read; 0 when a skim will do." },
+        },
+        required: ["title", "story", "note", "paths", "minutes"],
+      },
+    },
   },
-  required: ["summary", "order", "comments", "minutes", "likelyBugs", "testsAdded"],
+  required: ["summary", "order", "comments", "minutes", "likelyBugs", "testsAdded", "chapters"],
 };
 
 function promptFor(ask: FirstReadAsk): string {
@@ -83,14 +108,16 @@ function promptFor(ask: FirstReadAsk): string {
     "what they touch, then write a short summary of what the PR does and where a reviewer should look closely, and",
     "list every changed file once in the order a reviewer should read them, with why. Then suggest comments the",
     "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Last, say about",
-    "how long a careful review takes, how many changes are likely bugs, and whether tests were added. Changed files:",
+    "how long a careful review takes, how many changes are likely bugs, and whether tests were added. Then split the",
+    "PR into a few chapters to read one after another, so a big PR reads like a few small ones: put every changed",
+    "file in exactly one chapter, and generated, lock and other mechanical files in a chapter of their own. Changed files:",
     files,
   ].join("\n");
 }
 
 /** A first read from the query's structured result, checked where it leaves the SDK. */
 export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
-  const { summary, order, comments, minutes, likelyBugs, testsAdded } = (
+  const { summary, order, comments, minutes, likelyBugs, testsAdded, chapters } = (
     typeof output === "object" && output !== null ? output : {}
   ) as Record<string, unknown>;
   if (typeof summary !== "string" || !Array.isArray(order))
@@ -109,7 +136,32 @@ export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
     order: [...listed, ...rest],
     comments: commentsOf(comments, ask),
     signals: signalsOf({ minutes, likelyBugs, testsAdded }),
+    chapters: chaptersOf(chapters, ask),
   };
+}
+
+/**
+ * The chapters, each changed file in the first one that names it; paths that aren't changed are dropped, a chapter
+ * left with no file goes, and files no chapter names go in a last one. None when Claude gave no chapter.
+ */
+function chaptersOf(chapters: unknown, ask: FirstReadAsk): Chapter[] | null {
+  if (!Array.isArray(chapters)) return null;
+  const left = new Set(ask.files.map((f) => f.path));
+  const named = chapters
+    .map((c: unknown) => (typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {}))
+    .filter((c) => typeof c.title === "string" && c.title.trim() !== "" && Array.isArray(c.paths))
+    .map((c) => ({
+      title: String(c.title).trim(),
+      story: typeof c.story === "string" ? c.story.trim() : "",
+      note: typeof c.note === "string" ? c.note.trim() : "",
+      paths: (c.paths as unknown[]).filter((p): p is string => typeof p === "string" && left.delete(p)),
+      minutes: Number.isInteger(c.minutes) && (c.minutes as number) > 0 ? (c.minutes as number) : 0,
+    }))
+    .filter((c) => c.paths.length > 0);
+  if (named.length === 0) return null;
+  if (left.size === 0) return named;
+  const rest = ask.files.filter((f) => left.has(f.path)).map((f) => f.path);
+  return [...named, { title: "Other files", story: "The files no chapter took.", note: "", paths: rest, minutes: 0 }];
 }
 
 /** The tags, or null when one is missing or out of range: a wrong tag is worse than none. */

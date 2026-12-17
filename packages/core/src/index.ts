@@ -30,6 +30,7 @@ export {
 } from "./env.js";
 export type { Feature } from "./feature.js";
 export type {
+  Chapter,
   FirstRead,
   FirstReadAsk,
   FirstReadReply,
