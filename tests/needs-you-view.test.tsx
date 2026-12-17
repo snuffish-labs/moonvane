@@ -48,12 +48,22 @@ const name = (id: string) => `session ${id}`;
 
 /** Needs you with the filter held as the window holds it. */
 function NeedsYou(
-  props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now" | "onShowSession"> & {
+  props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now" | "onShowSession" | "onHandOff"> & {
     onShowSession?: (id: string) => void;
+    onHandOff?: (id: string) => void;
   },
 ) {
   const [filter, setFilter] = useState<Filter>("all");
-  return <View onShowSession={() => undefined} {...props} now={NOW} filter={filter} onFilter={setFilter} />;
+  return (
+    <View
+      onShowSession={() => undefined}
+      onHandOff={() => undefined}
+      {...props}
+      now={NOW}
+      filter={filter}
+      onFilter={setFilter}
+    />
+  );
 }
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
@@ -63,6 +73,29 @@ function view(queue: Waiting[], sending: Waiting[] = []) {
 }
 
 describe("Needs you", () => {
+  it("asks Hand off or compact? for a held compact, and Hand off opens that session's handoff sheet", () => {
+    const held: Waiting = { sessionId: "4", since: NOW - 60_000, card: { id: "c", kind: "compact" } };
+    const onHandOff = vi.fn();
+    const answer = vi.fn();
+    render(
+      <NeedsYou
+        queue={[held]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={answer}
+        undo={vi.fn()}
+        onHandOff={onHandOff}
+      />,
+    );
+    expect(screen.getByText("Hand off or compact?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(answer).toHaveBeenCalledWith(held, { compact: false });
+    expect(onHandOff).toHaveBeenCalledWith("4");
+  });
+
   it("opens the oldest card and folds the rest to a row that opens it", () => {
     const { onOpen } = view([trust, approval]);
     expect(screen.getByRole("region", { name: "Load this folder's settings?" })).toBeTruthy();

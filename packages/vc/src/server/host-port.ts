@@ -62,6 +62,11 @@ function answerOf(data: unknown): AnswerMsg | null {
   return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
 }
 
+/** True for main's `plan` message: the session runs a phase of a plan (HO4d). */
+function isPlan(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "plan";
+}
+
 /** True for main's `tab` message, whose port then becomes a tab of the Hub. */
 function isTab(data: unknown): boolean {
   return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "tab";
@@ -102,7 +107,7 @@ export function connectTab(hub: Hub, port: TabPort): void {
  * Main gets the open cards and answers them from notifications; as a tab it keeps cards alive while the window is
  * hidden or closed. The card broker checks each answer, as it does a browser tab's.
  */
-export function connectHostPort(hub: Hub, port: HostPort): void {
+export function connectHostPort(hub: Hub, port: HostPort, onPlan: () => void): void {
   // The session's cost so far, as last told to main. It only drops when a new agent starts from nothing.
   let reported = 0;
   const client: Client = {
@@ -120,6 +125,7 @@ export function connectHostPort(hub: Hub, port: HostPort): void {
     const msg = answerOf(e.data);
     if (tab) connectTab(hub, tab);
     else if (msg) hub.handle(client, msg);
+    else if (isPlan(e.data)) onPlan();
     else process.stderr.write(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
   port.postMessage({ type: "ready" });

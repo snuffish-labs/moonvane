@@ -220,6 +220,7 @@ export type LiveWhyRecord = {
 
 
 import type {
+  CardAnswer,
   ApprovalAnswer,
   Card,
   EffortLevel,
@@ -231,7 +232,6 @@ import type {
   SlashCommandInfo,
   StoredSession,
   SubagentInfo,
-  TrustAnswer,
   UsageInfo,
 } from "@kladler/core/protocol";
 
@@ -347,7 +347,7 @@ export { IMAGE_TYPES } from "@kladler/core/protocol";
 export type ClientMsg =
   /** `runId` is the id useChat made for this turn; the server puts it on the turn's chunks. */
   | { type: "send"; text: string; runId?: string; images?: ImageInput[] }
-  | { type: "answer"; id: string; answer: ApprovalAnswer | QuestionAnswer | TrustAnswer }
+  | { type: "answer"; id: string; answer: CardAnswer }
   /** `combined`: the screen's markup with a mixed pick's parts swapped in, when the result says `mixSeen`. */
   | { type: "screen-submit"; id: string; result: unknown; images?: ImageInput[]; combined?: string }
   | { type: "screen-event"; id: string; event: unknown }

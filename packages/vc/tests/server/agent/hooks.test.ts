@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { EDIT_TOOLS, editTarget, GATED_TOOLS, hasPluginCommands, hooksFor, insideProject } from "../../../src/server/agent/hooks.js";
+import { compactHold, EDIT_TOOLS, editTarget, GATED_TOOLS, hasPluginCommands, hooksFor, insideProject } from "../../../src/server/agent/hooks.js";
 import { ContractStore } from "../../../src/server/decisions/contract.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { tempDir } from "../helpers.js";
@@ -97,5 +97,48 @@ describe("server/agent/hooks.ts edit paths", () => {
     const artifacts = join(link, ".cache", "artifacts");
     expect(insideProject(join(real, ".cache", "artifacts", "x", "screen.html"), link, [artifacts])).toBe(false);
     expect(insideProject(join(real, ".cache", "other.ts"), link, [artifacts])).toBe(true);
+  });
+});
+
+describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d)", () => {
+  it("holds the first automatic compact in a plan session and asks, then lets the next through and closes it", () => {
+    let asked = 0;
+    const signals: AbortSignal[] = [];
+    const hold = compactHold(async (signal) => {
+      asked++;
+      signals.push(signal);
+      return true;
+    });
+    // A session without a plan is never held.
+    expect(hold.before("auto")).toEqual({});
+    hold.plan();
+    // A manual /compact is never held.
+    expect(hold.before("manual")).toEqual({});
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    expect(asked).toBe(1);
+    expect(hold.before("auto")).toEqual({});
+    expect(asked).toBe(1);
+    // The compact that went through makes the question moot: its card closes.
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("holds once per Claude Code session: a new one in the window gets its own", () => {
+    let asked = 0;
+    const hold = compactHold(async () => {
+      asked++;
+      return true;
+    });
+    hold.plan();
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    hold.reset();
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    expect(asked).toBe(2);
+  });
+
+  it("answers PreCompact through the hook it is given", async () => {
+    const hooks = hooksFor({ beforeCompact: (trigger) => (trigger === "auto" ? { decision: "block" } : {}) });
+    const run = hooks?.PreCompact?.[0]?.hooks[0];
+    const input = { hook_event_name: "PreCompact", trigger: "auto", custom_instructions: null, session_id: "s", transcript_path: "t", cwd: "/" } as const;
+    expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({ decision: "block" });
   });
 });

@@ -43,6 +43,15 @@ describe("cards.ts noticeFor", () => {
     expect(n.actions).toEqual(["Rail left", "Rail right"]);
   });
 
+  it("a held compact opens the window, where Hand off opens the handoff sheet", () => {
+    expect(noticeFor({ id: "c", kind: "compact" })).toEqual({
+      cardId: "c",
+      title: "Hand off or compact?",
+      body: "Claude Code held its automatic compact.",
+      actions: [],
+    });
+  });
+
   it("multi-select, several questions, too many options and trust open the window instead", () => {
     expect(noticeFor(question({ multiSelect: true })).actions).toEqual([]);
     const two = noticeFor(question({}, 1));
