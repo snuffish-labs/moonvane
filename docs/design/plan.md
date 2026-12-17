@@ -614,7 +614,7 @@ Snuffish on 2026-12-16. Each item is one PR.
     ([#504](https://github.com/snuffish/kladler/issues/504)).
   - ✓ D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
     ([#505](https://github.com/snuffish/kladler/issues/505)).
-  - D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
+  - ✓ D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
     ([#506](https://github.com/snuffish/kladler/issues/506)).
   - D9i. vc's architecture and guide rewritten for life inside Klådler
     ([#507](https://github.com/snuffish/kladler/issues/507)).
