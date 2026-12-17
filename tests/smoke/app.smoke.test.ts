@@ -645,6 +645,33 @@ describe("the built app, launched again", () => {
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
   }, 90_000);
 
+  it("measures the memory of main, the window and each session once the sessions are back and idle", async () => {
+    // vc's host is a utilityProcess, so Electron's metrics cover it too; a working set is in KiB, resident on Linux.
+    const kib = await app.evaluate(({ app, BrowserWindow }) => {
+      const metrics = app.getAppMetrics();
+      const of = (pid: number | undefined) => metrics.find((m) => m.pid === pid)?.memory.workingSetSize ?? 0;
+      const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+      return {
+        main: of(process.pid),
+        renderer: of(window?.webContents.getOSProcessId()),
+        sessions: metrics.filter((m) => m.name === "vc session").map((m) => m.memory.workingSetSize),
+      };
+    });
+    expect(kib.sessions).toHaveLength(1);
+    const memory = {
+      mainBytes: kib.main * 1024,
+      rendererBytes: kib.renderer * 1024,
+      perSessionBytes: Math.max(...kib.sessions) * 1024,
+    };
+    expect(Object.values(memory).every((bytes) => bytes > 0)).toBe(true);
+    const mb = (bytes: number) => Math.round(bytes / 1_000_000);
+    process.stdout.write(
+      `Memory: main ${mb(memory.mainBytes)} MB, window ${mb(memory.rendererBytes)} MB, session ${mb(memory.perSessionBytes)} MB\n`,
+    );
+    // CI checks these against perf-budgets.json (scripts/memory-budget.ts) and keeps them as the perf artifact.
+    writeFileSync(join(root, "dist", "perf", "memory.json"), `${JSON.stringify(memory, null, 2)}\n`);
+  });
+
   it("forgets a trusted folder from Settings › Permissions", async () => {
     await app.evaluate(({ Menu }) => {
       for (const item of Menu.getApplicationMenu()?.items ?? []) {

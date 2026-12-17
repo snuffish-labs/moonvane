@@ -19,7 +19,7 @@ describe("startupCheck", () => {
     const root = run(budgets, { windowShownMs: 855, sessionsReadyMs: 1088 });
     expect(startupCheck(root)).toEqual({
       report: [
-        "| Startup | Time | Budget |",
+        "| Startup | Measured | Budget |",
         "| --- | --- | --- |",
         "| Window shown | 855 ms | 1800 ms |",
         "| Resumed sessions ready | 1088 ms | 2250 ms |",
@@ -31,8 +31,8 @@ describe("startupCheck", () => {
   it("names each budget a slow start is over", () => {
     const root = run(budgets, { windowShownMs: 3855, sessionsReadyMs: 4088 });
     expect(startupCheck(root).problems).toEqual([
-      "Window shown took 3855 ms, over its budget of 1800 in perf-budgets.json",
-      "Resumed sessions ready took 4088 ms, over its budget of 2250 in perf-budgets.json",
+      "Window shown is 3855 ms, over its budget of 1800 in perf-budgets.json",
+      "Resumed sessions ready is 4088 ms, over its budget of 2250 in perf-budgets.json",
     ]);
   });
 

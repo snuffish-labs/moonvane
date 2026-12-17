@@ -98,6 +98,10 @@ jobs:
       - name: Startup budget
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/startup-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      # Memory of main, the window and a session once the smoke test's relaunch is idle, against perf-budgets.json.
+      - name: Memory budget
+        shell: bash
+        run: node --experimental-strip-types --no-warnings scripts/memory-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
       # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte,
       # and axe over them: serious or critical issues fail. The two windows come from `npm run build`'s dist/renderer.
       - name: Visual and accessibility checks
