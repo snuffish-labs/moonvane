@@ -178,8 +178,9 @@ leaves the rest out by name. Then it runs the packaged app's own Electron as Nod
 
 - vc's session host, the Azure DevOps sync and Claude's first read each load from the resources folder, and stop
   with the line that says they run only inside Klådler.
-- Every workspace package entry main imports values from (`@kladler/core`, its `protocol` and `json-file` subpaths,
-  and `@kladler/azure-devops` with its `protocol` subpath) resolves and imports from `app.asar/dist`. The step runs
+- Every workspace package entry main imports values from (`@kladler/core` and its lean subpaths `cwd`,
+  `default-model`, `diff`, `env`, `first-read`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`,
+  `pull-ask`, plus `@kladler/azure-devops` and its `protocol` subpath) resolves and imports from `app.asar/dist`. The step runs
   from a copy of the app outside the checkout, because from inside it Node would find the workspace's own
   `node_modules` above `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
 

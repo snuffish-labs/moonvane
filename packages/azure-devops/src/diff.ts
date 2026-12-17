@@ -2,7 +2,7 @@
 // blobs fetched from Azure DevOps into a cache repository in the profile, and diffed as two git trees, so the view
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
-import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@kladler/core";
+import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@kladler/core/diff";
 import { isObject } from "@kladler/core/json-file";
 import { get, getJson, type Json } from "./get.js";
 import type { Pull } from "./protocol.js";

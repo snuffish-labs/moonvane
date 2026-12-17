@@ -1,12 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import {
-  getSessionInfo,
-  getSessionMessages,
-  listSessions,
-  type SDKSessionInfo,
-  type SessionMessage,
-} from "@anthropic-ai/claude-agent-sdk";
+import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { PROJECTS_ROOT } from "./cwd.js";
 import {
@@ -39,11 +33,15 @@ const titleOf = (s: SDKSessionInfo): string | null =>
   (s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
+const agentSdk = () => import("@anthropic-ai/claude-agent-sdk");
+
 /**
  * Every project's sessions, newest first. Sessions with no folder are left out (nothing to continue in), and so are
  * those another tool ran in a folder of its own: they are not the user's work.
  */
-export async function listHistory(list: ListFn = (o) => listSessions(o)): Promise<StoredSession[]> {
+export async function listHistory(
+  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
+): Promise<StoredSession[]> {
   const all = await list({ limit: LIST_LIMIT });
   return all
     .flatMap((s) =>
@@ -66,7 +64,11 @@ export async function listHistory(list: ListFn = (o) => listSessions(o)): Promis
  * What the Claude Code session `id`, working in `dir`, is about, named as History will name it: the sidebar's row
  * for a live session. Null while it has no title yet, or no transcript.
  */
-export async function sessionTitle(id: string, dir: string, info: InfoFn = getSessionInfo): Promise<string | null> {
+export async function sessionTitle(
+  id: string,
+  dir: string,
+  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+): Promise<string | null> {
   const s = await info(id, { dir });
   return s ? titleOf(s) : null;
 }
@@ -215,7 +217,7 @@ export function rewindPoint(
 /** A session's stored messages, unconverted, for finding a rewind point. */
 export async function storedMessages(
   id: string,
-  read: MessagesFn = (i) => getSessionMessages(i),
+  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<SessionMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return read(id);
@@ -330,7 +332,7 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
 
 export async function historyMessages(
   id: string,
-  read: MessagesFn = (i) => getSessionMessages(i),
+  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return toUIMessages(await read(id));
@@ -353,7 +355,7 @@ function previewLine(m: UIMessage): PreviewLine | null {
  */
 export async function historyPreview(
   id: string,
-  read: MessagesFn = (i) => getSessionMessages(i),
+  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<SessionPreview> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   const lines = toUIMessages(await read(id), Number.POSITIVE_INFINITY).flatMap((m) => previewLine(m) ?? []);

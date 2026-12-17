@@ -6,9 +6,9 @@ import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { findTranscript, sessionCwd } from "@kladler/core/cwd";
 import {
   type AskRequest,
-  findTranscript,
   type Handoff,
   type HandoffChecks,
   type HandoffOutline,
@@ -16,9 +16,8 @@ import {
   handoffMarkdown,
   outlineOf,
   readHandoff,
-  SESSION_ID,
-  sessionCwd,
-} from "@kladler/core";
+} from "@kladler/core/handoff";
+import { SESSION_ID } from "@kladler/core/history";
 import type { PermissionMode } from "@kladler/core/protocol";
 import type { Log } from "./log.js";
 import { lastTestRun, openPull } from "./phase-checks.js";

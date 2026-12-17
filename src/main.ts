@@ -24,23 +24,19 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull, NewComment } from "@kladler/azure-devops/protocol";
+import { findTranscript } from "@kladler/core/cwd";
+import { claudeSources, defaultModel } from "@kladler/core/default-model";
+import { hunkOf } from "@kladler/core/diff";
+import { buildSdkEnv, loadToken } from "@kladler/core/env";
 import {
-  askHost,
-  buildSdkEnv,
-  claudeSources,
-  defaultModel,
-  findTranscript,
-  type Host,
-  type HostProcess,
   historyPreview,
-  hunkOf,
   listHistory,
-  loadToken,
   recentFolders,
   SESSION_ID,
   searchHistory,
   sessionTitle,
-} from "@kladler/core";
+} from "@kladler/core/history";
+import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
