@@ -238,7 +238,7 @@ export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
 }
 
 /**
- * The picture's words, checked against the kit: an unknown scene gives none (the pulls scene, which has no props),
+ * The picture's words, checked against the kit: an unknown scene gives none (no picture, and no props),
  * an unknown prop or spot is dropped, and only the first three props are kept. No error: the picture is decorative.
  */
 export function pictureOf(scene: unknown, props: unknown): { scene: Scene | null; props: PictureProp[] } {
