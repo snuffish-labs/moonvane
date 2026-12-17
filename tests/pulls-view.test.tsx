@@ -269,7 +269,7 @@ describe("the pull request inbox", () => {
 
   it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
     const onSignIn = view({ state: "signed-out" });
-    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Open Settings/ }));
     expect(onSignIn).toHaveBeenCalledOnce();
     cleanup();
     view({ state: "syncing" });
@@ -281,7 +281,7 @@ describe("the pull request inbox", () => {
     );
     cleanup();
     view(synced([]));
-    expect(screen.getByText("No open pull request waits on you, and you have none open.")).toBeTruthy();
+    expect(screen.getByText(/^No pull request waits on you, and you have none open\./)).toBeTruthy();
   });
 
   it("keeps the last list when a sync fails, and says why, and which organizations it couldn't read", () => {
