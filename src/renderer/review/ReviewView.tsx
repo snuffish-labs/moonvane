@@ -358,6 +358,18 @@ type Whole =
 /** The hunk asked about (Revert, then Revert this change?), being reverted, or that failed to. */
 type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
+/**
+ * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
+ * stays quick to open and scroll; a very large diff waits for Show.
+ */
+function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
+  const near = useNear(article);
+  const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
+  const [showLarge, setShowLarge] = useState(false);
+  const large = size > LARGE && !showLarge && !keepDrawn;
+  return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+}
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head, onOpen } = props;
@@ -371,12 +383,7 @@ export function FileDiffView(props: FileDiffProps) {
     );
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const near = useNear(article);
-  const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
-  const [showLarge, setShowLarge] = useState(false);
-  const large = size > LARGE && !showLarge && !keepDrawn;
-  // Rows, colours and word marks only for a file near the viewport: a long review stays quick to open and scroll.
-  const drawn = (near || keepDrawn) && !large;
+  const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
