@@ -94,6 +94,14 @@ jobs:
         run: |
           node node_modules/electron/install.js
           xvfb-run -a npm run test:smoke
+      # The smoke test's startup times against perf-budgets.json (decision 0021), times in the job summary.
+      - name: Startup budget
+        shell: bash
+        run: node --experimental-strip-types --no-warnings scripts/startup-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      # Memory of main, the window and a session once the smoke test's relaunch is idle, against perf-budgets.json.
+      - name: Memory budget
+        shell: bash
+        run: node --experimental-strip-types --no-warnings scripts/memory-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
       # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte,
       # and axe over them: serious or critical issues fail. The two windows come from `npm run build`'s dist/renderer.
       - name: Visual and accessibility checks
@@ -112,6 +120,14 @@ jobs:
         with:
           name: screenshots
           path: dist/screenshots
+          if-no-files-found: ignore
+      # Each run's measured numbers, kept so later runs on main can show how they move.
+      - name: Upload the performance numbers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf
+          path: dist/perf
           if-no-files-found: ignore
 
   vc:
