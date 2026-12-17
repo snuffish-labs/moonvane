@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pullDiff } from "../src/devops-diff.js";
+import { pullDiff, rangeOf } from "../src/devops-diff.js";
 import { blobLines, cacheRepo } from "../src/diff.js";
 
 const blobId = (text: string) =>
@@ -58,7 +58,7 @@ describe("a pull request's diff", () => {
   it("diffs its latest iteration's files, renames included, and fetches each blob once", async () => {
     const repo = await cache();
     const asked: string[] = [];
-    const files = await pullDiff(ref, "Bearer t", devOps(asked), repo);
+    const files = await pullDiff(ref, null, "Bearer t", devOps(asked), repo);
     expect(files.map((f) => [f.status, f.path, f.oldPath])).toEqual([
       ["renamed", "c.txt", "b.txt"],
       ["added", "new.txt", undefined],
@@ -73,15 +73,27 @@ describe("a pull request's diff", () => {
     );
     const blobsAsked = asked.filter((u) => u.includes("/blobs/"));
     expect(blobsAsked).toHaveLength(4);
-    await pullDiff(ref, "Bearer t", devOps(asked), repo);
+    await pullDiff(ref, null, "Bearer t", devOps(asked), repo);
     expect(asked.filter((u) => u.includes("/blobs/"))).toHaveLength(4);
     expect(await blobLines(repo, blobId(OLD))).toEqual(["one", "two", "three"]);
     expect(await cacheRepo(repo)).toBe(repo);
   });
 
+  it("diffs one push against another when asked for a range, without asking for the latest", async () => {
+    const asked: string[] = [];
+    const files = await pullDiff(ref, { from: 1, to: 2 }, "Bearer t", devOps(asked), await cache());
+    expect(files).toHaveLength(4);
+    expect(asked.some((u) => u.includes("/iterations?"))).toBe(false);
+    expect(asked[0]).toContain("/iterations/2/changes?$compareTo=1&");
+    expect(rangeOf(undefined)).toBeNull();
+    expect(rangeOf({ from: 0, to: 2 })).toEqual({ from: 0, to: 2 });
+    for (const bad of [{ from: 2, to: 1 }, { from: -1, to: 1 }, { from: "1", to: 2 }, "1..2"])
+      expect(() => rangeOf(bad)).toThrow("A range of pushes");
+  });
+
   it("refuses a blob whose content isn't the one Azure DevOps named", async () => {
-    await expect(pullDiff(ref, "Bearer t", devOps([], { [blobId(NEW)]: "tampered\n" }), await cache())).rejects.toThrow(
-      `Azure DevOps sent other content for blob ${blobId(NEW)}`,
-    );
+    await expect(
+      pullDiff(ref, null, "Bearer t", devOps([], { [blobId(NEW)]: "tampered\n" }), await cache()),
+    ).rejects.toThrow(`Azure DevOps sent other content for blob ${blobId(NEW)}`);
   });
 });

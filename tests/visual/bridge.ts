@@ -1,4 +1,5 @@
 import type { SessionPreview } from "@kladler/core/protocol";
+import type { PullIteration } from "../../src/devops-iterations.js";
 import type { PullThread } from "../../src/devops-threads.js";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
@@ -36,6 +37,8 @@ export type BridgeData = {
   pullDiffs?: FileDiff[];
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
+  /** The pushes to any pull request opened; none without. */
+  iterations?: PullIteration[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -176,6 +179,7 @@ export function installBridge(data: BridgeData): void {
       diff: async () => data.pullDiffs ?? refused(),
       lines: async () => [],
       threads: async () => data.threads ?? [],
+      iterations: async () => data.iterations ?? [],
       post: refused,
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },

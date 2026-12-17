@@ -14,18 +14,25 @@ export type Vote = keyof typeof VOTES;
  */
 export type PostComment = { path: string; line: number; removed: boolean; text: string; thread?: number };
 
+/** A teammate's thread to settle on Post (plan M3 TT2): resolved, or won't fix. */
+export type PostSettle = { thread: number; status: "fixed" | "wontFix" };
+/** The states Post can settle a thread in, as Azure DevOps numbers them. */
+const SETTLED = { fixed: 2, wontFix: 3 } as const;
+
 /** What finds a pull request in Azure DevOps. */
 export type PostRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
 
 /**
- * A post that stopped partway: the first `posted` comments are in Azure DevOps and the ones after the next are not.
- * `unsure`: Azure DevOps never answered the request that stopped it, so that comment (or the vote) may be there too.
+ * A post that stopped partway: the first `posted` comments and `settled` thread states are in Azure DevOps and the ones
+ * after the next are not. `unsure`: Azure DevOps never answered the request that stopped it, so that one (or the vote)
+ * may be there too.
  */
 export class PostError extends Error {
   constructor(
     message: string,
     readonly posted: number,
     readonly unsure: boolean,
+    readonly settled: number,
   ) {
     super(message);
   }
@@ -38,7 +45,7 @@ const TIMEOUT_MS = 60_000;
 /** Azure DevOps' thread status for a new comment that wants an answer. */
 const ACTIVE = 1;
 
-async function send(url: string, method: "POST" | "PUT", body: unknown, auth: string, fetcher: typeof fetch) {
+async function send(url: string, method: "POST" | "PUT" | "PATCH", body: unknown, auth: string, fetcher: typeof fetch) {
   // No answer (a timeout, a dropped connection) leaves it unknown whether the write happened.
   const res = await fetcher(url, {
     method,
@@ -68,14 +75,16 @@ function threadOf(c: PostComment) {
 const replyOf = (c: PostComment) => ({ parentCommentId: 0, content: c.text.trim(), commentType: 1 });
 
 /**
- * Posts `comments` in order (a reply into its thread, the rest as new threads), then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError`
- * with how many comments surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps
- * didn't answer, it says so, since the next one may be there too.
+ * Posts `comments` in order (a reply into its thread, the rest as new threads), then each thread state in `settles`,
+ * then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError` with how many comments and
+ * states surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps didn't answer, it
+ * says so, since the next one may be there too.
  */
 export async function postReview(
   ref: PostRef,
   reviewerId: string,
   comments: readonly PostComment[],
+  settles: readonly PostSettle[],
   vote: Vote,
   auth: string,
   fetcher: typeof fetch,
@@ -83,40 +92,81 @@ export async function postReview(
   const at = (s: string) => encodeURIComponent(s);
   const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
   let posted = 0;
+  let settled = 0;
   try {
     for (const c of comments) {
       if (c.thread === undefined) await send(`${pullUrl}/threads?api-version=7.1`, "POST", threadOf(c), auth, fetcher);
       else await send(`${pullUrl}/threads/${c.thread}/comments?api-version=7.1`, "POST", replyOf(c), auth, fetcher);
       posted++;
     }
+    for (const s of settles) {
+      await send(
+        `${pullUrl}/threads/${s.thread}?api-version=7.1`,
+        "PATCH",
+        { status: SETTLED[s.status] },
+        auth,
+        fetcher,
+      );
+      settled++;
+    }
     await send(`${pullUrl}/reviewers/${at(reviewerId)}?api-version=7.1`, "PUT", { vote: VOTES[vote] }, auth, fetcher);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     const unsure = !(err instanceof Refused);
-    const next = posted < comments.length ? `comment ${posted + 1} of ${comments.length}` : "the vote";
-    const what = unsure
-      ? `Azure DevOps didn't answer, so ${next} may have been posted. Check the pull request before posting again`
-      : posted < comments.length
-        ? `${comments.length - posted} of ${comments.length} comments and the vote weren't posted`
-        : "the vote wasn't posted";
-    throw new PostError(`${why}: ${what}.`, posted, unsure);
+    throw new PostError(
+      `${why}: ${stoppedAt(posted, comments.length, settled, settles.length, unsure)}.`,
+      posted,
+      unsure,
+      settled,
+    );
   }
 }
 
-/** How a Post went, for the window: how many comments are in Azure DevOps, and why it stopped if it did. */
-export type PostOutcome = { posted: number; error: string | null; unsure: boolean };
+/** What a post that stopped left undone, or may have done when Azure DevOps didn't answer. */
+function stoppedAt(posted: number, comments: number, settled: number, settles: number, unsure: boolean): string {
+  const next =
+    posted < comments
+      ? `comment ${posted + 1} of ${comments}`
+      : settled < settles
+        ? `thread state ${settled + 1} of ${settles}`
+        : "the vote";
+  if (unsure)
+    return `Azure DevOps didn't answer, so ${next} may have been posted. Check the pull request before posting again`;
+  const states = settles > 0 ? ", the thread states" : "";
+  if (posted < comments) return `${comments - posted} of ${comments} comments${states} and the vote weren't posted`;
+  if (settled < settles) return `${settles - settled} of ${settles} thread states and the vote weren't posted`;
+  return "the vote wasn't posted";
+}
+
+/**
+ * How a Post went, for the window: how many comments and thread states are in Azure DevOps, and why it stopped if it
+ * did.
+ */
+export type PostOutcome = { posted: number; settled: number; error: string | null; unsure: boolean };
 
 const isVote = (v: unknown): v is Vote => typeof v === "string" && Object.hasOwn(VOTES, v);
 
-/** The window's Post, checked where it enters main: the comments to post and the vote. Throws on anything else. */
-export function postOf(value: unknown): { comments: PostComment[]; vote: Vote } {
-  const { comments, vote } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+/**
+ * The window's Post, checked where it enters main: the comments to post, the thread states, and the vote. Throws on
+ * anything else.
+ */
+export function postOf(value: unknown): { comments: PostComment[]; settles: PostSettle[]; vote: Vote } {
+  const { comments, settles, vote } = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
   if (!isVote(vote)) throw new Error(`A vote is one of ${Object.keys(VOTES).join(", ")}`);
   if (!Array.isArray(comments)) throw new Error("Post needs its comments as a list");
-  return {
-    vote,
-    comments: comments.map(commentOf),
-  };
+  if (!Array.isArray(settles)) throw new Error("Post needs its thread states as a list");
+  return { vote, comments: comments.map(commentOf), settles: settles.map(settleOf) };
+}
+
+/** One thread state to post, checked: a thread's id, and resolved or won't fix. */
+function settleOf(s: unknown): PostSettle {
+  const { thread, status } = (typeof s === "object" && s !== null ? s : {}) as Record<string, unknown>;
+  if (!(Number.isInteger(thread) && (thread as number) > 0 && (status === "fixed" || status === "wontFix")))
+    throw new Error("A thread state to post needs its thread and fixed or wontFix");
+  return { thread: thread as number, status };
 }
 
 /** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */

@@ -74,6 +74,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS))) => 
       now={NOW}
       onSignIn={vi.fn()}
       diff={() => Promise.reject(new Error("the author view reads no diff"))}
+      iterations={() => Promise.resolve([])}
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}

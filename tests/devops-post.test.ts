@@ -27,7 +27,7 @@ const comments = [
 describe("posting a review", () => {
   it("posts each comment as a thread on its line, then the vote, with the sign-in", async () => {
     const asked: Asked[] = [];
-    await postReview(ref, "me-1", comments, "suggestions", "Bearer t", devOps(asked));
+    await postReview(ref, "me-1", comments, [], "suggestions", "Bearer t", devOps(asked));
     expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual([
       `POST ${pull}/threads?api-version=7.1`,
       `POST ${pull}/threads?api-version=7.1`,
@@ -53,7 +53,7 @@ describe("posting a review", () => {
   it("posts a reply into its teammate's thread, in order with new threads, and counts it as posted", async () => {
     const asked: Asked[] = [];
     const reply = { path: "", line: 0, removed: false, text: " Agreed, done. ", thread: 41 };
-    await postReview(ref, "me-1", [reply, comments[0] ?? reply], "approve", "Bearer t", devOps(asked));
+    await postReview(ref, "me-1", [reply, comments[0] ?? reply], [], "approve", "Bearer t", devOps(asked));
     expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual([
       `POST ${pull}/threads/41/comments?api-version=7.1`,
       `POST ${pull}/threads?api-version=7.1`,
@@ -67,6 +67,7 @@ describe("posting a review", () => {
       ref,
       "me-1",
       [reply, comments[0] ?? reply],
+      [],
       "approve",
       "Bearer t",
       devOps(failed, 1),
@@ -75,11 +76,38 @@ describe("posting a review", () => {
     expect((err as PostError).posted).toBe(1);
   });
 
+  it("settles threads after the comments and before the vote, and counts them when one is refused", async () => {
+    const asked: Asked[] = [];
+    const settles = [
+      { thread: 41, status: "fixed" as const },
+      { thread: 42, status: "wontFix" as const },
+    ];
+    await postReview(ref, "me-1", comments.slice(0, 1), settles, "approve", "Bearer t", devOps(asked));
+    expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual([
+      `POST ${pull}/threads?api-version=7.1`,
+      `PATCH ${pull}/threads/41?api-version=7.1`,
+      `PATCH ${pull}/threads/42?api-version=7.1`,
+      `PUT ${pull}/reviewers/me-1?api-version=7.1`,
+    ]);
+    expect([asked[1]?.body, asked[2]?.body]).toEqual([{ status: 2 }, { status: 3 }]);
+    const post = postReview(ref, "me-1", [], settles, "approve", "Bearer t", devOps([], 1));
+    await expect(post).rejects.toMatchObject({
+      posted: 0,
+      settled: 1,
+      message: expect.stringContaining("1 of 2 thread states and the vote weren't posted"),
+    });
+    expect(postOf({ comments: [], settles, vote: "wait" }).settles).toEqual(settles);
+    expect(() => postOf({ comments: [], settles: [{ thread: 41, status: "closed" }], vote: "wait" })).toThrow(
+      "A thread state to post needs",
+    );
+    expect(() => postOf({ comments: [], vote: "wait" })).toThrow("thread states as a list");
+  });
+
   it("numbers each vote as Azure DevOps does", async () => {
     const votes = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
     for (const [vote, number] of Object.entries(votes)) {
       const asked: Asked[] = [];
-      await postReview(ref, "me-1", [], vote as keyof typeof votes, "Bearer t", devOps(asked));
+      await postReview(ref, "me-1", [], [], vote as keyof typeof votes, "Bearer t", devOps(asked));
       expect(asked).toHaveLength(1);
       expect(asked[0]?.body).toEqual({ vote: number });
     }
@@ -87,7 +115,7 @@ describe("posting a review", () => {
 
   it("stops at the first refused comment and says how many went out, without voting", async () => {
     const asked: Asked[] = [];
-    const post = postReview(ref, "me-1", comments, "approve", "Bearer t", devOps(asked, 1));
+    const post = postReview(ref, "me-1", comments, [], "approve", "Bearer t", devOps(asked, 1));
     await expect(post).rejects.toThrow(PostError);
     await expect(post).rejects.toMatchObject({
       posted: 1,
@@ -98,13 +126,13 @@ describe("posting a review", () => {
   });
 
   it("says only the vote is missing when the comments went out", async () => {
-    const post = postReview(ref, "me-1", comments, "reject", "Bearer t", devOps([], 2));
+    const post = postReview(ref, "me-1", comments, [], "reject", "Bearer t", devOps([], 2));
     await expect(post).rejects.toMatchObject({ posted: 2, message: expect.stringContaining("the vote wasn't posted") });
   });
 
   it("calls a refused sign-in what it is", async () => {
     const refused = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
-    await expect(postReview(ref, "me-1", [], "wait", "Basic x", refused)).rejects.toThrow(
+    await expect(postReview(ref, "me-1", [], [], "wait", "Basic x", refused)).rejects.toThrow(
       "Azure DevOps refused the sign-in",
     );
   });
@@ -116,7 +144,7 @@ describe("posting a review", () => {
       if (n === 2) throw new TypeError("fetch failed");
       return new Response("{}");
     }) as typeof fetch;
-    const post = postReview(ref, "me-1", comments, "approve", "Bearer t", dropped);
+    const post = postReview(ref, "me-1", comments, [], "approve", "Bearer t", dropped);
     await expect(post).rejects.toMatchObject({
       posted: 1,
       unsure: true,
@@ -129,13 +157,21 @@ describe("a Post from the window", () => {
   const good = { path: "src/pay.ts", line: 3, removed: false, text: "Why?" };
 
   it("is read as its comments and vote", () => {
-    expect(postOf({ comments: [good], vote: "wait", other: 1 })).toEqual({ comments: [good], vote: "wait" });
-    expect(postOf({ comments: [], vote: "approve" })).toEqual({ comments: [], vote: "approve" });
+    expect(postOf({ settles: [], comments: [good], vote: "wait", other: 1 })).toEqual({
+      comments: [good],
+      settles: [],
+      vote: "wait",
+    });
+    expect(postOf({ settles: [], comments: [], vote: "approve" })).toEqual({
+      comments: [],
+      settles: [],
+      vote: "approve",
+    });
   });
 
   it("is refused without a known vote or with a comment it can't place", () => {
-    expect(() => postOf({ comments: [], vote: null })).toThrow("A vote is one of");
-    expect(() => postOf({ comments: [], vote: "toString" })).toThrow("A vote is one of");
+    expect(() => postOf({ settles: [], comments: [], vote: null })).toThrow("A vote is one of");
+    expect(() => postOf({ settles: [], comments: [], vote: "toString" })).toThrow("A vote is one of");
     for (const bad of [
       { ...good, line: 0 },
       { ...good, line: 1.5 },
@@ -143,16 +179,22 @@ describe("a Post from the window", () => {
       { ...good, text: "  " },
       { ...good, removed: "no" },
     ]) {
-      expect(() => postOf({ comments: [bad], vote: "approve" })).toThrow("A comment to post needs");
+      expect(() => postOf({ settles: [], comments: [bad], vote: "approve" })).toThrow("A comment to post needs");
     }
-    expect(() => postOf({ comments: "all", vote: "approve" })).toThrow("as a list");
+    expect(() => postOf({ settles: [], comments: "all", vote: "approve" })).toThrow("as a list");
   });
 
   it("reads a reply by its thread, wherever the thread is, and refuses one without a thread or text", () => {
     const reply = { path: "", line: 0, removed: false, text: "Done.", thread: 41 };
-    expect(postOf({ comments: [reply], vote: "approve" }).comments).toEqual([reply]);
-    expect(() => postOf({ comments: [{ ...reply, thread: 0 }], vote: "approve" })).toThrow("A reply to post needs");
-    expect(() => postOf({ comments: [{ ...reply, thread: "41" }], vote: "approve" })).toThrow("A reply to post needs");
-    expect(() => postOf({ comments: [{ ...reply, text: " " }], vote: "approve" })).toThrow("A reply to post needs");
+    expect(postOf({ settles: [], comments: [reply], vote: "approve" }).comments).toEqual([reply]);
+    expect(() => postOf({ settles: [], comments: [{ ...reply, thread: 0 }], vote: "approve" })).toThrow(
+      "A reply to post needs",
+    );
+    expect(() => postOf({ settles: [], comments: [{ ...reply, thread: "41" }], vote: "approve" })).toThrow(
+      "A reply to post needs",
+    );
+    expect(() => postOf({ settles: [], comments: [{ ...reply, text: " " }], vote: "approve" })).toThrow(
+      "A reply to post needs",
+    );
   });
 });

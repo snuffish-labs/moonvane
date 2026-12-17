@@ -60,8 +60,9 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import { pullDiff } from "./devops-diff.js";
-import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
+import { pullDiff, rangeOf } from "./devops-diff.js";
+import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
+import { pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
@@ -239,6 +240,7 @@ const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
+const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
@@ -911,7 +913,8 @@ function servePulls(): void {
     const pull = inboxPull(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    return pullDiff(pull, await authHeader(signIn), fetch, await pullCache());
+    const range = rangeOf((value as Record<string, unknown>).range);
+    return pullDiff(pull, range, await authHeader(signIn), fetch, await pullCache());
   });
   handle(PULLS_LINES, async (blob) => {
     if (typeof blob !== "string") throw new Error("A blob id is text");
@@ -923,22 +926,31 @@ function servePulls(): void {
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
   });
+  handle(PULLS_ITERATIONS, async (value) => {
+    const pull = inboxPull(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const head = reviewedHead(await readSeen(seenFile()), pull);
+    return pullIterations(pull, head, await authHeader(signIn), fetch);
+  });
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   handle(PULLS_POST, async (value): Promise<PostOutcome> => {
     const pull = inboxPull(value);
-    const { comments, vote } = postOf(value);
+    const { comments, settles, vote } = postOf(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const auth = await authHeader(signIn);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, vote, auth, fetch);
-      log.info(`azure devops: posted ${comments.length} comments and a vote on ${pull.organization} !${pull.id}`);
-      return { posted: comments.length, error: null, unsure: false };
+      await postReview(pull, pull.me, comments, settles, vote, auth, fetch);
+      log.info(
+        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
+      );
+      return { posted: comments.length, settled: settles.length, error: null, unsure: false };
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
       const id = log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
-      return { posted: err.posted, error: withErrorId(err.message, id), unsure: err.unsure };
+      return { posted: err.posted, settled: err.settled, error: withErrorId(err.message, id), unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
       void devOpsSync.sync();
@@ -1898,7 +1910,7 @@ async function readPull(pull: GroupedPull): Promise<FirstRead> {
   if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
   const auth = await authHeader(signIn);
   const cwd = await checkoutPull(clonesRoot(), pull, auth);
-  const files = await pullDiff(pull, auth, fetch, await pullCache());
+  const files = await pullDiff(pull, null, auth, fetch, await pullCache());
   const ask = {
     title: pull.title,
     author: pull.author.name,
