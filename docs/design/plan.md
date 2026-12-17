@@ -536,6 +536,34 @@ Each step is one PR, and its issue's *Depends on* says what comes first.
 - ✓ **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
   ([#420](https://github.com/snuffish/kladler/issues/420)).
 
+## M6 · Your own PR
+
+Moved out of [Ideas](#ideas) on 2026-12-17, when Snuffish chose it (tracking issue
+[#465](https://github.com/snuffish/kladler/issues/465), [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)).
+Drawn on page *F · Missing flows* of the canvas, board *1 · Your own PR*. The author side of a pull request in Azure
+DevOps: each reviewer's thread gets a next step, a fix runs in a session on the PR's branch with the thread as its
+first message, Claude drafts the replies, and you ask for a new look. It builds on M3: the inbox's Yours group, the
+sign-in, the threads and posting, and Klådler's clones. Nothing is pushed, posted or sent to Azure DevOps until you
+press for it. Each step is one PR, and its issue's *Depends on* says what comes first.
+
+- **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish/kladler/issues/466)).
+- **YP1.** The author view: a pull request from Yours opens it, with the reviewers' open threads as cards, Next
+  comment (N), and the reviewers with their votes ([#467](https://github.com/snuffish/kladler/issues/467)).
+- **YP2.** Reply and Push back: a reply posted into the thread only on Reply, which can also resolve it
+  ([#468](https://github.com/snuffish/kladler/issues/468)).
+- **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
+  first message ([#469](https://github.com/snuffish/kladler/issues/469)).
+- **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
+  ([#470](https://github.com/snuffish/kladler/issues/470)).
+- **YP5.** Claude's next step for each thread (fix, one-line fix, answer, push back) and a draft reply, read-only
+  ([#471](https://github.com/snuffish/kladler/issues/471)).
+- **YP6.** Fix it: a one-line fix in a session, and "done in session" on its card
+  ([#472](https://github.com/snuffish/kladler/issues/472)).
+- **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
+  Post ([#473](https://github.com/snuffish/kladler/issues/473)).
+- **YP8.** A new comment on your pull request lands in Needs you
+  ([#474](https://github.com/snuffish/kladler/issues/474)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -582,8 +610,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
     coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
     stacked PRs; 6h a summary that follows your scroll.
-- **Your own PR,** from page *F · Missing flows*: work through reviewers' threads with Claude, draft replies, ask for
-  re-review. Fits after M3 slice 3.
 - **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
