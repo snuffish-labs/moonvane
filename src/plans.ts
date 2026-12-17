@@ -125,8 +125,11 @@ const phaseMessage = (phase: { number: number; name: string }, file: string) =>
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
 type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
 
-/** A window session's run and the phase it runs; its Claude Code session id comes with its first turn. */
-type Running = { run: PlanRun; phase: number };
+/**
+ * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
+ * is the record of that phase it took over (a mid-phase handoff's writer), put back if it is stopped.
+ */
+type Running = { run: PlanRun; phase: number; claude?: string; replaced?: RanPhase };
 
 export class PlanRuns {
   readonly #file: string;
@@ -265,10 +268,31 @@ export class PlanRuns {
     if (learned) await this.#save();
   }
 
+  /**
+   * Stop on a phase started on its own (HO4b): session `id` no longer runs its phase, so the run goes back to how it
+   * was before it started, with the record it took over put back. Nothing for a session that runs no plan.
+   */
+  async stop(id: string): Promise<void> {
+    const running = this.#running.get(id);
+    if (!running) return;
+    this.#running.delete(id);
+    const { run, phase, claude, replaced } = running;
+    if (!claude) return;
+    run.phases = [
+      ...run.phases.filter((p) => !(p.phase === phase && p.session === claude)),
+      ...(replaced ? [replaced] : []),
+    ];
+    await this.#save();
+    this.#push(run.file);
+  }
+
   /** Notes the Claude Code session that runs a phase; true when it is new. */
   #learn(running: Running, claude: string): boolean {
     const { run, phase } = running;
+    running.claude = claude;
     if (run.phases.some((p) => p.phase === phase && p.session === claude)) return false;
+    const replaced = run.phases.find((p) => p.phase === phase);
+    if (replaced) running.replaced = replaced;
     run.phases = [...run.phases.filter((p) => p.phase !== phase), { phase, session: claude }];
     return true;
   }

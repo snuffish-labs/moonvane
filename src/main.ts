@@ -224,6 +224,7 @@ const HANDOFF_READ = "handoff:read";
 const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
+const PLAN_STOP = "plan:stop";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_GET = "phase:get";
 const PHASE_DONE = "phase:done";
@@ -1080,6 +1081,11 @@ function servePlans(all: Sessions): void {
     return plans.view(id);
   });
   handle(PHASE_GET, (id) => phasesDone.get(id));
+  // Before the archive, while the session still counts as running its phase.
+  handle(PLAN_STOP, async (id) => {
+    await plans.stop(idOf(id));
+    await all.archive(idOf(id));
+  });
 }
 
 /** A session id the page sent, checked where it enters. */

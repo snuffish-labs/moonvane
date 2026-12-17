@@ -143,6 +143,57 @@ describe("plan runs", () => {
     await after.sync([]);
   });
 
+  it("forgets a phase that Stop ended, across a launch, and puts back the mid-phase record it took over", async () => {
+    const { cwd, plan, profile } = folders();
+    const handoff = join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md");
+    const runs = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    const sessionsOf = async (runs: PlanRuns) =>
+      (await runs.past(async () => null))[0]?.ran.map((r) => [r.number, r.session]);
+    await runs.link("1", plan, cwd, 2);
+    await runs.sync([{ id: "1", claude: CLAUDE }]);
+    await runs.handedOff("1", CLAUDE, handoff, 400_000);
+    // Phase 2's handoff was written mid-phase, so the session started from it goes on with phase 2.
+    await runs.link("2", plan, cwd, 2);
+    await runs.sync([
+      { id: "1", claude: CLAUDE },
+      { id: "2", claude: OTHER },
+    ]);
+    expect(await sessionsOf(runs)).toEqual([[2, OTHER]]);
+    await runs.stop("2");
+    expect(await sessionsOf(runs)).toEqual([[2, CLAUDE]]);
+    expect(runs.isHandoff(handoff)).toBe(true);
+    // Once phase 2 ended, the next session runs phase 3; Stop forgets it, and the plan's record ends at phase 2 again.
+    runs.calledDone("1");
+    await runs.link("3", plan, cwd, 3);
+    await runs.sync([
+      { id: "1", claude: CLAUDE },
+      { id: "3", claude: THIRD },
+    ]);
+    expect(await sessionsOf(runs)).toEqual([
+      [2, CLAUDE],
+      [3, THIRD],
+    ]);
+    await runs.stop("3");
+    expect(runs.view("3")).toBeNull();
+    await runs.sync([{ id: "1", claude: CLAUDE }]);
+
+    const after = new PlanRuns(
+      profile,
+      () => {},
+      fail,
+      () => {},
+    );
+    await after.load();
+    expect(await sessionsOf(after)).toEqual([[2, CLAUDE]]);
+    expect(await after.after(THIRD)).toBeNull();
+    await runs.sync([]);
+  });
+
   it("sends a session's plan once it is linked, for a page that asked before", async () => {
     const { cwd, plan, profile } = folders();
     const sent: [string, number][] = [];
