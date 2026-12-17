@@ -617,6 +617,7 @@ menu for app things. Each step is one PR.
   ([#601](https://github.com/snuffish/kladler/issues/601)).
 - ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
 - **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish/kladler/issues/603)).
+  The component, the session rows and ⌥⌘N are built; the slide-out members and pane tabs follow.
 - **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
 - **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)).
 
@@ -707,7 +708,7 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
   palette, and the narrow window.
-- **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N, the `kladler` command, Back to CLI
+- **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command, Back to CLI
   (⇧⌘E). (Setup checks, the sidebar and home drop targets and ⇧⌘O moved into MM2 and MM4 with board *First run*.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
   submenus, ⌥⌘J system-wide.

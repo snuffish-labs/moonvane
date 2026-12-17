@@ -715,3 +715,89 @@
   color: var(--fg-2);
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
+
+/* The right-click menu (DESIGN.md "Menu"). It appears without motion, so nothing here transitions. */
+.kd-ctx {
+  box-sizing: border-box;
+  width: var(--menu);
+  margin: 0;
+  padding: var(--space-1);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+/* The highlighted row is the mark; the browser's focus outline would be a second one. */
+.kd-ctx:focus-visible,
+.kd-ctx-item:focus-visible {
+  outline: none;
+}
+.kd-ctx[data-nested] {
+  width: max-content;
+}
+.kd-ctx-head {
+  display: grid;
+  grid-template-columns: var(--ring-md) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-ctx-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-ctx-folder {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-ctx-rule {
+  height: 0;
+  margin: var(--space-1) 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-ctx-item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-1);
+  cursor: default;
+  white-space: nowrap;
+}
+/* The highlighted row is marked as in every list the keys move through: a fill and a two-rule edge. */
+.kd-ctx-item[data-highlighted] {
+  background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+}
+.kd-ctx-item[data-disabled] {
+  color: var(--fg-3);
+}
+.kd-ctx-item[data-destructive] {
+  color: var(--error);
+}
+.kd-ctx-keys {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-ctx-chevron {
+  color: var(--fg-2);
+}
+/* --fg-3 never sits on --surface-high. */
+.kd-ctx-item[data-highlighted] .kd-ctx-keys,
+.kd-ctx-item[data-highlighted][data-disabled] {
+  color: var(--fg-2);
+}
+.kd-ctx-item[data-highlighted][data-destructive] .kd-ctx-keys {
+  color: var(--error);
+}

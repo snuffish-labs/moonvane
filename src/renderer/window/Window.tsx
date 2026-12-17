@@ -14,6 +14,7 @@ import {
   modKey,
   opensShortcuts,
   paneGroups,
+  startsHere,
   typing,
   windowKey,
 } from "../keys.js";
@@ -24,6 +25,7 @@ import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
+import type { RowActions } from "./row-menu.js";
 import { stageOf } from "./sessions.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -44,6 +46,10 @@ export interface SessionEntry {
   status: string;
   age: string;
   path: string;
+  /** Marked done, so its menu offers Mark not done. */
+  done?: boolean;
+  /** Its process isn't running, so its menu's Back to CLI is off. */
+  stopped?: boolean;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }
@@ -142,6 +148,8 @@ interface WindowProps {
   sessionMenu?: ReactNode;
   /** A session being dragged (WS4): from a row or a slide-out, onto a row or "Drop here for its own row". */
   drag: SessionDrag;
+  /** What a session row's right-click menu does to the row's session, shown or not. */
+  rowActions: RowActions;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -520,6 +528,7 @@ export function Window(props: WindowProps) {
     setup,
     banner,
     drag,
+    rowActions,
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
@@ -603,6 +612,16 @@ export function Window(props: WindowProps) {
     onHandOff,
     vim,
   ]);
+  // ⌥⌘N, which windowKey leaves alone: a session in the shown session's folder.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!startsHere(e, mac) || review === null || selected === null) return;
+      e.preventDefault();
+      rowActions.newIn(selected);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac, review, selected, rowActions]);
 
   // Every session in the window, with plans' earlier phases that have no row of their own.
   const sessions = rows.flatMap((r) => r.sessions);
@@ -697,6 +716,8 @@ export function Window(props: WindowProps) {
               selected={selected}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               vimKeys={vim.vimKeys}
+              mac={mac}
+              actions={rowActions}
               onSelect={onSelect}
               drag={drag}
               onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
