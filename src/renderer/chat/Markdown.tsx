@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { type AnchorHTMLAttributes, type HTMLAttributes, isValidElement, memo, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { FILE, parseFile, REPLY } from "./markdown-profiles.js";
+import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
 /** Links open outside the app, never in place of it. */
 function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
@@ -143,6 +143,17 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({ source }: { source: s
   return (
     <div className="kd-md">
       <Markdown {...REPLY} components={components}>
+        {source}
+      </Markdown>
+    </div>
+  );
+});
+
+/** A comment on a pull request, as Azure DevOps renders it: Markdown, its bots' folds and emoji, no images. */
+export const CommentMarkdown = memo(function CommentMarkdown({ source }: { source: string }) {
+  return (
+    <div className="kd-md kd-comment-md">
+      <Markdown {...COMMENT} components={components}>
         {source}
       </Markdown>
     </div>

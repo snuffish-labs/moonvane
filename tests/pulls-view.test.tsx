@@ -1308,6 +1308,39 @@ describe("the pull request inbox", () => {
     expect(within(conversation).getByRole("region", { name: "Thread 4" }).textContent).toContain("src/pay.ts, line 90");
   });
 
+  it("with no files, keeps the threads above the files to Files, so the Threads tab has the pane to itself", async () => {
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={noDiff}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(1, null, null, "> :heavy_check_mark: Coverage&nbsp;passed")])}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByText("This pull request changes no files.");
+    expect(
+      within(screen.getByRole("region", { name: "Conversation" })).getByRole("region", { name: "Thread 1" }),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 1" }));
+    expect(screen.queryByRole("region", { name: "Conversation" })).toBeNull();
+    const open = screen.getByRole("region", { name: "Thread on The pull request" });
+    // Its comment as Markdown: a quote with the emoji and the space it stands for.
+    expect(open.querySelector("blockquote")?.textContent).toBe("✔️ Coverage\u00a0passed");
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    expect(within(list).getByText("✔️ Coverage passed")).toBeTruthy();
+  });
+
   it("puts a thread on either side of an unchanged line under it, and a viewed file's threads above", async () => {
     const withContext: FileDiff = {
       ...changed,
