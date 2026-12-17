@@ -532,6 +532,7 @@ const yourThread = (id: number, author: string, path: string, line: number | nul
   path,
   line,
   removed: false,
+  iteration: null,
   comments: [{ id: 1, author, text, published: new Date(now - (5 - id) * HOUR).toISOString() }],
 });
 /** The F-Author board's four comments, in its order. */
