@@ -780,8 +780,9 @@
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
-.kd-ctx-item[data-disabled] {
-  color: var(--fg-3);
+.kd-ctx-item[data-disabled],
+.kd-ctx-item[data-disabled] .kd-ctx-keys {
+  color: var(--fg-disabled);
 }
 .kd-ctx-item[data-destructive] {
   color: var(--error);
