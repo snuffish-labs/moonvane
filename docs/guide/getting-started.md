@@ -5,7 +5,8 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 ## What you need
 
-- Node 22 (the version in `.nvmrc`) and git.
+- macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
+- A clone of this repository: `git clone https://github.com/snuffish/kladler`.
 - Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
@@ -25,11 +26,11 @@ From the repository root:
 
 ```sh
 npm ci
-npm run vc:build
 npm start
 ```
 
-The first time, Klådler asks for a project folder. Press Cancel: this tutorial starts from home instead.
+`npm start` builds Klådler and Visual Companion first, so the first start takes longer. The first time, Klådler asks for
+a project folder. Press Cancel: this tutorial starts from home instead.
 
 ![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
 ![Home in Latte: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
@@ -38,7 +39,7 @@ You should see **What should Claude work on?** with a message box, and three set
 Each check should show a tick:
 
 - **Claude Code found, signed in.** If it says "not found" or "not signed in", hover it for what to do.
-- **Visual Companion ready.** If not, run `npm run vc:build` again.
+- **Visual Companion ready.** If not, run `npm run vc:build` and start Klådler again.
 - **Alerts.** An unsigned build on a Mac shows "Dock badge (unsigned build)" without a tick. That is expected: the
   Dock badge and a bounce stand in for notifications until the app is packaged.
 
@@ -89,6 +90,9 @@ included, since each one resumes its Claude Code session.
 
 - How-tos for each part: [start a session](start-a-session.md), [answer from Needs you](answer-from-needs-you.md)
   and [review Claude's changes](review-changes.md).
+- [Find anything](find-anything.md) with the palette, the command line and History.
+- With Azure DevOps: [review a teammate's pull request](review-a-teammates-pr.md) and
+  [work through comments on your pull request](work-through-comments-on-your-pr.md).
 - Press `?` in the window for every key it answers to, or read [Keyboard shortcuts](../reference/keys.md).
 - [The design base](../design/README.md) describes each view and what it must do.
 - [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the

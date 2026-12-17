@@ -1,0 +1,77 @@
+# Review a teammate's pull request
+
+Review an Azure DevOps pull request in Klådler, with Claude's first read to start from. Claude reads the code and
+drafts; only you post. You need an Azure DevOps account and a pull request that asks for your review.
+
+## Sign in once
+
+1. Open Settings › Accounts (⌘,).
+2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
+
+A token needs Code (Read & write) to post your review, and Identity (Read) to find pull requests that ask one of your
+teams. Klådler keeps the token encrypted with your system's keychain, and refuses to keep it
+without one. It syncs your pull requests then, and every 5 minutes after.
+
+## Pick a pull request
+
+Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups what asks for your review:
+
+- **Waiting on you.** You haven't reviewed it yet.
+- **Updated since your review.** New commits came after your vote.
+- **You reviewed.** Your vote still stands on the latest commit.
+
+Move with J and K. The preview on the right shows Claude's first read, the reviewers and the policies. Press
+**Start review** (↵), or **Review next** at the top for the first one that waits.
+
+Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
+read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
+for one.
+
+## Find your way in
+
+The review has four tabs:
+
+| Tab | Shows |
+| --- | --- |
+| Overview | Claude's first read, where to look, what changed by chapter, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
+| Files | Every changed file, in the order Claude suggests. |
+| Threads | Every comment thread: open, resolved and your drafts. |
+| Iterations | The pushes, newest first, and what changed between two of them. |
+
+When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
+does, what to check and how long it takes. [ and ] move between chapters, and **Read this chapter** (↵) shows only
+its files.
+
+## Read and comment
+
+1. Read each file and press V to mark it viewed.
+2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
+   your review, E to edit it first, or X to discard it.
+3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+4. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+   can add as a draft.
+
+Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
+
+## Settle threads
+
+On the Threads tab, pick a thread with J and K. Here R replies and X resolves the thread. **Won't fix** closes it
+without a change. These wait as drafts with your comments.
+
+When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers
+it. **Turn into a reply** makes Claude's reply your draft.
+
+## Compare pushes
+
+On the Iterations tab, the push you reviewed and the latest are compared by default. Press F and T to pick the two
+pushes to compare, then ↵ to read only those changes in Files. On this tab, A shows every change again.
+
+## Post
+
+1. Press ⌘↵, or a vote in the header.
+2. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
+3. Press **Post** (⌘↵).
+
+Klådler posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
+keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
+browser.

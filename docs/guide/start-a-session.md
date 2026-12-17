@@ -23,8 +23,8 @@ You can also drop a folder on home to make it the session's folder.
 
 Press ⌘N, or **New session** in the sidebar.
 
-![The New session sheet: recent projects on 1 to 3, Choose another folder, the first message, mode, model and Start](images/new-session.png#gh-dark-mode-only)
-![The New session sheet: recent projects on 1 to 3, Choose another folder, the first message, mode, model and Start](images/new-session-latte.png#gh-light-mode-only)
+![The New session sheet: recent projects on 1 to 4, Choose another folder, the first message, mode, model and Start](images/new-session.png#gh-dark-mode-only)
+![The New session sheet: recent projects on 1 to 4, Choose another folder, the first message, mode, model and Start](images/new-session-latte.png#gh-light-mode-only)
 
 1. Pick a recent project (1–4 pick the first four), or press **Choose another folder…**.
 2. Optionally write the first message.
