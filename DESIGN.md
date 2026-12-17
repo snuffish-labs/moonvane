@@ -332,7 +332,10 @@ A card for an `AskUserQuestion` or an approval.
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
 - Scenes: *calm*, the Spark over still water (Needs you with nothing waiting); *sessions*, the Spark over three idle
-  rings (the sidebar with no sessions yet).
+  rings (the sidebar with no sessions yet); *pulls*, two branches meeting at the Spark, their ends filled (Pull
+  requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests before Azure
+  DevOps is signed in); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
+  that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
 
 ### Message box
 

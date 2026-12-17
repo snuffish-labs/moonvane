@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { StartingSlotProps } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
+import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { shortPath } from "./sessions.js";
 
@@ -65,7 +66,7 @@ export function Starting(props: StartingSlotProps & { name: string; retry: () =>
     c.done ? "done" : i !== current ? "todo" : failed ? "bad" : "now";
   return (
     <div className="kd-starting" data-failed={failed || undefined}>
-      <Spark size={24} spinner={counting ? "working" : "none"} />
+      {failed ? <EmptyPicture scene="back" /> : <Spark size={24} spinner={counting ? "working" : "none"} />}
       <h2 className="kd-starting-name">{name}</h2>
       <span className="kd-starting-where" title={context}>
         {shortPath(context)}
