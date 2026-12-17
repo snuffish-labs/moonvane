@@ -44,6 +44,10 @@ const SHOTS = {
   "command-line-latte.png": "K-command-latte.png",
   "shortcuts.png": "V-Keys-mocha.png",
   "shortcuts-latte.png": "V-Keys-latte.png",
+  "workspace.png": "Workspace-mocha.png",
+  "workspace-latte.png": "Workspace-latte.png",
+  "pane-keys.png": "Workspace-keys-mocha.png",
+  "pane-keys-latte.png": "Workspace-keys-latte.png",
 } as const;
 
 /** Copies each picture from `from` (compare's build shots) to `to`, and fails on any `npm run compare` didn't take. */
