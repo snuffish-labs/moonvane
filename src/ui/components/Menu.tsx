@@ -46,8 +46,12 @@ export type MenuTop =
 const topName = (top: MenuTop) =>
   top.kind === "header" ? top.name : top.kind === "title" ? [top.title, top.at].filter(Boolean).join(" · ") : top.label;
 
-/** A right-click on selected text inside `area` is the OS menu's, so its Copy still copies the selection. */
-function onSelection(e: MouseEvent<HTMLElement>): boolean {
+/**
+ * A right-click on selected text inside `area`, or on a text field, link or image in it, is the OS menu's (decision
+ * 0029), so its Copy, Paste and spelling fixes still work.
+ */
+function osMenu(e: MouseEvent<HTMLElement>): boolean {
+  if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], a[href], img")) return true;
   const selection = window.getSelection();
   return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
 }
@@ -90,7 +94,7 @@ export function ContextMenu({
         {...area}
         onContextMenuCapture={(e) => {
           area.onContextMenuCapture?.(e);
-          if (onSelection(e)) e.stopPropagation();
+          if (osMenu(e)) e.stopPropagation();
         }}
       >
         {children}
