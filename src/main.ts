@@ -61,7 +61,8 @@ import {
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff } from "./devops-diff.js";
-import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./devops-inbox.js";
+import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
+import { pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
@@ -239,6 +240,7 @@ const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
+const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
@@ -922,6 +924,13 @@ function servePulls(): void {
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
+  });
+  handle(PULLS_ITERATIONS, async (value) => {
+    const pull = inboxPull(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const head = reviewedHead(await readSeen(seenFile()), pull);
+    return pullIterations(pull, head, await authHeader(signIn), fetch);
   });
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   handle(PULLS_POST, async (value): Promise<PostOutcome> => {

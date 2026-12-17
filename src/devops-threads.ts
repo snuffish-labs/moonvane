@@ -2,9 +2,8 @@
 // No Electron import: main passes `fetch` in.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { getJson, type Json } from "./devops-get.js";
 import { isObject } from "./json-file.js";
-
-type Json = Record<string, unknown>;
 
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";
@@ -23,18 +22,7 @@ export type PullThread = {
   comments: ThreadComment[];
 };
 
-const TIMEOUT_MS = 60_000;
 const STATUSES = new Set<string>(["active", "pending", "fixed", "wontFix", "closed", "byDesign"]);
-
-async function getJson(url: string, auth: string, fetcher: typeof fetch): Promise<Json> {
-  const res = await fetcher(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  // A bad token gets 203 and Azure DevOps's sign-in page, not 401.
-  if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
-  const data: unknown = await res.json();
-  if (!isObject(data)) throw new Error(`Azure DevOps sent no object for ${new URL(url).pathname}`);
-  return data;
-}
 
 const lineOf = (v: unknown) => (isObject(v) && typeof v.line === "number" && v.line > 0 ? v.line : null);
 
