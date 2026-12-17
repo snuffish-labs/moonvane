@@ -148,48 +148,54 @@ jobs:
           cat "$profile/out"
           find "$profile" "$HOME/Library/Logs" -name 'main*.log' -newer "$project" -exec cat {} \; 2>/dev/null || true
           if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "The packaged app still runs after 20 s"; exit 0; fi
-          # macOS writes the crash report a few seconds after the crash, as an .ips file named after the app.
-          sleep 10
-          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" -print0 2>/dev/null |
-            xargs -0 -n1 python3 -c '
+          # macOS writes the crash report up to a minute after the crash, as an .ips file named after the app: its crash
+          # message and the main thread's frames, with each image's load address, say where it died.
+          for _ in $(seq 30); do
+            ips=$(find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" 2>/dev/null | head -1)
+            [ -n "$ips" ] && break; sleep 2
+          done
+          if [ -n "$ips" ]; then
+            cp "$ips" "$RUNNER_TEMP/crash.ips"
+            python3 -c '
           import json, sys
           text = open(sys.argv[1]).read()
           report = json.loads(text[text.index("\n") + 1:])
           print("crash message:", json.dumps(report.get("asi")), json.dumps(report.get("exception")))
           images = report["usedImages"]
-          thread = report["threads"][report["faultingThread"]]
-          for f in thread["frames"][:30]:
+          for f in report["threads"][report["faultingThread"]]["frames"][:40]:
               image = images[f["imageIndex"]]
-              print(image.get("name"), f.get("symbol", ""), f.get("symbolLocation", ""), hex(f["imageOffset"]))
-          ' || true
+              print(image.get("name"), hex(image["base"]), hex(image["base"] + f["imageOffset"]), f.get("symbol", ""))
+          ' "$ips"
+          fi
           echo "The packaged app quit within 20 s"
           exit 1
-      # Issue 566, diagnosis only: whether a copy without the fuses, or with an ASCII executable name, starts. Removed with the fix.
-      - name: Packaged app variants start
+      # Issue 566, diagnosis only: the crash's frames in Electron Framework, named from Electron's own debug symbols.
+      # Removed with the fix.
+      - name: Packaged app crash, symbolicated
         if: failure() && runner.os == 'macOS'
         shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
         run: |
-          app=$(pwd)/$(cut -d/ -f1-3 <<< "$EXE")
-          node node_modules/@electron/fuses/dist/bin.js read --app "$app"
-          fuses=node_modules/@electron/fuses/dist/bin.js
-          try() {
-            local name=$1 app2=$2 exe=$3
-            codesign --force --deep --sign - "$app2"
-            profile=$(mktemp -d); project=$(mktemp -d)
-            "$app2/Contents/MacOS/$exe" --user-data-dir="$profile" --dir "$project" > "$profile/out" 2>&1 &
-            pid=$!
-            sleep 20
-            if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "$name: still runs after 20 s"; else echo "$name: quit"; fi
-          }
-          copy=$(mktemp -d); cp -R "$app" "$copy/"; app2="$copy/$(basename "$app")"
-          node $fuses write --app "$app2" EnableCookieEncryption=off EnableEmbeddedAsarIntegrityValidation=off OnlyLoadAppFromAsar=off > /dev/null
-          try "the three fuses off" "$app2" "$(basename "$EXE")"
-          copy=$(mktemp -d); cp -R "$app" "$copy/Kladler.app"; app2="$copy/Kladler.app"
-          mv "$app2/Contents/MacOS/$(basename "$EXE")" "$app2/Contents/MacOS/Kladler"
-          plutil -replace CFBundleExecutable -string Kladler "$app2/Contents/Info.plist"
-          try "an ASCII executable name" "$app2" Kladler
+          curl -sSfL -o "$RUNNER_TEMP/dsym.zip" \
+            https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-arm64-dsym.zip
+          unzip -q "$RUNNER_TEMP/dsym.zip" -d "$RUNNER_TEMP/dsym"
+          dwarf=$(find "$RUNNER_TEMP/dsym" -path '*Electron Framework.framework.dSYM/Contents/Resources/DWARF/*' -type f | head -1)
+          echo "symbols: $dwarf"
+          python3 -c '
+          import json, subprocess, sys
+          text = open(sys.argv[1]).read()
+          report = json.loads(text[text.index("\n") + 1:])
+          images = report["usedImages"]
+          for f in report["threads"][report["faultingThread"]]["frames"][:40]:
+              image = images[f["imageIndex"]]
+              address = hex(image["base"] + f["imageOffset"])
+              name = image.get("name", "")
+              if name == "Electron Framework":
+                  out = subprocess.run(["atos", "-arch", "arm64", "-o", sys.argv[2], "-l", hex(image["base"]), address],
+                                       capture_output=True, text=True).stdout.strip()
+              else:
+                  out = f.get("symbol", "")
+              print(name, address, out)
+          ' "$RUNNER_TEMP/crash.ips" "$dwarf"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
