@@ -33,11 +33,8 @@ import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
 import { vcFeature } from "../feature.js";
 import { connectHostPort, type HostPort, rememberedTrustOf } from "../host-port.js";
-import { CompareBrowser, resolveChrome } from "../screens/browser.js";
-import { compareScreen } from "../screens/compare.js";
-import { codeSince } from "../screens/compare-code.js";
-import { diffScreens } from "../screens/screen-diff.js";
-import { cropDrawings, type DrawingShape } from "../screens/drawings.js";
+import type { CompareBrowser, ShootFn } from "../screens/browser.js";
+import type { DrawingShape } from "../screens/drawings.js";
 import { gitCommonDir, headSha } from "../util/git.js";
 import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarget, writeLastSession, type ContinueTarget } from "../session/last-session.js";
 
@@ -163,6 +160,17 @@ async function main(): Promise<number> {
   // The History search covers the sessions the panel lists; a newer search stops the one before it.
   let listed: string[] = [];
   let searches = 0;
+  /** Headless Chromium for compare_screen and drawing crops, loaded and started on its first use. */
+  let browserPromise: Promise<CompareBrowser> | null = null;
+  const getBrowser = (): Promise<CompareBrowser> =>
+    (browserPromise ??= import("../screens/browser.js").then(
+      ({ CompareBrowser, resolveChrome }) =>
+        new CompareBrowser(
+          () => resolveChrome(process.env),
+          () => ({ reservedOrigins: server!.ports.map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
+        ),
+    ));
+  const shootBrowser: ShootFn = async (url, opts) => (await getBrowser()).shoot(url, opts);
   const hub = new Hub({
     files,
     // `origin`: the session this run's copy came from; a fork from History changes it, a rewind or new session keeps it.
@@ -192,8 +200,15 @@ async function main(): Promise<number> {
     // The compare view's notes: drawn boxes cropped as show_screen crops them.
     cropScreen: (file, shapes) => drawings(file, shapes),
     // The compare view's Diff: two of this session's own screens, through compare_screen's browser.
-    diffScreens: (before, after, width) =>
-      diffScreens({ shoot: browser.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) }, before, after, width),
+    diffScreens: async (before, after, width) => {
+      const { diffScreens } = await import("../screens/screen-diff.js");
+      return diffScreens(
+        { shoot: shootBrowser, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) },
+        before,
+        after,
+        width,
+      );
+    },
     onHandover: (h) => {
       if (h.returnTo === "desktop" && h.appUrl) {
         const what = h.toOriginal ? "the original session" : "it";
@@ -250,7 +265,7 @@ async function main(): Promise<number> {
     // After Back to CLI the hand-over message already printed the command.
     if (reason !== "handed over") printResume(runner.agent?.sessionId ?? hub.context.sessionId, hub.context.cwd);
     runner.agent?.close();
-    void browser.close();
+    if (browserPromise) void browserPromise.then((b) => b.close());
     hub.stop(true);
     idle.stop();
     runner.release();
@@ -259,20 +274,19 @@ async function main(): Promise<number> {
     void server?.close().then(done, done);
   };
   const idle = new IdleWatch(() => shutdown("idle for 4 hours"));
-  /** Headless Chromium for compare_screen, started on its first use. */
-  const browser = new CompareBrowser(
-    () => resolveChrome(process.env),
-    () => ({ reservedOrigins: server!.ports.map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
-  );
   /** Origins the user allowed compare_screen to screenshot in this run. */
   const approvedOrigins = new Set<string>();
-  const compare = (input: unknown, asker?: Asker) =>
-    compareScreen(
+  const compare = async (input: unknown, asker?: Asker) => {
+    const [{ compareScreen }, { codeSince }] = await Promise.all([
+      import("../screens/compare.js"),
+      import("../screens/compare-code.js"),
+    ]);
+    return compareScreen(
       {
         broker: hub.screens,
         contracts: hub.contracts,
         files,
-        shoot: browser.shoot,
+        shoot: shootBrowser,
         mockupUrl: (id) => server!.screenUrl(id),
         reservedPorts: () => server!.ports,
         approvedOrigins,
@@ -283,13 +297,15 @@ async function main(): Promise<number> {
       input,
       asker,
     );
+  };
   /** Crops the boxes a user drew on a screen, for show_screen. */
-  const drawings = (file: string, shapes: DrawingShape[]) => {
+  const drawings = async (file: string, shapes: DrawingShape[]) => {
+    const { cropDrawings } = await import("../screens/drawings.js");
     const url = (f: string) => {
       const id = hub.screens.idOf(f);
       return id && hub.screens.html(id) !== null ? server!.screenUrl(id) : null;
     };
-    return cropDrawings({ shoot: browser.shoot, screenUrl: url, dir: files.dir }, file, shapes);
+    return cropDrawings({ shoot: shootBrowser, screenUrl: url, dir: files.dir }, file, shapes);
   };
   installStopHandlers(process, shutdown);
 
@@ -305,7 +321,10 @@ async function main(): Promise<number> {
     askOrigin: (origin) => hub.cards.confirm("Live: show a local app in the pane", origin),
     askRoute: (origin) => hub.cards.confirm("Live: let the app in the pane call another local server", origin),
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
-    crop: (url, shapes) => cropDrawings({ shoot: browser.shoot, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes),
+    crop: async (url, shapes) => {
+      const { cropDrawings } = await import("../screens/drawings.js");
+      return cropDrawings({ shoot: shootBrowser, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes);
+    },
   });
   if (args.fork) {
     process.stdout.write(
