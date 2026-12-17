@@ -23,7 +23,7 @@ export type OpenSession = {
   done: boolean;
 };
 
-/** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0025). */
+/** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026). */
 export type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
 
 /** What a launch reads: the file, and why its workspaces were left out, when they were. */

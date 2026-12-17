@@ -1,4 +1,4 @@
-# 0025. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place
+# 0026. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place
 
 - **Status:** Accepted
 - **Date:** 2026-12-17

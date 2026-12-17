@@ -132,7 +132,8 @@ const open = (
       }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /Work through comments|Start review/ }));
+  const yoursFirst = inbox.state === "synced" && inbox.pulls[0]?.group === "yours";
+  fireEvent.click(screen.getByRole("button", { name: yoursFirst ? /^Work through comments/ : /^Start review/ }));
   return threads;
 };
 
@@ -182,6 +183,14 @@ describe("Your PR (plan M6, YP1)", () => {
     expect((await within(view).findByRole("alert")).textContent).toContain("Azure DevOps refused the sign-in");
     fireEvent.keyDown(view, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
+  });
+
+  it("opens your own pull request in the review view too, with Start review beside Work through comments", async () => {
+    open(synced([pull()]));
+    fireEvent.keyDown(await screen.findByRole("region", { name: "Your PR !1507" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
   it("still opens a teammate's pull request in the review view", async () => {

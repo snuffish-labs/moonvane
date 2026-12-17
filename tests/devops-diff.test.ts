@@ -21,12 +21,12 @@ const GONE = "bye\n";
 const ADDED = "hello\n";
 
 /** Azure DevOps with one pull request: an edit, a delete, an add and a rename, over two pages of changes. */
-function devOps(asked: string[], blobs: Record<string, string> = {}) {
+function devOps(asked: string[], blobs: Record<string, string> = {}, id = (text: string) => blobId(text)) {
   const contents = { [blobId(OLD)]: OLD, [blobId(NEW)]: NEW, [blobId(GONE)]: GONE, [blobId(ADDED)]: ADDED, ...blobs };
   const entries = [
     {
       changeType: "edit",
-      item: { path: "/src/a.txt", objectId: blobId(NEW), originalObjectId: blobId(OLD) },
+      item: { path: "/src/a.txt", objectId: id(NEW), originalObjectId: id(OLD) },
     },
     { changeType: "delete", item: { path: "/old.txt", originalObjectId: blobId(GONE) } },
     { changeType: "add", item: { path: "/new.txt", objectId: blobId(ADDED) } },
@@ -48,7 +48,7 @@ function devOps(asked: string[], blobs: Record<string, string> = {}) {
       const next = skip + 2 < entries.length ? { nextSkip: skip + 2, nextTop: 2 } : {};
       return json({ changeEntries: entries.slice(skip, skip + 2), ...next });
     }
-    const blob = /\/blobs\/([0-9a-f]+)/.exec(url)?.[1] ?? "";
+    const blob = /\/blobs\/([0-9a-fA-F]+)/.exec(url)?.[1]?.toLowerCase() ?? "";
     return new Response(contents[blob] ?? "", { status: contents[blob] === undefined ? 404 : 200 });
   }) as typeof fetch;
 }
@@ -90,6 +90,17 @@ describe("a pull request's diff", () => {
     expect(rangeOf({ from: 0, to: 2 })).toEqual({ from: 0, to: 2 });
     for (const bad of [{ from: 2, to: 1 }, { from: -1, to: 1 }, { from: "1", to: 2 }, "1..2"])
       expect(() => rangeOf(bad)).toThrow("A range of pushes");
+  });
+
+  it("reads object ids Azure DevOps sends in capitals", async () => {
+    const files = await pullDiff(
+      ref,
+      null,
+      "Bearer t",
+      devOps([], {}, (t) => blobId(t).toUpperCase()),
+      await cache(),
+    );
+    expect(files.find((f) => f.path === "src/a.txt")?.blob).toBe(blobId(NEW));
   });
 
   it("refuses a blob whose content isn't the one Azure DevOps named", async () => {

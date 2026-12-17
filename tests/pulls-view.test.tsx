@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
@@ -182,17 +182,32 @@ describe("the pull request inbox", () => {
     expect(within(preview).getByText("No vote yet").textContent).toBe("No vote yet");
     expect(within(preview).getByText("Sam K (required)")).toBeTruthy();
     expect(within(preview).getByText("Approved with suggestions")).toBeTruthy();
+    const first = screen.getByRole("button", { name: /Change 1/ });
     const second = screen.getByRole("button", { name: /Paginate users/ });
-    // Pointing or tabbing past a row leaves the preview, so its link stays the one you picked.
-    fireEvent.focus(second);
+    // Pointing at a row leaves the preview; only the picked row is in the Tab order, so Tab can't pick the rest.
     fireEvent.mouseEnter(second);
     expect(within(preview).getByRole("heading", { name: "Change 1" })).toBeTruthy();
+    expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
     fireEvent.click(second);
     expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect([first.tabIndex, second.tabIndex]).toEqual([-1, 0]);
     expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
     expect(within(preview).getByRole("link", { name: "Open in DevOps ↗" }).getAttribute("href")).toBe(
       "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/2",
     );
+  });
+
+  it("previews the row J/K moves focus to, keeping it new until it is opened", () => {
+    view(synced([pull(1, "waiting"), pull(2, "waiting", { title: "Paginate users" })]));
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    const second = screen.getByRole("button", { name: /Paginate users/ });
+    // The window's J/K focus the next row, as Window's listKey does.
+    act(() => second.focus());
+    expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
+    expect(within(second).getByText("new")).toBeTruthy();
+    fireEvent.click(second);
+    expect(within(second).queryByText("new")).toBeNull();
   });
 
   it("shows each row's size, and why it can't be counted in the preview", () => {
@@ -403,6 +418,8 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(review);
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
+    // Back on the row it came from, so J/K move through the list again.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /!2/ }));
   });
 
   it("shows Claude's first read in the preview: coming, reading, its summary and order, or why it failed", () => {
@@ -900,6 +917,36 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(overview, { key: "Enter" });
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+  });
+
+  it("still asks Claude with ⌘L when the changes couldn't be read", async () => {
+    const ask = vi.fn(() => Promise.resolve({ answer: "It blocks closed tickets.", comment: null }));
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.reject(new Error("Azure DevOps sent other content"))}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={ask}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByText(/Couldn't read the changes/);
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    const box = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.change(box, { target: { value: "What does it do?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("It blocks closed tickets.")).toBeTruthy();
   });
 
   it("asks Claude about the pull request with ⌘L, follows up with what was said, and drafts its comment", async () => {

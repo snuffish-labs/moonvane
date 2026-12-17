@@ -22,7 +22,7 @@ sending to the page, which listens with `on`.
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
 | `session:archive` | ask | `archive(id)` | Ends a session and takes it off the list (⌘⌫). |
 | `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
-| `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0025](../decisions/0025-workspaces.md)). |
+| `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
 | `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace, or into a row of its own. |
 | `workspace:activate` | ask | `workspaces.activate(session)` | Shows a session in its pane and focuses it in its workspace. |
@@ -64,6 +64,7 @@ sending to the page, which listens with `on`.
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
+| `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in the session's folder in Antigravity, at a line; refused for a path outside the folder. |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |

@@ -589,7 +589,7 @@ coloured by Shiki from the whole file. Each step is one PR, and its issue's *Dep
 ## M8 · Workspaces
 
 Asked for by Snuffish on 2026-12-17 from the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX),
-artboard *Workspace · A* ([decision 0025](../decisions/0025-workspaces.md)). The sidebar's rows become workspaces:
+artboard *Workspace · A* ([decision 0026](../decisions/0026-workspaces.md)). The sidebar's rows become workspaces:
 layouts of panes, each a stack of session tabs, shaped by dragging or with keys, and kept across launches. It takes
 the place of the Ideas list's split view. Each step is one PR.
 

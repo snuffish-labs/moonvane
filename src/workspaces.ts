@@ -1,4 +1,4 @@
-// The sidebar's workspaces (plan M8, decision 0025): each row a layout of the window's sessions. A layout is a tree
+// The sidebar's workspaces (plan M8, decision 0026): each row a layout of the window's sessions. A layout is a tree
 // of splits whose leaves are panes, each pane a stack of session tabs. Main owns them, the window sends what to move
 // where, and the open-sessions file keeps them across launches. No Electron import, so tests run the real thing.
 
