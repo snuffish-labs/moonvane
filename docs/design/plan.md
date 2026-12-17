@@ -620,7 +620,8 @@ menu for app things. Each step is one PR.
   The component, the session rows, ⌥⌘N, the slide-out's members and the pane tabs.
 - ✓ **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
   The title-line and no-top tops, the review's file rows (B2), its diff lines (B3) and the chat's code blocks (B3).
-- **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)).
+- ✓ **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)). History, pull request, Home and
+  Needs you rows (B1, B2), then the subagents, the pull request threads (B3), your own messages and the Plan pane (B2).
 
 ## Azure DevOps out of main
 

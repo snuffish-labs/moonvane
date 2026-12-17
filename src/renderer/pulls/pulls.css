@@ -936,6 +936,11 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
+/* A right-click outlines the thread row its menu is open on, in --pick; it doesn't pick the thread. */
+.kd-threads-menu[data-open] > .kd-threads-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-threads-row-head {
   display: flex;
   justify-content: space-between;
