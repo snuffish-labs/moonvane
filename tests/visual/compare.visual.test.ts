@@ -610,6 +610,73 @@ const queue: BridgeData = {
   diffs: [],
 };
 
+/** What a session of the Workspace board says as the window connects to it: its last line. */
+const lastLine = (cwd: string, text: string) => [
+  {
+    type: "hello",
+    context: { cwd, forkOf: null, sessionId: null },
+    auth: "subscription",
+    threadId: cwd,
+    messages: [{ id: "m1", role: "assistant", parts: [{ type: "text", content: text }] }],
+    cards: [],
+    openScreens: [],
+    busy: false,
+    handover: null,
+    stopped: false,
+  },
+];
+
+/**
+ * The Workspace · A board's sidebar: api-fix alone, Payments as checkout-ui beside payment-api over webhooks (webhooks
+ * focused), a group of review-ui and review-api, then docs and spike-cache.
+ */
+const workspace: BridgeData = (() => {
+  const named: [string, string, string][] = [
+    ["api-fix", "/Users/me/Projects/shop/api", "Fixed the 500 on /orders and added a test for it."],
+    ["checkout-ui", "/Users/me/Projects/shop/web", "Editing src/checkout/Summary.tsx."],
+    ["payment-api", "/Users/me/Projects/shop/api", "Added the refund endpoint. Its tests pass."],
+    ["webhooks", "/Users/me/Projects/shop/hooks", "One answer before I write the retry job."],
+    ["review-ui", "/Users/me/Projects/shop/web", "Review sent with 4 comments."],
+    ["review-api", "/Users/me/Projects/shop/api", "I want to run the API tests before I review the rest."],
+    ["docs", "/Users/me/Projects/kladler/docs", "Writing guide/workspace.md."],
+    ["spike-cache", "/Users/me/Projects/spikes/cache", "Redis wins once the keys stop fitting in memory."],
+  ];
+  const pane = (id: string, tabs: string[]) => ({ kind: "pane" as const, id, tabs, active: tabs[0] as string });
+  const alone = (id: string) => ({ id: `w${id}`, root: pane(`p${id}`, [id]), focus: id });
+  return {
+    past,
+    sessions: named.map(([title, cwd], i) => ({
+      id: String(i + 1),
+      title,
+      cwd,
+      state: "running" as const,
+      startedAt: now - HOUR,
+    })),
+    said: Object.fromEntries(named.map(([, cwd, text], i) => [String(i + 1), lastLine(cwd, text)])),
+    waiting: [],
+    inbox: { state: "signed-out" },
+    diffs: [],
+    workspaces: [
+      alone("1"),
+      {
+        id: "w2",
+        root: {
+          kind: "split",
+          id: "s1",
+          dir: "row",
+          ratio: 0.5,
+          a: pane("p2", ["2"]),
+          b: { kind: "split", id: "s2", dir: "col", ratio: 0.5, a: pane("p3", ["3"]), b: pane("p4", ["4"]) },
+        },
+        focus: "4",
+      },
+      { id: "w5", root: pane("p5", ["6", "5"]), focus: "6" },
+      alone("7"),
+      alone("8"),
+    ],
+  };
+})();
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -643,6 +710,25 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+0", "f"],
     open: (p) => p.locator(".kd-hint").first().waitFor(),
     data: queue,
+  },
+  {
+    board: "Workspace",
+    keys: ["Meta+2"],
+    open: (p) => p.getByRole("region", { name: "webhooks pane" }).waitFor(),
+    data: workspace,
+  },
+  {
+    board: "Workspace-keys",
+    keys: ["Meta+2"],
+    // The view's message box takes the first keys: Esc leaves it, so Space is the leader's.
+    open: async (p) => {
+      await p.getByRole("region", { name: "webhooks pane" }).waitFor();
+      await p.keyboard.press("Escape");
+      await p.keyboard.press(" ");
+      await p.keyboard.press("w");
+      await p.getByRole("dialog", { name: "Space w: Panes" }).waitFor();
+    },
+    data: workspace,
   },
   {
     board: "C-new",

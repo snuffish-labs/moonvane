@@ -604,7 +604,7 @@ the place of the Ideas list's split view. Each step is one PR.
   row" ([#576](https://github.com/snuffish/kladler/issues/576)).
 - ✓ **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list
   ([#578](https://github.com/snuffish/kladler/issues/578)).
-- **WS6.** The guide's page and pictures.
+- ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
 ## Azure DevOps out of main
 
