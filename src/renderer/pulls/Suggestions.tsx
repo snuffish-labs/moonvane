@@ -145,5 +145,5 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
     e.preventDefault();
   };
 
-  return { inline, above, keys, left: offered.length };
+  return { inline, above, keys, left: offered.length, paths: new Set(offered.map((c) => c.path)) };
 }

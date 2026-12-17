@@ -39,6 +39,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 3. Switch between **Unified** and **Split** to read the diff one way or side by side.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
 
+A file with more than 1,000 changed lines, such as a generated migration, starts folded as _Large diff_. Press
+**Show** to read it.
+
 ## Comment and send
 
 1. Press **+** beside a line and write a comment. **Add comment** (⌘↵) keeps it as a draft; Esc cancels.
