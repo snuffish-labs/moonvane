@@ -982,3 +982,132 @@
   color: var(--info);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
+
+/* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */
+.kd-yours-devops {
+  margin-left: auto;
+}
+.kd-yours-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-yours-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+}
+.kd-yours-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-yours-title > h3 {
+  margin: 0;
+  font: 700 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-yours-title > .kd-button {
+  margin-left: auto;
+}
+.kd-yours-lede {
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-yours-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-yours-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+  cursor: default;
+}
+.kd-yours-card[aria-current="true"] {
+  border-color: var(--accent);
+}
+.kd-yours-said {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.kd-yours-said > p {
+  margin: 0;
+}
+.kd-yours-who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.kd-yours-place,
+.kd-yours-replies {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-yours-text {
+  overflow-wrap: anywhere;
+}
+.kd-yours-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--yours-side);
+  padding: var(--space-4);
+  border-left: var(--rule) solid var(--line);
+}
+.kd-yours-side > .kd-pulls-caps,
+.kd-yours-none {
+  margin: 0;
+}
+.kd-yours-none {
+  color: var(--fg-2);
+}
+.kd-yours-reviewers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-yours-reviewer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-yours-reviewers b {
+  flex: 1;
+  min-width: 0;
+}
+.kd-yours-vote {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-yours-vote[data-tone="success"] {
+  color: var(--success);
+}
+.kd-yours-vote[data-tone="waiting"] {
+  color: var(--waiting);
+}
+.kd-yours-vote[data-tone="error"] {
+  color: var(--error);
+}
+.kd-yours-card .kd-pulls-avatar,
+.kd-yours-reviewers .kd-pulls-avatar {
+  background: var(--fg-3);
+}
