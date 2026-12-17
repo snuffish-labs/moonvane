@@ -20,10 +20,14 @@ export default defineConfig({
       // TanStack AI, under vc's session view, gets a chunk of its own so the window's main chunk stays under 500 kB
       // (PB5). React has its own too: otherwise TanStack's chunk takes React along, and Settings and the panel load it.
       output: {
-        // Shiki and its grammars load only when code is first coloured (decision 0024): their own folder, so the
+        // Shiki and its grammars load only when code is first coloured (decisions 0024, 0029): their own folder, so the
         // bundle budget counts them apart from what the window loads.
         chunkFileNames: (chunk) =>
-          chunk.moduleIds.some((id) => /node_modules[\\/](@shikijs|oniguruma-to-es|regex)/.test(id))
+          chunk.moduleIds.some((id) =>
+            /node_modules[\\/](@shikijs|vscode-oniguruma)|src[\\/]renderer[\\/]review[\\/]highlight(-core|\.worker)/.test(
+              id,
+            ),
+          )
             ? "assets/highlight/[name]-[hash].js"
             : "assets/[name]-[hash].js",
         codeSplitting: {
@@ -40,5 +44,14 @@ export default defineConfig({
     // Electron 45 runs Chromium 142. Targeting it keeps light-dark() as written instead of a polyfill.
     target: "chrome142",
     cssTarget: "chrome142",
+  },
+  worker: {
+    format: "es",
+    rollupOptions: {
+      output: {
+        entryFileNames: "assets/highlight/[name]-[hash].js",
+        chunkFileNames: "assets/highlight/[name]-[hash].js",
+      },
+    },
   },
 });

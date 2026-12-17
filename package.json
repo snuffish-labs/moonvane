@@ -33,7 +33,7 @@
     "@kladler/azure-devops": "0.1.0",
     "@kladler/core": "0.1.0",
     "@shikijs/core": "^4.6.1",
-    "@shikijs/engine-javascript": "^4.6.1",
+    "@shikijs/engine-oniguruma": "^4.6.1",
     "@shikijs/langs": "^4.6.1",
     "@tanstack/ai": "^1.13.1",
     "@tanstack/markdown": "^1.2.2",
