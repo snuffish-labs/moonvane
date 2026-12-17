@@ -2,7 +2,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addedComments, allSeen, newComments, readSeenComments, writeSeenComments } from "../src/comments.js";
+import {
+  addedComments,
+  allSeen,
+  newComments,
+  readSeenComments,
+  toWorkThrough,
+  writeSeenComments,
+} from "../src/comments.js";
 import type { Pull } from "../src/protocol.js";
 import type { PullThread } from "../src/threads.js";
 
@@ -53,6 +60,17 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     ]);
     expect(fresh[0]).toMatchObject({ organization: "contoso", repositoryId: "r1", pull: 1507, title: "Retry status" });
     expect(newComments(pull, later, allSeen(pull, later)).fresh).toEqual([]);
+  });
+
+  it("counts the open threads a reviewer started as the ones to work through (#586)", () => {
+    const all = [
+      ...threads,
+      { ...thread(2, [[1, "Anna L", "Done?", "2026-12-17T10:30:00Z"]]), status: "fixed" as const },
+      { ...thread(3, [[1, "Anna L", "Typo.", "2026-12-17T10:40:00Z"]]), status: "pending" as const },
+      thread(4, [[1, "Sam K", "Note to reviewers.", "2026-12-17T10:50:00Z"]]),
+    ];
+    expect(toWorkThrough(pull, all)).toBe(2);
+    expect(toWorkThrough(pull, [])).toBe(0);
   });
 
   it("keeps what you've seen in a file, and refuses one it can't read", async () => {

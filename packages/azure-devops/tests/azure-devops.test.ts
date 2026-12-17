@@ -703,6 +703,26 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(t.d.comments()).toEqual([commentOf(2, 2)]);
   });
 
+  it("counts your own pull requests' threads to work through, and has no count while they can't be read (#586)", async () => {
+    let open = [thread(1)];
+    let down = false;
+    const t = await yoursWith([1], () => {
+      if (down) throw new Error("Azure DevOps is down");
+      return open;
+    });
+    const countOf = () => {
+      const inbox = t.d.state();
+      return inbox.state === "synced" ? inbox.pulls.map((p) => p.toWorkThrough) : [];
+    };
+    expect(countOf()).toEqual([1]);
+    open = [{ ...thread(1), status: "fixed" }];
+    await syncYours(t, [1]);
+    expect(countOf()).toEqual([0]);
+    down = true;
+    await syncYours(t, [1]);
+    expect(countOf()).toEqual([null]);
+  });
+
   it("forgets the comments on pull requests no longer open", async () => {
     let comments = 1;
     const t = await yoursWith([1, 2], () => [thread(comments)]);
