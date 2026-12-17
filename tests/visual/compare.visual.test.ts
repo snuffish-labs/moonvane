@@ -71,6 +71,9 @@ const sessions: SessionInfo[] = [
   { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
+/** The empty-state boards' one quiet session, Account header. */
+const quiet: SessionInfo[] = sessions.filter((s) => s.title === "Account header").map((s) => ({ ...s, id: "1" }));
+
 /** The I-Phase board's sessions: a plan's phase 2 first. */
 const phaseSessions: SessionInfo[] = [
   { title: "Checkout rewrite", cwd: "/Users/me/work/shop-web" },
@@ -594,6 +597,30 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         .last()
         .waitFor(),
     data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
+    board: "F-Empty-PRs",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByText(/^No pull request waits on you/).waitFor(),
+    data: {
+      past,
+      sessions: quiet,
+      waiting: [],
+      inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: [], failures: [], error: null },
+      diffs: [],
+    },
+  },
+  {
+    board: "F-Empty-PRs-out",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("button", { name: /^Open Settings/ }).waitFor(),
+    data: { past, sessions: quiet, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
+    board: "F-Empty-Review",
+    keys: ["Meta+1", "Meta+Shift+r"],
+    open: (p) => p.getByText(/^No changes in this scope/).waitFor(),
+    data: { past, sessions: quiet, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
   },
   {
     board: "V-PRs",

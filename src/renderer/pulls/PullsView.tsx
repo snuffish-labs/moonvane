@@ -6,11 +6,15 @@ import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
 import "./pulls.css";
+
+const mac = navigator.userAgent.includes("Macintosh");
 
 /** The inbox's groups, in the order they show, with their headings. */
 const GROUPS: { group: InboxGroup; title: string }[] = [
@@ -441,14 +445,14 @@ export function PullsView({
       <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
       <div className="kd-pulls-main" data-nav-list=".kd-pulls-row">
         {inbox.state === "signed-out" && (
-          <>
-            <p className="kd-pulls-note">
-              Sign in to Azure DevOps in Settings › Accounts to see the pull requests you review and your own.
-            </p>
-            <Button variant="secondary" onClick={onSignIn}>
+          <EmptyState
+            scene="signed-out"
+            line="Sign in to Azure DevOps to see the pull requests you review and your own."
+          >
+            <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
               Open Settings
             </Button>
-          </>
+          </EmptyState>
         )}
         {inbox.state === "syncing" && <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>}
         {inbox.state === "failed" && (
@@ -458,7 +462,10 @@ export function PullsView({
         )}
         {inbox.state === "synced" && <SyncErrors inbox={inbox} />}
         {inbox.state === "synced" && all.length === 0 && (
-          <p className="kd-pulls-note">No open pull request waits on you, and you have none open.</p>
+          <EmptyState
+            scene="pulls"
+            line="No pull request waits on you, and you have none open. New ones show here as Azure DevOps syncs."
+          />
         )}
         {all.length > 0 && pulls.length === 0 && <p className="kd-pulls-note">None here. All active shows them all.</p>}
         {GROUPS.map(({ group, title }) => {
