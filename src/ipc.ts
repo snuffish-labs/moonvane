@@ -25,6 +25,7 @@ import type { Waiting } from "./needs-you.js";
 import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
+import type { FixState } from "./pull-clones.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
@@ -392,6 +393,15 @@ export type PullsBridge = {
    * yours.
    */
   fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
+  /**
+   * The fix branch of your own pull request against its branch on Azure DevOps, fetched afresh (plan M6, YP4): the
+   * commits to push and how many it lacks; null when no fix has started.
+   */
+  fixState(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FixState | null>;
+  /** Push (YP4): sends the fix branch to the PR's branch, never forced; rejects when that branch moved since. */
+  push(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
+  bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**
    * Your reply in a reviewer's thread on your own pull request (plan M6, YP2), resolving the thread if asked; sent to
    * Azure DevOps only on your Reply. Rejects with what went out when it fails.

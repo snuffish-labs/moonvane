@@ -109,7 +109,7 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
-import { checkoutFix, checkoutPull, pruneCheckouts } from "./pull-clones.js";
+import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
@@ -251,6 +251,9 @@ const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_FIX = "pulls:fix";
 const PULLS_REPLY = "pulls:reply";
+const PULLS_FIX_STATE = "pulls:fix-state";
+const PULLS_PUSH = "pulls:push";
+const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_ASK = "pulls:ask";
@@ -939,15 +942,36 @@ function servePulls(): void {
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
   });
-  // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
-  handle(PULLS_REPLY, async (value) => {
+  /** Your own pull request named by the page, and the sign-in for its fix branch's git commands. */
+  const yours = async (value: unknown) => {
     const pull = inboxPull(value);
-    if (pull.group !== "yours") throw new Error(`!${pull.id} isn't yours: replies here are on your own pull requests`);
-    const reply = readReply(value);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    return { pull, auth: await authHeader(signIn) };
+  };
+  handle(PULLS_FIX_STATE, async (value) => {
+    const { pull, auth } = await yours(value);
+    return fixState(clonesRoot(), pull, auth);
+  });
+  // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
+  handle(PULLS_PUSH, async (value) => {
+    const { pull, auth } = await yours(value);
+    await pushFix(clonesRoot(), pull, auth);
+    log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
+    void devOpsSync.sync();
+  });
+  handle(PULLS_BRING_IN, async (value) => {
+    const { pull, auth } = await yours(value);
+    await bringInFix(clonesRoot(), pull, auth);
+  });
+  // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
+  handle(PULLS_REPLY, async (value) => {
+    const { pull, auth } = await yours(value);
+    const reply = readReply(value);
     try {
-      await postReply(pull, reply, await authHeader(signIn), fetch);
+      await postReply(pull, reply, auth, fetch);
     } catch (err) {
       const id = log.error(`replying in thread ${reply.thread} on ${pull.organization} !${pull.id}`, err);
       throw new Error(withErrorId(err instanceof Error ? err.message : String(err), id));
@@ -958,11 +982,8 @@ function servePulls(): void {
   });
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
   handle(PULLS_FIX, async (value) => {
-    const pull = inboxPull(value);
-    if (pull.group !== "yours") throw new Error(`!${pull.id} isn't yours: only your own pull requests are fixed here`);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const cwd = await checkoutFix(clonesRoot(), pull, await authHeader(signIn));
+    const { pull, auth } = await yours(value);
+    const cwd = await checkoutFix(clonesRoot(), pull, auth);
     log.info(`azure devops: fix worktree for ${pull.organization} !${pull.id} in ${cwd}`);
     return cwd;
   });

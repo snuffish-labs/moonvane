@@ -533,9 +533,14 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
-            fix={() => Promise.reject(new Error("no fix in the gallery"))}
-            reply={() => Promise.reject(new Error("no fix in the gallery"))}
-            onOpenSession={() => undefined}
+            yours={{
+              fix: () => Promise.reject(new Error("no fix in the gallery")),
+              reply: () => Promise.reject(new Error("no reply in the gallery")),
+              fixState: () => Promise.resolve(null),
+              push: () => Promise.reject(new Error("no push in the gallery")),
+              bringIn: () => Promise.reject(new Error("no push in the gallery")),
+              onOpenSession: () => undefined,
+            }}
             pushRead={() => Promise.reject(new Error("No read"))}
             ask={() => Promise.reject(new Error("No answer"))}
             lines={() => Promise.resolve([])}

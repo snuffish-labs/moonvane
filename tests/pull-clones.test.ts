@@ -2,8 +2,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { checkoutFix, checkoutPull, type PullCheckout, pruneCheckouts, remoteOf } from "../src/pull-clones.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  bringInFix,
+  checkoutFix,
+  checkoutPull,
+  fixState,
+  type PullCheckout,
+  pruneCheckouts,
+  pushFix,
+  remoteOf,
+} from "../src/pull-clones.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
@@ -127,5 +136,84 @@ describe("the worktree a fix session runs in (plan M6, YP3)", () => {
     const tree = await checkoutFix(root, pull(null), "Bearer t", origin.dir);
     await pruneCheckouts(root, []);
     expect(existsSync(tree)).toBe(true);
+  });
+});
+
+describe("pushing the fixes (plan M6, YP4)", () => {
+  // Bringing commits in makes a merge commit, which needs who made it; CI's git has no one set.
+  beforeEach(() => {
+    for (const k of ["AUTHOR", "COMMITTER"]) {
+      vi.stubEnv(`GIT_${k}_NAME`, "T");
+      vi.stubEnv(`GIT_${k}_EMAIL`, "t@t");
+    }
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  /** Azure DevOps standing in: a bare repository with the PR's branch, pushed from a teammate's checkout. */
+  function azure() {
+    const origin = teammate();
+    const bare = mkdtempSync(join(tmpdir(), "kd-bare-"));
+    execFileSync("git", ["clone", "--quiet", "--bare", origin.dir, bare]);
+    const push = (text: string) => {
+      writeFileSync(join(origin.dir, "b.txt"), text);
+      git(origin.dir, "add", ".");
+      git(origin.dir, "commit", "--quiet", "-m", text.trim());
+      git(origin.dir, "push", "--quiet", bare, "feature/pay");
+    };
+    return { bare, push };
+  }
+  const commitIn = (tree: string, file: string, text: string) => {
+    writeFileSync(join(tree, file), text);
+    git(tree, "add", ".");
+    git(tree, "commit", "--quiet", "-m", text.trim());
+  };
+
+  it("has no state before a fix starts", async () => {
+    const { bare } = azure();
+    expect(await fixState(mkdtempSync(join(tmpdir(), "kd-clones-")), pull(null), "t", bare)).toBeNull();
+  });
+
+  it("lists the fix sessions' commits, pushes them without force, and has none left after", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    commitIn(tree, "a.txt", "pin amount\n");
+    commitIn(tree, "a.txt", "fix typo\n");
+    expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({
+      ahead: ["pin amount", "fix typo"],
+      behind: 0,
+    });
+    await pushFix(root, pull(null), "Bearer t", bare);
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(git(tree, "rev-parse", "HEAD"));
+    expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({ ahead: [], behind: 0 });
+  });
+
+  it("refuses to push when the branch moved on Azure DevOps, and pushes once the new commits are brought in", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    commitIn(tree, "a.txt", "pin amount\n");
+    push("from the laptop\n");
+    const moved = git(bare, "rev-parse", "feature/pay");
+    expect(await fixState(root, pull(null), "t", bare)).toEqual({ ahead: ["pin amount"], behind: 1 });
+    await expect(pushFix(root, pull(null), "t", bare)).rejects.toThrow("moved on Azure DevOps since: 1 new commit");
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(moved);
+    await bringInFix(root, pull(null), "t", bare);
+    expect(readFileSync(join(tree, "b.txt"), "utf8")).toBe("from the laptop\n");
+    await pushFix(root, pull(null), "t", bare);
+    expect(git(bare, "merge-base", "--is-ancestor", moved, "feature/pay")).toBe("");
+  });
+
+  it("undoes bringing in commits that conflict with the fixes", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "t", bare);
+    commitIn(tree, "b.txt", "mine\n");
+    const fixed = git(tree, "rev-parse", "HEAD");
+    push("theirs\n");
+    await expect(bringInFix(root, pull(null), "t", bare)).rejects.toThrow("conflict with the fixes");
+    expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
+    expect(git(tree, "status", "--porcelain")).toBe("");
   });
 });

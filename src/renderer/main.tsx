@@ -863,13 +863,18 @@ function App({ views }: { views: SessionViews }) {
             lines={bridge().pulls.lines}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
-            fix={async (pull, thread) => {
-              const id = await bridge().start(await bridge().pulls.fix(pull));
-              started(id, fixMessage(pull, thread));
-              return id;
+            yours={{
+              fix: async (pull, thread) => {
+                const id = await bridge().start(await bridge().pulls.fix(pull));
+                started(id, fixMessage(pull, thread));
+                return id;
+              },
+              reply: bridge().pulls.reply,
+              fixState: bridge().pulls.fixState,
+              push: bridge().pulls.push,
+              bringIn: bridge().pulls.bringIn,
+              onOpenSession: setPicked,
             }}
-            reply={bridge().pulls.reply}
-            onOpenSession={setPicked}
           />
         </Suspense>
       )}
