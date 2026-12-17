@@ -11,7 +11,60 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { SyncFailure } from "@kladler/azure-devops/protocol";
+import {
+  addedComments,
+  allSeen,
+  askOf,
+  authHeader,
+  bringInFix,
+  checkoutFix,
+  checkoutPull,
+  commentsKey,
+  DevOpsSync,
+  FirstReads,
+  fixState,
+  type GroupedPull,
+  groupPulls,
+  inboxRepos,
+  isLatestPush,
+  neverReadChange,
+  newComments,
+  PostError,
+  postOf,
+  postReply,
+  postReReview,
+  postReview,
+  pruneCheckouts,
+  pullAskReplyOf,
+  pullDiff,
+  pullIterations,
+  pullThreads,
+  pushFix,
+  rangeOf,
+  readable,
+  readReply,
+  readSeen,
+  readSeenComments,
+  replyOf,
+  reviewedHead,
+  type SeenComments,
+  type Synced,
+  signInFile,
+  signInOf,
+  whoAmI,
+  writeSeen,
+  writeSeenComments,
+} from "@kladler/azure-devops";
+import type {
+  DevOpsState,
+  DevOpsSyncNote,
+  Inbox,
+  InboxPull,
+  NewComment,
+  PostOutcome,
+  PushRange,
+  SyncFailure,
+} from "@kladler/azure-devops/protocol";
 import type {
   Answer,
   FirstRead,
@@ -71,41 +124,13 @@ import {
   readProjectOverrides,
   writeClaudeDefault,
 } from "./claude-settings.js";
-import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import {
-  addedComments,
-  allSeen,
-  commentsKey,
-  type NewComment,
-  newComments,
-  readSeenComments,
-  type SeenComments,
-  writeSeenComments,
-} from "./devops-comments.js";
-import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
-import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
-import { isLatestPush, pullIterations } from "./devops-iterations.js";
-import { PostError, type PostOutcome, postOf, postReply, postReReview, postReview, readReply } from "./devops-post.js";
-import { DevOpsSync, type Synced } from "./devops-sync.js";
-import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
-import { askOf, FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
 import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
-import type {
-  DevOpsState,
-  DevOpsSyncNote,
-  Inbox,
-  InboxPull,
-  PastDecision,
-  PastScreen,
-  PastSession,
-  Project,
-  SettingsSnapshot,
-} from "./ipc.js";
+import type { PastDecision, PastScreen, PastSession, Project, SettingsSnapshot } from "./ipc.js";
 import {
   DEFAULT_KEY_MAP,
   KEY_ROWS,
@@ -120,10 +145,8 @@ import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./lo
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { needsYouHistory, resolutionOf } from "./needs-you-history.js";
-import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
-import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";

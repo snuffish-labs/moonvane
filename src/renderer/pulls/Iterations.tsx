@@ -1,8 +1,6 @@
+import type { PullIteration, PullThread, PushRange } from "@kladler/azure-devops/protocol";
 import type { FileDiff, PushRead } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import type { PushRange } from "../../devops-diff.js";
-import type { PullIteration } from "../../devops-iterations.js";
-import type { PullThread } from "../../devops-threads.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";

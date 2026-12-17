@@ -1,7 +1,7 @@
 // Your draft comments on teammates' pull requests (plan M3 T2), kept in the page's own storage so a reload or a quit
 // loses none (docs/design/README.md: drafts are never lost). Only you see them until Post sends them.
 
-import type { PostSettle } from "../../devops-post.js";
+import type { PostSettle } from "@kladler/azure-devops/protocol";
 import type { DraftComment } from "../review/comments.js";
 
 /**

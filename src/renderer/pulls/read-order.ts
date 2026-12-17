@@ -1,5 +1,5 @@
+import type { InboxPull } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
-import type { InboxPull } from "../../ipc.js";
 
 /**
  * The files in Claude's suggested order (plan M3 F3) once its first read of this push is in; files it left out keep

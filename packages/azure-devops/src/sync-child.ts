@@ -2,7 +2,7 @@
 // every few minutes, and started again if it dies. No Electron import: main passes `utilityProcess.fork` in, and
 // tests a fake process.
 
-import type { Pull, SyncReply, SyncRequest } from "@kladler/azure-devops/protocol";
+import type { Pull, SyncReply, SyncRequest } from "./protocol.js";
 
 /** The part of Electron's `UtilityProcess` this uses. */
 export type SyncChild = {

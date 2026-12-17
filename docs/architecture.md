@@ -65,9 +65,9 @@ Each row is one concern, the files that own it, and the section below that expla
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `src/devops-*.ts`, `packages/azure-devops` | Sign-in, sync, the PR inbox, diffs, threads and posting. [Azure DevOps](#azure-devops) |
-| PR clones | `src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
-| Claude on pull requests | `src/first-reads.ts`, `src/host-ask.ts`; core's `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
+| Azure DevOps | `packages/azure-devops` | Sign-in, sync, the PR inbox, diffs, threads and posting. [Azure DevOps](#azure-devops) |
+| PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
+| Claude on pull requests | `packages/azure-devops/src/first-reads.ts`, `src/host-ask.ts`; core's `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
@@ -299,8 +299,10 @@ week, from the cost each host reports after each turn.
 
 ## Azure DevOps
 
-Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Main is
-the only part that writes to Azure DevOps, and only in `src/devops-post.ts` and the push in `src/pull-clones.ts`.
+Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
+is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only the
+inbox's types (`@kladler/azure-devops/protocol`). Main is the only process that writes to Azure DevOps, and only
+through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 **Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
@@ -315,7 +317,7 @@ lists every project's active pull requests, and keeps those you wrote or that as
 policy checks. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
 that dies is logged and started again after 10 s.
 
-**Inbox.** Main groups each sync into waiting on you, updated, reviewed and yours (`src/devops-inbox.ts`). Azure
+**Inbox.** Main groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`). Azure
 DevOps keeps no time for a vote, so main remembers your vote and the source head in `pull-reviews.json`: a later head
 while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the error.
 

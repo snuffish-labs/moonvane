@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
-import type { SyncRequest } from "@kladler/azure-devops/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DevOpsSync, SYNC_EVERY, type SyncChild, type Synced, syncReplyOf } from "../src/devops-sync.js";
+import type { SyncRequest } from "../src/protocol.js";
+import { DevOpsSync, SYNC_EVERY, type SyncChild, type Synced, syncReplyOf } from "../src/sync-child.js";
 
 /** Stands in for the utilityProcess: records what main sends, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {

@@ -2,11 +2,11 @@
 // its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). The only module that
 // writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes `fetch` in.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "./protocol.js";
 
 /** The votes Post offers, as Azure DevOps numbers them. None is picked for the user. */
 export const VOTES = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
-export type Vote = keyof typeof VOTES;
+export type PostVote = keyof typeof VOTES;
 
 /**
  * A draft comment on one line: the new side's number, or the old side's for a removed line. With `thread`, it is a
@@ -85,7 +85,7 @@ export async function postReview(
   reviewerId: string,
   comments: readonly PostComment[],
   settles: readonly PostSettle[],
-  vote: Vote,
+  vote: PostVote,
   auth: string,
   fetcher: typeof fetch,
 ): Promise<void> {
@@ -144,13 +144,13 @@ function stoppedAt(posted: number, comments: number, settled: number, settles: n
  */
 export type PostOutcome = { posted: number; settled: number; error: string | null; unsure: boolean };
 
-const isVote = (v: unknown): v is Vote => typeof v === "string" && Object.hasOwn(VOTES, v);
+const isVote = (v: unknown): v is PostVote => typeof v === "string" && Object.hasOwn(VOTES, v);
 
 /**
  * The window's Post, checked where it enters main: the comments to post, the thread states, and the vote. Throws on
  * anything else.
  */
-export function postOf(value: unknown): { comments: PostComment[]; settles: PostSettle[]; vote: Vote } {
+export function postOf(value: unknown): { comments: PostComment[]; settles: PostSettle[]; vote: PostVote } {
   const { comments, settles, vote } = (typeof value === "object" && value !== null ? value : {}) as Record<
     string,
     unknown

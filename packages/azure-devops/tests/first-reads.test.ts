@@ -1,11 +1,11 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
 import type { FirstRead } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import type { GroupedPull } from "../src/devops-inbox.js";
 import { FirstReads, pullAskReplyOf, replyOf } from "../src/first-reads.js";
+import type { GroupedPull } from "../src/inbox.js";
+import type { Pull } from "../src/protocol.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   organization: "shop",

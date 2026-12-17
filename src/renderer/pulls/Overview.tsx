@@ -1,6 +1,6 @@
+import type { InboxPull } from "@kladler/azure-devops/protocol";
 import type { Chapter, FileDiff } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
-import type { InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";

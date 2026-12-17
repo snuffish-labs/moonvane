@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { InboxPull, PullIteration } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PullIteration } from "../../src/devops-iterations.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
-import type { InboxPull, PastSession } from "../../src/ipc.js";
+import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";

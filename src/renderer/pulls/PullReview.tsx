@@ -1,10 +1,16 @@
+import type {
+  InboxPull,
+  PostComment,
+  PostOutcome,
+  PostSettle,
+  PostVote,
+  PullIteration,
+  PullThread,
+  PushRange,
+  ThreadStatus,
+} from "@kladler/azure-devops/protocol";
 import type { Answer, FileDiff, PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import type { PushRange } from "../../devops-diff.js";
-import type { PullIteration } from "../../devops-iterations.js";
-import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
-import type { PullThread, ThreadStatus } from "../../devops-threads.js";
-import type { InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -308,7 +314,7 @@ export function PullReview({
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
-  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
   onReviewing: (r: Reviewing | null) => void;
   /** Back to the inbox. */
@@ -1023,13 +1029,13 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 }
 
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
-type Posting = { vote: Vote | null };
+type Posting = { vote: PostVote | null };
 
 /**
  * The votes in the header (board V-PR), as one segmented control. None is ever picked here: a vote opens the Post sheet
  * with it chosen, and only the sheet sends it.
  */
-function HeadVotes({ onVote }: { onVote: (vote: Vote) => void }) {
+function HeadVotes({ onVote }: { onVote: (vote: PostVote) => void }) {
   return (
     <fieldset className="kd-segmented kd-pull-votes">
       <legend className="kd-sr-only">Your vote</legend>
@@ -1061,7 +1067,7 @@ function PostFoot({
   sendable: PullDraft[];
   posting: Posting | null;
   setPosting: (open: Posting | null) => void;
-  post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
   keys: [string, string][];

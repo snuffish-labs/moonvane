@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobLines, cacheRepo } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import { pullDiff, rangeOf } from "../src/devops-diff.js";
+import { pullDiff, rangeOf } from "../src/diff.js";
 
 const blobId = (text: string) =>
   createHash("sha1")

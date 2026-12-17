@@ -1,11 +1,18 @@
+import type {
+  Inbox,
+  InboxGroup,
+  InboxPull,
+  PostComment,
+  PostOutcome,
+  PostSettle,
+  PostVote,
+  PullIteration,
+  PullThread,
+  PushRange,
+} from "@kladler/azure-devops/protocol";
 import type { Answer, FileDiff, PushRead, ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import type { PushRange } from "../../devops-diff.js";
-import type { PullIteration } from "../../devops-iterations.js";
-import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
-import type { PullThread } from "../../devops-threads.js";
-import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -436,7 +443,7 @@ export function PullsView({
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
-    vote: Vote,
+    vote: PostVote,
   ) => Promise<PostOutcome>;
 }) {
   // The row the preview shows: the one last picked, else the first.

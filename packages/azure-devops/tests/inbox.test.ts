@@ -1,9 +1,9 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Pull, Vote } from "@kladler/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { groupPulls, readSeen, writeSeen } from "../src/devops-inbox.js";
+import { groupPulls, readSeen, writeSeen } from "../src/inbox.js";
+import type { Pull, Vote } from "../src/protocol.js";
 
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   organization: "shop",

@@ -99,7 +99,7 @@ jobs:
           cp -R "release/$(cut -d/ -f2 <<< "$EXE")" "$copy/"
           out=$(DIST="$copy/${RES#release/}/app.asar/dist" ELECTRON_RUN_AS_NODE=1 "$copy/${EXE#release/}" -e '
             const { pathToFileURL } = require("node:url");
-            const names = ["@kladler/core", "@kladler/core/protocol", "@kladler/core/json-file", "@kladler/azure-devops/protocol"];
+            const names = ["@kladler/core", "@kladler/core/protocol", "@kladler/core/json-file", "@kladler/azure-devops", "@kladler/azure-devops/protocol"];
             (async () => {
               for (const name of names) {
                 const file = require.resolve(name, { paths: [process.env.DIST] });

@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Klådler's core: Claude Code sessions on the Agent SDK, used by Klådler and vc.",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "@kladler/source": "./src/index.ts",
