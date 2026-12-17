@@ -36,6 +36,7 @@ function devOps(asked: string[], blobs: Record<string, string> = {}) {
       item: { path: "/c.txt", objectId: blobId(OLD), originalObjectId: blobId(OLD) },
     },
     { changeType: "edit", item: { gitObjectType: "tree", path: "/src" } },
+    { changeType: "edit", item: { isFolder: true, path: "/docs" } },
   ];
   return (async (input: string | URL | Request) => {
     const url = String(input);

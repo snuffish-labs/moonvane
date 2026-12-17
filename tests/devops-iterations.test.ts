@@ -40,7 +40,14 @@ function devOps(asked: string[]) {
         ],
       });
     if (at.includes("/iterations/1/changes"))
-      return json({ changeEntries: [blob("/a.ts"), blob("/b.ts"), { item: { gitObjectType: "tree" } }] });
+      return json({
+        changeEntries: [
+          blob("/a.ts"),
+          blob("/b.ts"),
+          { item: { gitObjectType: "tree" } },
+          { item: { isFolder: true, path: "/src" } },
+        ],
+      });
     return json({ changeEntries: [blob("/a.ts")] });
   }) as typeof fetch;
 }

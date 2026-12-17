@@ -264,7 +264,14 @@ describe("a pull request's size", () => {
         return json([{ lineDiffBlocks: [{ changeType: "edit", modifiedLinesCount: 5, originalLinesCount: 2 }] }]);
       }
       if (url.includes("$skip=0"))
-        return json({ changeEntries: [file("/a.ts"), { item: { gitObjectType: "tree", path: "/src" } }], nextSkip: 2 });
+        return json({
+          changeEntries: [
+            file("/a.ts"),
+            { item: { gitObjectType: "tree", path: "/src" } },
+            { item: { isFolder: true, path: "/docs" } },
+          ],
+          nextSkip: 2,
+        });
       if (url.includes("$skip=2")) return json({ changeEntries: [{ ...file("/b.ts"), originalPath: "/old.ts" }] });
       return json({
         value: [

@@ -67,7 +67,10 @@ export async function pullIterations(
     );
     const paths = list(changes, "changeEntries").flatMap((e) =>
       // As in devops-diff.ts: no gitObjectType is a file; "tree" and "commit" aren't.
-      isObject(e.item) && (e.item.gitObjectType ?? "blob") === "blob" && typeof e.item.path === "string"
+      isObject(e.item) &&
+      (e.item.gitObjectType ?? "blob") === "blob" &&
+      e.item.isFolder !== true &&
+      typeof e.item.path === "string"
         ? [e.item.path.replace(/^\//, "")]
         : [],
     );
