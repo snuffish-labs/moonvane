@@ -306,6 +306,8 @@ type FileDiffProps = {
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
+  /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
+  head?: ReactNode;
 };
 
 /** The file's lines now, for the gaps between hunks: read once, the first time one opens. */
@@ -317,7 +319,7 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, notesAt, lines, revert, split } = props;
+  const { file, folded, comments, notesAt, lines, revert, split, head } = props;
   const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -429,7 +431,10 @@ export function FileDiffView(props: FileDiffProps) {
 
   return (
     <article className="kd-review-file" aria-label={file.path} tabIndex={-1}>
-      <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+      <header className="kd-review-file-head">
+        <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+        {head}
+      </header>
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && whole.state === "error" && (
         <p className="kd-review-error" role="alert">

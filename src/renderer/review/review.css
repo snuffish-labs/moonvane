@@ -44,12 +44,6 @@
   font-weight: 600;
 }
 
-.kd-review-count {
-  margin-left: auto;
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
 .kd-review-title {
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
@@ -206,10 +200,17 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-1);
 }
-.kd-review-file-name {
-  margin: 0;
+.kd-review-file-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
+}
+.kd-review-file-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font: 600 var(--text-sm) var(--font-mono);
 }
 .kd-review-hunk-head {
@@ -335,11 +336,6 @@
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--line);
 }
-.kd-review-drafts {
-  margin-right: auto;
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
 .kd-review-foot .kd-review-error {
   flex-basis: 100%;
   padding: 0;
@@ -381,15 +377,6 @@
   background: var(--surface);
 }
 
-/* A pull request's review (plan M3 R4b): its id and title take the bar's free space, cut to one line. */
-.kd-review-pull {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
 .kd-review-bar > a {
   text-decoration: none;
 }
