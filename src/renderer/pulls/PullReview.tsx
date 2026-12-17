@@ -34,6 +34,10 @@ const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctr
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
+/** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
+const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
+  tab === "files" && lens === "files" && files === 0 && state !== "loading" ? box : null;
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Pull request ids repeat across organizations and repositories, so viewed marks are kept by all three. */
@@ -598,7 +602,7 @@ export function PullReview({
         />
       )}
       {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
-      {tab === "files" && lens === "files" && files.length === 0 && loaded.state !== "loading" && askBox}
+      {askAlone(askBox, tab, lens, files.length, loaded.state)}
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
