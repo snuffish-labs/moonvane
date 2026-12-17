@@ -12,6 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  AzureDevOps,
   addedComments,
   allSeen,
   askOf,
@@ -20,11 +21,9 @@ import {
   checkoutFix,
   checkoutPull,
   commentsKey,
-  DevOpsSync,
   FirstReads,
   fixState,
   type GroupedPull,
-  groupPulls,
   inboxRepos,
   isLatestPush,
   neverReadChange,
@@ -48,23 +47,11 @@ import {
   replyOf,
   reviewedHead,
   type SeenComments,
-  type Synced,
   signInFile,
   signInOf,
-  whoAmI,
-  writeSeen,
   writeSeenComments,
 } from "@kladler/azure-devops";
-import type {
-  DevOpsState,
-  DevOpsSyncNote,
-  Inbox,
-  InboxPull,
-  NewComment,
-  PostOutcome,
-  PushRange,
-  SyncFailure,
-} from "@kladler/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment, PostOutcome, PushRange, SyncFailure } from "@kladler/azure-devops/protocol";
 import type {
   Answer,
   FirstRead,
@@ -1061,6 +1048,7 @@ function inboxPull(value: unknown): InboxPull {
     string,
     unknown
   >;
+  const inbox = devOps.state();
   const pull =
     inbox.state === "synced"
       ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId && p.id === id)
@@ -1071,7 +1059,7 @@ function inboxPull(value: unknown): InboxPull {
 
 /** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
 function servePulls(): void {
-  handle(PULLS_GET, () => inbox);
+  handle(PULLS_GET, () => devOps.state());
   handle(PULLS_DIFF, async (value) => {
     const pull = inboxPull(value);
     const signIn = await devOpsSignIn().read();
@@ -1107,7 +1095,7 @@ function servePulls(): void {
     const { pull, auth } = await yours(value);
     await pushFix(clonesRoot(), pull, auth);
     log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
-    void devOpsSync.sync();
+    devOps.syncNow();
   });
   // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
   handle(PULLS_RE_REVIEW, async (value) => {
@@ -1203,7 +1191,7 @@ function servePulls(): void {
       return { posted: err.posted, settled: err.settled, error: withErrorId(err.message, id), unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
-      void devOpsSync.sync();
+      devOps.syncNow();
     }
   });
 }
@@ -1336,7 +1324,10 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 }
 
 /** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
-const yourPulls = () => (inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null);
+function yourPulls(): InboxPull[] | null {
+  const inbox = devOps.state();
+  return inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null;
+}
 
 function servePlans(all: Sessions): void {
   handle(PLAN_RUN, (arg) =>
@@ -1621,7 +1612,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   clearNotices();
   sessions?.stopAll();
-  devOpsSync.stop();
+  devOps.stop();
 });
 
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
@@ -1907,6 +1898,7 @@ function tellWindow(change: Partial<Settings>): void {
  * what Claude may no longer read are forgotten, a running one included once it ends.
  */
 function followReadSettings(): void {
+  const inbox = devOps.state();
   if (inbox.state === "synced") afterSync(inbox);
   else firstReads.stop();
 }
@@ -2095,33 +2087,12 @@ function describeSession(all: Sessions, id: string, claude: string, latest: () =
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
 const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json"), safeStorage);
 
-/** Who the kept sign-in is, asked of Azure DevOps each time, since a token can be revoked or run out meanwhile. */
-async function devOpsState(): Promise<DevOpsState> {
-  let via: "token" | "cli" | null = null;
-  try {
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) return { state: "signed-out" };
-    via = signIn.kind;
-    return { state: "signed-in", via, account: await whoAmI(await authHeader(signIn)), sync: lastSync };
-  } catch (err) {
-    log.error("reading the Azure DevOps sign-in", err);
-    return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
-  }
+/** The inbox's pull requests, for Settings › Accounts' Per-repo opt out. */
+function syncedPulls(): InboxPull[] {
+  const inbox = devOps.state();
+  return inbox.state === "synced" ? inbox.pulls : [];
 }
-
-/** How the last sync went, for Settings › Accounts; null until the first one ends. */
-let lastSync: DevOpsSyncNote | null = null;
-/** Your Azure DevOps identity, as the sync now running asked with. */
-let devOpsMe: string | null = null;
-/** The PR inbox (plan M3, R3), pushed to the window on each change. */
-let inbox: Inbox = { state: "signed-out" };
-const syncedPulls = () => (inbox.state === "synced" ? inbox.pulls : []);
 const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
-
-function setInbox(next: Inbox): void {
-  inbox = next;
-  win?.webContents.send(PULLS_CHANGED, inbox);
-}
 
 /**
  * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
@@ -2139,22 +2110,8 @@ async function readModelLabel(): Promise<string | null> {
   }
 }
 
-/** A failed sync keeps the last good pull requests and says why beside them. */
-const inboxFailed = (error: string): Inbox =>
-  inbox.state === "synced" ? { ...inbox, error } : { state: "failed", error };
-
-/** Each pull request with its first read as it stands now. */
-const withReads = (pulls: GroupedPull[]): InboxPull[] => pulls.map((p) => ({ ...p, firstRead: firstReads.stateOf(p) }));
-
 /** Organizations whose pull requests didn't come at all: what was known of them is kept. */
 const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
-
-async function syncedInbox(result: Synced): Promise<Inbox> {
-  const grouped = groupPulls(result.pulls, await readSeen(seenFile()), unread(result.failures));
-  await writeSeen(seenFile(), grouped.seen);
-  const pulls = withReads(grouped.pulls);
-  return { state: "synced", at: result.at.toISOString(), pulls, failures: result.failures, error: null };
-}
 
 /** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
 const clonesRoot = () => join(app.getPath("userData"), "pull-clones");
@@ -2340,7 +2297,8 @@ const firstReads = new FirstReads(
       throw err;
     }),
   () => {
-    if (inbox.state === "synced") setInbox({ ...inbox, pulls: withReads(inbox.pulls) });
+    const inbox = devOps.state();
+    if (inbox.state === "synced") win?.webContents.send(PULLS_CHANGED, inbox);
   },
 );
 
@@ -2419,8 +2377,11 @@ async function findNewComments(yours: InboxPull[]): Promise<void> {
   setComments(fresh, true);
 }
 
-const devOpsSync = new DevOpsSync(
-  () => {
+/** The Azure DevOps feature: the sign-in, the sync process and the PR inbox (decision 0027). */
+const devOps = new AzureDevOps({
+  profile: app.getPath("userData"),
+  signIns: devOpsSignIn(),
+  forkSync: () => {
     const path = devOpsSyncPath(root, app.isPackaged ? process.resourcesPath : null);
     if (!existsSync(path))
       throw new Error(`The Azure DevOps sync is not built: ${path} is missing. Run npm run build.`);
@@ -2430,77 +2391,33 @@ const devOpsSync = new DevOpsSync(
     if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
     return child;
   },
-  async () => {
-    // Asked afresh each time: a CLI token lasts about an hour, and organizations come and go.
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const auth = await authHeader(signIn);
-    const { id, organizations } = await whoAmI(auth);
-    devOpsMe = id;
-    return { type: "sync", auth, organizations };
+  fetch,
+  log: {
+    info: (text) => log.info(text),
+    warn: (text) => log.warn(text),
+    error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
   },
-  {
-    synced(result) {
-      lastSync = { at: result.at.toISOString(), pulls: result.pulls.length, failures: result.failures };
-      for (const line of result.trace) log.info(`azure devops: ${line}`);
-      log.info(`azure devops: ${result.pulls.length} open pull requests`);
-      for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
-      if (!devOpsMe) return;
-      // Signed out while this was grouped: the inbox stays signed out.
-      const keep = (next: Inbox) => {
-        if (!devOpsSync.running) return;
-        setInbox(next);
-        afterSync(next);
-      };
-      syncedInbox(result).then(keep, (err: unknown) => {
-        const id = log.error("grouping the PR inbox", err);
-        keep(inboxFailed(withErrorId(err instanceof Error ? err.message : String(err), id)));
-      });
-    },
-    failed(error) {
-      lastSync = { error };
-      log.warn(`azure devops: ${error}`);
-      setInbox(inboxFailed(error));
-    },
-  },
-);
-
-/** Starts the sync when a sign-in is kept; one that can't be read is shown in Settings › Accounts instead. */
-async function startDevOpsSync(): Promise<void> {
-  const signIn = await devOpsSignIn()
-    .read()
-    .catch(() => null);
-  if (!signIn) return;
-  setInbox({ state: "syncing" });
-  devOpsSync.start();
-}
+  firstRead: (pull) => firstReads.stateOf(pull),
+});
+devOps.onChange((inbox, synced) => {
+  win?.webContents.send(PULLS_CHANGED, inbox);
+  if (synced) afterSync(inbox);
+});
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
 function serveDevOps(): void {
   ipcMain.handle("devops:account", (e) => {
     if (!fromSettings(e)) throw new Error("devops:account is only for the Settings window");
-    return devOpsState();
+    return devOps.account();
   });
-  ipcMain.handle("devops:sign-in", async (e, value: unknown): Promise<DevOpsState> => {
+  ipcMain.handle("devops:sign-in", (e, value: unknown) => {
     if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
-    const signIn = signInOf(value);
-    // Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in.
-    const account = await whoAmI(await authHeader(signIn));
-    await devOpsSignIn().write(signIn);
-    devOpsSync.start();
-    lastSync = null;
-    setInbox({ state: "syncing" });
-    void devOpsSync.sync();
-    return { state: "signed-in", via: signIn.kind, account, sync: null };
+    return devOps.signIn(signInOf(value));
   });
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
-    devOpsSync.stop();
     firstReads.stop();
-    lastSync = null;
-    devOpsMe = null;
-    setInbox({ state: "signed-out" });
-    return devOpsSignIn().clear();
+    return devOps.signOut();
   });
 }
 
@@ -2572,7 +2489,7 @@ app.whenReady().then(async () => {
   serveDevOps();
   // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
   await firstReads.load().catch((err: unknown) => log.error("reading first-reads.json", err));
-  void startDevOpsSync();
+  void devOps.start();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
