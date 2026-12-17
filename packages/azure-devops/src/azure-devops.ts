@@ -576,6 +576,8 @@ export class AzureDevOps {
    * keeps the new account, so a pull request found after the header was read belongs to that header's account.
    */
   private async signed(key: PullKey): Promise<{ pull: InboxPull; auth: string }> {
+    // Looked up first too, so a pull request that was never in the inbox says so rather than that no one is signed in.
+    this.pull(key);
     const auth = await this.auth();
     return { pull: this.pull(key), auth };
   }
