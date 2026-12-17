@@ -48,9 +48,13 @@ const name = (id: string) => `session ${id}`;
 
 /** Needs you with the filter held as the window holds it. */
 function NeedsYou(
-  props: Omit<Parameters<typeof View>[0], "filter" | "onFilter" | "now" | "onShowSession" | "onHandOff"> & {
+  props: Omit<
+    Parameters<typeof View>[0],
+    "filter" | "onFilter" | "now" | "onShowSession" | "onHandOff" | "onNewSession" | "mac"
+  > & {
     onShowSession?: (id: string) => void;
     onHandOff?: (id: string) => void;
+    onNewSession?: () => void;
   },
 ) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -58,6 +62,8 @@ function NeedsYou(
     <View
       onShowSession={() => undefined}
       onHandOff={() => undefined}
+      onNewSession={() => undefined}
+      mac
       {...props}
       now={NOW}
       filter={filter}
@@ -239,9 +245,24 @@ describe("Needs you", () => {
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
   });
 
-  it("says when nothing waits", () => {
-    view([]);
+  it("says when nothing waits, and offers New session to start one", () => {
+    const onNewSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        onNewSession={onNewSession}
+      />,
+    );
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New session⌘N" }));
+    expect(onNewSession).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
     expect(document.querySelector(".kd-needs-legend")).toBeNull();
   });

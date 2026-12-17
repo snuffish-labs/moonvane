@@ -2,6 +2,7 @@ import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import type { VimKeys } from "../../key-map.js";
 import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
+import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -279,11 +280,9 @@ function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) 
       onDragLeave={() => setOver(false)}
       onDrop={drop}
     >
-      <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" />
-      </svg>
+      <EmptyPicture scene="sessions" />
       <span className="kd-sidebar-empty-title">No sessions yet</span>
-      <span>Drop a folder here to start one. Each session is Claude Code working in one folder.</span>
+      <span>Drop a folder here to start one.</span>
     </section>
   );
 }

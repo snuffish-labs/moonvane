@@ -6,6 +6,8 @@ it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you.png#gh-dark-mode-only)
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you-latte.png#gh-light-mode-only)
 
+With nothing waiting, Needs you says so and offers **New session** (⌘N): cards come from the sessions you run.
+
 ## Answer a card
 
 1. Press ⌘0. One card is open; the rest are folded to rows under it.
