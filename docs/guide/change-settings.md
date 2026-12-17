@@ -1,0 +1,61 @@
+# Change settings
+
+Make Klådler look and behave your way: its theme, what new sessions start with, and how cards reach you. Every
+change saves as you make it. Each setting, with its values and default, is in the
+[settings reference](../reference/settings.md).
+
+## Open Settings
+
+Press ⌘, or choose **Settings** from the palette (⌘K). The sections run down the left: General, Appearance, Sessions,
+Needs you & alerts, Permissions, Accounts, Projects, Keyboard, Vim, Visual Companion and Advanced. Type in the search
+field to find a row in any section; the letters only need to come in order.
+
+## Change the look
+
+Under **Appearance**:
+
+- **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the main
+  window, or Space then T, switches between them too.
+- **Accent** swaps the brand colour, mauve by default, which the Spark and the main buttons wear.
+- **Density**, **Text size** and **Code font** change how much fits on screen.
+- **Dock icon** follows the theme, or stays on one look.
+- **Working spinner** picks how a working session's Spark moves; Still keeps it still.
+- **Reduce motion** follows the system, or turns motion down in every window.
+
+## Set what new sessions start with
+
+Under **Sessions**:
+
+1. Pick the **Model** and **Permission mode** a session starts on when you don't pick one. These two rows carry a
+   `~/.claude` chip: they are Claude Code's own settings, so the `claude` command starts on them too.
+2. Pick what happens **At the end of a phase** of a plan, and when to **Suggest a handoff at**, as
+   [run a plan as phases](run-a-plan-as-phases.md) explains.
+
+Under **General**, **Open at launch** picks what the window shows first: home, the last session or Needs you.
+
+## Choose how cards reach you
+
+Under **Needs you & alerts**:
+
+- **What counts.** Whether screens waiting for a pick join the queue, and its order: least sure first, then oldest,
+  or oldest first.
+- **When something arrives.** The badge on the app icon, whether the Dock bounces once or until you look, system
+  notifications, a chime, and quiet hours when only the badge changes.
+- **Answering.** The status ring in the menu bar, and the **Undo window**: how long an answer waits before it goes, so
+  U can take it back.
+- **Usage.** At what share of a plan window's use its meter, at the foot of the sidebar, turns amber.
+
+## Forget a folder you trusted
+
+Under **Permissions**, the folders you trusted for good are listed with **Forget**. The next session there shows the
+trust card again ([decision 0011](../decisions/0011-remembered-trust.md)). The same section lists Claude Code's allow,
+ask and deny rules; you can remove a rule here, not add one.
+
+## Sign in to Azure DevOps
+
+Under **Accounts**, as [review a teammate's pull request](review-a-teammates-pr.md#sign-in-once) explains. The same
+section turns off Claude's first read of pull requests, for every repository or for one.
+
+## Change the keys
+
+Under **Keyboard** and **Vim**, as [use the keyboard](use-the-keyboard.md#change-the-keys) explains.

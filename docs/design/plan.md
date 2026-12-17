@@ -612,7 +612,7 @@ Snuffish on 2026-12-16. Each item is one PR.
     loop on your own pull request ([#503](https://github.com/snuffish/kladler/issues/503)).
   - ✓ D9f. A how-to for the keyboard, and `keys.md`'s intro cut to reference
     ([#504](https://github.com/snuffish/kladler/issues/504)).
-  - D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
+  - ✓ D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
     ([#505](https://github.com/snuffish/kladler/issues/505)).
   - D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
     ([#506](https://github.com/snuffish/kladler/issues/506)).
