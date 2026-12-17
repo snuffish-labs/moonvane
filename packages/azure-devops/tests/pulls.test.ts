@@ -242,7 +242,8 @@ describe("a pull request's checks", () => {
 
 describe("a pull request's size", () => {
   const repo = "https://dev.azure.com/shop/p1/_apis/git/repositories/r1";
-  const file = (path: string) => ({ item: { gitObjectType: "blob", path } });
+  // As Azure DevOps sends a pull request's change entries: no gitObjectType on a file.
+  const file = (path: string) => ({ item: { path } });
 
   it("counts an added block's new lines, a deleted block's old lines and an edited block's both", () => {
     const blocks = [
@@ -263,7 +264,14 @@ describe("a pull request's size", () => {
         return json([{ lineDiffBlocks: [{ changeType: "edit", modifiedLinesCount: 5, originalLinesCount: 2 }] }]);
       }
       if (url.includes("$skip=0"))
-        return json({ changeEntries: [file("/a.ts"), { item: { gitObjectType: "tree", path: "/src" } }], nextSkip: 2 });
+        return json({
+          changeEntries: [
+            file("/a.ts"),
+            { item: { gitObjectType: "tree", path: "/src" } },
+            { item: { isFolder: true, path: "/docs" } },
+          ],
+          nextSkip: 2,
+        });
       if (url.includes("$skip=2")) return json({ changeEntries: [{ ...file("/b.ts"), originalPath: "/old.ts" }] });
       return json({
         value: [

@@ -34,7 +34,7 @@ const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeE
 
 // ui-sdk's Tabs and Dialog move focus and read real keys, which jsdom does not do.
 describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
-  it("the preview's tabs move by arrow keys; Escape closes it and focus returns to its Preview button", async () => {
+  it("the preview's tabs move by arrow keys; Escape closes it and focus returns to its Open button", async () => {
     app = await openApp();
     const { page } = app;
     app.hub.reset({ cwd: "/r", forkOf: null, sessionId: null }, [
@@ -42,12 +42,12 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     ]);
     // A reset starts a new session: until it is ready the connecting overlay covers the chat.
     app.hub.setAuth("subscription");
-    const trigger = page.locator(".kd-code-actions").getByRole("button", { name: "Preview" });
+    const trigger = page.locator(".kd-code-block").getByRole("button", { name: /^Open/ });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "File preview" });
     await expect.poll(() => dialog.count()).toBe(1);
     const preview = dialog.getByRole("tab", { name: "Preview" });
-    const code = dialog.getByRole("tab", { name: "Code" });
+    const code = dialog.getByRole("tab", { name: "Source" });
     expect(await preview.getAttribute("aria-selected")).toBe("true");
     await preview.focus();
     await page.keyboard.press("ArrowRight");

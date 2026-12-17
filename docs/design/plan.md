@@ -581,9 +581,9 @@ coloured by Shiki from the whole file. Each step is one PR, and its issue's *Dep
   ([#523](https://github.com/snuffish/kladler/issues/523)).
 - ✓ **CV2.** The changed words inside a changed diff line are marked
   ([#524](https://github.com/snuffish/kladler/issues/524)).
-- **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
+- ✓ **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
   ([#525](https://github.com/snuffish/kladler/issues/525)).
-- **CV4.** Markdown files open rendered, with Preview / Source
+- ✓ **CV4.** Markdown files open rendered, with Preview / Source
   ([#526](https://github.com/snuffish/kladler/issues/526)).
 
 ## Docs

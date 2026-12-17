@@ -94,35 +94,58 @@
   max-width: 100%;
 }
 
+/* The code view (board A, decision 0024): one frame for every code block, its header over the coloured code. */
 .kd-code-block {
-  position: relative;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  overflow: hidden;
 }
-.kd-code-block pre {
-  margin: 0;
-}
-/* Shown on hover or focus, so the code underneath stays readable; always shown under a coarse pointer. */
-.kd-code-actions {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+.kd-code-head {
   display: flex;
-  gap: var(--space-1);
-  opacity: 0;
-}
-.kd-code-block:hover .kd-code-actions,
-.kd-code-block .kd-code-actions:focus-within {
-  opacity: 1;
-}
-.kd-code-actions .kd-button {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-half) var(--space-1) var(--space-half) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
   background: var(--surface-raised);
 }
-.kd-code-actions .kd-button:hover {
-  background: var(--surface-high);
+.kd-code-lang {
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-@media (pointer: coarse) {
-  .kd-code-actions {
-    opacity: 1;
-  }
+.kd-code-count {
+  margin-right: auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* A Markdown block shown rendered (board E): the reply's prose inside the frame. */
+.kd-code-prose {
+  padding: var(--space-2) var(--space-3);
+}
+.kd-code-block pre.kd-code-body {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  white-space: pre;
+  overflow-x: auto;
+}
+.kd-code-block pre.kd-code-body[data-wrap] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-code-block pre.kd-code-body:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-code-block .kd-code-body code {
+  padding: 0;
+  background: none;
+  font: inherit;
+  white-space: inherit;
 }
 
 .kd-scrim {
@@ -321,16 +344,7 @@
   margin: var(--space-1) 0;
   white-space: normal;
 }
-.kd-msg-user .kd-code-block pre {
-  overflow-x: auto;
-  padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-1);
-  background: var(--surface);
-  color: var(--fg-2);
-  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
-  white-space: pre;
-}
+
 .kd-thumbs {
   display: flex;
   flex-wrap: wrap;
