@@ -8,6 +8,7 @@ import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { modKey } from "../keys.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -437,7 +438,7 @@ function Card(props: {
           <b>{first.author}</b>
           <span className="kd-yours-place">{placeOf(thread)}</span>
         </p>
-        <p className="kd-yours-text">{first.text}</p>
+        <CommentMarkdown source={first.text} />
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
         {suggestion && (
           <p className="kd-yours-claude">
