@@ -719,6 +719,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           done={false}
           onMarkDone={() => undefined}
           onArchive={() => undefined}
+          onBackToCli={() => undefined}
+          backKey="⇧⌘E"
           onHandOff={() => undefined}
           onRunPlan={() => undefined}
         />

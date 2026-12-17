@@ -672,6 +672,20 @@ function markDone(session: SessionInfo, notice: (text: string) => void): void {
     .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
 }
 
+/** The session menu's Back to CLI: the session's view opens its confirmation, as its ⇧⌘E does. */
+function backToCli(views: SessionViews, id: string, notice: (text: string) => void): void {
+  try {
+    views.backToCli(id);
+  } catch (err) {
+    notice(`Couldn't go back to the CLI: ${errorText(err)}`);
+  }
+}
+
+/** The key Back to CLI is bound to in the session's view, as the user bound it; null when unbound. */
+function backKey(): string | null {
+  return sessionShortcuts().find((s) => s.name === "Back to CLI")?.keys ?? null;
+}
+
 /** Where the window is, for feedback: the view's name, and the session's when one is shown. */
 function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
   if (selected === null) return "Home";
@@ -1033,6 +1047,8 @@ function App({ views }: { views: SessionViews }) {
             done={shown.info.done === true}
             onMarkDone={onMarkDone}
             onArchive={onArchive}
+            onBackToCli={() => backToCli(views, shown.info.id, setNotice)}
+            backKey={backKey()}
             onHandOff={onHandOff}
             onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}
           />
