@@ -70,7 +70,7 @@ interface View {
   snap: SessionSnapshot;
   unsubscribe: () => void;
   /** Its view, from the first time it was shown until the session leaves the list. */
-  mounted?: { el: HTMLElement; handle: SessionViewHandle };
+  mounted?: { el: HTMLElement; handle: SessionViewHandle; visible: boolean };
 }
 
 /** Where a session's view goes in a workspace laid out in panes (WS3): its pane's place, as shares of the stage. */
@@ -81,6 +81,9 @@ export interface ViewPlace {
   w: number;
   h: number;
 }
+
+const samePlace = (a: ViewPlace, b: ViewPlace | undefined): boolean =>
+  b !== undefined && a.session === b.session && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /** Puts a view's element in its pane's place, or takes the place off a view that shows alone or not at all. */
 function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
@@ -148,9 +151,7 @@ export class SessionViews {
   /** Shows session `id`, or none; with `places`, every pane's session in its place beside it. */
   show(id: string | null, places: readonly ViewPlace[] = []): void {
     const same =
-      id === this.shown &&
-      places.length === this.places.length &&
-      places.every((p, i) => JSON.stringify(p) === JSON.stringify(this.places[i]));
+      id === this.shown && places.length === this.places.length && places.every((p, i) => samePlace(p, this.places[i]));
     // The window calls this on every render, and each place() renders the views it shows again.
     if (same) return;
     this.shown = id;
@@ -246,11 +247,15 @@ export class SessionViews {
     }
     for (const [id, v] of this.views) {
       if (!v.mounted) continue;
-      const { el, handle } = v.mounted;
+      const { el, handle, visible } = v.mounted;
       el.hidden = !drawn.has(id);
       el.toggleAttribute("data-quiet", drawn.has(id) && v !== view);
       placeIn(el, at.get(id));
-      handle.show(v === view);
+      const nextVisible = v === view;
+      if (visible !== nextVisible) {
+        v.mounted.visible = nextVisible;
+        handle.show(nextVisible);
+      }
     }
   }
 
@@ -268,6 +273,7 @@ export class SessionViews {
     };
     view.mounted = {
       el,
+      visible: true,
       handle: mountSessionView(
         el,
         view.session,
