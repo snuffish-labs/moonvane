@@ -127,10 +127,12 @@ function Row(props: {
   picked: boolean;
   /** Waiting on you and not opened here yet. */
   fresh: boolean;
+  /** J/K landed on the row: preview it, without marking it opened. */
+  onFocus: () => void;
   onPick: () => void;
   onReview: () => void;
 }) {
-  const { pull, now, picked, fresh, onPick, onReview } = props;
+  const { pull, now, picked, fresh, onFocus, onPick, onReview } = props;
   // Enter on the picked row starts its review, as the preview's Start review ↵ says.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -138,14 +140,17 @@ function Row(props: {
     onReview();
   };
   const tag = GROUP_TAGS[pull.group];
-  // Picked by a click or Enter only: following focus or the pointer would change the preview on the way to its link.
+  // Focus picks the row, so J/K previews as it moves; only the picked row is in the Tab order, so Tab goes straight
+  // to the preview's link instead of picking every row on the way. The pointer never picks.
   return (
     <li>
       <button
         type="button"
         className="kd-pulls-row"
         aria-pressed={picked}
+        tabIndex={picked ? 0 : -1}
         data-view-focus={picked || undefined}
+        onFocus={onFocus}
         onClick={onPick}
         onKeyDown={onKeyDown}
       >
@@ -237,7 +242,8 @@ function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
   );
 }
 
-function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onReview: () => void }) {
+function Preview(props: { pull: InboxPull; now: number; onReview: () => void; onSelfReview: () => void }) {
+  const { pull, now, onReview, onSelfReview } = props;
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
       <p className="kd-pulls-meta">
@@ -277,6 +283,11 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
         <Button variant="primary" kbd="↵" onClick={onReview}>
           {pull.group === "yours" ? "Work through comments" : "Start review"}
         </Button>
+        {pull.group === "yours" && (
+          <Button variant="secondary" onClick={onSelfReview}>
+            Start review
+          </Button>
+        )}
         <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
           Open in DevOps ↗
         </a>
@@ -433,6 +444,8 @@ export function PullsView({
   const [picked, setPicked] = useState<string | null>(null);
   // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
   const [reviewing, setReviewing] = useState<string | null>(null);
+  // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
+  const [asReviewer, setAsReviewer] = useState(false);
   const [filter, setFilter] = useState<PullFilter>("assigned");
   const [opened, setOpened] = useState(readOpened);
   const all =
@@ -452,12 +465,19 @@ export function PullsView({
   const review = (p: InboxPull) => {
     open(p);
     setReviewing(keyOf(p));
+    setAsReviewer(false);
+  };
+  const selfReview = (p: InboxPull) => {
+    review(p);
+    setAsReviewer(true);
   };
   // Needs you asked for a pull request: open it, on its thread, once.
   const [startAt, setStartAt] = useState<number | null>(null);
   useEffect(() => {
     if (request === null) return;
+    setPicked(request.key);
     setReviewing(request.key);
+    setAsReviewer(false);
     setStartAt(request.thread);
     onOpened();
   }, [request, onOpened]);
@@ -478,12 +498,24 @@ export function PullsView({
     const values = FILTERS.map((f) => f.value);
     if (stepTabs(e, values, filter, setFilter)) setStepped((n) => n + 1);
   };
-  if (reviewed?.group === "yours")
+  // Leaving a review unmounts what had focus, and the window refocuses only when the view changes: put focus back on
+  // the picked row, so J/K work again, unless the user already moved it somewhere.
+  const list = useRef<HTMLDivElement>(null);
+  const wasReviewing = useRef(false);
+  useEffect(() => {
+    const back = wasReviewing.current && reviewing === null;
+    wasReviewing.current = reviewing !== null;
+    const idle = document.activeElement === null || document.activeElement === document.body;
+    if (back && idle) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+  }, [reviewing]);
+  if (reviewed?.group === "yours" && !asReviewer)
     return (
       <YourPull
         pull={reviewed}
         threads={threads}
         actions={yours}
+        diff={diff}
+        lines={lines}
         start={startAt}
         onBack={() => {
           setReviewing(null);
@@ -511,7 +543,7 @@ export function PullsView({
   return (
     <section ref={view} className="kd-pulls" aria-label="Pull requests" tabIndex={-1} onKeyDown={onKeyDown}>
       <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
-      <div className="kd-pulls-main" data-nav-list=".kd-pulls-row">
+      <div ref={list} className="kd-pulls-main" data-nav-list=".kd-pulls-row">
         {inbox.state === "signed-out" && (
           <EmptyState
             scene="signed-out"
@@ -550,6 +582,7 @@ export function PullsView({
                     now={now}
                     picked={p === shown}
                     fresh={p.group === "waiting" && !opened.has(keyOf(p))}
+                    onFocus={() => setPicked(keyOf(p))}
                     onPick={() => open(p)}
                     onReview={() => review(p)}
                   />
@@ -559,7 +592,9 @@ export function PullsView({
           );
         })}
       </div>
-      {shown && <Preview pull={shown} now={now} onReview={() => review(shown)} />}
+      {shown && (
+        <Preview pull={shown} now={now} onReview={() => review(shown)} onSelfReview={() => selfReview(shown)} />
+      )}
     </section>
   );
 }

@@ -233,6 +233,7 @@ const SPINNER_CHANGED = "look:spinner-changed";
 const VIM = "keys:vim";
 const VIM_CHANGED = "keys:vim-changed";
 const REVIEW_REVERT = "review:revert";
+const REVIEW_OPEN = "review:open";
 /** A handoff from a session (plan M4, HO1a; src/ipc.ts's HandoffBridge). */
 const HANDOFF_WRITE = "handoff:write";
 /** The handoff sheet's edits, saved over a handoff main wrote (HO1c). */
@@ -1171,6 +1172,11 @@ function serveReview(): void {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("Klådler got a revert request it can't read.");
     return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
+  handle(REVIEW_OPEN, (sessionId, path, line) => {
+    if (typeof sessionId !== "string" || typeof path !== "string" || (line !== null && !Number.isInteger(line)))
+      throw new Error("Klådler got an open-in-editor request it can't read.");
+    return shell.openExternal(reviews.editorLink(sessionId, path, line as number | null));
   });
 }
 

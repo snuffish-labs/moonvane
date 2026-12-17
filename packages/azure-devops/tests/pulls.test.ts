@@ -293,6 +293,22 @@ describe("a pull request's size", () => {
     ]);
   });
 
+  it("says why Azure DevOps refused the line diff", async () => {
+    const get = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/FileDiffs"))
+        return new Response(JSON.stringify({ message: "TF401174: The item '/gone.ts' could not be found." }), {
+          status: 400,
+          statusText: "Bad Request",
+        });
+      if (url.includes("/changes")) return json({ changeEntries: [file("/gone.ts")] });
+      return json({ value: [{ id: 1, commonRefCommit: { commitId: "b" }, sourceRefCommit: { commitId: "h" } }] });
+    }) as typeof fetch;
+    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({
+      error: `Azure DevOps answered 400 Bad Request for ${new URL(repo).pathname}/FileDiffs: TF401174: The item '/gone.ts' could not be found.`,
+    });
+  });
+
   it("keeps a failure as the pull request's size", async () => {
     const get = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
     expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
