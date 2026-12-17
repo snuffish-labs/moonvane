@@ -686,7 +686,8 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
   w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
   w.webContents.on("before-input-event", (_e, key) => presses.input(key));
   const open = (target: string) => {
-    if (!opensExternally(target)) return;
+    if (!opensExternally(target))
+      return void log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
     if (presses.take())
       shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
     else log.warn(`didn't open ${target}: no click or key press asked for it`);
