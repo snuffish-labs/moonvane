@@ -82,6 +82,10 @@ shows in dark mode, and Latte as `<view>-latte.png` for light mode (the `#gh-dar
 ends of the image links). Run it after a change to
 home, Needs you, the New session sheet or Review, and commit the pictures with the change.
 
+`assets/readme/social-preview.png` (1280×640, Mocha) is the card GitHub shows when the repository's link is pasted in
+chat or a post. GitHub doesn't read it from the repository: after changing it, upload it again in the repository's
+Settings › General › Social preview.
+
 When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put
 `<!-- markdownlint-disable-next-line MD033 -- why -->` on the line above, naming the one rule. The link and script
 check reads no comments: it ignores anything in backticks or a code block, so write a path or command that is meant
