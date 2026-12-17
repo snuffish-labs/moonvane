@@ -25,6 +25,9 @@ the pull request on that thread.
 
 You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
 
+**Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
+Files when no comment is left to work through. To change code, fix it in a session.
+
 ## Go through the comments
 
 Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how

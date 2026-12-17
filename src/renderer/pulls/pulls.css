@@ -1194,6 +1194,9 @@
   padding: var(--space-4) var(--space-6);
   overflow: auto;
 }
+.kd-yours-main[hidden] {
+  display: none;
+}
 .kd-yours-title {
   display: flex;
   align-items: center;
