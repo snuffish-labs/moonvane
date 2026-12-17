@@ -14,6 +14,7 @@ import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
+import { YourPull } from "./YourPull.js";
 import "./pulls.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -271,7 +272,7 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
       {"error" in pull.stats && <p className="kd-pulls-error">Couldn't count the changes: {pull.stats.error}</p>}
       <span className="kd-pulls-actions">
         <Button variant="primary" kbd="↵" onClick={onReview}>
-          Start review
+          {pull.group === "yours" ? "Work through comments" : "Start review"}
         </Button>
         <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
           Open in DevOps ↗
@@ -440,6 +441,8 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
+  if (reviewed?.group === "yours")
+    return <YourPull pull={reviewed} threads={threads} onBack={() => setReviewing(null)} />;
   if (reviewed)
     return (
       <PullReview
