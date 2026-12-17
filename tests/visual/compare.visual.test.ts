@@ -541,6 +541,12 @@ const chapteredPull: InboxPull = {
                 minutes: 0,
               },
             ],
+            // The Overview's picture: a retry queue added for declined cards.
+            scene: "add",
+            props: [
+              { prop: "card", spot: "left" },
+              { prop: "arrow-back", spot: "right" },
+            ],
           },
         }
       : null,
