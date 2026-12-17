@@ -1,6 +1,6 @@
 # 0010. Syntax colours in the review without a highlighter library
 
-- **Status:** Accepted
+- **Status:** Replaced by [0024](0024-shiki-code-view.md)
 - **Date:** 2026-12-16
 
 ## Context

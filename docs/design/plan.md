@@ -569,6 +569,23 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
 - ✓ **YP10.** New reviewer comments count with the cards in Needs you's count, the Dock badge and icon and the menu bar,
   and alert by Settings › Needs you & alerts. Snuffish's call, 2026-12-17 ([#493](https://github.com/snuffish/kladler/issues/493)).
 
+## M7 · Code view
+
+Chosen by Snuffish on 2026-12-17 from the [code-presentation canvas](https://claude.ai/artifact/6wA6yANtF5tQoXeaXfSob6), boards A, D and E, after the
+content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snuffish/kladler/issues/521),
+[decision 0024](../decisions/0024-shiki-code-view.md)). Every code block, snippet and file is shown in one code view,
+coloured by Shiki from the whole file. Each step is one PR, and its issue's *Depends on* says what comes first.
+
+- **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish/kladler/issues/522)).
+- **CV1.** Shiki colours code; diffs are coloured from the whole file
+  ([#523](https://github.com/snuffish/kladler/issues/523)).
+- **CV2.** The changed words inside a changed diff line are marked
+  ([#524](https://github.com/snuffish/kladler/issues/524)).
+- **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
+  ([#525](https://github.com/snuffish/kladler/issues/525)).
+- **CV4.** Markdown files open rendered, with Preview / Source
+  ([#526](https://github.com/snuffish/kladler/issues/526)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
