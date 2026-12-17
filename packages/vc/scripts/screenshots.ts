@@ -345,7 +345,7 @@ type Stage = {
   setup: (hub: Hub, server: AppServer) => void | Promise<void>;
   after?: (page: Page, files: SessionFiles) => Promise<void>;
   clip?: { x: number; y: number; width: number; height: number };
-  /** The window size; 1440×900 when absent. */
+  /** The window size; 1920×1200 when absent. */
   viewport?: { width: number; height: number };
   /** Appended to the app's URL, such as `?pointer=coarse` for the touch density. */
   query?: string;
@@ -667,11 +667,14 @@ const STAGES: Stage[] = [
       void hub.screens.show("header-look.html", TOKENS);
     },
     after: async (page) => {
+      // The widths sit behind View: pick 768 there first, so the Tokens panel stays open for the shot.
+      await page.getByRole("button", { name: /^View/ }).click();
+      await page.getByRole("radio", { name: "768" }).click();
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /Tokens/ }).click();
       await page.getByLabel("--accent value").fill("#2f855a");
       await page.getByLabel("--radius value").fill("14");
       await page.getByLabel("--pad value").fill("20");
-      await page.getByRole("radio", { name: "768" }).click();
     },
   },
   {
@@ -721,7 +724,7 @@ const STAGES: Stage[] = [
         await rate(c, "Clarity", cl);
         await rate(c, "Fit", fit);
       }
-      await page.getByLabel("Your answer").selectOption("delegate");
+      await page.getByRole("radiogroup", { name: "Your answer" }).getByRole("radio", { name: "Ask" }).click();
       await page.getByLabel("Message for the whole screen").fill("Ask the design lead: B vs C depends on the tab roadmap");
     },
   },
@@ -1258,7 +1261,8 @@ const STAGES: Stage[] = [
   },
   {
     name: "subagent-bar",
-    clip: { x: 0, y: 40, width: 380, height: 860 },
+    // Klådler's chat column, right of its sidebar: the Agent lines at the top, the bar over the message box.
+    clip: { x: 240, y: 140, width: 1680, height: 1030 },
     setup: subagents,
   },
   {
@@ -1301,7 +1305,8 @@ const STAGES: Stage[] = [
   },
   {
     name: "approval",
-    clip: { x: 0, y: 40, width: 380, height: 270 },
+    // The card in Klådler's chat column, right of its sidebar.
+    clip: { x: 240, y: 140, width: 1680, height: 330 },
     setup: (hub) => {
       intro(hub, "Add a test for the header and run it", "Test added. Running it now.", ["Write tests/web/header.test.tsx"]);
       hub.setBusy(true);
@@ -1333,7 +1338,8 @@ async function main(): Promise<void> {
       // A started session: until auth is "subscription" the connecting overlay covers the page.
       hub.setAuth("subscription");
       await stage.setup(hub, server);
-      const page = await browser.newPage({ viewport: stage.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      // Inside Klådler the screen sits beside its sidebar and the chat: a 1440 window leaves it too narrow for most screens.
+      const page = await browser.newPage({ viewport: stage.viewport ?? { width: 1920, height: 1200 }, deviceScaleFactor: 1 });
       await bridgeSession(page, hub);
       await page.goto(`${site.origin}/${stage.query ?? ""}`);
       await page.waitForLoadState("networkidle");

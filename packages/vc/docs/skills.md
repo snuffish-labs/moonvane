@@ -37,7 +37,7 @@ Every skill follows the same pattern as any other screen in vc (see [Screens](gu
 
 `/vc:redesign <page, route or component>` takes one page through a redesign, from what hurts today to a build that matches the agreed mockup. With no argument, Claude asks in chat which page.
 
-![Step 2 of a redesign: today's account page as a mockup with three numbered regions, pains ticked per region, and the audience set to Admins, daily](images/skill-redesign.png)
+![Step 2 of a redesign: today's account settings page as a mockup with three numbered regions, the pains of each region with three of them picked, and the audience set to Admins, daily](images/skill-redesign.png)
 
 The steps, each one screen:
 
@@ -213,7 +213,7 @@ What you paste stays in the session folder: Claude quotes only the lines that ma
 
 `/vc:upgrade [<package>]` goes through the repo's outdated dependencies with you, then runs the upgrades you approve, batch by batch. With a package name it covers only that package.
 
-![Package cards: u2 express 4.19.2 → 5.1.0, a major bump, with the two breaking changes that touch this repo and the lines that use them (src/app.js:6 and :9), marked Upgrade; u3 typescript, a minor dev bump, below it](images/skill-upgrade.png)
+![Package cards: u1 dotenv 16.4.1 → 16.4.5, a patch, marked Batch; u2 express 4.19.2 → 5.1.0, a major bump, with the two breaking changes that touch this repo and the lines that use them (src/app.js:6 and :9), marked Upgrade](images/skill-upgrade.png)
 
 1. **Data.** Claude reads `npm outdated --json` (or `pnpm outdated`, `pip list --outdated`, `cargo outdated`), and for each major bump the package's release notes through `gh api`, and the files and lines in the repo that use what they break. No screen; nothing is installed.
 2. **Overview.** How many bumps are patch, minor and major, and the batches Claude recommends: every patch and minor bump together, each major alone.
@@ -282,7 +282,7 @@ Review edits no design file and orders nothing. With a sheet name, Claude maps t
 2. **Map.** A recommendation names the two or three findings Claude would fix before ordering. One lane per sheet, or per block Claude names when there is one sheet. One box per part with its ref, value and footprint, and a row per pin with its number, name, type and net. A pin with no net says **not connected**. Net chips sit above the lanes; signal nets are lines up to 12 parts. Comment on a part, pin or net to question it; draw an arrow from one pin to another, or from a pin to a net chip, to propose a connection.
 3. **Findings.** One card per finding, from the ERC report, a checklist (floating inputs, decoupling, pull-ups, single-node nets, regulator load, board parity), your comments and your arrows.
 
-   ![Finding cards: f1 U1's EN pin is floating, f2 two IC power pins sharing one decoupling capacitor, f3 no pull-ups on SDA and SCL](images/skill-circuit-findings.png)
+   ![Finding cards: f1 U1's EN pin is not connected, with its evidence and the change, marked Do; f2 two IC power pins sharing one decoupling capacitor below it](images/skill-circuit-findings.png)
 
    Each card has the finding in one line, the pins and nets it rests on, its evidence (**ERC**, **Netlist**, **Datasheet** or **Judgement**), the change in words, and the risk on four rows: spin, bodge, BOM and confidence. Pick **Do**, **Change** (say how in the note) or **Drop**.
 4. **After.** The map again with the **Do** changes applied, as a new version of the map screen: new parts as dashed boxes, new connections on their pin rows.
@@ -299,7 +299,7 @@ Review edits no design file and orders nothing. With a sheet name, Claude maps t
 3. **Flame.** The skill's helper, `flame.mjs`, draws the profile: one box per function, as wide as its share of the time, the functions it calls below it. Frames under 0.5 % merge into their caller, at most 400 boxes. The recommendation names the three frames of your own code with the most time in the function itself. Comment on a box to ask about it or to say it is expected.
 4. **Ideas.** One card per idea, with the frames it is about, the exact diff and what it can save, two sliders for gain and cost set to Claude's guess, and **Try**, **Later** or **Drop**. The check that runs after each try (your test script) is on the screen too. Send applies only the diffs you mark **Try**.
 
-   ![Idea cards: i1 "Build each sort key once" with its diff, gain 5 and cost 1, Try picked; i2 below it](images/skill-perf-ideas.png)
+   ![Idea cards: i1's diff with gain 5 and cost 1, Try picked; i2 "Compare keys with < instead of localeCompare" with its diff, Drop picked and the note "The keys may get letters later"](images/skill-perf-ideas.png)
 
 5. **Try.** A board that updates while it works: per try the diff, the same profile command, the check, and before, after and gain. A red check reverts that diff at once. At the end you **Keep** or **Revert** each, and a second flame graph shows the kept state.
 6. **Record.** `perf-<slug>.md`: the command, the baseline, each idea with its sliders and pick, each try with its gain and whether you kept it. The kept changes are in your tree, uncommitted.

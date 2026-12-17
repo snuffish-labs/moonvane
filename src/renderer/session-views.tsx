@@ -196,6 +196,15 @@ export class SessionViews {
     view.session.send({ type: "send", text });
   }
 
+  /** Opens session `id`'s Back to CLI confirmation, as its view's ⇧⌘E does; its view must be drawn. */
+  backToCli(id: string): void {
+    const view = this.views.get(id);
+    if (!view) throw new Error(`No session ${id}`);
+    if (view.snap.info.state !== "running") throw new Error("The session isn't running");
+    if (!view.mounted) throw new Error("The session isn't shown");
+    view.mounted.handle.backToCli();
+  }
+
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */
   configure(id: string, msg: SettingMsg): void {
     const view = this.views.get(id);

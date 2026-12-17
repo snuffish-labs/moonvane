@@ -410,6 +410,11 @@ export type PullsBridge = {
   onComments(fn: (comments: NewComment[]) => void, onError: (err: Error) => void): () => void;
   /** You opened your own pull request: its comments so far are seen, and Needs you stops listing them. */
   seen(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /**
+   * You opened the review of your own pull request (issue 584): Claude's first read of it, with its chapters, comes
+   * next, as the inbox shows; nothing is read when Settings has Claude read no code there. Rejects for a teammate's.
+   */
+  read(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
   bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**

@@ -206,9 +206,10 @@ board), run:
 npm run docs:screenshots
 ```
 
-It builds the window, takes `npm run compare`'s shots with each board's example data, and copies them into
-`docs/guide/images`: Mocha as `<view>.png`, which GitHub shows in dark mode, and Latte as `<view>-latte.png` for light
-mode (the `#gh-dark-mode-only` and `#gh-light-mode-only` ends of the image links).
+It builds the window, takes `npm run compare`'s shots with each board's example data and the Settings check's shot of
+each section, and copies them into `docs/guide/images`: Mocha as `<view>.png`, which GitHub shows in dark mode, and
+Latte as `<view>-latte.png` for light mode (the `#gh-dark-mode-only` and `#gh-light-mode-only` ends of the image
+links).
 
 ### The README's demo loop
 

@@ -121,7 +121,8 @@ main checks that the request comes from the window's top frame on the page's ori
 to the host as a `tab` and the other to the page, and keeps neither. Both ends carry the Hub's own JSON messages, so
 the window speaks the same protocol a WebSocket did, and vc needs no app port. A reloaded page asks for a new port;
 the tab leaves when the page's end closes. vc's end-to-end tests connect the same way, through a Playwright binding
-(`bridgeSession` in `tests/e2e/page.ts`).
+(`bridgeSession` in `tests/e2e/page.ts`), with a stand-in for the rest of the bridge typed as `KladlerBridge`
+(`tests/e2e/bridge.ts`), so a member the window starts calling fails typecheck until the stand-in has it.
 
 ### Why main is a tab
 
@@ -378,7 +379,9 @@ through `readSettings()` at each read, and drops the queued first reads when the
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
   changed file once, the order to read the files in, and suggested comments. Reads are kept per pull request and head
-  in `first-reads.json`; a failed one isn't tried again for that head until a restart.
+  in `first-reads.json`; a failed one isn't tried again for that head until a restart. No sync reads your own pull
+  requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
+  push until sign-out or a restart.
 - **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
   shows the suggestion as a draft only you see.
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply

@@ -40,6 +40,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   askedAs: "me",
   group,
   firstRead: null,
+  toWorkThrough: null,
   ...over,
 });
 
@@ -68,6 +69,7 @@ const noYours = {
   suggest: nope,
   ringOf: () => null,
   seen: () => Promise.resolve(),
+  read: () => Promise.resolve(),
   onOpenSession: () => undefined,
 };
 

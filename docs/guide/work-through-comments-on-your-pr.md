@@ -26,7 +26,9 @@ the pull request on that thread.
 You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
 
 To read your own changes as a reviewer would, press **Start review** beside it instead: the pull request opens in
-the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes.
+the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes. When
+no reviewer thread is left open, the preview offers only **Start review** (↵). Claude reads your own pull request
+only once you start its review, so its first read and chapters come a few minutes after that.
 
 **Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
 Files when no comment is left to work through. To change code, fix it in a session.

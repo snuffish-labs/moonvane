@@ -35,6 +35,8 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
       done={false}
       onMarkDone={vi.fn()}
       onArchive={vi.fn()}
+      onBackToCli={vi.fn()}
+      backKey="⇧⌘E"
       onHandOff={vi.fn()}
       onRunPlan={vi.fn()}
     />,
@@ -113,6 +115,8 @@ describe("the session menu", () => {
       done: false,
       onMarkDone: vi.fn(),
       onArchive: vi.fn(),
+      onBackToCli: vi.fn(),
+      backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
     };
@@ -141,6 +145,8 @@ describe("the session menu", () => {
       done: false,
       onMarkDone: vi.fn(),
       onArchive,
+      onBackToCli: vi.fn(),
+      backKey: "Ctrl⇧E",
       onHandOff,
       onRunPlan,
     };
@@ -166,6 +172,42 @@ describe("the session menu", () => {
     expect([onRename, onArchive, onHandOff, onRunPlan].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
   });
 
+  it("goes back to the CLI with the key the session's view binds, closing first, only while the session runs", () => {
+    const onBackToCli = vi.fn();
+    const props = {
+      mac: true,
+      settings,
+      current: null,
+      context: null,
+      change: vi.fn(),
+      onReset: vi.fn(),
+      onCompact: vi.fn(),
+      onRename: vi.fn(),
+      done: false,
+      onMarkDone: vi.fn(),
+      onArchive: vi.fn(),
+      onBackToCli,
+      backKey: "⇧⌘E",
+      onHandOff: vi.fn(),
+      onRunPlan: vi.fn(),
+    };
+    const { rerender } = render(<SessionMenu {...props} live />);
+    const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
+    fireEvent.click(trigger);
+    const back = screen.getByRole("button", { name: /^Back to CLI/ });
+    expect(back.textContent).toBe("Back to CLI⇧⌘E");
+    expect(back.lastElementChild?.textContent).toBe("⇧⌘E");
+    fireEvent.click(back);
+    expect(screen.queryByRole("button", { name: /^Back to CLI/ })).toBeNull();
+    expect(onBackToCli).toHaveBeenCalledTimes(1);
+    // A key the user unbound shows no chip.
+    rerender(<SessionMenu {...props} live backKey={null} />);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("button", { name: /^Back to CLI/ }).textContent).toBe("Back to CLI");
+    rerender(<SessionMenu {...props} live={false} />);
+    expect(screen.getByRole("button", { name: /^Back to CLI/ })).toHaveProperty("disabled", true);
+  });
+
   it("marks the session done, or not done once it is, with its key, closing first", () => {
     const onMarkDone = vi.fn();
     const props = {
@@ -180,6 +222,8 @@ describe("the session menu", () => {
       onRename: vi.fn(),
       onMarkDone,
       onArchive: vi.fn(),
+      onBackToCli: vi.fn(),
+      backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
     };

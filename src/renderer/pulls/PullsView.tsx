@@ -287,9 +287,9 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       {"error" in pull.stats && <p className="kd-pulls-error">Couldn't count the changes: {pull.stats.error}</p>}
       <span className="kd-pulls-actions">
         <Button variant="primary" kbd="↵" onClick={onReview}>
-          {pull.group === "yours" ? "Work through comments" : "Start review"}
+          {opensAuthorView(pull) ? "Work through comments" : "Start review"}
         </Button>
-        {pull.group === "yours" && (
+        {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>
@@ -300,6 +300,19 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       </span>
     </aside>
   );
+}
+
+/**
+ * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
+ * (issue 586), when ↵ starts the review a teammate's pull request gets.
+ */
+function opensAuthorView(pull: InboxPull): boolean {
+  return pull.group === "yours" && pull.toWorkThrough !== 0;
+}
+
+/** What asks for Claude's first read of the review's pull request: a sync reads a teammate's, the review your own. */
+function readerOf(pull: InboxPull, yours: YoursActions): YoursActions["read"] | undefined {
+  return pull.group === "yours" ? yours.read : undefined;
 }
 
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
@@ -471,7 +484,7 @@ export function PullsView({
   const review = (p: InboxPull) => {
     open(p);
     setReviewing(keyOf(p));
-    setAsReviewer(false);
+    setAsReviewer(!opensAuthorView(p));
   };
   const selfReview = (p: InboxPull) => {
     review(p);
@@ -543,6 +556,7 @@ export function PullsView({
         threads={threads}
         post={post}
         onReviewing={onReviewing}
+        readYours={readerOf(reviewed, yours)}
         onBack={() => setReviewing(null)}
       />
     );

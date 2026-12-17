@@ -564,6 +564,33 @@ describe("Claude's reads of a pull request", () => {
     expect(hosts).toHaveLength(1);
   });
 
+  it("reads your own pull request only once you open its review (issue 584)", async () => {
+    const { head } = origin();
+    const { d, hosts } = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => []),
+      {
+        readCode: true,
+        neverRead: {},
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hosts).toEqual([]);
+    d.readYours(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]).toMatchObject({ kind: "first-read" });
+    hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read" }));
+  });
+
+  it("reads none of your own with code reading off, and refuses a teammate's pull request", async () => {
+    const { d, hosts } = await syncedWith([yourPull(1), pull(2)]);
+    d.readYours(keyOf(1));
+    expect(firstReadsOf(d)).toEqual({ 1: null, 2: null });
+    expect(() => d.readYours(keyOf(2))).toThrow("!2 isn't yours");
+    expect(hosts).toEqual([]);
+  });
+
   it("asks for next steps once per head and comment count, and again after a failure", async () => {
     const { head } = origin();
     let comments = 1;
@@ -701,6 +728,26 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(t.states.at(-1)).toEqual(["synced", []]);
     expect(await syncYours(t, [1, 2])).toEqual([]);
     expect(t.d.comments()).toEqual([commentOf(2, 2)]);
+  });
+
+  it("counts your own pull requests' threads to work through, and has no count while they can't be read (#586)", async () => {
+    let open = [thread(1)];
+    let down = false;
+    const t = await yoursWith([1], () => {
+      if (down) throw new Error("Azure DevOps is down");
+      return open;
+    });
+    const countOf = () => {
+      const inbox = t.d.state();
+      return inbox.state === "synced" ? inbox.pulls.map((p) => p.toWorkThrough) : [];
+    };
+    expect(countOf()).toEqual([1]);
+    open = [{ ...thread(1), status: "fixed" }];
+    await syncYours(t, [1]);
+    expect(countOf()).toEqual([0]);
+    down = true;
+    await syncYours(t, [1]);
+    expect(countOf()).toEqual([null]);
   });
 
   it("forgets the comments on pull requests no longer open", async () => {
