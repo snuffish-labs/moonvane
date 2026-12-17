@@ -1,99 +1,401 @@
 # Architecture
 
-Klådler is an Electron app that runs Claude Code sessions and owns the chat, the cards and the window around them
-([decision 0002](decisions/0002-kladler-orchestrates.md)). Each session is a `utilityProcess` of its own (plan 0d1),
-which today runs vc's session host from `packages/vc`; the window talks to it over a message port. Visual Companion
-(`vc`) is a feature of a session: its screens, compare, Live and decisions show beside Klådler's chat.
+Klådler is an Electron app. Its main process runs every Claude Code session, each in a process of its own, and owns
+the window, the chat, the Needs you queue and everything that talks to the operating system
+([decision 0002](decisions/0002-kladler-orchestrates.md)). Visual Companion (vc, in `packages/vc`) is a feature of a
+session: it runs inside the session's process and brings screens, compare, Live and decisions to the window beside
+the chat.
+
+This page explains how the parts fit and why. The exact channels, settings and files are reference pages, each
+tested against the code: [IPC channels](reference/ipc.md), [settings](reference/settings.md) and the
+[profile folder](reference/profile.md).
+
+## The processes
 
 ```mermaid
 flowchart LR
-  subgraph "Klådler (Electron)"
+  subgraph App["Klådler (Electron)"]
     Main["Main process<br/>src/main.ts"]
-    Win["BrowserWindow<br/>Klådler's renderer on app://kladler<br/>(vc's session view inside)"]
-    Watch["Needs you queue<br/>src/needs-you.ts<br/>(a CardWatcher per session)"]
-    Main --> Win
-    Main --> Watch
-    Pre["Preload<br/>src/preload.cts"]
-    Win --- Pre
+    Win["Main window<br/>app://kladler"]
+    Set["Settings window<br/>settings.html"]
+    Panel["Answer panel<br/>panel.html"]
   end
-  VC["vc session host<br/>(utilityProcess, 127.0.0.1)"]
-  Main -->|"utilityProcess.fork, wait for ready"| VC
-  Pre -->|"session:connect (IPC)"| Main
-  Win <-->|"MessageChannelMain port: the Hub's messages (the page's own tab)"| VC
-  Watch <-->|"utilityProcess port (cards, answers)"| VC
-  Watch -->|"Notification + actions"| OS["macOS Notification Center"]
+  Host["Session host, one per session<br/>vc's host on @kladler/core"]
+  Sync["Azure DevOps sync<br/>packages/azure-devops"]
+  Ask["Read-only hosts<br/>first read, PR questions, handoffs"]
+  Main --> Win
+  Main --> Set
+  Main --> Panel
+  Main -->|"utilityProcess.fork"| Host
+  Main -->|"utilityProcess.fork"| Sync
+  Main -->|"utilityProcess.fork, one query each"| Ask
+  Win <-->|"MessageChannelMain port"| Host
+  Main <-->|"parent port: cards, answers, status"| Host
+  Main -->|"notifications, Dock, menu bar"| OS["Operating system"]
 ```
+
+| Process | Lives | Job |
+| --- | --- | --- |
+| Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
+| Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a vc session view per session. Sends intents to main; never touches Node. |
+| Settings window | While open | Reads and changes settings through its own narrow bridge. |
+| Answer panel | While open | The menu-bar panel that answers cards while the main window is hidden. |
+| Session host | From start until stop, archive or quit | Runs one Claude Code session through the Agent SDK, with vc as its feature. Claude Code runs as its child. |
+| Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
+| Read-only hosts | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
+
+Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
+and Electron ends them when the app quits.
 
 ## Pieces
 
-What the pieces keep on disk is listed on the [profile folder](reference/profile.md) page, and the channels between
-them on the [IPC](reference/ipc.md) page.
+Each row is one concern, the files that own it, and the section below that explains it.
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Main process | `src/main.ts` | Picks the project folder (`--dir`, `KLADLER_DIR`, else a folder dialog; a missing folder is an error before vc starts), starts the first session in it, serves Klådler's page (`dist/renderer`, at `app://kladler`) and opens the window on it without waiting for the sessions it brings back, follows each session's cards, and stops every session when the app quits. The only file that imports Electron. It registers the page's IPC channels; `handle` answers one only for Klådler's page (the window's top frame on the page's origin), and what a channel does lives in its feature's module (`Handoffs`, `runPlan`, `PhasesDone`, `sendFeedback`). |
-| Sessions | `src/sessions.ts` (`Sessions`), `src/shell.ts` (`vcHost`), `src/main.ts` (`sessionsFor`, `serveSessions`) | Plan step 2a: each session is vc's session host module (`dist/server/cli/host.js` in `$VC_HOME`, else `packages/vc`) forked in a `utilityProcess` of its own (`serviceName` "vc session") on Electron's own Node, so a launch from Finder needs no Node on `PATH`, and Electron reaps it when the app quits. `Sessions` starts, stops and restarts them and keeps the list (id, folder, starting, running or stopped, exit code, error); it takes `fork` from main, so it has no Electron import. A session is ready once its host posts `ready` on its parent port (plan 0d5a); one that ends first fails `start` with the end of its stderr, and one that isn't ready within 60 s is stopped and fails `start` saying so, and one that dies later stays listed as stopped and is shown in an error dialog. Stop, Archive, the ready timeout and quitting end a session's process the same way: SIGTERM, then SIGKILL if it hasn't exited within 5 s, which main's log and the session's log note, so a hung host can't keep its process, port and open files. SIGKILL skips vc's shutdown, which is what ends Claude Code, so main lists the processes under the host (`ps`, not on Windows) and sends them SIGKILL just before the host; the log line names them, or says why they couldn't be ended. Its host tells main the Claude Code session it runs (`HostMsg` `session`), and a restart forks the host with `--resume <id>`, so the conversation goes on where it was, after a crash too (plan 7b); the window's page reconnects to it on its own. A session's sidebar row is named after what it is about (`SessionInfo.task`): main reads its Claude Code session's title, summary or first prompt (core's `sessionTitle`, the SDK's `getSessionInfo`) once the process names that session and after each turn's spend, and a name the user gave wins over it. On launch main brings back the sessions that were open when Klådler last quit or crashed (plan M2): it keeps their folder, Claude Code session, mode, model, the name the user gave them (Rename) and whether they are marked done (Mark done) in `open-sessions.json` in the profile (`src/open-sessions.ts`, replaced in one rename on every change but not while quitting, since quitting stops them all), and starts each with `--resume <id>`. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too unless one of those is coming back there (and still gets one if that one fails); with neither, main asks for a folder. The window opens without waiting for them (`Sessions.bringBack`): each joins the sidebar as starting and runs once it is ready. Sessions that don't come back are listed in one error dialog once every one has started or failed, and the rest open anyway; with none back, the window stays open. Arguments after `--` go to every session's vc. A missing build is an error that says to run `npm run vc:build`. |
-| Review | `src/diff.ts` (`snapshot`, `diffSince`, `branchBase`, `revertHunk`), `src/review.ts` (`Reviews`), `src/main.ts` (`serveReview`) | Plan step 6: what Claude changed, from git. A point in time is a git tree written from a copy of the index, so untracked files count and the user's staging is untouched ([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's folder as it was when the session first appeared (a restart keeps it) and answers the page's `kladler.review.diff(sessionId, scope)` (`review:diff`) and `kladler.review.lines(sessionId, blob)` (`review:lines`, a file's lines by the blob id a diff gave, for the unchanged lines between hunks) and `kladler.review.revert(sessionId, path, hunk)` (`review:revert`, `git apply --reverse` of that one hunk on the files, not the index; it fails if the file no longer matches the hunk): This turn diffs from the folder as it was when the latest turn started, Since my review from when the page last called `kladler.review.reviewed` (`review:done`, after Approve or Request changes), (the host's `turn` message, posted when the session turns busy), Whole session from that first point, Branch vs main from the merge base with `origin/HEAD`, `main` or `master`. Main runs it, not the core package: the packaged main has only `dist`, no `node_modules`. A folder outside git fails only the diff, with git's message. |
-| Page | `src/main.ts` (`servePage`), `src/shell.ts` (`pageFile`, `PAGE_CSP`), `src/renderer` | The renderer draws the window's chrome (`src/renderer/window`, plan 2b1: the title bar with the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the sidebar with a row per session, ⌘1–9 and the usage at its foot; the status bar with what the shown session is doing and its session menu). With no sessions the sidebar says so, and a folder dropped there starts one: the preload's `kladler.pathOf(file)` (Electron's `webUtils.getPathForFile`) gives the dropped folder's path, which `kladler.start` checks like any other and makes the window's `Session` (vc's `createSession`: the connection over the session port, the reduced state and the chat stream) and mounts vc's session view with it. The window loads `app://kladler/`, a standard, secure scheme that main serves from Klådler's renderer build (`dist/renderer`, from `src/renderer` with `vite.renderer.config.ts`): `index.html` and `/assets/<name>` only, with vc's content security policy, frames from any 127.0.0.1 port. vc's process gets `KLADLER_PAGE_ORIGIN`, so its screens and Live let that origin frame them, and `KLADLER_LIVE_KEY`, a random key main also puts on the page's own loopback frame loads as `x-kladler-live`, so the Live port lets the cross-site page in; the Live proxy then makes the app's cookies `SameSite=None; Secure` so a login sticks in the third-party frame ([decision 0008](decisions/0008-page-from-kladler.md)). `src/renderer/chat` holds Klådler's chat: the renderer passes `ChatColumn` (the chat log, the subagents bar and panel, and the message box) to vc's session view, which renders it in its chat slot (`packages/vc/src/web/chat-slot.ts`) with the session's messages, open cards, draft and actions (plan 0d4c2c2, 0d4c3). A question option's preview is HTML from Claude, framed with an empty `sandbox` and a content security policy that allows no scripts or network (`previewDoc` in `@kladler/core/protocol`). The window keeps a vc view per session (`src/renderer/session-views.tsx`, `SessionViews`): each mounts the first time its session is shown and then stays, hidden behind the shown one, so switching keeps its screens and Live loaded; a hidden view's hotkeys and alerts are off (`mountSessionView` returns `show(visible)`, plan 3b4). Until Claude Code is ready, vc's view covers its chat and pane with Klådler's starting state (`src/renderer/window/Starting.tsx`, the starting slot of `mountSessionView`): the working Spark, the session's name and folder, and the start's checks ticked as they pass (the session answered; its project settings decided, vc's `project-settings` message; Claude Code ready on the subscription, held a moment so the last tick shows), or why it failed and Start again. The window's own keys are in `src/renderer/keys.ts`; `?` opens its shortcuts sheet (`src/renderer/shortcuts`, plan M2 S4), which lists them with the session view's keys from vc's `sessionShortcuts()` (its hotkeys with the user's rebindings, read from the page's `localStorage`); its Keyboard settings button opens Settings on Keyboard (`kladler.openSettings("Keyboard")`: a find that names a section opens it). vc's view no longer answers `?`. ⌘K opens the palette (`src/renderer/palette`, plan M2 P1) over the cards that wait, the sessions and the window's commands; its Open Settings asks main over `kladler.openSettings()` (`settings:open`, the same window as the menu's Settings…). The views and sheets the window doesn't show at first paint (pull requests, History, Review, the feedback view, the palette, and the handoff, rename and shortcuts sheets) load on first use, through React's `lazy` in `src/renderer/main.tsx`, and `vite.renderer.config.ts` gives React and TanStack AI chunks of their own, so no chunk passes Vite's 500 kB warning; `scripts/bundle-budget.ts` holds the largest to its budget in `perf-budgets.json` (plan M5 PB5). |
-| Window | `src/main.ts` (`createWindow`, `openLinksOnPress`), `src/shell.ts` (`staysInWindow`, `opensExternally`, `allowsPermission`, `userPresses`, `onWindowClose`) | `contextIsolation`, `sandbox`, no Node in the page. On macOS the system title bar is hidden (`hiddenInset`) and the traffic lights sit inside the renderer's own title bar, which moves the window; Linux keeps its system frame for now. Top-level navigation stays on the page's scheme and host; `http(s)` links and `window.open` go to the system browser, other schemes nowhere, and only within 5 s of a click, Enter or Space in the window or any of its frames, one link per press, so a screen can't open tabs by itself. Every web permission is denied except copying text (`clipboard-sanitized-write`) from Klådler's own pages: screens and the Live pane get no camera, microphone, location, notifications or clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). Screens, the Live pane and surfaces are frames, so they keep vc's own port isolation. `backgroundThrottling: false` keeps the page's timers and socket at full speed while hidden or minimised. |
-| Settings | `src/settings.ts` (`readSettings`, `writeSettings`, `changeOf`, `themeSource`), `src/main.ts` (`openSettings`, `serveSettings`), `src/renderer/settings` | Plan M2: Klådler's own settings live in one `settings.json` in its profile, read at launch (an unreadable file is shown and the defaults hold) and replaced in one rename on every change. Each key, its values and what it does are on the [settings reference](reference/settings.md). Settings… (⌘, in the app menu on macOS, Ctrl+, in File elsewhere) opens one Settings window, a second entry of the renderer build (`app://kladler/settings.html`) with the same isolated, sandboxed preload. Its page reads and changes the settings through `kladler.settings` (`settings:get`, `settings:set`, `settings:changed`); main answers only that window's top frame on that URL, and checks each change (`changeOf`). The on/off settings are named in `src/switches.ts`, so the Settings page can use them without importing `settings.ts`. Main applies a change to every window as it saves: the theme as `nativeTheme.themeSource`, text size as each `webContents`' zoom factor, reduce motion through Chromium's media emulation (`Emulation.setEmulatedMedia` over `webContents.debugger`), and density, code font and accent as one style (`lookCss`, `webContents.insertCSS`, again after each load, chained per window); the menu-bar status ring and ⌥⌘J's `globalShortcut` are made or let go. Settings › Sessions keeps the handoff settings, `phaseEnd` and `handoffAt` (plan HO4a), in `settings.json`, beside Claude Code's model and mode, which carry a `~/.claude` chip. The Sessions, Permissions and Projects sections show Claude Code's own settings (`src/claude-settings.ts`, `readProjectOverrides`): read each time the window asks or gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode, never over a file that doesn't parse. The Projects list comes from core's `recentFolders` over `listHistory` (`settings:projects`); a change to a project (`settings:set-project`) is written only into a folder on that list when it arrives, never a path the window names, and a remembered trust for that folder asks again. Trusted folders (decision 0011) go to each session as `KLADLER_TRUSTED`, the session skips the card while the folder's `trustFingerprint` matches, and a new one comes back as `HostMsg` `trust`. Advanced has Help's Reveal logs and Copy diagnostics as buttons (`settings:reveal-logs`, `settings:copy-diagnostics`); a copy that fails shows its reason in the window. Each section says where it saves; the snapshot carries `settings.json`'s path with the home folder as `~`. Klådler · About at the foot of the section list opens the system's About panel (`settings:about`, `app.showAboutPanel`). Launch at login is kept by the system (`src/login-item.ts` on Linux); the snapshot reads it each time, and a development build refuses it. The main window's light or dark switch flips the theme to the one not showing (`kladler.toggleTheme()`, `theme:toggle`, `otherTheme`) and saves it. The main window reads `usageWarning` through `kladler.onUsageWarning` (`usage:warning`, `usage:warning-changed`), `handoffAt` through `kladler.onHandoffAt` (`handoff:at`, `handoff:at-changed`) for the plan strip's meter, `workingSpinner` through `kladler.onWorkingSpinner` (`look:spinner`, `look:spinner-changed`), and Settings › Vim's settings through `kladler.onVimKeys` (`keys:vim`, `keys:vim-changed`, `vimOf`), with the key map: `keys.json` in the profile (`src/key-map.ts`, `readKeyMap`, decision 0022), read at launch and whenever it is saved, its keys checked against those the window and vc already hold, and a file that can't be used shown in a dialog. Settings › Vim's Change rebinds a key over `settings:set` (`rebind`, `writeKeyMap`), Reset to defaults writes the defaults, and Open (`settings:open-keys`) opens the file with `shell.openPath`; the snapshot carries the map and the file's path. The palette lists every row too (plan M2 P2): picking one calls `kladler.openSettings(label)` (`settings:open`, checked to be a short string), and main keeps the search until the Settings page takes it (`settings:take-find`), nudging an open window with `settings:find`; the page starts afresh on that search, so the row shows in whichever section holds it. |
-| Spend | `src/spend.ts` (`spendFile`, `dayOf`), `src/main.ts` (`serveUsage`); vc's `src/server/host-port.ts` | Plan M2 "Cost and usage" U3b: each session's host tells main what it spent since its last report (`spent`, dollars at API prices, from the cumulative `costUsd` in its `usage` messages; a new agent counts from zero). Main adds it to the local day in `spend.json` in the profile, kept for a week, one write at a time. The page reads it with `kladler.spendByDay()` (`usage:days`) for the usage popover. |
-| Azure DevOps sign-in | `src/devops-account.ts` (`signInFile`, `signInOf`, `authHeader`, `whoAmI`), `src/main.ts` (`serveDevOps`), `src/renderer/settings/Accounts.tsx` | Plan M3 R1: Settings › Accounts signs in with a personal access token or the Azure CLI's sign-in (`az account get-access-token` for Azure DevOps' resource, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no shell PATH). Main keeps the sign-in in `devops.json` in the profile (mode 600), the token encrypted with Electron's `safeStorage`; without a keychain a token is refused, not kept in the clear. The Settings window reaches it through `kladler.settings.devOps` (`devops:account`, `devops:sign-in`, `devops:sign-out`), answered only for that window; it sends a token once and never gets one back. A sign-in is kept only after Azure DevOps answers for it (profile, then the organizations it is a member of, from `app.vssps.visualstudio.com`). |
-| Azure DevOps sync | `packages/azure-devops` (`src/sync.ts`, `src/pulls.ts`, `src/protocol.ts`), `src/devops-sync.ts` (`DevOpsSync`), `src/main.ts` | Plan M3 R2 (decision 0007): a `utilityProcess` of its own, forked by main once a sign-in is kept (at launch or Sign in) and stopped at Sign out and quit. Main asks it for a sync when it is ready and 5 minutes after each answer, never two at once; each request carries a fresh Authorization header and the organizations from `whoAmI`, so the token stays with main between syncs. In each organization the process asks who the sign-in is there (`connectionData`: a guest from another directory has an id of its own in each organization) and which teams and groups it is directly in (the identities API, which needs Identity (Read); without it the sync goes on and reports, as a `partial` failure that keeps the organization's PRs, that team-only PRs are missing). It lists each project's active PRs (every page) and keeps those you wrote or that ask you or one of your teams, each with your id in that organization (`me`) and the reviewer that asks you (`askedAs`: you, else your team, whose vote then decides whether it still waits on you), and each one's policy evaluations (`checks`: the build policies' outcome, the blocking policies that pass, and each policy that applies with its name and state; a failure stays on that PR), and answers `synced` with them newest first, the organizations that failed, and a trace (your id, how many teams, projects, open PRs and yours, per organization) that main writes to its log. A process that dies is logged and started again after 10 s. Main keeps how the last sync went for Settings › Accounts. Packaged, it runs from `resources/azure-devops`; main imports only its protocol types. |
-| PR inbox | `src/devops-inbox.ts` (`groupPulls`, `readSeen`, `writeSeen`), `src/main.ts` (`servePulls`) | Plan M3 R3: main turns each sync into the inbox the window reads through `kladler.pulls.onChange` (`pulls:get`, then `pulls:changed`, answered only for Klådler's page): signed out, syncing, failed (no good sync yet), or synced with the pull requests grouped as waiting on you, updated, reviewed, or yours. A failed sync after a good one keeps its pull requests and adds the error. Azure DevOps keeps no time for a vote, so main remembers your vote and the source head whenever the vote changes (`pull-reviews.json` in the profile); a later head while the vote stands is "updated", a reset vote forgets it, an organization that failed a sync keeps what was known, and a PR without a source commit yet counts as unchanged. The window shows it in `src/renderer/pulls` (⇧⌘P, the sidebar's Pull requests, counting waiting and updated), with the picked one's reviewers and a link that opens it in Azure DevOps in the system browser. |
-| Asking Claude about a PR | `packages/core` (`pull-ask.ts` `askAboutPull`, `pull-ask-host.ts`), `src/first-reads.ts` (`askOf`, `pullAskReplyOf`), `src/main.ts` (`askAboutPull`) | Plan M3 PC4: the window asks `pulls:ask` with a pull request in the inbox, a question and the questions and answers before it in this review. Unless Settings › Accounts has Claude read no code there, main checks the PR out in Klådler's clone and forks `pull-ask-host` for one read-only query (the same options as the first read), which answers from the code and may suggest a comment on a line of a kept file. The window offers it as a draft only you see; nothing is posted. |
-| Claude's read of a push | `packages/core` (`pull-ask.ts`, `pull-ask-host.ts`), `src/first-reads.ts` (`pushReplyOf`), `src/shell.ts` (`pullAskHost`), `src/main.ts` (`readPush`) | Plan M3 PC3: the window asks `pulls:push-read` with a pull request in the inbox and two pushes. Unless Settings › Accounts has Claude read no code there, main checks the PR out in Klådler's clone, diffs the two pushes, lists the open threads, and forks core's `pull-ask-host` for one read-only query (Read, Grep, Glob; no settings; the first read's shared `readOnlyOptions`). The answer: what the push changed, and for each open thread yes, no or partly, why, and a reply you could post. Kept in memory per pull request, head and range while Klådler runs, so each is asked once. |
-| Claude's next steps on your PR | `packages/core` (`pull-ask.ts` `suggestNextSteps`, `pull-ask-host.ts`), `src/first-reads.ts` (`pullAskReplyOf`), `src/main.ts` (`suggestNextSteps`) | Plan M6 YP5: for your own pull request (`pulls:suggest`, only for Yours), main reads the reviewers' open threads, checks the PR out in Klådler's clone as the first read does, and asks the same read-only process (kind `threads`) for a next step per thread: fix, one-line, answer or push back, why, and a draft reply for the last two. Kept while Klådler runs by the PR's head and each thread's comment count, so a push or a new comment asks again; Settings › Accounts' code reading turns it off. |
-| New comments on your PRs | `src/devops-comments.ts` (`newComments`, `allSeen`), `src/main.ts` (`findNewComments`), `src/renderer/needs-you/NeedsYou.tsx` | Plan M6 YP8: after each good sync main reads the threads of each of your own pull requests and keeps, in `pull-comments.json`, the reviewers' comments you have seen (a pull request seen for the first time counts its comments so far as seen). The rest go to the window (`pulls:comments`, `pulls:comments-changed`), and Needs you lists them below the cards. They count with the cards in the Dock badge, the Dock icon, the menu bar's count and the sidebar's count, and a comment a sync just found (`addedComments`) alerts by the same rules as a card (`alert` in `src/main.ts`: hidden window, quiet hours, sound, bounce, notifications), its notification opening Needs you (YP10). A row opens the pull request in the author view on that thread; opening it marks its comments seen (`pulls:seen`). |
-| PR diff | `src/devops-diff.ts` (`pullDiff`), `src/diff.ts` (`cacheRepo`, `storeBlob`, `hasBlob`, `treeOf`, `diffTrees`), `src/main.ts` (`servePulls`) | Plan M3 R4: the window asks for a pull request in the inbox (`pulls:diff` with its organization, repository id and id; main refuses one the inbox doesn't hold) and gets the review view's `FileDiff`s. Main reads the latest iteration's changes from Azure DevOps (every page), or one iteration's against another with a `range` (IT3), fetches each blob it doesn't have into a git repository in the profile (`pull-blobs`, checked against the id Azure DevOps named), builds the before and after trees in a throwaway index and diffs them as a session's review is diffed. "Show more lines" reads from the same repository (`pulls:lines`). The inbox's Review changes opens it read-only in `src/renderer/pulls/PullReview.tsx` (R4b), which reuses the Review tab's file diff without comments or Revert; it reads again only when the pull request's source commit moves. Teammates' comment threads come the same way (`pulls:threads`, `src/devops-threads.ts`: people's text comments only, each thread with its file, last line and side) and show under their line, or above the files. Its pushes come the same way (`pulls:iterations`, `src/devops-iterations.ts`, IT1): each iteration's author, time and head, its commits and the files it changed since the one before (and each thread the push it was written on, so the review tags one whose file changed since, PC1), with the one whose head your vote was on marked from `pull-reviews.json`. Your draft comments on its lines (T2) stay in the page's `localStorage` (`kladler.pullDrafts`, per pull request, each with the source commit it was written on; `src/renderer/pulls/drafts.ts`) until Post (T3) sends them. |
-| Posting a review | `src/devops-post.ts` (`postReview`, `postOf`, `postReply`, `readReply`, `postReReview`), `src/main.ts` (`servePulls`), `src/renderer/pulls/PostSheet.tsx` | Plan M3 slice 3, T3: the only module that writes to Azure DevOps. The window's Post sends `kladler.pulls.post(pull, comments, settles, vote)` (`pulls:post`), answered only for Klådler's page and only for a pull request in the inbox; main checks the comments, thread states and vote (`postOf`), then posts each comment as a new active thread on its line (a removed line on the old side), or a reply (one with `thread`, T3b) into that teammate's thread, in order, then sets each thread you resolved or marked won't fix (TT2, a PATCH of its status), and sets that reviewer's vote (Approve 10, Approve with suggestions 5, Wait for author −5, Reject −10) for your id in that pull request's organization (the sync's `me`). It stops at the first failure and answers how many comments and thread states went out (`PostOutcome`), so the window keeps only the rest as drafts; `unsure` says Azure DevOps never answered, so the next comment or the vote may be there. A sync follows, so the inbox shows the vote. A personal access token needs Code (Read & write) for this. Your reply in a reviewer's thread on your own pull request (M6 YP2, `pulls:reply`, only for a pull request in Yours) goes through it too: the comment into the thread, then the thread marked resolved when Reply and resolve asked for it; a failure says whether the reply went out. So does Ask for re-review (YP7, `pulls:re-review`): one new thread on the whole pull request whose text starts with a mention of each synced reviewer's id. |
-| PR clones | `src/pull-clones.ts` (`checkoutPull`, `checkoutFix`, `fixState`, `pushFix`, `bringInFix`, `pruneCheckouts`) | Plan M3 F1 (decision 0012): Klådler keeps one git repository per teammate's repository in the profile and fetches a pull request's source branch into it by URL, with the Azure DevOps sign-in passed to git in the environment (`GIT_CONFIG_*`, never on the command line or in the clone's config; prompts off). Each pull request gets a detached worktree at the commit the inbox saw, moved on as the branch moves; worktrees of pull requests that left the inbox are removed, the clones stay. Your own pull request also gets a worktree on a local branch named for its source branch (M6 YP3, decision 0023, `pulls:fix`), where Fix in a session starts a session; it is made once and kept with its commits, and since the clone has no remote nothing there can push. Push (YP4, `pulls:push`) is the only way out: Klådler fetches the branch again, refuses when Azure DevOps has commits the fix branch lacks (`pulls:fix-state` says how many; `pulls:bring-in` merges them, undoing a conflict), and otherwise pushes without force, with the sign-in passed to git as for fetching. |
-| First reads | `packages/core` (`first-read.ts`, `first-read-host.ts`), `src/first-reads.ts` (`FirstReads`, `replyOf`), `src/shell.ts` (`firstReadHost`), `src/main.ts` (`readPull`, `askFirstRead`), `src/host-ask.ts` (`askHost`) | Plan M3 F2: after each sync, unless Settings › Accounts' Code in PRs and branches (`readCode`) is off, main queues the pull requests waiting on you, leaving out the repositories in Accounts' Per-repo opt out (`neverRead`, `src/never-read.ts`; the window adds one from the inbox's repositories, `settings:repos`), (or changed since your review) whose head has no read yet, and reads them one at a time: it checks the PR out in Klådler's clone, lists its files with `pullDiff`, and forks core's `first-read-host` as a `utilityProcess` in the worktree for one read (stopped after 10 minutes). Reads are kept per pull request and head in `first-reads.json` in the profile; a failed one isn't tried again for that head until Klådler restarts. A read is a summary, the order to read the files in, suggested comments on lines of files the PR keeps (T4a), and chapters that hold every changed file once (CH1, [#456](https://github.com/snuffish/kladler/issues/456)); a read kept from before chapters has none. Each `InboxPull` carries its `firstRead` (queued, reading, read or failed); the inbox's preview shows it, and the PR's review lists the files in its order (`src/renderer/pulls/read-order.ts`), with its suggested comments as dashed drafts (`src/renderer/pulls/Suggestions.tsx`; the ones you added or discarded are kept per push in the page's storage, `handled-suggestions.ts`). |
-| Handoffs | `packages/core` (`handoff.ts`, `handoff-host.ts`), `src/handoffs.ts` (`Handoffs`, which answers the page's handoff channels, `handoffChecks`, `saveHandoff`, `editHandoff`, `handoffReplyOf`, `startFromHandoff`, `handoffMessage`), `src/shell.ts` (`handoffHost`), `src/host-ask.ts` (`askHost`), `src/main.ts` (`handoffHostOf`, `serveHandoffs`, which registers `handoff:write`, `handoff:save`, `handoff:start`, `handoff:read`, `handoff:ask`), `src/renderer/handoff` (`HandoffSheet`, `HandoffBanner`, `AskPhase`) | Plan M4 HO1a ([decision 0017](decisions/0017-handoffs-between-phases.md)): the page's `kladler.handoff.write(sessionId)` makes main fork core's `handoff-host` as a `utilityProcess` in the session's folder for one handoff. It forks the session's Claude Code conversation (`resume` with `forkSession`, `persistSession: false`, so the session and History are untouched) with only Read, Grep and Glob, no settings, and a JSON schema for the outline: goal, done, decisions and why, what didn't work, next steps, read first, open questions; it is stopped after 5 minutes. Main adds its own checks (branch, last commit, how many paths are uncommitted, the session's context tokens from its transcript's last answer, and, as for a phase that ends, the last test run and the pull request open from the branch; a handoff written before these two reads them as unknown) and saves the handoff as Markdown (core's `handoffMarkdown`) in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, numbered after the last one there, with `/docs/handoffs/` added once to the repository's `.git/info/exclude`. It reads the file back (`readHandoff`) and answers with that. `kladler.handoff.save(file, outline)` writes the handoff sheet's edits over the outline, keeping the title, phases and checks; main takes it only for a file it wrote since launch, so the page can't name any other path. `kladler.handoff.start(file, mode, model)` (HO1d) starts a fresh session (no `--resume`, so CLAUDE.md and the settings load again) in the folder of the session that wrote that file, and answers with its id and the first message for the page to send: read the handoff, then the files under *read first*. The new session carries a `HandoffLink` (the file, the phase it ended, about how many tokens it is, the Claude Code session that wrote it, and when it started) in its `SessionInfo`; main keeps it across restarts and, in `open-sessions.json`, across launches. The session that wrote the handoff goes on as it was. The new session's chat shows a banner from the link with Open, which reads the file back (`kladler.handoff.read(file)`, only for a file main wrote or a session started from) into the handoff sheet, read-only. Its Ask phase N (HO3c) sends `kladler.handoff.ask(from, question)`: main takes the folder from that Claude Code session's own transcript (core's `sessionCwd`), never from the page, and forks the same host with the question; the fork resumes the session with `forkSession` and `persistSession: false` and the same read-only tools, answers in plain text, and is stopped after 5 minutes, so the earlier session stays as it was. The files are in the repository, not the profile. |
-| Plan runs | `packages/core` (`plan.ts`), `src/plans.ts` (`PlanRuns`, `defaultPlanFile`, `runPlan`, `PhasesDone`), `src/phase-checks.ts` (`lastTestRun`, `openPull`), `src/main.ts` (`servePlans`, `pickPlanFile`, which register and serve `plan:run`, `plan:get`, `plan:changed`, `phase:get`, `phase:done`) | Plan M4 HO2b ([decision 0017](decisions/0017-handoffs-between-phases.md)): `kladler.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog), reads its phases with core's `readPlan`, starts a session and answers with it and a first message naming the first phase not done, which the page sends. `PlanRuns` keeps which window session runs which phase; once a session's first turn gives it a Claude Code session, that is saved in `plans.json` in the profile, so after a launch a resumed session finds its run again. Main watches each running plan file's folder (editors often save by replacing the file), re-reads it on each change and pushes the session's view (`plan:changed`); a file that is no longer a plan keeps its last phases and says why. When an edit ticks the phase a session runs (once per phase, not for one done before), or Claude calls the `phase_done` tool (vc's in-process MCP server, given to sessions Klådler runs; its host posts `HostMsg` `phase-done`, and main checks it only for a session that runs a plan; a call before the tick is checked again at the tick), main checks it (HO2c): the last test run in the session's transcript (the last Bash call whose command is a package script named `test` or `check`, or a test runner by name: vitest, jest, pytest, rspec, phpunit, `go test`, `cargo test`, `dotnet test`, `mvn test`, `gradle test`, `playwright test`; failed when its result is an error, with the last "N passed" it printed), the uncommitted paths and the context tokens (`handoffChecks`), and the pull request open from the branch: the user's own in Azure DevOps for an `origin` there (none while signed out), else `gh pr view` for a GitHub `origin`; when neither can tell, the row is left out. It keeps the result per session and pushes it (`phase:done`). A handoff written from a session that runs a phase is kept on that phase in `plans.json`, with the tokens the phase used, and the session's view lists it for the Plan pane, whose link reads it back (`handoff:read` takes a run's handoffs too). A session started from that handoff runs the plan's next phase not done: main links it to the run and adds the phase's line to its first message. After Klådler checks a phase, `afterPhase` (`src/handoffs.ts`) follows Settings › Sessions' `phaseEnd`: nothing more (off), `phase:next` asking the page to open the handoff sheet (ask), or the handoff written and the next phase started from it, its id and first message sent to the page on `phase:next` (auto), which shows it with Stop and Edit on its banner. Both end it over `plan:stop` (`PlanRuns.stop`), which archives it and only then drops its phase from the run, putting back the record it took over, so History and the Plan pane don't show a phase that was stopped. It goes on once per session and phase, though a phase can end twice (Claude's `phase_done`, then the plan file's tick), and not after the plan's last phase. A failure goes to the page too, with the handoff file when it was written, so the page opens it in the sheet rather than the card writing a second one. A handoff written while the session's phase hasn't ended (ticked, or said done by Claude, kept as `ended` in `plans.json`) puts that phase's open checkboxes, read from the file then, first in its next steps (`PlanRuns.openSteps`, `midPhase` in `src/handoffs.ts`), and the session started from it goes on with the same phase (`PlanRuns.after`). Main tells a session's host when it runs a plan's phase (`MainMsg` `plan`, sent as the plan is linked or found and again when a restarted host is `ready`); vc's `PreCompact` hook (`compactHold` in its `agent/hooks.ts`) then blocks the first automatic compact of that session once, and asks with a `compact` card (core's `CardBroker.askCompact`) that Needs you, the chat and the menu-bar panel show as "Hand off or compact?". Hand off answers it and opens the handoff sheet in the window; Compact answers it. Either way the next automatic compact runs, and a manual `/compact` is never held. Claude Code compacts despite the block when the conversation can't go out uncompacted, so the hold never fails a turn; the `PostCompact` hook closes the card whenever a compact runs. |
-| Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` (`connectTab`), `src/web/state/socket.ts` | Plan 0d3: the page talks to its session over a port, not a WebSocket. The preload gives the page `kladler.connect(id?)`, which asks main over IPC (`session:connect`) for a port to that session, the first one when it names none, and the session list and intents of step 2a: `kladler.sessions(fn)` (the list now and on every change, `sessions:list` and `sessions:changed`), `start(folder, mode?, model?)` (a permission mode and a model alias from the New session sheet, checked in main, passed to vc as `--permission-mode` and `--model`, which vc's switcher starts from, and kept for restarts), `stop(id)` and `restart(id)` (`session:start`, `session:stop`, `session:restart`), `rename(id, title)` (`session:rename`; the name stays with the session in main's list and its restarts, and a blank one names it after its folder again), `markDone(id, done)` (`session:done`; the mark stays with the session the same way, and its row says Done where it would say Idle) and `archive(id)` (`session:archive`: main stops it and takes it out of the list and `open-sessions.json`; its conversation stays in Claude Code's history for History to reopen), and for starting one (step 5) `pickFolder()` (the system's folder picker, `folders:pick`) and `openAt()` (Settings › General's Open at launch, `launch:open-at`, read once as the window opens: home, Needs you, or the session shown last, which the window finds by the folder it keeps in localStorage `kladler.lastShown`), `recentFolders()` (the folders Claude Code worked in that still exist, newest first, each with how many sessions it has, from its session history through core's `listHistory` and `recentFolders`, `folders:recent`; folders other tools run Claude Code in, inside claude-mem's `~/.claude-mem` or named like its `-2233`, are left out, here and in History). Main starts a session (`session:start`), runs a plan (`plan:run`) or reads a folder's Claude Code mode (`claude:default-mode`) only in a folder it handed the page (`KnownFolders` in `src/shell.ts`): one the picker returned, one the user dropped (the preload's `pathOf` tells main over `folders:dropped`), a recent one, one from History, or a session's own. Any other folder is refused with an error, even one that exists. Home's setup checks (board *First run*) come from `setupChecks()` (`setup:checks`, `src/setup-checks.ts`): Claude Code found the way vc finds it (`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in (core's `loadToken` reads the token), vc's host module built, and how alerts arrive (an unpackaged Mac build gets no notifications, so the Dock badge stands in). The session menu (M2) reads `claudeDefaultMode()` (`claude:default-mode`, Claude Code's own `permissions.defaultMode`, read from its file each time) for Reset, gives home and the ⌘N sheet the model a session starts on without a pick (`kladler.claudeDefaultModel()`, `claude:default-model`: `defaultModel` in `packages/core/src/default-model.ts` reads the user's settings and asks a Claude Code that sends nothing for its model list, in the home folder with user settings only, so no project's hooks run; kept a minute), and changes a session's model, effort and mode with the Hub's own `set-model`, `set-effort` and `set-mode` over the session's port. Main answers only the window's top frame on the page's origin. Main checks that the ask comes from the window's top frame on the page's origin, makes a `MessageChannelMain`, posts one end to vc's process with a `tab` message and the other to the page (`session:port`); it keeps neither end. The preload posts the port to the page's own origin, and vc makes it a tab of the Hub. Both ways carry the Hub's own messages as JSON text, the same as the socket's (decision: reuse the Hub's protocol, no new session API). Each ask is a new tab, so a reloaded page asks again; the tab leaves when the page's end closes. vc's end-to-end tests give the page its session the same way, through a Playwright binding to a Hub tab (`bridgeSession` in `tests/e2e/page.ts`). vc has no `/ws` and no app port: its host runs only with Klådler's port. |
-| Minimise and close | `onWindowClose` | Minimising changes nothing for vc. On macOS, closing the window hides it: vc, Claude Code and open cards keep running, and the Dock icon (`activate`) shows it again. Cmd+Q (`before-quit`) sends vc's process SIGTERM, which denies open cards and stops Claude Code, and SIGKILL after 5 s if it is still there while Klådler is. Elsewhere closing quits. |
-| History | `src/main.ts` (`history:list`, `history:screens`, `history:decisions`, `history:search`, `history:reopen`, `history:continue`, `history:preview`, `history:archived`, `history:archive`, `history:plans`), `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`, vc's `src/server/history.ts` | Plan M2 H1: the page's `kladler.history` lists Claude Code's past sessions (core's `listHistory`), each with how many screens vc showed and decision records it wrote (vc's `visual-companion/history` module, which main imports at run time from vc's build in the same folder it forks the host from, so a packaged app finds it in its resources: `screensBySession` and `pastScreens` read `screens.jsonl` in every project's artifact folder, the second for Screens' rows over `history:screens`, which gives the page each screen's file name, session and time but no path, and `decisionsBySession` and `pastDecisions` read `docs/decisions/*.json` in the repository of each past session's folder that still exists, the second for Decisions' rows over `history:decisions` (each record's number, topic, date, status and session)), searches their transcripts (core's `searchHistory`, run once typing pauses), previews the picked one (core's `historyPreview`: the message it started with and its last few, as plain text, so the window never gets the whole conversation), and archives one: Klådler keeps archived session ids in `settings.json` (`archivedSessions`, changed only over `history:archive`, never from the Settings window), History hides them until restored, and Claude Code's transcripts are left as they are and reopens one. Reopen sends only the Claude Code session id; main takes its folder from Claude Code's own history, checks it still exists, and asks `Sessions.reopen`, which picks the window's session already resuming it (started again if it stopped) or starts one with `--resume`. Continue in a new session (⌘↵, H2) also sends only the id; `Sessions.continueFrom` always starts a new session in that folder with `--fork <id>`, so Claude Code copies the past conversation into a new one and the old one stays as it was. Main answers only the window's top frame on the page's origin. The ⌘K palette reads the same `list`, `screens` and `decisions` as it opens (`src/renderer/palette/records.ts`) for its Screens and decisions group, whose rows reopen their session. `history:plans` (HO3b) lists the plan runs in `plans.json`, newest first, each with its plan file's title and phase count and, for each phase that ran, its Claude Code session and how full that session's context was at its end, read from its transcript. Main keeps each transcript's tokens until the file changes. A transcript it can't read leaves that phase's tokens unknown, with why, and the other plans still list. Each phase also carries the handoff it wrote, read from its file (or why it can't be read), and History's Start again sends that file to `handoff:start`, which takes a handoff a plan run recorded as well as one written since launch; a session started that way stays outside the plan's run, so the phases it recorded keep their sessions and handoffs. |
-| Needs you bridge | `src/ipc.ts` (types), `src/preload.cts`, `src/main.ts` (`serveNeedsYou`) | The page's `kladler.needsYou`: `onQueue` gets the cards still waiting and those in the outbox now (`needs-you:get`) and then each change main pushes (`needs-you:queue`); `answer` (`needs-you:answer`) sends an answer to a card's session now, its shape checked in main (`answerMsgOf`); `hold` (`needs-you:hold`) puts one in the outbox and `undo` (`needs-you:undo`) takes it back; `onJump` (`needs-you:jump`) hears ⌥⌘J, which main holds system-wide (`globalShortcut`) while Settings › Keyboard has it on and answers by bringing the window forward; `onChime` (`needs-you:chime`) plays Settings' chime (`src/renderer/chime.ts`, Web Audio, no sound file); `next` (`needs-you:next`) is ⌘J's next card. Main serves these only to the window's top frame on the page's origin, as it does the session port. |
-| Cards from the main process | `src/needs-you.ts`, `src/card-watcher.ts`, `src/cards.ts`; vc's `src/server/host-port.ts` | vc's session, run in a utilityProcess, connects its parent port to the Hub as one more tab (`connectHostPort`) and posts the open cards to main as typed messages (`HostMsg` in `@kladler/core/protocol`: the list, `card`, `card-closed`; the screens that wait for the user's pick, `screens`, `screen`, `screen-closed` as `WaitingScreen`; also `ready`, and `session` with Claude Code's session id for a restart). A `CardWatcher` per session checks each message where it enters, keeps that session's open cards and waiting screens, and posts a `MainMsg` answer for a card that is still open; a screen is answered on the screen, in its session. When the process exits, every card closes. `NeedsYou` (plan step 4) keeps one queue of every session's cards and screens, each with when it started waiting, sorted as Settings' Order says (`queueOrder`: least sure first, then oldest; or oldest first); with Screens to review off (`countScreens`) screens are still followed but left out of the queue, the badge and the alerts (turning it off closes their notifications, turning it on alerts for them as if they just arrived): main sets the Dock badge to its length, and the Dock icon (macOS, `src/dock-state.ts`, `assets/icons/dock-<state>.png`, `-latte` in Latte; Settings › Appearance's `dockIcon` picks Mocha, Latte or Auto, which follows `nativeTheme.shouldUseDarkColors`) to the most urgent state: waiting while the queue holds anything, then done while a session's turn ended out of sight (the host posts `turn` and `idle` as it turns busy and idle) until the window is focused, then working while any session is in a turn; bounces the Dock once when it fills while the window is out of sight, with the chime in place of the system's notification sound when Settings' Sound (`sound`) is Chime; inside Settings' Quiet hours (`quietHours`, `src/quiet-hours.ts`) only the badge changes, and walks it for ⌘J (`next`). The menu bar's Spark (`Tray`) shows the waiting count and a menu that answers a card as its notification's buttons do (`trayEntries` in `src/cards.ts`), or opens it in Needs you. A click on it (Answer in a panel, on Linux) shows the answer panel, a frameless window on `app://kladler/panel.html` with the same preload: main serves it only the queue and `answer`, and `needsYou.open` (`needs-you:open`), which only the panel may call, to bring the window forward. Its outbox holds the window's answers for Settings' Undo window (`undoWindow`: off, 5, 8 or 15 s; 8 by default; off sends at once) before they leave, with their cards out of the badge and their notifications closed; a card that closes takes its held answer with it, and quitting sends what is held first and waits up to 3s for the sessions to take it. A session watched again under the same id (a restart) drops the old process's cards and ignores its later messages. |
-| Notifications | `src/cards.ts` (`noticeFor`, `answerFor`), `shouldNotify` | A card notifies unless the window is shown, restored and focused. Buttons only where one press is a whole answer: Allow and Deny on an approval (Always adds a permission rule, so it stays in the window), and the options of a card with one single-select question of at most 4 options. A trust prompt, several questions or a multi-select question only open the window. Clicking a notification shows the window; a card closed anywhere closes its notification; focusing the window clears them all. A button for a card answered meanwhile opens the window instead. |
-| Core | `packages/core` (`@kladler/core`) | The Claude Code session without vc or a window (plan phase 0b), filled one area at a time: so far the SDK stream glue (`agui.ts`), the subagent tracker, the cards and their broker, the chat transcript, the agent session with its billing checks (`agent.ts`, `env.ts`), past sessions from Claude Code's transcripts (`history.ts`, `cwd.ts`), and the rules for what a session switch starts (`switch.ts`). vc passes its own MCP server, hooks and plugin folder in. vc imports it; tests and typechecks read its source (the `@kladler/source` condition, or an alias in vc's Vitest configs), and at run time it is the built `dist` (`npm run core:build`, part of `npm run vc:build`). It is held to Klådler's Biome, Knip and tsconfig rules. |
-| Feature contract | `packages/core/src/feature.ts` (`Feature`), `packages/vc/src/server/feature.ts` (`vcFeature`) | What a feature gives one session: in-process MCP servers, SDK hooks, a prompt append and a Claude Code plugin folder. The core's `Agent` merges it into the `query()` options; a session without one is plain Claude Code. vc is the only feature: its `show_screen` tools, the contract and mixed-pick hooks, `prompt.md` plus the repository's decision records, and the `/vc:*` skills. Renderer panes join the contract in 0d, with Klådler's first renderer. |
-| Logs | `src/log.ts` (`openLog`, `withErrorId`) | One file per process in Electron's logs folder (`~/Library/Logs/Klådler` on macOS, `~/.config/kladler/logs` on Linux, inside the profile folder that decision 0006 gives Klådler there): `main.log` for the main process, `session-<id>.log` for each session's stdout and stderr (plan 7b), written only by main, so no two processes rotate one file. Ids count from 1 each launch, so a later launch's session 1 appends to the same file after a `started` line. Each rotates before 1 MB and keeps two old files (decision 0005). An error the user sees (vc failing to start, an uncaught exception or rejection in main) is logged with its stack under a six-character id, and the dialog shows that id. Help › Reveal logs shows `main.log` in Finder or the file manager. Help › Copy diagnostics (`src/diagnostics.ts`) puts the versions, the OS, each session with its state, exit code and error, the logs folder and the last 60 lines of `main.log` on the clipboard, for a bug report. |
-| Feedback | `src/feedback.ts` (`parseReport`, `redact`, `saveFeedback`), `src/feedback-issue.ts` (`ghToken`, `fileIssue`, `sendFeedback`), `src/main.ts` (`openFeedback`, `serveFeedback`), `src/renderer/feedback` | Plan step 8: Help › Send feedback… (⇧⌘F, Ctrl+Shift+F elsewhere), or Space f in the window (`kladler.feedback.ask`, `feedback:ask`, only from the page's top frame), takes the main window as a PNG (`capturePage`) and pushes it to the page with the folder feedback goes to (`feedback:open`). The page shows it in a full-window dialog where the user pins notes and draws boxes, writes what happened, adds more screenshots as PNGs (pasted or picked, sent without marks), and picks what to add; it draws the marks onto the screenshot itself (a canvas) and sends the report back (`kladler.feedback.send`, `feedback:send`, only from the page's top frame). Main checks it (`parseReport`), adds the version, the commit in a build from a checkout, and Copy diagnostics' text, and writes `userData/feedback/<time>/` (`feedback.md`, `screenshot.png`, `context.txt`, optional `original.png`, and the other screenshots as `screenshot-2.png` on). Then main files an issue in `snuffish/kladler` labelled `feedback` (`src/feedback-issue.ts`): it asks the person's GitHub CLI for its token (`gh auth token`, never stored), puts the marked screenshot and the others on the repository's `feedback` branch through the contents API and posts the issue with the notes and context. When `gh` is missing, signed out or GitHub refuses, the folder is still saved and the status bar says why. Every text that leaves the machine goes through `redact`: the home folder as `~`, token shapes removed ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). |
+| Sessions | `src/sessions.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts. [Sessions](#sessions) |
+| Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
+| Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
+| Window | `src/main.ts` (`createWindow`), `src/shell.ts` | Isolation, navigation and permission rules for every window. [The window](#the-window) |
+| Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards; answers, undo and alerts. [Needs you](#needs-you) |
+| Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
+| Review | `src/diff.ts`, `src/review.ts` | What Claude changed, from git snapshots. [Review](#review) |
+| Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
+| History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
+| Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
+| Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
+| Azure DevOps | `src/devops-*.ts`, `packages/azure-devops` | Sign-in, sync, the PR inbox, diffs, threads and posting. [Azure DevOps](#azure-devops) |
+| PR clones | `src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
+| Claude on pull requests | `src/first-reads.ts`, `src/host-ask.ts`; core's `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
+| Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
+| Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
+| Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
+| Feature contract | `packages/core/src/feature.ts`, vc's `src/server/feature.ts` | What a feature adds to a session. [Core and features](#core-and-features) |
 
-## Why main is a tab
+## Sessions
 
-vc counts each WebSocket, and each port from Klådler's window, as a tab. When the last tab has been gone for 30 s it settles `tab-lost`: open
-approval and question cards are denied and a waiting screen is cancelled
-(`src/server/session/pending-work.ts` in vc). The main process's port is a tab that lives as long as the
-session's process, so a hidden window, a minimised window or a page reload never ends the user's open cards. The
-integration test `keeps a card open while only the main process is connected` checks this against vc's real Hub.
+`Sessions` (`src/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
+stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it.
+
+**Starting.** Main forks vc's host module (`dist/server/cli/host.js`, in `$VC_HOME` or `packages/vc`) with the
+service name "vc session". A session is ready once its host posts `ready` on its parent port. A host that exits first
+fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
+so. A host that dies later stays listed as stopped and is shown in an error dialog. A missing vc build is an error
+that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every host.
+
+**Stopping.** Stop, Archive, the ready timeout and quitting all end a host the same way: SIGTERM, then SIGKILL if it
+hasn't exited within 5 s. SIGKILL skips vc's shutdown, which is what ends Claude Code, so main first lists the
+processes under the host with `ps` and kills them too. The logs note each step. Quitting denies the cards still open,
+since vc's shutdown denies them. On macOS, closing the window only hides it: sessions and their cards keep running,
+and the Dock icon shows the window again. Elsewhere, closing quits.
+
+**Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
+`--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
+
+**Bringing sessions back.** Main keeps the open sessions in `open-sessions.json`: folder, Claude Code session, mode,
+model, a name the user gave and whether it is marked done. The file is replaced in one rename on every change, but
+not while quitting, since quitting stops them all. At launch the window opens at once and each session joins the
+sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one dialog once all have started or
+failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
+
+**Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
+(core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
+
+**Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
+the page itself (`KnownFolders` in `src/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
+one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
+point Claude at an arbitrary folder.
+
+### The session port
+
+The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `kladler.connect(id)`;
+main checks that the request comes from the window's top frame on the page's origin, posts one end of a new channel
+to the host as a `tab` and the other to the page, and keeps neither. Both ends carry the Hub's own JSON messages, so
+the window speaks the same protocol a WebSocket did, and vc needs no app port. A reloaded page asks for a new port;
+the tab leaves when the page's end closes. vc's end-to-end tests connect the same way, through a Playwright binding
+(`bridgeSession` in `tests/e2e/page.ts`).
+
+### Why main is a tab
+
+vc's Hub is the part of a session host that the window talks to, and it calls each connected port a tab, as each
+browser tab was when vc ran on its own. vc counts the tabs. When the last tab has been gone for 30 s, vc settles `tab-lost`: open
+approvals and questions are denied and a waiting screen is cancelled (`src/server/session/pending-work.ts` in vc).
+Main holds a port to every host for as long as the host lives, so a hidden window, a minimised one or a page reload
+never ends the user's open cards. The integration test `keeps a card open while only the main process is connected`
+checks this against vc's real Hub.
+
+## The window
+
+**The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under vc's content security policy, with frames allowed
+from any 127.0.0.1 port. Klådler's renderer draws the chrome (title bar, sidebar, status bar), the chat, Needs you,
+Review, the PR views, History, the palette and the sheets. Inside each session it mounts vc's session view and hands
+it Klådler's `ChatColumn` for its chat slot.
+
+The window keeps one vc view per session (`SessionViews`). A view mounts the first time its session is shown and then
+stays, hidden, so switching keeps screens and Live loaded; a hidden view's hotkeys and alerts are off. Views the
+window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts` holds the
+largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+
+**Live and screens.** vc's host gets `KLADLER_PAGE_ORIGIN`, so its screens and Live let the page frame them, and
+`KLADLER_LIVE_KEY`, a random key the page sends on its own loopback frames, so the Live proxy lets the cross-site
+page in. The proxy makes the app's cookies `SameSite=None; Secure` so a login sticks inside the frame
+([decision 0008](decisions/0008-page-from-kladler.md)). A question option's HTML preview is framed with an empty
+`sandbox` and a policy that allows no scripts or network.
+
+**Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
+typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
+the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and only within 5 s of a
+click, Enter or Space, one link per press, so a screen can't open tabs by itself. Every web permission is denied
+except copying text from Klådler's own pages: screens and Live get no camera, microphone, location, notifications or
+clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). `backgroundThrottling` is off, so the
+page's timers and ports keep full speed while hidden.
+
+**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`VC_CLAUDE`,
+`~/.local/bin/claude`, then `PATH`) and signed in, vc's host built, and how alerts arrive. The model a session starts on
+without a pick comes from core's `defaultModel`, which asks a Claude Code that sends nothing, in the home folder with
+user settings only, so no project's hooks run. The session menu changes a session's model, effort and mode through the
+Hub's own messages on the session port.
+
+**Frame.** On macOS the system title bar is hidden and the traffic lights sit in the renderer's title bar. Linux keeps
+its system frame.
+
+## Needs you
+
+Each host connects its parent port to vc's Hub as one more tab and posts its open cards and waiting screens to main
+as typed `HostMsg`s (`@kladler/core/protocol`). A `CardWatcher` per session checks each message where it enters and
+keeps that session's cards. When the host exits, its cards close; a restarted session under the same id drops the
+old process's cards.
+
+`NeedsYou` keeps one queue of every session's cards and screens, ordered as Settings › Needs you & alerts says (least
+sure first, then oldest; or oldest first). An answer from the window waits in an outbox for the undo window (8 s by
+default) before main sends it to the card's session, checked first (`answerMsgOf`). A card that closes takes its held
+answer with it. Quitting sends what is held and waits up to 3 s for the sessions to take it. With Screens to review
+off, screens are followed but left out of the queue, the badge and the alerts.
+
+Comments from reviewers on your own pull requests join the queue's counts and alerts too; see
+[Azure DevOps](#azure-devops).
+
+### Alerts
+
+Main turns the queue into what the OS shows:
+
+- **Notifications.** A card notifies unless the window is shown and focused. It gets buttons only where one press is
+  a whole answer: Allow and Deny on an approval, or the options of a single question with at most four. Clicking
+  opens the window; a card closed anywhere closes its notification; focusing the window clears them all.
+- **Dock.** The badge counts the queue. The Dock icon (`src/dock-state.ts`) shows the most urgent state: waiting,
+  then done (a turn ended out of sight), then working. The Dock bounces once when the queue fills while the window is
+  out of sight.
+- **Menu bar.** The Spark shows the waiting count and a menu that answers a card as its notification would, or opens
+  the answer panel. The panel gets only the queue and answering.
+- **Sound and quiet hours.** The chime plays in place of the system sound when Settings says so; it is made with Web
+  Audio, with no sound file. Inside quiet hours only the badge changes.
+- **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
+  on the next card.
+
+## Review
+
+A session's Review tab diffs the folder with git. A point in time is a git tree written from a copy of the index, so
+untracked files count and the user's own staging is untouched
+([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's first snapshot, which survives a
+restart, and a snapshot as each turn starts (the host posts `turn`):
+
+| Scope | Diffs from |
+| --- | --- |
+| This turn | The snapshot at the latest turn's start |
+| Since my review | The last Approve or Request changes |
+| Whole session | The session's first snapshot |
+| Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
+
+Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
+longer matches. A folder outside git fails only the diff, with git's own message. Main runs the git calls, not core,
+since the packaged main has only `dist` and no `node_modules`.
+
+## Plans and handoffs
+
+The background is in [decision 0017](decisions/0017-handoffs-between-phases.md); how to use it is in the guide pages
+[run a plan as phases](guide/run-a-plan-as-phases.md) and [hand off to a new session](guide/hand-off-to-a-new-session.md).
+
+**Plan runs.** `kladler.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file
+dialog), reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not
+done. `PlanRuns` keeps which session runs which phase, in `plans.json`, so a resumed session finds its run after a
+launch. Main watches the plan file's folder, since editors often save by replacing the file, and pushes the phases to
+the window on each change.
+
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls vc's `phase_done` tool. Main then
+checks it rather than taking Claude's word: the last test run in the transcript (the last Bash call that runs a
+`test` or `check` script or a known test runner), the uncommitted paths, the context tokens, and the pull request open
+from the branch (Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub). What
+happens next follows Settings › Sessions' `phaseEnd`: nothing, the handoff sheet, or the handoff written and the next
+phase started (`afterPhase` in `src/handoffs.ts`).
+
+**Writing a handoff.** Main forks core's `handoff-host` in the session's folder. It resumes the session's Claude Code
+conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
+Read, Grep and Glob only, no settings, and a JSON schema for the outline. It is stopped after 5 minutes. Main adds its
+own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
+Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
+repository's `.git/info/exclude`. A handoff written mid-phase puts the phase's open boxes first in its next steps.
+Main saves edits and reads a handoff back only for a file it wrote or a plan run recorded, so the page can't name
+another path.
+
+**Starting from a handoff.** `handoff.start` starts a fresh session in the same folder, without `--resume`, so
+CLAUDE.md and the settings load again. Its first message asks Claude to read the handoff and the files under *read
+first*. The new session carries a `HandoffLink` that main keeps across restarts and launches. Ask phase N forks the
+writing session again, read-only, for one plain-text answer, taking its folder from that session's transcript rather
+than from the page.
+
+**Holding a compact.** Main tells a host when it runs a plan's phase. vc's `PreCompact` hook then blocks the first
+automatic compact once and asks "Hand off or compact?" as a card. Either answer lets the next automatic compact run;
+a manual `/compact` is never held, and Claude Code compacts anyway when the conversation can't go on otherwise.
+
+## History
+
+History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many screens and
+decision records each left (vc's history module, loaded from the same vc build main forks hosts from). Search runs
+over the transcripts (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
+as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
+session, context tokens and handoff.
+
+Reopen sends only a Claude Code session id. Main takes the folder from Claude Code's own history, checks it exists,
+and resumes the session, or shows the one already resuming it. Continue in a new session starts a new one with
+`--fork <id>`, so the old conversation stays as it was. Archive hides a session in Klådler (`archivedSessions` in
+`settings.json`) and leaves Claude Code's transcript alone. Sessions other tools ran in folders of their own, such as
+claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessions-left-out.md)).
+
+## Settings
+
+Klådler's settings live in one `settings.json` in the profile, read at launch and replaced in one rename on every
+change. An unreadable file is shown and the defaults hold. The Settings window (`settings.html`) reads and changes
+them through `kladler.settings`; main answers only that window, checks each change (`changeOf`), and applies it to
+every window as it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's
+media emulation, and density, code font and accent as inserted CSS. Each key is on the
+[settings reference](reference/settings.md).
+
+Claude Code's own settings (model, mode, permissions, projects) are read from its files each time the window asks or
+gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
+that doesn't parse is never written over. A change to a project is written only into a folder on the recent list,
+never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
+as `KLADLER_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
+
+The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
+and vc already hold; a file that can't be used is shown in a dialog. Spend is kept per local day in `spend.json` for a
+week, from the cost each host reports after each turn.
+
+## Azure DevOps
+
+Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Main is
+the only part that writes to Azure DevOps, and only in `src/devops-post.ts` and the push in `src/pull-clones.ts`.
+
+**Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
+get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
+shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token encrypted by `safeStorage`; without a
+keychain a token is refused rather than kept in the clear. A sign-in is kept only after Azure DevOps answers for it.
+The Settings window sends a token once and never gets one back.
+
+**Sync.** Main forks the sync process once a sign-in is kept and stops it at sign-out and quit. It asks for a sync when
+the process is ready and 5 minutes after each answer, never two at once, and each request carries a fresh
+Authorization header, so the token stays with main. In each organization the process finds your identity and teams,
+lists every project's active pull requests, and keeps those you wrote or that ask you or one of your teams, with their
+policy checks. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
+that dies is logged and started again after 10 s.
+
+**Inbox.** Main groups each sync into waiting on you, updated, reviewed and yours (`src/devops-inbox.ts`). Azure
+DevOps keeps no time for a vote, so main remembers your vote and the source head in `pull-reviews.json`: a later head
+while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the error.
+
+**Diffs, threads and pushes.** For a pull request in the inbox, main reads the changes from Azure DevOps, fetches each
+blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
+diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
+way. Main refuses a request for a pull request the inbox doesn't hold. Draft comments stay in the page's
+`localStorage` until Post.
+
+**Posting.** Post sends the comments as new threads or replies, then the thread states you set, then your vote, in
+that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.
+Replies and Ask for re-review on your own pull requests go through the same module. A personal access token needs
+Code (Read & write) for this.
+
+**New comments on your pull requests.** After each good sync, main reads the threads of your own pull requests and
+keeps the reviewers' comments you have seen in `pull-comments.json`. The rest show in Needs you below the cards, count
+in its badges and alert as a card does. Opening the pull request marks them seen.
+
+### PR clones
+
+Klådler keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
+and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
+(`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
+detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed.
+
+Your own pull request also gets a worktree on a local branch named for its source branch, where Fix in a session
+starts a session ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
+can push by itself. Push is the only way out: main fetches the branch again, refuses when Azure DevOps has commits the
+fix branch lacks (Bring them in merges them first, undoing a conflict), and pushes without force.
+
+### Claude on pull requests
+
+Every Claude query on a pull request runs in a read-only host forked in that pull request's worktree: Read, Grep and
+Glob, no settings (`readOnlyOptions` in core). Settings › Accounts can turn code reading off, or opt out a repository
+(`neverRead`), and then none of these run.
+
+- **First read.** After each sync, main reads the pull requests waiting on you whose head has no read yet, one at a
+  time, each stopped after 10 minutes. A read is a summary, chapters that hold every changed file once, the order to
+  read the files in, and suggested comments. Reads are kept per pull request and head in `first-reads.json`; a failed
+  one isn't tried again for that head until a restart.
+- **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
+  shows the suggestion as a draft only you see.
+- **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
+  you could post. Kept in memory per pull request and range.
+- **Next steps on your pull request.** A step per reviewer thread (fix, one-line, answer or push back), with a draft
+  reply for the last two. Asked again when the head or a thread's comment count changes.
+
+## Logs and feedback
+
+**Logs.** Main writes one file per process in the logs folder (`~/Library/Logs/Klådler` on macOS,
+`~/.config/kladler/logs` on Linux): `main.log`, and `session-<id>.log` for each host's stdout and stderr. Only main
+writes them, so no two processes rotate one file. Each rotates before 1 MB and keeps two old files
+([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
+six-character id, and the dialog shows the id. Help › Copy diagnostics puts the versions, the OS, each session's state
+and the end of `main.log` on the clipboard.
+
+**Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user
+marks it and writes what happened. Main checks the report, adds the version, commit and diagnostics, saves it under
+`userData/feedback/<time>/`, then files an issue in `snuffish/kladler` labelled `feedback` with the user's own `gh`
+token, which it never stores. Without `gh`, or when GitHub refuses, the folder is still saved and the status bar says
+why. Every text that leaves the machine goes through `redact`: the home folder as `~`, token shapes removed
+([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)).
+
+## Core and features
+
+`packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
+subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
+transcripts, plans and handoffs, and the read-only hosts. It is held to Klådler's Biome, Knip and tsconfig rules. vc
+imports it. Tests and typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of
+`npm run vc:build`). vc's own code moves into core one area at a time.
+
+A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
+Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. vc is the only feature: its
+`show_screen` tools, its hooks, `prompt.md` with the repository's decision records, and the `/vc:*` skills.
 
 ## Tests
 
-`npm test` runs Vitest. `tests/cards.test.ts` and `tests/shell.test.ts` cover the pure parts.
-`tests/card-watcher.test.ts` starts vc's real `Hub` from source (the workspace's `packages/vc`, or `VC_HOME` for
-another copy), joins it to a `CardWatcher` through `connectHostPort`, and answers a real `AskUserQuestion` card. CI runs them next to
-vc's own unit and end-to-end tests. `npm run test:visual` (`tests/visual`) serves the built component gallery with `vite preview`, screenshots its
-Mocha and Latte halves and runs axe-core over it in Chromium. Electron itself is not started in CI
-(`ELECTRON_SKIP_BINARY_DOWNLOAD`); the window was smoke-tested by hand under Xvfb.
+`npm test` runs Vitest. Klådler's tests that cross into vc start vc's real `Hub` from source and talk to it through
+the same port a host uses; `tests/card-watcher.test.ts` answers a real `AskUserQuestion` card that way. Only what
+crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
+axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
+size to their budgets. The full list is in [Development › What CI checks](development.md#what-ci-checks).
 
 ## Packaging
 
-`electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage (decision 0003); the
-**Package** workflow builds both from `main`. Klådler's code goes in `app.asar`; vc goes beside it in the
-resources folder (`vc/`: `bin`, `dist`, `src`, and the production `node_modules` that `npm run vc:deps` stages
-from the workspace lockfile), and `vcHost` finds it there when
-`app.isPackaged`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the app only from an
-asar with its integrity checked, cookies encrypted. `runAsNode` stays on, since vc runs on the app's own Electron as
-Node; it goes off in plan phase 0d, when sessions move to `utilityProcess`. The workflow checks that the packaged
-binary starts the packaged vc. Nothing is published and there is no auto-update yet.
+`electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
+([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
+packaged app starts the packaged vc. Klådler's code goes in `app.asar`. vc goes beside it in the resources folder
+(`vc/`, with the production `node_modules` that `npm run vc:deps` stages from the workspace lockfile), and the Azure
+DevOps sync in `resources/azure-devops`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the
+app only from an asar with its integrity checked, and cookies encrypted. `runAsNode` is still on, though its comment in
+`electron-builder.yml` dates from before sessions ran in `utilityProcess`. Nothing is published and there is no auto-update yet.
 
 ## Not yet
 
-- Notifications on a Mac. An unsigned dev build (`npm start`) gets none: the main process's `Notification` fails
-  with `UNErrorDomain` error 1. The packaged app is ad-hoc signed as `com.snuffish.kladler`, which should fix that,
-  but its notification buttons are still untested on a Mac. The Dock badge and bounce stay either way.
-- Back to CLI hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.
-- One project per app instance.
+- **Notifications on a Mac.** An unsigned build from `npm start` gets none: `Notification` fails with
+  `UNErrorDomain` error 1, and the Dock badge and bounce stand in. The packaged app is ad-hoc signed as
+  `com.snuffish.kladler`, which should fix that; its notification buttons are not yet checked on a Mac.
+- **Back to CLI** hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.
