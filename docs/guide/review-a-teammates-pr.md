@@ -16,6 +16,9 @@ without one. It syncs your pull requests then, and every 5 minutes after.
 
 Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups what asks for your review:
 
+![The pull request inbox: Assigned to me grouped into Waiting on you, Updated since your review, You reviewed and Yours, with the picked pull request's first read, reviewers and policies on the right and Start review at the foot](images/pr-inbox.png#gh-dark-mode-only)
+![The pull request inbox: Assigned to me grouped into Waiting on you, Updated since your review, You reviewed and Yours, with the picked pull request's first read, reviewers and policies on the right and Start review at the foot](images/pr-inbox-latte.png#gh-light-mode-only)
+
 - **Waiting on you.** You haven't reviewed it yet.
 - **Updated since your review.** New commits came after your vote.
 - **You reviewed.** Your vote still stands on the latest commit.
@@ -42,7 +45,13 @@ When Claude split the pull request into chapters, press ⇧C on Files for the ch
 does, what to check and how long it takes. [ and ] move between chapters, and **Read this chapter** (↵) shows only
 its files.
 
+![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters.png#gh-dark-mode-only)
+![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters-latte.png#gh-light-mode-only)
+
 ## Read and comment
+
+![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Read each file and press V to mark it viewed.
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
@@ -61,10 +70,16 @@ without a change. These wait as drafts with your comments.
 When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers
 it. **Turn into a reply** makes Claude's reply your draft.
 
+![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads.png#gh-dark-mode-only)
+![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads-latte.png#gh-light-mode-only)
+
 ## Compare pushes
 
 On the Iterations tab, the push you reviewed and the latest are compared by default. Press F and T to pick the two
 pushes to compare, then ↵ to read only those changes in Files. On this tab, A shows every change again.
+
+![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations.png#gh-dark-mode-only)
+![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations-latte.png#gh-light-mode-only)
 
 ## Post
 

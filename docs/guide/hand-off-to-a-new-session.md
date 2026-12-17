@@ -16,6 +16,9 @@ steps, then anything else Claude noted, and the session that starts from it goes
 
 ## Write the handoff
 
+![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what Klådler checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff.png#gh-dark-mode-only)
+![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what Klådler checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff-latte.png#gh-light-mode-only)
+
 1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
 2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy
    of the session writes it, so the session itself and its chat stay as they were. This takes a minute or two.
@@ -48,6 +51,9 @@ handoff stays open and in History. If the new session can't start, the sheet say
 The new session's chat starts with a banner: which phase's handoff it started from, the file, about how many tokens it
 is, and when. Press **Open** to read the handoff again; it opens in the sheet without anything to edit, and **Close**
 (Esc) closes it.
+
+![Phase 3's new session: the banner Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and below it phase 2's answer to a question with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase.png#gh-dark-mode-only)
+![Phase 3's new session: the banner Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and below it phase 2's answer to a question with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase-latte.png#gh-light-mode-only)
 
 ## Ask the earlier phase
 

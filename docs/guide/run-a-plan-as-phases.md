@@ -49,6 +49,9 @@ When the plan file ticks every box of this session's phase, or Claude says the p
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
 that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
 
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with Klådler's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with Klådler's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
+
 - **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
   [hand off to a new session](hand-off-to-a-new-session.md) says.
 - **Keep going here** hides the card and the session goes on.
@@ -80,6 +83,9 @@ handoff runs the plan's next phase not done, and its first message names it.
 History (⌘Y) has a **Plans** filter once a plan has run. Each plan is a group: its phases' sessions in order, each with
 the handoff it wrote. Pick a handoff to read its decisions, what didn't work and its next steps, and see how full each
 phase's session got. From there:
+
+![History under Plans: the Checkout rewrite plan with its phases and handoffs in order, Handoff 2 → 3 picked, and on the right its decisions, what didn't work, the next steps and a bar of tokens per phase, with Open phase 3, Reopen phase 2, Ask phase 2 and Start again from this handoff](images/history-plans.png#gh-dark-mode-only)
+![History under Plans: the Checkout rewrite plan with its phases and handoffs in order, Handoff 2 → 3 picked, and on the right its decisions, what didn't work, the next steps and a bar of tokens per phase, with Open phase 3, Reopen phase 2, Ask phase 2 and Start again from this handoff](images/history-plans-latte.png#gh-light-mode-only)
 
 - **Open phase N+1** (↵) reopens the session that started from the handoff.
 - **Reopen phase N** reopens the session that wrote it.
