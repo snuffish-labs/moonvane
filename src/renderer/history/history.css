@@ -88,6 +88,16 @@
 .kd-history-item[data-picked] > .kd-history-row {
   background: var(--surface-high);
 }
+/* The menu area is the row's width. A right-click outlines the row its menu is open on, in --pick. */
+.kd-history-menu {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.kd-history-menu[data-open] > .kd-history-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-history-name {
   font-size: var(--text-base);
   line-height: var(--leading-base);

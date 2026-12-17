@@ -10,6 +10,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
@@ -274,14 +275,34 @@ export function NeedsYou(props: NeedsYouProps) {
         ))}
       </RadioGroup>
       {sending.map((item) => (
-        <div key={item.card.id} className="kd-needs-row kd-needs-sent">
-          <StatusRing state="done" size={14} />
-          <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
-          <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
-          <Button variant="quiet" {...(item.card.id === newest ? { kbd: "U" } : {})} onClick={() => undo(item.card.id)}>
-            Undo
-          </Button>
-        </div>
+        <ContextMenu
+          key={item.card.id}
+          className="kd-needs-menu"
+          top={{ kind: "none", label: `Sending · ${sessionName(item.sessionId)}` }}
+          groups={[
+            [
+              {
+                label: "Undo",
+                ...(item.card.id === newest ? { keys: "U" } : {}),
+                onSelect: () => undo(item.card.id),
+              },
+              { label: "Show session", onSelect: () => onShowSession(item.sessionId) },
+            ],
+          ]}
+        >
+          <div className="kd-needs-row kd-needs-sent">
+            <StatusRing state="done" size={14} />
+            <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
+            <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
+            <Button
+              variant="quiet"
+              {...(item.card.id === newest ? { kbd: "U" } : {})}
+              onClick={() => undo(item.card.id)}
+            >
+              Undo
+            </Button>
+          </div>
+        </ContextMenu>
       ))}
       {queue.length === 0 && sending.length === 0 && comments.length === 0 && (
         <EmptyState
@@ -298,65 +319,83 @@ export function NeedsYou(props: NeedsYouProps) {
       )}
       {shown.map((item) =>
         item === current ? (
-          <div
+          <ContextMenu
             key={item.card.id}
-            id={`kd-needs-${item.card.id}`}
-            className="kd-needs-open"
-            tabIndex={-1}
-            data-view-focus
+            className="kd-needs-menu"
+            top={{ kind: "none", label: `${KIND[item.card.kind]} · ${sessionName(item.sessionId)}` }}
+            groups={[
+              [
+                { label: "Open", keys: "↵", onSelect: () => onShowSession(item.sessionId) },
+                ...(shown.length > 1 ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
+              ],
+            ]}
           >
-            <p className="kd-needs-card-head">
-              <StatusRing state="waiting" size={12} />
-              <span className="kd-needs-kind">
-                {KIND[item.card.kind]} · {sessionName(item.sessionId)}
-              </span>
-              <span className="kd-needs-age">{waited(item)}</span>
-            </p>
-            {item.card.kind === "screen" ? (
-              <ScreenView screen={item.card} onOpen={() => onShowSession(item.sessionId)} />
-            ) : (
-              <CardView
-                card={item.card}
-                keys={!covered}
-                answer={(_, a) => answer(item, a)}
-                onSkip={shown.length > 1 ? skip : undefined}
-                onOpen={() => onShowSession(item.sessionId)}
-                onHandOff={() => {
-                  answer(item, { compact: false });
-                  onHandOff(item.sessionId);
-                }}
-              />
-            )}
-            {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}
-            {item.card.kind !== "screen" && item.card.kind !== "question" && (
-              <div className="kd-needs-actions">
-                <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
-                  Open
-                </Button>
-                {shown.length > 1 && (
+            <div id={`kd-needs-${item.card.id}`} className="kd-needs-open" tabIndex={-1} data-view-focus>
+              <p className="kd-needs-card-head">
+                <StatusRing state="waiting" size={12} />
+                <span className="kd-needs-kind">
+                  {KIND[item.card.kind]} · {sessionName(item.sessionId)}
+                </span>
+                <span className="kd-needs-age">{waited(item)}</span>
+              </p>
+              {item.card.kind === "screen" ? (
+                <ScreenView screen={item.card} onOpen={() => onShowSession(item.sessionId)} />
+              ) : (
+                <CardView
+                  card={item.card}
+                  keys={!covered}
+                  answer={(_, a) => answer(item, a)}
+                  onSkip={shown.length > 1 ? skip : undefined}
+                  onOpen={() => onShowSession(item.sessionId)}
+                  onHandOff={() => {
+                    answer(item, { compact: false });
+                    onHandOff(item.sessionId);
+                  }}
+                />
+              )}
+              {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}
+              {item.card.kind !== "screen" && item.card.kind !== "question" && (
+                <div className="kd-needs-actions">
+                  <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
+                    Open
+                  </Button>
+                  {shown.length > 1 && (
+                    <Button variant="secondary" kbd="S" onClick={skip}>
+                      Skip
+                    </Button>
+                  )}
+                </div>
+              )}
+              {item.card.kind === "screen" && shown.length > 1 && (
+                <div className="kd-needs-actions">
                   <Button variant="secondary" kbd="S" onClick={skip}>
                     Skip
                   </Button>
-                )}
-              </div>
-            )}
-            {item.card.kind === "screen" && shown.length > 1 && (
-              <div className="kd-needs-actions">
-                <Button variant="secondary" kbd="S" onClick={skip}>
-                  Skip
-                </Button>
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          </ContextMenu>
         ) : (
-          <button key={item.card.id} type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
-            <StatusRing state="waiting" size={12} />
-            <span className="kd-needs-kind">{KIND[item.card.kind]}</span>
-            <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
-            <span className="kd-needs-row-session">
-              {sessionName(item.sessionId)} · {waited(item)}
-            </span>
-          </button>
+          <ContextMenu
+            key={item.card.id}
+            className="kd-needs-menu"
+            top={{ kind: "none", label: `${KIND[item.card.kind]} · ${sessionName(item.sessionId)}` }}
+            groups={[
+              [
+                { label: "Open", onSelect: () => onOpen(item.card.id) },
+                { label: "Show session", onSelect: () => onShowSession(item.sessionId) },
+              ],
+            ]}
+          >
+            <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
+              <StatusRing state="waiting" size={12} />
+              <span className="kd-needs-kind">{KIND[item.card.kind]}</span>
+              <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
+              <span className="kd-needs-row-session">
+                {sessionName(item.sessionId)} · {waited(item)}
+              </span>
+            </button>
+          </ContextMenu>
         ),
       )}
       {comments.length > 0 && (

@@ -2092,3 +2092,51 @@ describe("posting a review", () => {
     );
   });
 });
+
+describe("a pull request row's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+  const rowOf = (id: number) => screen.getByRole("button", { name: new RegExp(`^!${id}`) }).closest("div");
+
+  it("is headed by the title and repository, and starts the review of the row it is on, which isn't picked", async () => {
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    expect(screen.getByRole("button", { name: /^!1/ }).getAttribute("aria-pressed")).toBe("true");
+    const row = rowOf(2);
+    rightClick(row as Element);
+    const menu = screen.getByRole("menu", { name: "Change 2" });
+    expect(menu.querySelector(".kd-ctx-name")?.textContent).toBe("Change 2");
+    expect(menu.querySelector(".kd-ctx-folder")?.textContent).toBe("web-shop !2");
+    expect(row?.hasAttribute("data-open")).toBe(true);
+    // A right-click is not a pick, and ↵ starts the picked row's review only: so no ↵ on this row.
+    expect(screen.getByRole("button", { name: /^!1/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Start review"]);
+    fireEvent.click(item("Start review"));
+    expect(await screen.findByRole("region", { name: "Review !2" })).toBeTruthy();
+  });
+
+  it("shows ↵ on the picked row", () => {
+    view(synced([pull(1, "waiting")]));
+    rightClick(rowOf(1) as Element);
+    expect(item("Start review").textContent).toBe("Start review↵");
+  });
+
+  it("offers Work through comments for your own pull request, with Start review beside it", async () => {
+    view(synced([pull(4, "yours", { toWorkThrough: 2 })]));
+    rightClick(rowOf(4) as Element);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Work through comments↵",
+      "Start review",
+    ]);
+    fireEvent.click(item("Start review"));
+    expect(await screen.findByRole("region", { name: "Review !4" })).toBeTruthy();
+    cleanup();
+    view(synced([pull(4, "yours", { toWorkThrough: 2 })]));
+    rightClick(rowOf(4) as Element);
+    fireEvent.click(item("Work through comments"));
+    expect(await screen.findByRole("region", { name: "Your PR !4" })).toBeTruthy();
+  });
+});

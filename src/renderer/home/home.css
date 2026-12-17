@@ -99,6 +99,7 @@
 }
 .kd-home-folder {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: var(--space-2);
   height: var(--bar-h);
@@ -121,6 +122,11 @@
 }
 .kd-home-folder:focus-visible {
   outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* A right-click outlines the folder row its menu is open on, in --pick; it doesn't choose the folder. */
+.kd-home-folder-menu[data-open] > .kd-home-folder {
+  outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-width) * -1);
 }
 .kd-home-folder-name {
