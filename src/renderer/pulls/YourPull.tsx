@@ -7,6 +7,7 @@ import type { InboxPull } from "../../ipc.js";
 import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import type { RingState } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -52,7 +53,9 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
  */
 export type YoursActions = {
   /** Starts a fix session on the PR's branch with the thread as its first message (YP3); resolves with its id. */
-  fix: (pull: InboxPull, thread: PullThread) => Promise<string>;
+  fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
+  /** A session's ring now (YP6), so a card can say its fix is done; null for one that is gone. */
+  ringOf: (session: string) => RingState | null;
   /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
   reply: (pull: Ref, reply: PostReply) => Promise<void>;
   /** The fix branch's commits to push and how many it lacks (YP4); null before a fix starts. */
@@ -66,16 +69,24 @@ export type YoursActions = {
   onOpenSession: (id: string) => void;
 };
 
-/** What a card's main button does: fix in a session, or open the reply box to answer or to push back. */
-type Act = "fix" | "reply" | "pushBack";
+/**
+ * What a card's main button does: fix in a session, fix it (the same session, asked for just a one-line change), or
+ * open the reply box to answer or to push back.
+ */
+type Act = "fix" | "fixIt" | "reply" | "pushBack";
 const ACT_OF: Record<ThreadSuggestion["step"], Act> = {
   fix: "fix",
-  "one-line": "fix",
+  "one-line": "fixIt",
   answer: "reply",
   "push back": "pushBack",
 };
+const ACT_LABEL: Record<Act, string> = {
+  fix: "Fix in a session",
+  fixIt: "Fix it",
+  reply: "Reply",
+  pushBack: "Push back",
+};
 /** Cards in the order of what they need from you (board F-Author): fixes, then answers, push-backs, one-liners. */
-const ACT_LABEL: Record<Act, string> = { fix: "Fix in a session", reply: "Reply", pushBack: "Push back" };
 const NO_RANK = 4;
 const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "push back": 2, "one-line": 3 };
 /** Claude's suggestions for the pull request: coming, there (by thread), or why there are none. */
@@ -156,7 +167,7 @@ export function YourPull(props: {
   const open = asked.filter(isOpen).sort((a, b) => rank(a) - rank(b));
   const current = open.find((t) => t.id === picked) ?? open[0];
   const act = (t: PullThread, a: Act) => {
-    if (a === "fix") fix(t);
+    if (a === "fix" || a === "fixIt") fix(t, a === "fixIt");
     else setWriting({ thread: t.id, pushBack: a === "pushBack" });
   };
   const actOf = (t: PullThread): Act => {
@@ -169,10 +180,10 @@ export function YourPull(props: {
     fixesByThread.set(fixKey(pull, t), fix);
     setFixes((n) => n + 1);
   };
-  const fix = (t: PullThread) => {
+  const fix = (t: PullThread, oneLine = false) => {
     if (fixOf(t)?.state === "starting") return;
     setFix(t, { state: "starting" });
-    actions.fix(pull, t).then(
+    actions.fix(pull, t, oneLine).then(
       (session) => setFix(t, { state: "started", session }),
       (err: unknown) => setFix(t, { state: "failed", error: errorText(err) }),
     );
@@ -285,6 +296,7 @@ export function YourPull(props: {
                     onPick={() => setPicked(t.id)}
                     onAct={(a) => act(t, a)}
                     onOpenSession={onOpenSession}
+                    ringOf={actions.ringOf}
                     writing={writing?.thread === t.id ? writing : null}
                     onCancel={() => setWriting(null)}
                     onReply={async (text, resolve) => {
@@ -370,13 +382,18 @@ function Card(props: {
   onPick: () => void;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
+  ringOf: (session: string) => RingState | null;
   /** The reply box, when open on this card. */
   writing: { pushBack: boolean } | null;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
-  const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, writing, onCancel, onReply } = props;
-  const others = (["fix", "reply", "pushBack"] as const).filter((a) => a !== main);
+  const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, ringOf, writing, onCancel, onReply } =
+    props;
+  // Fix it is Fix in a session with a shorter ask, so a card offers one or the other.
+  const others = (["fix", "reply", "pushBack"] as const).filter(
+    (a) => a !== main && !(a === "fix" && main === "fixIt"),
+  );
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -433,9 +450,17 @@ function Card(props: {
           </span>
         )}
       </div>
-      <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} />
+      <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
     </li>
   );
+}
+
+/** How a card's fix session is going, from its ring: at work, waiting on you, or done (its turn ended). */
+function sessionNote(ring: RingState | null): string {
+  if (ring === null) return "the fix session has ended";
+  if (ring === "working") return "working in a session";
+  if (ring === "waiting") return "the fix session waits on you";
+  return "done in session";
 }
 
 /** A card's main button (Claude's step, or Fix in a session), and how its fix session is going. */
@@ -445,8 +470,9 @@ function CardAction(props: {
   main: Act;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
+  ringOf: (session: string) => RingState | null;
 }) {
-  const { picked, fix, main, onAct, onOpenSession } = props;
+  const { picked, fix, main, onAct, onOpenSession, ringOf } = props;
   return (
     <div className="kd-yours-act">
       {fix?.state === "started" ? (
@@ -457,14 +483,14 @@ function CardAction(props: {
         <Button
           variant={picked ? "primary" : "secondary"}
           {...(picked ? { kbd: "↵" } : {})}
-          disabled={main === "fix" && fix?.state === "starting"}
+          disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
           onClick={() => onAct(main)}
         >
           {ACT_LABEL[main]}
         </Button>
       )}
       {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
-      {fix?.state === "started" && <span className="kd-yours-note">fixing in a session</span>}
+      {fix?.state === "started" && <span className="kd-yours-note">{sessionNote(ringOf(fix.session))}</span>}
       {fix?.state === "failed" && (
         <span className="kd-yours-note" role="alert">
           Couldn't start the fix: {fix.error}
