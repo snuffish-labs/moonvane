@@ -122,6 +122,30 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
     expect(signals[0]?.aborted).toBe(true);
   });
 
+  it("closes the question when Claude Code compacts despite the hold, as it does when the conversation can't fit", () => {
+    const signals: AbortSignal[] = [];
+    const hold = compactHold(async (signal) => {
+      signals.push(signal);
+      return true;
+    });
+    hold.plan();
+    expect(hold.before("auto")).toMatchObject({ decision: "block" });
+    expect(signals[0]?.aborted).toBe(false);
+    hold.after();
+    expect(signals[0]?.aborted).toBe(true);
+    // Held once already: the next automatic compact goes through.
+    expect(hold.before("auto")).toEqual({});
+  });
+
+  it("answers PostCompact through the hook it is given", async () => {
+    let compacted = 0;
+    const hooks = hooksFor({ afterCompact: () => compacted++ });
+    const run = hooks?.PostCompact?.[0]?.hooks[0];
+    const input = { hook_event_name: "PostCompact", trigger: "auto", compact_summary: "", session_id: "s", transcript_path: "t", cwd: "/" } as const;
+    expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({});
+    expect(compacted).toBe(1);
+  });
+
   it("holds once per Claude Code session: a new one in the window gets its own", () => {
     let asked = 0;
     const hold = compactHold(async () => {
