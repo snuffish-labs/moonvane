@@ -24,7 +24,8 @@ single keys act. Picking a view puts focus in it: the open card, the first or pi
    If you pause, a panel at the foot of the view lists every key that can follow.
 3. Press Esc to close the panel without doing anything.
 
-The next key works before the panel shows, so once you know a key you never wait for it. While a sheet is open, or
+Space W opens the pane keys, which shape a workspace: [Work in workspaces](work-in-workspaces.md) lists them. The next
+key works before the panel shows, so once you know a key you never wait for it. While a sheet is open, or
 focus is inside a screen, Space is theirs.
 
 ## Click with hints

@@ -1,0 +1,68 @@
+# Work in workspaces
+
+Keep sessions that belong together side by side. Each row of the sidebar's WORKSPACES is a workspace: one session
+alone, a group of sessions as tabs in one pane, or a split of several panes
+([decision 0026](../decisions/0026-workspaces.md)). Every session is in exactly one workspace, a new session gets a row
+of its own at the end, and Klådler keeps your workspaces across launches.
+
+![A workspace of three panes: checkout-ui beside payment-api over webhooks, webhooks outlined as the focused pane, and the sidebar's row for it with its map of panes](images/workspace.png#gh-dark-mode-only)
+![A workspace of three panes: checkout-ui beside payment-api over webhooks, webhooks outlined as the focused pane, and the sidebar's row for it with its map of panes](images/workspace-latte.png#gh-light-mode-only)
+
+## Read the sidebar
+
+- A workspace with one session is a session row: its name, what it is doing and its folder.
+- A group leads with two stacked rings and says `group · 2`. A split leads with a small map of its panes and says
+  `3 panes`. Both are named after the session they focus, with `+n` for the others.
+- Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
+  H or Esc back out, and ↵ or a click opens one.
+- ⌘1–9 opens the session a row focuses.
+
+## See a workspace
+
+Pick any session in a workspace and the window shows all its panes. Each pane has a strip of tabs, one per session,
+and the pane you are in has an accent outline. Only that pane's session takes your keys; a click in another pane moves
+you there.
+
+- Click a tab to show that session in its pane.
+- Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
+  keys. A pane keeps between 15% and 85% of the space it shares.
+- The button at the end of a tab strip moves the shown session out to a row of its own.
+
+Below 960px wide the window shows only the session you picked.
+
+## Shape a workspace by dragging
+
+1. Drag a tab, a session row or a session from a group's slide-out.
+2. Drop it on a pane. Near an edge, it splits the pane that way ("Split left", "Split right", "Split up", "Split
+   down"). In the middle, it joins the pane as a tab ("Add as a tab").
+3. Or drop it on another row to add it to that workspace, or on **Drop here for its own row**, under the rows, to take
+   it out.
+
+A pane whose last session leaves closes, and its neighbour takes the room.
+
+## Shape a workspace with keys
+
+![Space then W pressed in a workspace: the panel at the foot of the view lists the pane keys under Focus, Move to the side, Split and Pane, and the status bar names Space W and the sidebar's V, S and T](images/pane-keys.png#gh-dark-mode-only)
+![Space then W pressed in a workspace: the panel at the foot of the view lists the pane keys under Focus, Move to the side, Split and Pane, and the status bar names Space W and the sidebar's V, S and T](images/pane-keys-latte.png#gh-light-mode-only)
+
+The pane keys follow Vim's window keys ([decision 0028](../decisions/0028-pane-keys.md)). They need Settings › Vim's
+Vim keys, which are on by default.
+
+1. Press Space, then W. The panel at the foot of the view lists the pane keys.
+2. Press one:
+
+| After Space W | Does |
+| --- | --- |
+| H, J, K, L | Focus the pane on the left, below, above or on the right |
+| ⇧H, ⇧J, ⇧K, ⇧L | Move the shown session to that whole side of the workspace, in a pane of its own |
+| M, then H, J, K or L | Move the shown session into the pane that way, as a tab |
+| V, S | Split the pane's shown tab out to the right, or below |
+| X | Move the shown session to a row of its own |
+| = | Even out the sizes of the panes |
+
+In the sidebar, put focus on a session (with J and K, or L into a group's slide-out) and press V, S or T to place it
+beside, below or as a tab of the pane you are in. A key that can't act says why in the status bar, such as "No pane
+that way".
+
+Every key is also in [Keyboard shortcuts](../reference/keys.md), and [Use the keyboard](use-the-keyboard.md) covers
+the rest of the Vim-style keys.
