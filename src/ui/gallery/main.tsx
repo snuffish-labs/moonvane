@@ -486,6 +486,7 @@ function WindowSample() {
         sessions={windowSessions}
         waiting={2}
         pulls={pullsCount(inboxSample)}
+        pullsStatus={null}
         review={false}
         onReview={() => undefined}
         onTheme={() => undefined}

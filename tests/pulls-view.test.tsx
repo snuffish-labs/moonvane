@@ -6,7 +6,7 @@ import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
-import { pullsCount } from "../src/renderer/pulls/count.js";
+import { pullsCount, pullsStatus } from "../src/renderer/pulls/count.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 
 afterEach(() => {
@@ -132,8 +132,14 @@ describe("the pull request inbox", () => {
     expect(updated.getByText("updated since your review")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Mine · 1" }));
     expect(groups()).toEqual(["Yours"]);
-    expect(within(screen.getByRole("region", { name: "Yours" })).getByText(/^You · web-shop/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "All active · 4" }));
+    const yours = within(screen.getByRole("region", { name: "Yours" }));
+    expect([yours.getByText("You").className, yours.getByText(/^web-shop · /).className]).toEqual([
+      "kd-pulls-author",
+      "kd-pulls-meta",
+    ]);
+    // As on the board, the headings and All active carry no count; the narrower tabs do.
+    expect(yours.getByRole("heading").textContent).toBe("Yours");
+    fireEvent.click(screen.getByRole("radio", { name: "All active" }));
     expect(groups()).toEqual(["Waiting on you", "Updated since your review", "You reviewed", "Yours"]);
     expect(screen.getByRole("radio", { name: "Assigned to me · 3" })).toBeTruthy();
     expect(screen.getByText("Azure DevOps · contoso/Shop · synced 2m ago")).toBeTruthy();
@@ -142,6 +148,9 @@ describe("the pull request inbox", () => {
     expect(screen.getByText("Azure DevOps · synced just now")).toBeTruthy();
     expect(pullsCount(inbox)).toBe(2);
     expect(pullsCount({ state: "signed-out" })).toBe(0);
+    expect(pullsStatus(inbox)).toBe("3 assigned to you · 1 updated since your review");
+    expect(pullsStatus(synced([pull(1, "waiting")]))).toBe("1 assigned to you");
+    expect(pullsStatus({ state: "signed-out" })).toBeNull();
   });
 
   it("previews the first pull request, then the one clicked, with its reviewers' votes and a link to Azure DevOps", () => {
@@ -205,12 +214,12 @@ describe("the pull request inbox", () => {
     const policies = within(preview)
       .getAllByRole("listitem")
       .filter((li) => li.closest(".kd-pulls-policies"));
-    expect(policies.map((li) => [li.textContent, li.dataset.state])).toEqual([
-      ["○CI", "failed"],
-      ["✓Work item linking", "passed"],
-      ["◌Comment requirements · optional", "running"],
+    // A ticked ring once a policy passes, an empty one until, as on the board.
+    expect(policies.map((li) => [li.textContent, li.querySelector(".kd-ring")?.getAttribute("data-state")])).toEqual([
+      ["CI", "idle"],
+      ["Work item linking", "done"],
+      ["Comment requirements · optional", "idle"],
     ]);
-    expect(within(preview).getByText("1 of 2 required policies pass")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     expect(within(preview).getByText("No branch policies apply.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^Mine/ }));
@@ -268,7 +277,7 @@ describe("the pull request inbox", () => {
     cleanup();
     view({ state: "failed", error: "getaddrinfo ENOTFOUND dev.azure.com" });
     expect(screen.getByRole("alert").textContent).toBe(
-      "Couldn't read your pull requests from Azure DevOps: getaddrinfo ENOTFOUND dev.azure.com",
+      "Couldn't read your pull requests from Azure DevOpsYour sessions still work, and the inbox tries again at the next sync. The error: getaddrinfo ENOTFOUND dev.azure.com",
     );
     cleanup();
     view(synced([]));
@@ -283,8 +292,8 @@ describe("the pull request inbox", () => {
       }),
     );
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
-      "The latest sync failed, so this is the list from before: 401 Unauthorized",
-      "Couldn't read fabrikam: 404",
+      "The latest sync failedThis is the list from the sync before, and your drafts are kept. Azure DevOps said: 401 Unauthorized",
+      "Couldn't read fabrikamPull requests from your other organizations still show. Azure DevOps said: 404",
     ]);
     expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
   });
@@ -397,6 +406,8 @@ describe("the pull request inbox", () => {
     show({ state: "read", read });
     expect(preview().textContent).toContain("Adds retries to payments.");
     expect(preview().querySelector(".kd-pulls-read-tags")?.textContent).toBe("~25 min review1 likely bugtests added");
+    // Likely bugs are a "look here", in the warning colour, as on the board.
+    expect(within(preview()).getByText("1 likely bug").dataset.tone).toBe("warning");
     const order = within(preview()).getByRole("list", { name: "Suggested order" });
     expect(order.textContent).toBe("src/pay.tsThe change itself.");
   });

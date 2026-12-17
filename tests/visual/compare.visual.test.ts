@@ -426,6 +426,55 @@ const diffs: FileDiff[] = [
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
 
+/** The V-PR board's pull request: !1482 with Claude's first read, its suggested order and comments. */
+const reviewedPull: InboxPull = pull({
+  id: 1482,
+  title: "Checkout: retry failed card payments",
+  group: "waiting",
+  firstRead: {
+    state: "read",
+    read: {
+      summary:
+        "Adds a retry queue for declined-but-retryable card payments, with backoff up to 3 tries. Most of the risk is in PaymentRetryWorker.ts: it can charge twice if the webhook arrives during a retry.",
+      order: [
+        { path: "src/payments/PaymentRetryWorker.ts", why: "The core change. Start here." },
+        { path: "src/payments/retryPolicy.ts", why: "Backoff and limits." },
+        { path: "src/webhooks/stripe.ts", why: "Where the double charge can happen." },
+        { path: "tests/payments/retry.test.ts", why: "Cover the happy path only." },
+        { path: "docs/payments.md", why: "Skim." },
+      ],
+      comments: [
+        {
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 41,
+          text: "If the PSP webhook confirms the first charge while this retry is queued, the retry can charge again. Could the worker check the order status (or use an idempotency key per order) before charging?",
+        },
+        {
+          path: "src/payments/retryPolicy.ts",
+          line: 13,
+          text: '05 is "do not honour", often used for suspected fraud.',
+        },
+        { path: "src/payments/PaymentRetryWorker.ts", line: 58, text: "Logs the card BIN at info level. Intended?" },
+      ],
+      signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+    },
+  },
+});
+const pullDiffs: FileDiff[] = [
+  file("src/payments/PaymentRetryWorker.ts", "added", 128, 0, [
+    line("context", "  const charge = await psp.charge(order)", 38, 38),
+    line("context", "  if (charge.ok) return markPaid(order)", 39, 39),
+    line("add", "  if (isRetryable(charge.code)) {", undefined, 40),
+    line("add", '    await queue.add("retry", { orderId: order.id })', undefined, 41),
+    line("add", "    return markPending(order)", undefined, 42),
+    line("add", "  }", undefined, 43),
+  ]),
+  file("src/payments/retryPolicy.ts", "added", 14, 0),
+  file("src/webhooks/stripe.ts", "modified", 22, 6),
+  file("tests/payments/retry.test.ts", "added", 61, 0),
+  file("docs/payments.md", "modified", 9, 2),
+];
+
 /** The C-queue board's Needs you, which the Space leader's board opens over too. */
 const queue: BridgeData = {
   past,
@@ -583,6 +632,45 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       waiting: [],
       inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
       diffs: [],
+    },
+  },
+  {
+    board: "V-PR",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [reviewedPull, ...pulls.slice(1)],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      pullDiffs,
+      threads: [
+        {
+          id: 7,
+          status: "active",
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 41,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Jonas B.",
+              text: "Nit: name it enqueueRetry so it reads as a side effect.",
+              published: new Date(now - 40 * 60_000).toISOString(),
+            },
+          ],
+        },
+      ],
     },
   },
   {
