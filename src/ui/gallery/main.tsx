@@ -533,6 +533,8 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
+            fix={() => Promise.reject(new Error("no fix in the gallery"))}
+            onOpenSession={() => undefined}
             pushRead={() => Promise.reject(new Error("No read"))}
             ask={() => Promise.reject(new Error("No answer"))}
             lines={() => Promise.resolve([])}

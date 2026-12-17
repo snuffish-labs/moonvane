@@ -552,7 +552,7 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   Read-only: each card opens its thread in Azure DevOps (↵) until YP2 and YP3 give it Reply and Fix.
 - **YP2.** Reply and Push back: a reply posted into the thread only on Reply, which can also resolve it
   ([#468](https://github.com/snuffish/kladler/issues/468)).
-- **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
+- ✓ **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
   first message ([#469](https://github.com/snuffish/kladler/issues/469)).
 - **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
   ([#470](https://github.com/snuffish/kladler/issues/470)).

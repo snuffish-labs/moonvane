@@ -63,6 +63,7 @@ sending to the page, which listens with `on`.
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
+| `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of Klådler's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |
 | `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |

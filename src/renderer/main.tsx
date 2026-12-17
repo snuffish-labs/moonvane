@@ -52,6 +52,7 @@ import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
 import { pullsCount, pullsStatus } from "./pulls/count.js";
+import { fixMessage } from "./pulls/fix-message.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -862,6 +863,12 @@ function App({ views }: { views: SessionViews }) {
             lines={bridge().pulls.lines}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
+            fix={async (pull, thread) => {
+              const id = await bridge().start(await bridge().pulls.fix(pull));
+              started(id, fixMessage(pull, thread));
+              return id;
+            }}
+            onOpenSession={setPicked}
           />
         </Suspense>
       )}

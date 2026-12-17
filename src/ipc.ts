@@ -386,6 +386,12 @@ export type PullsBridge = {
   diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range?: PushRange): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
+  /**
+   * Your own pull request's source branch checked out for a fix session (plan M6, YP3; decision 0023): a worktree of
+   * Klådler's clone on a local branch, with no remote. Resolves with its folder; rejects for a pull request that isn't
+   * yours.
+   */
+  fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
   threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
   /** The pushes to a pull request in the inbox, oldest first, with the one you reviewed marked (IT1). */

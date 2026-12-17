@@ -1,6 +1,7 @@
 // Klådler's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
 // fetched with the Azure DevOps sign-in, and a worktree per pull request at its source commit for Claude's first
-// read. No Electron import, so tests use real git.
+// read; and, for your own pull request, a worktree on its branch for a fix session (plan M6, decision 0023). No
+// Electron import, so tests use real git.
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -43,6 +44,7 @@ const signedIn = (auth: string): NodeJS.ProcessEnv => ({
 
 const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
 const worktreeDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
+const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** The repository's address in Azure DevOps. */
 export const remoteOf = (p: PullCheckout) =>
@@ -53,6 +55,33 @@ export const remoteOf = (p: PullCheckout) =>
  * tip when Azure DevOps sent none); returns the worktree's folder. `remote` is the repository to fetch from.
  */
 export async function checkoutPull(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+  const { repo, commit } = await fetchPull(root, p, auth, remote);
+  const tree = worktreeDir(root, p);
+  if (existsSync(tree)) await git(tree, ["checkout", "--quiet", "--detach", "--force", commit]);
+  else await git(repo, ["worktree", "add", "--quiet", "--detach", "--force", tree, commit]);
+  return tree;
+}
+
+/**
+ * Your own pull request's source branch in a worktree for fixing it (plan M6, YP3; decision 0023): a local branch of
+ * the same name at the PR's head, which a fix session commits on. A second fix reuses the worktree as it is, so commits
+ * not pushed yet stay. The clone has no remote, so nothing in the worktree can push.
+ */
+export async function checkoutFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+  const tree = fixDir(root, p);
+  if (existsSync(tree)) return tree;
+  const { repo, commit } = await fetchPull(root, p, auth, remote);
+  // A fix worktree deleted by hand still holds its branch until git forgets it.
+  await git(repo, ["worktree", "prune"]);
+  const branch = (await git(repo, ["branch", "--list", p.source])).trim() !== "";
+  // A branch left by an earlier fix worktree keeps its commits; a new one starts at the PR's head.
+  if (branch) await git(repo, ["worktree", "add", "--quiet", tree, p.source]);
+  else await git(repo, ["worktree", "add", "--quiet", "-b", p.source, tree, commit]);
+  return tree;
+}
+
+/** The pull request's source branch fetched into the clone (made on first use): the clone, and the commit to use. */
+async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
   const repo = repoDir(root, p);
   if (!existsSync(join(repo, ".git"))) {
     await mkdir(repo, { recursive: true });
@@ -69,10 +98,7 @@ export async function checkoutPull(root: string, p: PullCheckout, auth: string, 
       () => false,
     ));
   const commit = seen && p.head ? p.head : (await git(repo, ["rev-parse", ref])).trim();
-  const tree = worktreeDir(root, p);
-  if (existsSync(tree)) await git(tree, ["checkout", "--quiet", "--detach", "--force", commit]);
-  else await git(repo, ["worktree", "add", "--quiet", "--detach", "--force", tree, commit]);
-  return tree;
+  return { repo, commit };
 }
 
 /** Removes the worktrees of pull requests no longer in the inbox; the clones stay for the next ones. */
