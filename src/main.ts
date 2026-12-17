@@ -62,7 +62,7 @@ import {
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
-import { pullIterations } from "./devops-iterations.js";
+import { isLatestPush, pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
@@ -1953,6 +1953,8 @@ async function askPushRead(pull: InboxPull, range: PushRange): Promise<PushRead>
   const signIn = await devOpsSignIn().read();
   if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
   const auth = await authHeader(signIn);
+  if (!(await isLatestPush(pull, range.to, auth, fetch)))
+    throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
   const cwd = await checkoutPull(clonesRoot(), pull, auth);
   const files = await pullDiff(pull, range, auth, fetch, await pullCache());
   const threads = (await pullThreads(pull, auth, fetch)).filter((t) => t.status === "active" || t.status === "pending");

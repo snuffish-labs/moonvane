@@ -755,6 +755,15 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(tab, { key: "j" });
     fireEvent.keyDown(tab, { key: "f" });
     expect(pushes.textContent).toContain("Comparing main → 2");
+    // An older TO: Claude's copy is at the latest push, so it reads none, and says why.
+    fireEvent.keyDown(tab, { key: "k" });
+    fireEvent.keyDown(tab, { key: "t" });
+    expect(screen.getByRole("region", { name: "Iteration 1" }).textContent).toContain(
+      "Claude reads only up to the latest push",
+    );
+    expect(pushRead.mock.calls.some(([, r]) => r.to === 1)).toBe(false);
+    fireEvent.keyDown(tab, { key: "k" });
+    fireEvent.keyDown(tab, { key: "t" });
     fireEvent.keyDown(tab, { key: "Enter" });
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     expect(walk.textContent).toContain("Iteration main → 2");

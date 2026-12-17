@@ -13,14 +13,17 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /** Claude's read of a push while it comes, once it has, or why it couldn't. */
 export type PushReading =
-  { state: "reading" } | { state: "read"; read: PushRead } | { state: "error"; message: string };
+  { state: "idle" } | { state: "reading" } | { state: "read"; read: PushRead } | { state: "error"; message: string };
 
 /** Asks for Claude's read of `range` (main asks Claude once per range), again only when the range changes. */
 export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range: PushRange | null): PushReading {
-  const [reading, setReading] = useState<PushReading>({ state: "reading" });
+  const [reading, setReading] = useState<PushReading>({ state: "idle" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: ask again only for another range, not a new `read`.
   useEffect(() => {
-    if (!range) return;
+    if (!range) {
+      setReading({ state: "idle" });
+      return;
+    }
     let current = true;
     setReading({ state: "reading" });
     read(range).then(
@@ -34,8 +37,14 @@ export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range
   return reading;
 }
 
+/** A range Claude can read: Klådler's copy of the branch is at the latest push, so only one that ends there. */
+const upToLatest = (range: PushRange | null, pushes: PullIteration[]) =>
+  range && range.to === pushes.at(-1)?.id ? range : null;
+
 /** Claude's note on what a push changed (board PRD-Iterations), as it comes. */
 function PushNote({ reading }: { reading: PushReading }) {
+  if (reading.state === "idle")
+    return <p className="kd-pulls-note">Claude reads only up to the latest push, which is what its copy holds.</p>;
   return (
     <section className="kd-push-note" aria-label="What this push changed">
       <p className="kd-push-note-head">
@@ -87,7 +96,7 @@ export function IterationsTab(props: {
 }) {
   const { pushes, target, now, threads, changes, onOpen, pushRead } = props;
   const [range, setRange] = useState(() => startRange(pushes));
-  const reading = usePushRead(pushRead, range);
+  const reading = usePushRead(pushRead, upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
   const root = useRef<HTMLElement>(null);
   useEffect(() => root.current?.focus(), []);
