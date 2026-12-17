@@ -62,27 +62,12 @@ let highlighter: Promise<HighlighterCore> | null = null;
 const loading = new Map<string, Promise<void>>();
 
 async function grammarFor(lang: string): Promise<HighlighterCore> {
-  // jsdom's Blob lacks .stream(), which @shikijs/engine-oniguruma/wasm-inlined uses to gunzip its WASM bytes.
-  if (typeof Blob !== "undefined" && typeof Blob.prototype.stream !== "function") {
-    Blob.prototype.stream = function (this: Blob) {
-      return new ReadableStream({
-        start: async (controller) => {
-          controller.enqueue(new Uint8Array(await this.arrayBuffer()));
-          controller.close();
-        },
-      });
-    };
-  }
-  // Shiki and Oniguruma WASM load only on the first highlight request (inside the worker when in a browser).
-  highlighter ??= Promise.all([
-    import("@shikijs/core"),
-    import("@shikijs/engine-oniguruma"),
-    import("@shikijs/engine-oniguruma/wasm-inlined"),
-  ]).then(([core, engine, wasm]) =>
+  // Shiki and its JS regex engine load only on the first highlight request (inside the worker when in a browser).
+  highlighter ??= Promise.all([import("@shikijs/core"), import("@shikijs/engine-javascript")]).then(([core, engine]) =>
     core.createHighlighterCore({
       themes: [THEME],
       langs: [],
-      engine: engine.createOnigurumaEngine(wasm),
+      engine: engine.createJavaScriptRegexEngine({ forgiving: true }),
     }),
   );
   const shiki = await highlighter;

@@ -1,5 +1,5 @@
-// Syntax colours from Shiki (decisions 0024, 0029): dispatches tokenization to an Oniguruma WASM Web Worker with an
-// in-memory LRU cache, hunk-first progressive highlighting for diffs, and debounced updates for streaming blocks.
+// Syntax colours from Shiki (decisions 0024, 0029): dispatches tokenization to a Web Worker with an in-memory LRU
+// cache, hunk-first progressive highlighting for diffs, and debounced updates for streaming blocks.
 
 import type { FileDiff, DiffLine as Line } from "@kladler/core";
 import { useEffect, useRef, useState } from "react";
