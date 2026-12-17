@@ -874,6 +874,7 @@ function App({ views }: { views: SessionViews }) {
               push: bridge().pulls.push,
               bringIn: bridge().pulls.bringIn,
               askReReview: bridge().pulls.askReReview,
+              suggest: bridge().pulls.suggest,
               onOpenSession: setPicked,
             }}
           />

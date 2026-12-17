@@ -20,6 +20,7 @@ import type {
   PullAskRequest,
   PushRead,
   QuestionAsk,
+  ThreadSuggestion,
 } from "@kladler/core";
 import {
   buildSdkEnv,
@@ -255,6 +256,7 @@ const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_RE_REVIEW = "pulls:re-review";
+const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_ASK = "pulls:ask";
@@ -978,6 +980,12 @@ function servePulls(): void {
     log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  });
+  handle(PULLS_SUGGEST, async (value) => {
+    const pull = inboxPull(value);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
+    return suggestNextSteps(pull);
   });
   handle(PULLS_BRING_IN, async (value) => {
     const { pull, auth } = await yours(value);
@@ -2010,6 +2018,53 @@ async function readPull(pull: GroupedPull): Promise<FirstRead> {
   return askFirstRead({ cwd, ask });
 }
 
+/** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
+const nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
+
+/**
+ * Claude's next step for each reviewer's open thread on your own pull request (plan M6 YP5), read-only in Klådler's
+ * worktree of the PR like the first read; Settings › Accounts can turn it off. Asked again when the branch moves or a
+ * thread gets a comment.
+ */
+async function suggestNextSteps(pull: InboxPull): Promise<ThreadSuggestion[]> {
+  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
+    throw new Error("Settings › Accounts has Claude read no code in this repository");
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+  const auth = await authHeader(signIn);
+  // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
+  const threads = (await pullThreads(pull, auth, fetch)).filter(
+    (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
+  );
+  if (threads.length === 0) return [];
+  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
+  const known = nextSteps.get(key);
+  if (known !== undefined) return known;
+  const read = (async () => {
+    const cwd = await checkoutPull(clonesRoot(), pull, auth);
+    const files = await pullDiff(pull, null, auth, fetch, await pullCache());
+    const ask = {
+      title: pull.title,
+      source: pull.source,
+      target: pull.target,
+      files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
+      threads: threads.map((t) => ({
+        id: t.id,
+        path: t.path,
+        line: t.line,
+        said: t.comments.map((c) => `${c.author}: ${c.text}`),
+      })),
+    };
+    const reply = await askPullHost({ cwd, kind: "threads", ask });
+    if (reply.type !== "suggestions") throw new Error("Claude's next steps came back as something else");
+    return reply.suggestions;
+  })();
+  nextSteps.set(key, read);
+  // A failed read can be asked again.
+  read.catch(() => nextSteps.delete(key));
+  return read;
+}
+
 /** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
 const pushReads = new Map<string, Promise<PushRead>>();
 
@@ -2059,7 +2114,9 @@ async function askPushRead(pull: InboxPull, range: PushRange): Promise<PushRead>
 
 /** One of Claude's other reads of a pull request in its own process (decision 0007): it answers once and ends. */
 function askPullHost(request: PullAskRequest): Promise<PullAskReply> {
-  const name = request.kind === "push" ? "Claude's read of a push" : "Claude's answer";
+  const name = { push: "Claude's read of a push", question: "Claude's answer", threads: "Claude's next steps" }[
+    request.kind
+  ];
   const host: Host = {
     name,
     fork: (dir) => forkHost(pullAskHost(root, app.isPackaged ? process.resourcesPath : null), name, dir),

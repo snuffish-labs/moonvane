@@ -203,6 +203,12 @@ const bridge: KladlerBridge = {
         id: pull.id,
         text,
       }),
+    suggest: (pull) =>
+      ipcRenderer.invoke("pulls:suggest", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
     reply: (pull, reply) =>
       ipcRenderer.invoke("pulls:reply", {
         organization: pull.organization,
