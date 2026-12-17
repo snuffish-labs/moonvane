@@ -64,6 +64,8 @@ type ReviewProps = {
   lines: (sessionId: string, blob: string) => Promise<string[]>;
   /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
+  /** The bridge's `kladler.review.open`: opens a file in Antigravity, at a line. */
+  open: (sessionId: string, path: string, line: number | null) => Promise<void>;
   /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
   askTurn?: boolean;
   onTurnShown?: () => void;
@@ -86,7 +88,7 @@ export const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && v
 export const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
 export function ReviewView(props: ReviewProps) {
-  const { sessionId, diff, reviewed, send, lines, revert, askTurn, onTurnShown, approvalWaiting } = props;
+  const { sessionId, diff, reviewed, send, lines, revert, open, askTurn, onTurnShown, approvalWaiting } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
   // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
@@ -268,6 +270,7 @@ export function ReviewView(props: ReviewProps) {
                   }}
                   lines={() => lines(sessionId, f.blob ?? "")}
                   revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
+                  onOpen={(line) => open(sessionId, f.path, line)}
                   split={split}
                 />
               ))}
@@ -309,6 +312,8 @@ type FileDiffProps = {
   split: boolean;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
+  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  onOpen?: (line: number | null) => Promise<void>;
 };
 
 /** The file's lines now, for the gaps between hunks: read once, the first time one opens. */
@@ -320,7 +325,15 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, notesAt, lines, revert, split, head } = props;
+  const { file, folded, comments, notesAt, lines, revert, split, head, onOpen } = props;
+  const [openError, setOpenError] = useState<string | null>(null);
+  // The file opens where its first change is.
+  const firstLine = file.hunks[0]?.newStart ?? null;
+  const openFile = () =>
+    onOpen?.(firstLine).then(
+      () => setOpenError(null),
+      (err: unknown) => setOpenError(`Couldn't open ${file.path} in Antigravity: ${errorText(err)}`),
+    );
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const colours = useColours(file, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(() => new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])), [file]);
@@ -432,8 +445,18 @@ export function FileDiffView(props: FileDiffProps) {
     <article className="kd-review-file" aria-label={file.path} tabIndex={-1}>
       <header className="kd-review-file-head">
         <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+        {onOpen && file.status !== "deleted" && (
+          <Button variant="quiet" aria-label={`Open ${file.path} in Antigravity`} onClick={openFile}>
+            Open in Antigravity ↗
+          </Button>
+        )}
         {head}
       </header>
+      {openError && (
+        <p className="kd-review-error" role="alert">
+          {openError}
+        </p>
+      )}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && colours.error && (
         <p className="kd-review-error" role="alert">
