@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
 import type { PullThread, ThreadStatus } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
@@ -9,10 +9,12 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
+import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { PostSheet } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
+import { ThreadsTab, useTabs } from "./Threads.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -242,6 +244,8 @@ export function PullReview({
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
+  // The review's tab (board PRD-Threads): the files, or every thread in one list.
+  const { tab, setTab, show } = useTabs(goToFile);
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
@@ -272,7 +276,11 @@ export function PullReview({
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
   const files = loaded.state === "ready" ? inReadOrder(loaded.value, pull.firstRead) : [];
-  const shown = shownSpots(files, (f) => isViewed(viewed, f));
+  const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
+  const lensOf = useChapters(chapters, files, () => refocus());
+  const { lens, listed } = lensOf;
+  // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
+  const shown = shownSpots(listed, (f) => isViewed(viewed, f));
   const underOf = (t: PullThread) => {
     const at = threadSpot(t);
     return at === null ? undefined : shown.get(at);
@@ -342,6 +350,7 @@ export function PullReview({
       setPosting(true);
       return;
     }
+    if (lensOf.onKey(e)) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -351,11 +360,11 @@ export function PullReview({
     if (e.key.toLowerCase() !== "v") return;
     e.preventDefault();
     const path = (e.target as Element).closest(".kd-review-file")?.getAttribute("aria-label");
-    const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
+    const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
 
-  const seen = files.filter((f) => isViewed(viewed, f)).length;
+  const seen = listed.filter((f) => isViewed(viewed, f)).length;
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
@@ -405,68 +414,95 @@ export function PullReview({
           </span>
           {pull.author.name}
         </span>
+        <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
         <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
           {postLabel(sendable.length)}
         </Button>
       </header>
-      {talk.state === "error" && (
-        <p className="kd-review-error" role="alert">
-          Couldn't read the comments: {talk.message}
-        </p>
+      <ReviewTabs
+        tab={tab}
+        onTab={setTab}
+        files={files.length}
+        threads={talk.state === "ready" ? talk.value.length : null}
+      />
+      {tab === "threads" && (
+        <ThreadsTab
+          threads={all}
+          drafts={drafts}
+          files={files}
+          now={now}
+          me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
+          thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
+          onReply={(t) => repliesOf(t).onWrite(true)}
+          onShow={show}
+        />
       )}
-      {draftError && (
-        <p className="kd-review-error" role="alert">
-          {draftError}
-        </p>
+      <Notices
+        talk={talk.state === "error" ? talk.message : null}
+        draftError={draftError}
+        loaded={loaded}
+        empty={files.length === 0}
+        above={aboveFiles}
+      />
+      {tab === "files" && lens === "chapters" && files.length > 0 && (
+        <Chapters
+          chapters={chapters}
+          files={files}
+          why={whyOf(pull)}
+          isViewed={(path) => files.some((f) => f.path === path && isViewed(viewed, f))}
+          onToggle={(path) => files.filter((f) => f.path === path).forEach(toggle)}
+          at={lensOf.at}
+          onAt={lensOf.setAt}
+          onRead={lensOf.read}
+        />
       )}
-      {files.length === 0 && aboveFiles}
-      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
-      {loaded.state === "error" && (
-        <p className="kd-review-error" role="alert">
-          Couldn't read the changes: {loaded.message}
-        </p>
+      {tab === "files" && lens === "files" && files.length > 0 && (
+        <>
+          <div className="kd-review-body">
+            <Walkthrough
+              pull={pull}
+              files={listed}
+              seen={seen}
+              split={split}
+              onSplit={setSplit}
+              chapter={lensOf.chapter}
+            />
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
+            <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+              {aboveFiles}
+              {listed.map((f) => (
+                <FileDiffView
+                  key={f.path}
+                  file={f}
+                  folded={isViewed(viewed, f)}
+                  lines={() => lines(f.blob ?? "")}
+                  notesAt={notesAt}
+                  comments={{
+                    drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
+                    writing: writing?.path === f.path ? writing : null,
+                    onWrite: setWriting,
+                    onAdd: (d) => {
+                      setDrafts([...drafts, { ...d, head }]);
+                      setWriteSpot(null);
+                    },
+                    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                  }}
+                  split={split}
+                  head={
+                    <FileHead
+                      file={f}
+                      viewed={isViewed(viewed, f)}
+                      changed={isChanged(viewed, f)}
+                      onToggle={() => toggle(f)}
+                    />
+                  }
+                />
+              ))}
+            </section>
+          </div>
+          <Tally left={suggestions.left} drafts={drafts.length} />
+        </>
       )}
-      {loaded.state === "ready" && files.length === 0 && (
-        <p className="kd-review-note">This pull request changes no files.</p>
-      )}
-      {files.length > 0 && (
-        <div className="kd-review-body">
-          <Walkthrough pull={pull} files={files} seen={seen} split={split} onSplit={setSplit} />
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-          <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
-            {aboveFiles}
-            {files.map((f) => (
-              <FileDiffView
-                key={f.path}
-                file={f}
-                folded={isViewed(viewed, f)}
-                lines={() => lines(f.blob ?? "")}
-                notesAt={notesAt}
-                comments={{
-                  drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                  writing: writing?.path === f.path ? writing : null,
-                  onWrite: setWriting,
-                  onAdd: (d) => {
-                    setDrafts([...drafts, { ...d, head }]);
-                    setWriteSpot(null);
-                  },
-                  onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-                }}
-                split={split}
-                head={
-                  <FileHead
-                    file={f}
-                    viewed={isViewed(viewed, f)}
-                    changed={isChanged(viewed, f)}
-                    onToggle={() => toggle(f)}
-                  />
-                }
-              />
-            ))}
-          </section>
-        </div>
-      )}
-      <Tally left={suggestions.left} drafts={drafts.length} />
       <PostFoot
         pull={pull}
         drafts={drafts}
@@ -476,21 +512,104 @@ export function PullReview({
         post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
         setDrafts={setDrafts}
         refocus={refocus}
+        keys={tab === "threads" ? THREAD_KEYS : keysFor(chapters !== null, lens)}
       />
     </section>
   );
 }
 
-/** The keys the review answers to, as its foot lists them. */
-const KEYS = [
-  ["V", "viewed"],
-  ["N", "next suggestion"],
-  ["A", "add"],
-  ["E", "edit"],
-  ["X", "discard"],
+/** What the review says above its tab: what couldn't be read, and the notes with no file while there are no files. */
+function Notices(props: {
+  talk: string | null;
+  draftError: string | null;
+  loaded: Loading<FileDiff[]>;
+  empty: boolean;
+  above: ReactNode;
+}) {
+  const { talk, draftError, loaded, empty, above } = props;
+  return (
+    <>
+      {talk !== null && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read the comments: {talk}
+        </p>
+      )}
+      {draftError && (
+        <p className="kd-review-error" role="alert">
+          {draftError}
+        </p>
+      )}
+      {empty && above}
+      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
+      {loaded.state === "error" && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read the changes: {loaded.message}
+        </p>
+      )}
+      {loaded.state === "ready" && empty && <p className="kd-review-note">This pull request changes no files.</p>}
+    </>
+  );
+}
+
+/** The keys the Threads tab answers to (board PRD-Threads). */
+const THREAD_KEYS: [string, string][] = [
+  ["J K", "move"],
+  ["↵", "Files"],
+  ["R", "reply"],
   ["⌘↵", "post"],
   ["Esc", "pull requests"],
-] as const;
+];
+
+/** The review's tabs (board PRD-Threads), each with how many it holds; Threads' count once they are read. */
+function ReviewTabs(props: {
+  tab: "files" | "threads";
+  onTab: (tab: "files" | "threads") => void;
+  files: number;
+  threads: number | null;
+}) {
+  const { tab, onTab, files, threads } = props;
+  return (
+    <div className="kd-pull-tabs" role="tablist" aria-label="Review">
+      <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => onTab("files")}>
+        Files · {files}
+      </button>
+      <button type="button" role="tab" aria-selected={tab === "threads"} onClick={() => onTab("threads")}>
+        Threads{threads === null ? "" : ` · ${threads}`}
+      </button>
+    </div>
+  );
+}
+
+/** Brings a file of the diffs into view and gives it the focus, so V marks it. */
+function goToFile(path: string) {
+  const file = [...document.querySelectorAll<HTMLElement>(".kd-review-file")].find(
+    (el) => el.getAttribute("aria-label") === path,
+  );
+  file?.scrollIntoView?.({ block: "start" });
+  file?.focus({ preventScroll: true });
+}
+
+/** The keys the review answers to, as its foot lists them; with chapters, theirs too. */
+function keysFor(chapters: boolean, lens: "files" | "chapters"): [string, string][] {
+  const lensKeys: [string, string][] =
+    lens === "chapters"
+      ? [
+          ["[ ]", "chapter"],
+          ["↵", "read chapter"],
+          ["⇧C", "files"],
+        ]
+      : [["⇧C", "chapters"]];
+  return [
+    ["V", "viewed"],
+    ["N", "next suggestion"],
+    ["A", "add"],
+    ["E", "edit"],
+    ["X", "discard"],
+    ...(chapters ? lensKeys : []),
+    ["⌘↵", "post"],
+    ["Esc", "pull requests"],
+  ];
+}
 
 /** "AL" for Anna Lind: the first letters of the first two words. */
 const initials = (name: string) =>
@@ -507,6 +626,10 @@ function postLabel(n: number): string {
   return n === 1 ? "Post 1 comment" : `Post ${n} comments`;
 }
 
+/** Why Claude put each file where it is in its reading order, by path. */
+const whyOf = (pull: InboxPull) =>
+  new Map(pull.firstRead?.state === "read" ? pull.firstRead.read.order.map((o) => [o.path, o.why]) : []);
+
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -519,27 +642,30 @@ function Walkthrough(props: {
   seen: number;
   split: boolean;
   onSplit: (split: boolean) => void;
+  /** The chapter Read this chapter narrowed the files to, and the way back to all of them. */
+  chapter: { n: number; title: string; onAll: () => void } | null;
 }) {
-  const { pull, files, seen, split, onSplit } = props;
+  const { pull, files, seen, split, onSplit, chapter } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
-  const goTo = (path: string) => {
-    const file = [...document.querySelectorAll<HTMLElement>(".kd-review-file")].find(
-      (el) => el.getAttribute("aria-label") === path,
-    );
-    file?.scrollIntoView({ block: "start" });
-    file?.focus({ preventScroll: true });
-  };
   return (
     <nav className="kd-pull-walk" aria-label="Changed files">
       <h3 className="kd-pull-walk-head">
         {read && <Spark size={12} />}
         {read ? "Suggested order" : "Files"}
       </h3>
+      {chapter && (
+        <p className="kd-pull-walk-chapter">
+          Chapter {chapter.n}: {chapter.title}
+          <Button variant="quiet" onClick={chapter.onAll}>
+            All files
+          </Button>
+        </p>
+      )}
       <ol className="kd-pull-walk-list">
         {files.map((f, i) => (
           <li key={f.path}>
-            <button type="button" className="kd-pull-walk-row" title={f.path} onClick={() => goTo(f.path)}>
+            <button type="button" className="kd-pull-walk-row" title={f.path} onClick={() => goToFile(f.path)}>
               <span className="kd-pull-walk-n">{i + 1}</span>
               <span className="kd-pull-walk-text">
                 <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
@@ -612,6 +738,7 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
 function PostFoot({
+  keys,
   pull,
   drafts,
   sendable,
@@ -630,12 +757,13 @@ function PostFoot({
   post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
+  keys: [string, string][];
 }) {
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
       <footer className="kd-review-foot kd-pull-keys">
-        {KEYS.map(([keys, what]) => (
+        {keys.map(([keys, what]) => (
           <span key={what}>
             {keys} {what}
           </span>

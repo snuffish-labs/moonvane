@@ -3,7 +3,7 @@
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { type FirstRead, type FirstReadReply, type SuggestedComment, signalsOf } from "@kladler/core";
+import { type Chapter, type FirstRead, type FirstReadReply, type SuggestedComment, signalsOf } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
 import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
@@ -25,10 +25,27 @@ function readOf(value: unknown): FirstRead | null {
     (c): c is SuggestedComment =>
       isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
   );
-  const whole = order.length === value.order.length && comments.length === given.length;
-  // Reads kept before the preview's tags have none.
+  // Reads kept before the preview's tags, or before chapters, have none.
   const signals = isObject(value.signals) ? signalsOf(value.signals) : null;
-  return whole ? { summary: value.summary, order, comments, signals } : null;
+  const chapters = value.chapters === undefined || value.chapters === null ? null : chaptersOf(value.chapters);
+  const whole = order.length === value.order.length && comments.length === given.length && chapters !== undefined;
+  return whole ? { summary: value.summary, order, comments, signals, chapters: chapters ?? null } : null;
+}
+
+/** A kept read's chapters, or undefined when one of them isn't a chapter. */
+function chaptersOf(value: unknown): Chapter[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const chapters = value.filter(
+    (c): c is Chapter =>
+      isObject(c) &&
+      typeof c.title === "string" &&
+      typeof c.story === "string" &&
+      typeof c.note === "string" &&
+      Number.isInteger(c.minutes) &&
+      Array.isArray(c.paths) &&
+      c.paths.every((p) => typeof p === "string"),
+  );
+  return chapters.length === value.length ? chapters : undefined;
 }
 
 /** The first read's process answer, checked where it enters main. */

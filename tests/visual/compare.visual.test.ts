@@ -337,6 +337,7 @@ const pulls: InboxPull[] = [
         order: [],
         comments: [],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+        chapters: null,
       },
     },
   }),
@@ -457,9 +458,46 @@ const reviewedPull: InboxPull = pull({
         { path: "src/payments/PaymentRetryWorker.ts", line: 58, text: "Logs the card BIN at info level. Intended?" },
       ],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+      chapters: null,
     },
   },
 });
+/** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
+const chapteredPull: InboxPull = {
+  ...reviewedPull,
+  firstRead:
+    reviewedPull.firstRead?.state === "read"
+      ? {
+          state: "read",
+          read: {
+            ...reviewedPull.firstRead.read,
+            chapters: [
+              {
+                title: "The retry queue",
+                story: "Adds retryPolicy and its limits; nothing calls it yet.",
+                note: "",
+                paths: ["src/payments/retryPolicy.ts"],
+                minutes: 5,
+              },
+              {
+                title: "Payments move to the queue",
+                story: "The worker and the webhook switch from charging again to queueing a retry.",
+                note: "This is the chapter to read carefully: a webhook that lands mid-retry can charge twice.",
+                paths: ["src/payments/PaymentRetryWorker.ts", "src/webhooks/stripe.ts", "tests/payments/retry.test.ts"],
+                minutes: 15,
+              },
+              {
+                title: "Docs",
+                story: "How retries work, for the team.",
+                note: "",
+                paths: ["docs/payments.md"],
+                minutes: 0,
+              },
+            ],
+          },
+        }
+      : null,
+};
 const pullDiffs: FileDiff[] = [
   file("src/payments/PaymentRetryWorker.ts", "added", 128, 0, [
     line("context", "  const charge = await psp.charge(order)", 38, 38),
@@ -667,6 +705,123 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
               author: "Jonas B.",
               text: "Nit: name it enqueueRetry so it reads as a side effect.",
               published: new Date(now - 40 * 60_000).toISOString(),
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    board: "PRV-Chapters",
+    keys: ["Meta+Shift+p"],
+    // The board opens the second chapter.
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
+      await p.keyboard.press("Shift+C");
+      await p.keyboard.press("]");
+      await p.getByText("Chapter 2 of 3").waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [chapteredPull, ...pulls.slice(1)],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      pullDiffs,
+    },
+  },
+  {
+    board: "PRD-Threads",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("tab", { name: /^Threads · / }).click();
+      await p.getByText("Backoff of 1, 2, 4 minutes feels short").first().waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [reviewedPull, ...pulls.slice(1)],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      pullDiffs,
+      threads: [
+        {
+          id: 3,
+          status: "active",
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 42,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Jonas B.",
+              text: 'Backoff of 1, 2, 4 minutes feels short for "issuer unavailable".',
+              published: new Date(now - 40 * 60_000).toISOString(),
+            },
+            {
+              id: 2,
+              author: "Anna L.",
+              text: "Agreed, will make it configurable.",
+              published: new Date(now - 20 * 60_000).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 4,
+          status: "active",
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 41,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Mira K.",
+              text: "Does this run twice if the worker restarts mid-retry?",
+              published: new Date(now - HOUR).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 5,
+          status: "fixed",
+          path: "src/webhooks/stripe.ts",
+          line: 41,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Jonas B.",
+              text: "Log the event id so we can trace replays.",
+              published: new Date(now - 2 * HOUR).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 6,
+          status: "fixed",
+          path: null,
+          line: null,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Mira K.",
+              text: "Link the work item in the description.",
+              published: new Date(now - 3 * HOUR).toISOString(),
             },
           ],
         },

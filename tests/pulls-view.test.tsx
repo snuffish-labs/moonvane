@@ -369,6 +369,7 @@ describe("the pull request inbox", () => {
       order: [{ path: "src/pay.ts", why: "The change itself." }],
       comments: [],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+      chapters: null,
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -425,6 +426,7 @@ describe("the pull request inbox", () => {
         ],
         comments: [],
         signals: null,
+        chapters: null,
       },
     };
     render(
@@ -455,6 +457,160 @@ describe("the pull request inbox", () => {
     expect(within(walk).getByText("1 of 3 files viewed")).toBeTruthy();
   });
 
+  it("reads a pull request chapter by chapter: ⇧C, [ ] between chapters, ↵ narrows the files to one", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [
+          { path: "client.ts", why: "The new client." },
+          { path: "pay.ts", why: "Moves to it." },
+        ],
+        comments: [],
+        signals: null,
+        chapters: [
+          { title: "The new client", story: "Adds it.", note: "", paths: ["client.ts"], minutes: 5 },
+          {
+            title: "Payments move",
+            story: "Uses it.",
+            note: "Check the ack.",
+            paths: ["pay.ts", "lock.json"],
+            minutes: 0,
+          },
+        ],
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1" });
+    await screen.findByRole("article", { name: "client.ts" });
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    const list = screen.getByRole("navigation", { name: "Chapters" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
+    expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
+    fireEvent.keyDown(review, { key: "]" });
+    const open = screen.getByRole("region", { name: "Payments move" });
+    expect(open.textContent).toContain("Check the ack.");
+    expect(open.textContent).toContain("Files in this chapter · 0 of 2 viewed");
+    expect(within(open).getByText("Moves to it.")).toBeTruthy();
+    // Viewing every file of a chapter ticks it in the list.
+    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed pay.ts" }));
+    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed lock.json" }));
+    expect(within(list).getAllByRole("button")[1]?.querySelector(".kd-ring")?.getAttribute("data-state")).toBe("done");
+    fireEvent.keyDown(review, { key: "Enter" });
+    const walk = screen.getByRole("navigation", { name: "Changed files" });
+    expect(walk.textContent).toContain("Chapter 2: Payments move");
+    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["pay.ts", "lock.json"]);
+    fireEvent.click(within(walk).getByRole("button", { name: "All files" }));
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+  });
+
+  it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
+    const readWith = (chapters: ReturnType<typeof chapter>[]): InboxPull["firstRead"] => ({
+      state: "read",
+      read: { summary: "", order: [], comments: [], signals: null, chapters },
+    });
+    const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
+    const view = (firstRead: InboxPull["firstRead"]) => (
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const { rerender } = render(view(two));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1" });
+    await screen.findByRole("article", { name: "a.ts" });
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "Enter" });
+    // Narrowed to Second: V marks its file, not the first one not viewed in the whole pull request.
+    fireEvent.keyDown(review, { key: "v" });
+    const box = (path: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `Viewed ${path}` });
+    expect(box("b.ts").checked).toBe(true);
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    rerender(view(readWith([chapter("Only", ["a.ts", "b.ts"])])));
+    expect(screen.getByRole("region", { name: "Only" }).textContent).toContain("Chapter 1 of 1");
+  });
+
+  it("lists every thread in the Threads tab: filters, J/K, R replies, ↵ shows it in Files", async () => {
+    const said = (author: string, text: string) => ({ id: 1, author, text, published: "2026-12-16T11:20:00Z" });
+    const thread = (
+      id: number,
+      status: PullThread["status"],
+      line: number | null,
+      ...comments: ReturnType<typeof said>[]
+    ) => ({ id, status, path: line === null ? null : "src/pay.ts", line, removed: false, comments }) as PullThread;
+    const threads = [
+      thread(1, "fixed", null, said("Mira K.", "Link the work item.")),
+      thread(2, "active", 3, said("Jonas B.", "Retry once?"), said("Sam K", "Twice.")),
+    ];
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.resolve(threads)}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    // Open first, then resolved, each its own group.
+    expect(
+      within(list)
+        .getAllByRole("region")
+        .map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Open", "Resolved"]);
+    expect(within(list).getByRole("button", { name: "Open · 1" })).toBeTruthy();
+    // The picked one shows its lines as they are now, and its comments.
+    let open = screen.getByRole("region", { name: "Thread on pay.ts:3" });
+    expect(open.textContent).toContain("retry(() => pay(card))");
+    expect(open.textContent).toContain("Twice.");
+    const tab = screen.getByRole("region", { name: "Threads tab" });
+    fireEvent.keyDown(tab, { key: "j" });
+    open = screen.getByRole("region", { name: "Thread on The pull request" });
+    expect(open.textContent).toContain("Link the work item.");
+    // Mine: the threads you wrote in (Sam K is "me" in these pull requests).
+    fireEvent.click(within(list).getByRole("button", { name: "Mine" }));
+    expect(within(list).queryByRole("region", { name: "Resolved" })).toBeNull();
+    fireEvent.keyDown(tab, { key: "r" });
+    expect(screen.getByRole("textbox", { name: "Reply in thread 2" })).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Thread on pay.ts:3" })).getByRole("button", {
+        name: /^Show in Files/,
+      }),
+    );
+    expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts");
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -466,6 +622,7 @@ describe("the pull request inbox", () => {
           { path: "src/pay.ts", line: 40, text: "Off screen." },
         ],
         signals: null,
+        chapters: null,
       },
     };
     render(
@@ -709,6 +866,7 @@ describe("the pull request inbox", () => {
         { path: "src/pay.ts", line: 40, text: "Log the retry count." },
       ],
       signals: null,
+      chapters: null,
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -764,6 +922,7 @@ describe("the pull request inbox", () => {
       order: [],
       comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }],
       signals: null,
+      chapters: null,
     };
     render(
       <PullsView

@@ -1,0 +1,208 @@
+import type { Chapter } from "@kladler/core";
+import { type KeyboardEvent, useState } from "react";
+import type { FileDiff } from "../../diff.js";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { Spark } from "../../ui/components/Spark.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+
+/** A chapter's length as its row says it: about how many minutes, or "skim". */
+const lengthOf = (c: Chapter) => (c.minutes > 0 ? `${c.minutes} min` : "skim");
+const filesOf = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+
+/**
+ * The Chapters lens of a pull request's review (board PRV-Chapters, plan M3 CH2): Claude's chapters in reading order
+ * beside the open one, with what to check in it and its files. A chapter whose files are all viewed is ticked.
+ */
+export function Chapters(props: {
+  chapters: Chapter[] | null;
+  /** The pull request's files, for each one's counts. */
+  files: FileDiff[];
+  /** Why Claude put each file where it is in its reading order, by path. */
+  why: ReadonlyMap<string, string>;
+  isViewed: (path: string) => boolean;
+  onToggle: (path: string) => void;
+  /** The open chapter, by index. */
+  at: number;
+  onAt: (at: number) => void;
+  /** Read this chapter: the files view with only its files. */
+  onRead: (at: number) => void;
+}) {
+  const { chapters, files, why, isViewed, onToggle, at, onAt, onRead } = props;
+  if (!chapters) return null;
+  const open = chapters[at];
+  const done = (c: Chapter) => c.paths.every(isViewed);
+  const minutes = chapters.reduce((sum, c) => sum + c.minutes, 0);
+  const total = chapters.reduce((sum, c) => sum + c.paths.length, 0);
+  return (
+    <div className="kd-chapters">
+      <nav className="kd-chapters-list" aria-label="Chapters">
+        <h3 className="kd-pull-walk-head">
+          <Spark size={12} />
+          Claude's reading order
+          <span className="kd-chapters-sum">
+            {filesOf(total)} · about {minutes} min
+          </span>
+        </h3>
+        <ol>
+          {chapters.map((c, i) => (
+            <li key={c.title}>
+              <button
+                type="button"
+                className="kd-chapters-row"
+                aria-current={i === at || undefined}
+                onClick={() => onAt(i)}
+              >
+                {done(c) ? <StatusRing state="done" size={16} /> : <span className="kd-chapters-n">{i + 1}</span>}
+                <span className="kd-chapters-text">
+                  <span className="kd-chapters-title">{c.title}</span>
+                  <span className="kd-chapters-story">{c.story}</span>
+                </span>
+                <span className="kd-chapters-size">
+                  {filesOf(c.paths.length)}
+                  <br />
+                  {lengthOf(c)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="kd-chapters-hint">Files you mark viewed count in every view.</p>
+      </nav>
+      {open && (
+        <section className="kd-chapter" aria-label={open.title}>
+          <header className="kd-chapter-head">
+            <span className="kd-pulls-caps">
+              Chapter {at + 1} of {chapters.length}
+            </span>
+            <Button variant="secondary" kbd="[" disabled={at === 0} onClick={() => onAt(at - 1)}>
+              Previous chapter
+            </Button>
+            <Button variant="secondary" kbd="]" disabled={at === chapters.length - 1} onClick={() => onAt(at + 1)}>
+              Next chapter
+            </Button>
+          </header>
+          <h2 className="kd-chapter-title">{open.title}</h2>
+          {open.note && (
+            <p className="kd-chapter-note">
+              <Spark size={12} />
+              {open.note}
+            </p>
+          )}
+          <section className="kd-chapter-files" aria-label="Files in this chapter">
+            <h3 className="kd-pulls-caps">
+              Files in this chapter · {open.paths.filter(isViewed).length} of {open.paths.length} viewed
+            </h3>
+            <ul>
+              {open.paths.map((path) => {
+                const f = files.find((x) => x.path === path);
+                return (
+                  <li key={path}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Viewed ${path}`}
+                      checked={isViewed(path)}
+                      onChange={() => onToggle(path)}
+                    />
+                    <span className="kd-chapter-file">
+                      <span className="kd-chapter-path">
+                        {path}
+                        {f && (
+                          <span className="kd-pull-counts">
+                            {f.added > 0 && <span data-kind="add">+{f.added}</span>}
+                            {f.removed > 0 && <span data-kind="del">−{f.removed}</span>}
+                          </span>
+                        )}
+                      </span>
+                      {why.get(path) && <span className="kd-pull-walk-why">{why.get(path)}</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <span>
+            <Button variant="primary" kbd="↵" onClick={() => onRead(at)}>
+              Read this chapter
+            </Button>
+          </span>
+        </section>
+      )}
+    </div>
+  );
+}
+
+type ChapterKey = "lens" | "previous" | "next" | "read";
+
+/** What a key does in a review with chapters: ⇧C switches lens; in Chapters, [ and ] move and ↵ reads the open one. */
+function chapterKeyOf(e: KeyboardEvent, inChapters: boolean): ChapterKey | null {
+  const target = e.target as Element;
+  // Letters typed in a box are text, and ↵ on a button is that button's.
+  if (target.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (e.shiftKey) return e.key === "C" ? "lens" : null;
+  if (!inChapters) return null;
+  if (e.key === "[") return "previous";
+  if (e.key === "]") return "next";
+  return e.key === "Enter" && !target.closest("button, a") ? "read" : null;
+}
+
+/**
+ * A review's chapters (plan M3 CH2): which lens shows, the open chapter, and the chapter Read this chapter narrowed the
+ * files to. `listed` is the files the files view shows; `onKey` takes the lens's keys and says whether it did.
+ */
+export function useChapters<F extends { path: string }>(chapters: Chapter[] | null, files: F[], refocus: () => void) {
+  const [lens, setLens] = useState<"files" | "chapters">("files");
+  const [picked, setAt] = useState(0);
+  const [only, setOnly] = useState<number | null>(null);
+  // A new push's read can have fewer chapters: the open one stays in range, and a narrowing past the end lapses.
+  const at = Math.min(picked, Math.max(0, (chapters?.length ?? 1) - 1));
+  const reading = only === null ? undefined : chapters?.[only];
+  const listed = reading ? files.filter((f) => reading.paths.includes(f.path)) : files;
+  const read = (i: number) => {
+    setOnly(i);
+    setLens("files");
+    refocus();
+  };
+  const onKey = (e: KeyboardEvent): boolean => {
+    const key = chapters ? chapterKeyOf(e, lens === "chapters") : null;
+    if (key === null) return false;
+    e.preventDefault();
+    const last = (chapters?.length ?? 1) - 1;
+    const act: Record<ChapterKey, () => void> = {
+      lens: () => setLens(lens === "files" ? "chapters" : "files"),
+      previous: () => setAt(Math.max(0, at - 1)),
+      next: () => setAt(Math.min(last, at + 1)),
+      read: () => read(at),
+    };
+    act[key]();
+    return true;
+  };
+  const chapter = reading ? { n: (only ?? 0) + 1, title: reading.title, onAll: () => setOnly(null) } : null;
+  return { lens, setLens, at, setAt, read, listed, chapter, onKey };
+}
+
+/** The review header's switch between the files and the chapters, while the read has chapters. */
+export function LensSwitch(props: {
+  chapters: boolean;
+  lens: "files" | "chapters";
+  onLens: (lens: "files" | "chapters") => void;
+}) {
+  const { chapters, lens, onLens } = props;
+  if (!chapters) return null;
+  return (
+    <fieldset className="kd-review-scopes">
+      <legend className="kd-sr-only">Lens</legend>
+      <button type="button" aria-pressed={lens === "files"} className="kd-review-scope" onClick={() => onLens("files")}>
+        Files
+      </button>
+      <button
+        type="button"
+        aria-pressed={lens === "chapters"}
+        className="kd-review-scope"
+        onClick={() => onLens("chapters")}
+      >
+        Chapters <Kbd keys="⇧C" />
+      </button>
+    </fieldset>
+  );
+}
