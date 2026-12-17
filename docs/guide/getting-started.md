@@ -93,7 +93,8 @@ included, since each one resumes its Claude Code session.
 - [Find anything](find-anything.md) with the palette, the command line and History.
 - With Azure DevOps: [review a teammate's pull request](review-a-teammates-pr.md) and
   [work through comments on your pull request](work-through-comments-on-your-pr.md).
-- Press `?` in the window for every key it answers to, or read [Keyboard shortcuts](../reference/keys.md).
+- [Use the keyboard](use-the-keyboard.md): Space, hints and the command line. Press `?` in the window for every key
+  it answers to, or read [Keyboard shortcuts](../reference/keys.md).
 - [The design base](../design/README.md) describes each view and what it must do.
 - [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the
   stage beside the chat.
