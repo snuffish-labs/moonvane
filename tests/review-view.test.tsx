@@ -442,7 +442,7 @@ describe("ReviewView", () => {
         diff={() => Promise.resolve([changed])}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Open src/a.ts in Antigravity" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/a.ts" }));
     expect(open).toHaveBeenCalledWith(sid, "src/a.ts", changed.hunks[0]?.newStart);
     unmount();
     const refused = () => Promise.reject(new Error("src/a.ts isn't a file in /r"));
@@ -457,7 +457,7 @@ describe("ReviewView", () => {
         diff={() => Promise.resolve([changed])}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Open src/a.ts in Antigravity" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/a.ts" }));
     expect((await screen.findByRole("alert")).textContent).toContain("isn't a file in /r");
   });
 

@@ -446,8 +446,9 @@ export function FileDiffView(props: FileDiffProps) {
       <header className="kd-review-file-head">
         <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
         {onOpen && file.status !== "deleted" && (
-          <Button variant="quiet" aria-label={`Open ${file.path} in Antigravity`} onClick={openFile}>
-            Open in Antigravity ↗
+          // The label starts with the words on the button, so voice control finds it by them.
+          <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={openFile}>
+            Open in Antigravity <span aria-hidden="true">↗</span>
           </Button>
         )}
         {head}
