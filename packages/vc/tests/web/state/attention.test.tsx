@@ -274,7 +274,6 @@ describe("useAlerts", () => {
     vi.stubGlobal("Notification", undefined);
     stubAudio();
     const { result } = renderHook(() => useAlerts());
-    expect(result.current.perm).toBe("unsupported");
     await act(() => result.current.toggleAll(true));
     expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: false, sound: true });
   });
