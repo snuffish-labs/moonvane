@@ -101,7 +101,7 @@ import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
-import { checkoutPull, pruneCheckouts } from "./pull-clones.js";
+import { checkoutFix, checkoutPull, pruneCheckouts } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
@@ -240,6 +240,7 @@ const PULLS_CHANGED = "pulls:changed";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
+const PULLS_FIX = "pulls:fix";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
@@ -925,6 +926,16 @@ function servePulls(): void {
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
+  });
+  // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
+  handle(PULLS_FIX, async (value) => {
+    const pull = inboxPull(value);
+    if (pull.group !== "yours") throw new Error(`!${pull.id} isn't yours: only your own pull requests are fixed here`);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    const cwd = await checkoutFix(clonesRoot(), pull, await authHeader(signIn));
+    log.info(`azure devops: fix worktree for ${pull.organization} !${pull.id} in ${cwd}`);
+    return cwd;
   });
   handle(PULLS_ITERATIONS, async (value) => {
     const pull = inboxPull(value);

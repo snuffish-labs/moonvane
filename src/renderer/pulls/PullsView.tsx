@@ -388,6 +388,8 @@ export function PullsView({
   lines,
   threads,
   post,
+  fix,
+  onOpenSession,
 }: {
   inbox: Inbox;
   now: number;
@@ -398,6 +400,9 @@ export function PullsView({
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
+  /** Fix in a session on your own pull request (M6 YP3): starts the session; resolves with its id. */
+  fix: (pull: InboxPull, thread: PullThread) => Promise<string>;
+  onOpenSession: (id: string) => void;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
@@ -434,7 +439,15 @@ export function PullsView({
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
   if (reviewed?.group === "yours")
-    return <YourPull pull={reviewed} threads={threads} onBack={() => setReviewing(null)} />;
+    return (
+      <YourPull
+        pull={reviewed}
+        threads={threads}
+        onFix={(t) => fix(reviewed, t)}
+        onOpenSession={onOpenSession}
+        onBack={() => setReviewing(null)}
+      />
+    );
   if (reviewed)
     return (
       <PullReview

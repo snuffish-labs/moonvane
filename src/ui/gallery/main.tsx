@@ -531,6 +531,8 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
+            fix={() => Promise.reject(new Error("no fix in the gallery"))}
+            onOpenSession={() => undefined}
             lines={() => Promise.resolve([])}
             threads={() => Promise.resolve([])}
             post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkoutPull, type PullCheckout, pruneCheckouts, remoteOf } from "../src/pull-clones.js";
+import { checkoutFix, checkoutPull, type PullCheckout, pruneCheckouts, remoteOf } from "../src/pull-clones.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
@@ -82,4 +82,50 @@ describe("Klådler's clones of teammates' pull requests", () => {
 
 it("fetches from the repository's Azure DevOps address", () => {
   expect(remoteOf(pull(null))).toBe("https://dev.azure.com/shop/Payments/_git/web%20shop");
+});
+
+describe("the worktree a fix session runs in (plan M6, YP3)", () => {
+  it("is on a local branch named for the pull request's source branch, at its head, with no remote", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const head = git(origin.dir, "rev-parse", "HEAD");
+    const tree = await checkoutFix(root, pull(head), "Bearer secret", origin.dir);
+    expect(tree).toBe(join(root, "shop", "r1-fix-7"));
+    expect(git(tree, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feature/pay");
+    expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+    expect(git(tree, "remote")).toBe("");
+    expect(git(tree, "config", "--list")).not.toContain("secret");
+  });
+
+  it("keeps a fix session's commits when the next fix opens it again, even after the branch moved", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(git(origin.dir, "rev-parse", "HEAD")), "Bearer t", origin.dir);
+    writeFileSync(join(tree, "a.txt"), "fixed\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    const fixed = git(tree, "rev-parse", "HEAD");
+    const moved = origin.commit("three\n");
+    expect(await checkoutFix(root, pull(moved), "Bearer t", origin.dir)).toBe(tree);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
+  });
+
+  it("brings back the branch with its commits when the worktree was deleted", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", origin.dir);
+    writeFileSync(join(tree, "a.txt"), "fixed\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    const fixed = git(tree, "rev-parse", "HEAD");
+    execFileSync("rm", ["-rf", tree]);
+    await checkoutFix(root, pull(null), "Bearer t", origin.dir);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
+  });
+
+  it("is left alone when the review worktrees are pruned", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", origin.dir);
+    await pruneCheckouts(root, []);
+    expect(existsSync(tree)).toBe(true);
+  });
 });

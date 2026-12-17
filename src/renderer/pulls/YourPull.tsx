@@ -32,24 +32,31 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
   [-10]: { text: "rejected", tone: "error" },
 };
 
-/** The thread's page in Azure DevOps: the pull request with that discussion open. */
-const threadUrl = (pull: InboxPull, t: PullThread) => `${pull.url}?_a=overview&discussionId=${t.id}`;
+/** A thread's fix session (YP3): starting, running under a session id, or why it couldn't start. */
+type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
+// Kept while the page lives, by pull request and thread, so going back to the inbox and opening the PR again keeps them.
+const fixesByThread = new Map<string, Fix>();
+const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.repositoryId}/${pull.id}/${t.id}`;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * The author view of your own pull request (board F-Author, plan M6 YP1): the reviewers' threads to work through as
- * cards, beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ opens the picked one
- * in Azure DevOps, Esc goes back to the inbox. It only reads: nothing here writes to Azure DevOps.
+ * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,
+ * beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ fixes the picked one in a
+ * session on the PR's branch (YP3), Esc goes back to the inbox. Nothing here writes to Azure DevOps.
  */
 export function YourPull(props: {
   pull: InboxPull;
   threads: (pull: Ref) => Promise<PullThread[]>;
+  /** Starts a fix session on the PR's branch with the thread as its first message; resolves with the session's id. */
+  onFix: (thread: PullThread) => Promise<string>;
+  onOpenSession: (id: string) => void;
   onBack: () => void;
 }) {
-  const { pull, threads, onBack } = props;
+  const { pull, threads, onFix, onOpenSession, onBack } = props;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(null);
+  const [, setFixes] = useState(0);
   const root = useRef<HTMLElement>(null);
   const { organization, repositoryId, id, head } = pull;
 
@@ -73,6 +80,20 @@ export function YourPull(props: {
   const open = asked.filter(isOpen);
   const current = open.find((t) => t.id === picked) ?? open[0];
 
+  const fixOf = (t: PullThread) => fixesByThread.get(fixKey(pull, t)) ?? null;
+  const setFix = (t: PullThread, fix: Fix) => {
+    fixesByThread.set(fixKey(pull, t), fix);
+    setFixes((n) => n + 1);
+  };
+  const fix = (t: PullThread) => {
+    if (fixOf(t)?.state === "starting") return;
+    setFix(t, { state: "starting" });
+    onFix(t).then(
+      (session) => setFix(t, { state: "started", session }),
+      (err: unknown) => setFix(t, { state: "failed", error: errorText(err) }),
+    );
+  };
+
   const move = (by: number) => {
     const i = current ? open.indexOf(current) : -1;
     const next = open[Math.min(open.length - 1, Math.max(0, i + by))];
@@ -88,8 +109,7 @@ export function YourPull(props: {
     if (e.key === "Escape") onBack();
     else if (key === "n" || key === "j") move(1);
     else if (key === "k") move(-1);
-    else if (e.key === "Enter" && current && !(e.target as Element).closest("a, button"))
-      window.open(threadUrl(pull, current), "_blank", "noreferrer");
+    else if (e.key === "Enter" && current && !(e.target as Element).closest("a, button")) fix(current);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -153,12 +173,20 @@ export function YourPull(props: {
               </div>
               {open.length > 0 && (
                 <p className="kd-yours-lede">
-                  Each open thread a reviewer started, oldest first. ↵ opens the picked one in Azure DevOps.
+                  Oldest first. Fixes run in a session on {pull.source}; nothing is pushed or posted until you say so.
                 </p>
               )}
               <ul className="kd-yours-list">
                 {open.map((t) => (
-                  <Card key={t.id} pull={pull} thread={t} picked={t === current} onPick={() => setPicked(t.id)} />
+                  <Card
+                    key={t.id}
+                    thread={t}
+                    picked={t === current}
+                    fix={fixOf(t)}
+                    onPick={() => setPicked(t.id)}
+                    onFix={() => fix(t)}
+                    onOpenSession={onOpenSession}
+                  />
                 ))}
               </ul>
             </>
@@ -191,9 +219,19 @@ function workLine(n: number): string {
   return n === 1 ? "1 comment to work through" : `${n} comments to work through`;
 }
 
-/** One reviewer's thread: who started it, where, what they said, and how many replies followed. */
-function Card(props: { pull: InboxPull; thread: PullThread; picked: boolean; onPick: () => void }) {
-  const { pull, thread, picked, onPick } = props;
+/**
+ * One reviewer's thread: who started it, where, what they said, and how many replies followed; beside it, Fix in a
+ * session and how that fix is going.
+ */
+function Card(props: {
+  thread: PullThread;
+  picked: boolean;
+  fix: Fix | null;
+  onPick: () => void;
+  onFix: () => void;
+  onOpenSession: (id: string) => void;
+}) {
+  const { thread, picked, fix, onPick, onFix, onOpenSession } = props;
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -217,9 +255,29 @@ function Card(props: { pull: InboxPull; thread: PullThread; picked: boolean; onP
         <p className="kd-yours-text">{first.text}</p>
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
       </div>
-      <a className="kd-button" data-variant="secondary" href={threadUrl(pull, thread)} target="_blank" rel="noreferrer">
-        Open in DevOps ↗
-      </a>
+      <div className="kd-yours-act">
+        {fix?.state === "started" ? (
+          <Button variant="secondary" onClick={() => onOpenSession(fix.session)}>
+            Open the fix session
+          </Button>
+        ) : (
+          <Button
+            variant={picked ? "primary" : "secondary"}
+            {...(picked ? { kbd: "↵" } : {})}
+            disabled={fix?.state === "starting"}
+            onClick={onFix}
+          >
+            Fix in a session
+          </Button>
+        )}
+        {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
+        {fix?.state === "started" && <span className="kd-yours-note">fixing in a session</span>}
+        {fix?.state === "failed" && (
+          <span className="kd-yours-note" role="alert">
+            Couldn't start the fix: {fix.error}
+          </span>
+        )}
+      </div>
     </li>
   );
 }

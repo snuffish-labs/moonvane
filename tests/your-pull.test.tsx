@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
+import { fixMessage } from "../src/renderer/pulls/fix-message.js";
 import { PullsView } from "../src/renderer/pulls/PullsView.js";
 
 afterEach(() => {
@@ -67,7 +68,12 @@ const THREADS = [
   thread(5, "Anna L", "Nit: typo in recieve.", { path: "README.md", line: null }),
 ];
 
-const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS))) => {
+const open = (
+  inbox: Inbox,
+  threads = vi.fn(() => Promise.resolve(THREADS)),
+  fix: (pull: InboxPull, thread: PullThread) => Promise<string> = () => Promise.reject(new Error("no fix here")),
+  onOpenSession = vi.fn(),
+) => {
   render(
     <PullsView
       inbox={inbox}
@@ -78,6 +84,8 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS))) => 
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
+      fix={fix}
+      onOpenSession={onOpenSession}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /Work through comments|Start review/ }));
@@ -99,11 +107,6 @@ describe("Your PR (plan M6, YP1)", () => {
       "Anna L on AdminTable.tsx:12",
       "Anna L on README.md",
     ]);
-    expect(
-      within(cards[0] as HTMLElement)
-        .getByRole("link", { name: "Open in DevOps ↗" })
-        .getAttribute("href"),
-    ).toBe("https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/1507?_a=overview&discussionId=1");
   });
 
   it("lists the reviewers with their votes in words", async () => {
@@ -113,8 +116,7 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(within(side).getByText("Anna L").parentElement?.textContent).toContain("no vote yet");
   });
 
-  it("moves to the next card with N and back with K, and opens the picked one in Azure DevOps with ↵", async () => {
-    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+  it("moves to the next card with N and back with K", async () => {
     open(synced([pull()]));
     const view = await screen.findByRole("region", { name: "Your PR !1507" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
@@ -125,13 +127,6 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(picked()).toBe("Anna L on README.md");
     fireEvent.keyDown(view, { key: "k" });
     expect(picked()).toBe("Anna L on AdminTable.tsx:12");
-    fireEvent.keyDown(view, { key: "Enter" });
-    expect(opened).toHaveBeenCalledWith(
-      "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/1507?_a=overview&discussionId=2",
-      "_blank",
-      "noreferrer",
-    );
-    opened.mockRestore();
   });
 
   it("says why when the threads can't be read, and Esc goes back to the inbox", async () => {
@@ -149,5 +144,64 @@ describe("Your PR (plan M6, YP1)", () => {
     open(synced([pull({ group: "waiting", author: { id: "anna", name: "Anna L" }, askedAs: "me" })]));
     expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
+  });
+
+  it("fixes the picked thread in a session with ↵, then offers to open that session (YP3)", async () => {
+    let started: (id: string) => void = () => undefined;
+    const fix = vi.fn((_p: InboxPull, _t: PullThread) => new Promise<string>((done) => (started = done)));
+    const onOpenSession = vi.fn();
+    open(synced([pull()]), undefined, fix, onOpenSession);
+    const view = await screen.findByRole("region", { name: "Your PR !1507" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.keyDown(view, { key: "n" });
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(fix).toHaveBeenCalledTimes(1);
+    expect(fix.mock.calls[0]).toEqual([expect.objectContaining({ id: 1507 }), THREADS[1]]);
+    const card = within(view).getByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
+    expect(
+      within(card)
+        .getByRole("button", { name: /Fix in a session/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    // A second ↵ while it starts doesn't start another session.
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(fix).toHaveBeenCalledTimes(1);
+    started("s-42");
+    fireEvent.click(await within(card).findByRole("button", { name: "Open the fix session" }));
+    expect(onOpenSession).toHaveBeenCalledWith("s-42");
+  });
+
+  it("says why a fix session couldn't start, and lets you try again", async () => {
+    const fix = vi.fn(() => Promise.reject(new Error("Klådler is not signed in to Azure DevOps")));
+    open(synced([pull({ id: 1508 })]), undefined, fix);
+    const view = await screen.findByRole("region", { name: "Your PR !1508" });
+    const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
+    expect((await within(card).findByRole("alert")).textContent).toContain("not signed in to Azure DevOps");
+    fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
+    expect(fix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a fix session's first message", () => {
+  it("names the pull request and quotes every comment in the thread, and says not to push or reply", () => {
+    const t = thread(1, "Jonas B", "", {
+      comments: [
+        { id: 1, author: "Jonas B", text: "Amount gets clipped\nat 1280px.", published: "" },
+        { id: 2, author: "Sam K", text: "Which browser?", published: "" },
+      ],
+    });
+    const message = fixMessage(pull(), t);
+    expect(message).toContain('pull request !1507 "Show retry status on the admin page" (feature/admin-col → main)');
+    expect(message).toContain("Jonas B on src/AdminTable.tsx, line 48:\n> Amount gets clipped\n> at 1280px.");
+    expect(message).toContain("Sam K replied:\n> Which browser?");
+    expect(message).toContain("commit it");
+    expect(message).toContain("Don't push and don't reply");
+  });
+
+  it("says when a thread is on the whole pull request", () => {
+    expect(fixMessage(pull(), thread(4, "Anna L", "Split this PR?", { path: null, line: null }))).toContain(
+      "Anna L on the whole pull request:",
+    );
   });
 });
