@@ -23,5 +23,6 @@
     }
   },
   "ignoreWorkspaces": ["packages/vc"],
+  "ignoreBinaries": ["ffmpeg"],
   "ignoreExportsUsedInFile": true
 }
