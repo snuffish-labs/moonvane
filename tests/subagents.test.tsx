@@ -72,11 +72,16 @@ describe("the subagents", () => {
     expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
   });
 
-  it("open with ⇧⌘A only from the session shown", () => {
+  it("open with ⇧⌘A only from the session shown, not a hidden or quiet one", () => {
     const { container } = render(<Subagents cards={[]} slot={slotOf({ list: [] })} />);
     const hidden = document.body.appendChild(document.createElement("div"));
     hidden.hidden = true;
     hidden.append(container);
+    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    const quiet = document.body.appendChild(document.createElement("div"));
+    quiet.toggleAttribute("data-quiet", true);
+    quiet.append(container);
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
     expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
     document.body.append(container);

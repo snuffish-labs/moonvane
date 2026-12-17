@@ -130,6 +130,116 @@ describe.each([
   }, 90_000);
 });
 
+/** The board Workspace · A's split: checkout-ui beside payment-api over webhooks, each saying one line on connecting. */
+function splitData(): BridgeData {
+  const said = (cwd: string, text: string) => [
+    {
+      type: "hello",
+      context: { cwd, forkOf: null, sessionId: null },
+      auth: "subscription",
+      threadId: cwd,
+      messages: [{ id: "m1", role: "assistant", parts: [{ type: "text", content: text }] }],
+      cards: [],
+      openScreens: [],
+      busy: false,
+      handover: null,
+      stopped: false,
+    },
+  ];
+  const pane = (id: string, s: string) => ({ kind: "pane" as const, id, tabs: [s], active: s });
+  return {
+    past,
+    sessions: [
+      { id: "1", title: "checkout-ui", cwd: "/Users/me/Projects/shop/web" },
+      { id: "2", title: "payment-api", cwd: "/Users/me/Projects/shop/api" },
+      { id: "3", title: "webhooks", cwd: "/Users/me/Projects/shop/hooks" },
+    ].map((s) => ({ ...s, state: "running", startedAt: now - 3_600_000 })),
+    said: {
+      "1": said("/Users/me/Projects/shop/web", "Editing src/checkout/Summary.tsx."),
+      "2": said("/Users/me/Projects/shop/api", "Added the refund endpoint. Its tests pass."),
+      "3": said("/Users/me/Projects/shop/hooks", "One answer before I write the retry job."),
+    },
+    waiting: [],
+    inbox: { state: "signed-out" },
+    diffs: [],
+    workspaces: [
+      {
+        id: "w1",
+        root: {
+          kind: "split",
+          id: "s1",
+          dir: "row",
+          ratio: 0.5,
+          a: pane("p1", "1"),
+          b: { kind: "split", id: "s2", dir: "col", ratio: 0.5, a: pane("p2", "2"), b: pane("p3", "3") },
+        },
+        focus: "3",
+      },
+    ],
+  };
+}
+
+describe("a workspace laid out in panes", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "draws each pane's view inside its frame in %s, with no serious or critical axe issues",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, splitData());
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      // The split's row, once main's workspaces have come: before them, each session has a row of its own.
+      await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("region", { name: "webhooks pane" }).waitFor();
+      await page.getByText("One answer before I write the retry job.").waitFor();
+      const focusedIn = () =>
+        page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session);
+      expect(await focusedIn()).toBe("3");
+      // Each view lies in its frame, under the tab strip, and only the shown session's takes keys.
+      const fits = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".kd-workspace-pane")].map((frame) => {
+          const f = frame.getBoundingClientRect();
+          const tabs = (frame.querySelector(".kd-workspace-tabs") as HTMLElement).getBoundingClientRect();
+          const inside = [...document.querySelectorAll<HTMLElement>("[data-session]")].filter((v) => {
+            const r = v.getBoundingClientRect();
+            return !v.hidden && r.left >= f.left && r.right <= f.right && r.top >= tabs.bottom && r.bottom <= f.bottom;
+          });
+          return [frame.getAttribute("aria-label"), inside.map((v) => v.hasAttribute("data-quiet"))];
+        }),
+      );
+      expect(fits).toEqual([
+        ["checkout-ui pane", [true]],
+        ["payment-api pane", [true]],
+        ["webhooks pane", [false]],
+      ]);
+      await page.screenshot({ path: resolve(shots, `window-panes-${mode}.png`) });
+      // A tab shows its session: its pane takes the outline and the keys.
+      await page.getByRole("tab", { name: "payment-api" }).click();
+      await page.locator(".kd-workspace-pane[data-focused][aria-label='payment-api pane']").waitFor();
+      expect(await focusedIn()).toBe("2");
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(" ")}`));
+      await page.close();
+      expect(errors).toEqual([]);
+      expect(issues).toEqual([]);
+    },
+    60_000,
+  );
+});
+
 describe("home's folder list", () => {
   it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
     const clone =

@@ -735,10 +735,157 @@ body,
   flex: 1;
   min-height: 0;
 }
-/* The stage takes what the Plan pane leaves. */
-.kd-window-body > .kd-window-stage {
+/* The stage takes what the Plan pane leaves; a workspace's pane frames lie over it. */
+.kd-window-body > .kd-window-area {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+/*
+ * A workspace laid out in panes (WS3, board Workspace · A): each pane's view in its box, a --space-1 gap around every
+ * pane, inside its frame's rule and under its tab strip. --pane-x/y/w/h are the pane's shares of the stage.
+ */
+.kd-window-stage[data-split] {
+  position: relative;
+  background: var(--surface);
+}
+.kd-window-stage[data-split] > .kd-window-stage {
+  position: absolute;
+  left: calc(var(--pane-x) * 100% + var(--space-1) + var(--rule));
+  top: calc(var(--pane-y) * 100% + var(--space-1) + var(--rule) + var(--tab-h));
+  width: calc(var(--pane-w) * 100% - 2 * (var(--space-1) + var(--rule)));
+  height: calc(var(--pane-h) * 100% - 2 * (var(--space-1) + var(--rule)) - var(--tab-h));
+}
+/* A quiet pane's overlays (vc's Connecting) stay in its pane; the shown one's dialogs still fill the window. */
+.kd-window-stage[data-split] > [data-quiet] {
+  contain: layout;
+}
+.kd-workspace-panes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.kd-workspace-pane {
+  position: absolute;
+  left: calc(var(--x) * 100% + var(--space-1));
+  top: calc(var(--y) * 100% + var(--space-1));
+  width: calc(var(--w) * 100% - 2 * var(--space-1));
+  height: calc(var(--h) * 100% - 2 * var(--space-1));
+  box-sizing: border-box;
+  border: var(--rule) solid var(--line);
+}
+.kd-workspace-pane[data-focused] {
+  border-color: var(--accent);
+}
+.kd-workspace-tabs {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--tab-h);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface);
+  pointer-events: auto;
+}
+.kd-workspace-tablist {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.kd-workspace-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: var(--tab-max);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: none;
+  border-right: var(--rule) solid var(--line);
+  border-bottom: var(--focus-width) solid transparent;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.kd-workspace-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-workspace-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-workspace-own {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tab-h);
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-workspace-own svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-workspace-tab:hover,
+.kd-workspace-own:hover {
+  color: var(--fg);
+}
+/* A divider lies in the gap between two panes, as wide as the gap on both sides; its bar shows on hover and focus. */
+.kd-workspace-divider {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+.kd-workspace-divider[data-dir="row"] {
+  left: calc(var(--at) * 100% - var(--space-1));
+  top: calc(var(--y) * 100% + var(--space-1));
+  width: var(--space-2);
+  height: calc(var(--h) * 100% - var(--space-2));
+  cursor: col-resize;
+}
+.kd-workspace-divider[data-dir="col"] {
+  left: calc(var(--x) * 100% + var(--space-1));
+  top: calc(var(--at) * 100% - var(--space-1));
+  width: calc(var(--w) * 100% - var(--space-2));
+  height: var(--space-2);
+  cursor: row-resize;
+}
+.kd-workspace-divider > span {
+  border-radius: var(--radius-full);
+}
+.kd-workspace-divider[data-dir="row"] > span {
+  width: var(--focus-width);
+  height: var(--space-12);
+}
+.kd-workspace-divider[data-dir="col"] > span {
+  width: var(--space-12);
+  height: var(--focus-width);
+}
+.kd-workspace-divider:hover > span,
+.kd-workspace-divider:focus-visible > span {
+  background: var(--accent);
+}
+.kd-workspace-tab:focus-visible,
+.kd-workspace-own:focus-visible,
+.kd-workspace-divider:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 /* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
@@ -784,6 +931,16 @@ body,
   .kd-sidebar .kd-session {
     grid-template-columns: var(--ring-md);
     justify-content: center;
+  }
+  /* Split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
+  .kd-workspace-panes,
+  .kd-window-stage[data-split] > [data-quiet] {
+    display: none;
+  }
+  .kd-window-stage[data-split] > .kd-window-stage {
+    position: static;
+    width: auto;
+    height: 100%;
   }
   /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
   .kd-workspace-row {

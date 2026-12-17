@@ -153,6 +153,8 @@
   --rail: 44px;
   --sidebar: 240px;
   --pane-map: 38px; /* a workspace row's map of its panes */
+  --tab-h: 34px; /* a pane's tab strip */
+  --tab-max: 200px; /* the widest a pane's tab grows */
   --sidebar-rail: 52px;
   --drawer: 360px;
   --review-files: 300px;
