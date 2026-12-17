@@ -53,6 +53,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | App launch | `npm run test:smoke` under xvfb: Playwright starts the built Electron app with vc, and times how long a relaunch takes to show the window and to bring its sessions back (`Startup:` in the log, and `dist/perf/startup.json`); then, with the session back and idle, reads the resident memory of main, the window's renderer and each session's vc host from Electron's `app.getAppMetrics()` (`Memory:`, and `dist/perf/memory.json`) | The window doesn't open on vc's loopback page, the page can reach Node, or a link clicked inside a loopback frame (the Live pane, out of process like a screen) doesn't reach the browser or one the frame opens unasked does |
 | Startup budget | `scripts/startup-budget.ts` after the smoke test: the two startup times in `dist/perf/startup.json`, written to the job summary. CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers | Either is over its budget in `perf-budgets.json`, set at about 1.5 × the slowest of at least 10 CI runs ([decision 0021](decisions/0021-performance-budgets.md)) |
 | Memory budget | `scripts/memory-budget.ts` after the smoke test: main, the window's renderer and the largest session in `dist/perf/memory.json`, written to the job summary | Any is over its budget in `perf-budgets.json`. The first budgets are about 1.5 × the first CI run, until at least 10 CI runs on `main` give the numbers decision 0021 asks for |
+| Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only: downloads the `perf` artifacts of `main`'s last 10 finished runs (the Klådler job reads Actions for this) and writes each startup and memory number, its median over those runs and this run's change in per cent to the job summary | Nothing: a trend only reports ([decision 0021](decisions/0021-performance-budgets.md)), and the step can't fail the job |
 | Bundle budget | `scripts/bundle-budget.ts` after `npm run build` (run it locally with `node --experimental-strip-types scripts/bundle-budget.ts`): the renderer's total JS and its largest chunk in `dist/renderer/assets`, written to the job summary | Either is over its budget in `perf-budgets.json` ([decision 0021](decisions/0021-performance-budgets.md)) |
 | Visual and accessibility | `npm run test:visual`: Playwright opens the built component gallery at 1440×900 with reduced motion, saves a screenshot of the Mocha and the Latte half to `dist/screenshots` (uploaded as the `screenshots` artifact), and runs axe-core over the page | A serious or critical axe issue in either mode |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships (critical for `packages/vc`, until the `@a2ui/web_core` zod 3 advisory has a fix) |
@@ -80,6 +81,15 @@ shots with each board's example data, and copies them into `docs/guide/images`: 
 shows in dark mode, and Latte as `<view>-latte.png` for light mode (the `#gh-dark-mode-only` and `#gh-light-mode-only`
 ends of the image links). Run it after a change to
 home, Needs you, the New session sheet or Review, and commit the pictures with the change.
+
+The README's demo loop comes from the build too: `npm run demo` builds the window, plays one session from home to
+Review with the same stub bridge and example data, and encodes the frames with ffmpeg (it must be on your `PATH`) into
+`assets/readme/demo.webp` (Mocha) and `assets/readme/demo-latte.webp` (Latte), lossless animated WebP at 1200 wide.
+Its frames stay in `dist/demo` to look at. Run it after a change that shows in the loop, and commit the two files.
+
+`assets/readme/social-preview.png` (1280×640, Mocha) is the card GitHub shows when the repository's link is pasted in
+chat or a post. GitHub doesn't read it from the repository: after changing it, upload it again in the repository's
+Settings › General › Social preview.
 
 When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put
 `<!-- markdownlint-disable-next-line MD033 -- why -->` on the line above, naming the one rule. The link and script
