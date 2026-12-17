@@ -606,6 +606,20 @@ the place of the Ideas list's split view. Each step is one PR.
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
+## CM · Right-click menus
+
+Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),
+boards *B1–B5* ([decision 0029](../decisions/0029-right-click-menus.md)); tracking issue
+[#600](https://github.com/snuffish/kladler/issues/600). Native menus for text fields, links and images, and a Mocka
+menu for app things. Each step is one PR.
+
+- ✓ **CM0.** Decide and design: the decision, DESIGN.md's *Menu*, the README row and the glossary
+  ([#601](https://github.com/snuffish/kladler/issues/601)).
+- **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
+- **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish/kladler/issues/603)).
+- **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
+- **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

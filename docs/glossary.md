@@ -38,6 +38,7 @@ do.
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what waits on your review, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
+| Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
