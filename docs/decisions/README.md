@@ -16,7 +16,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted | 2026-12-15 |
 | [0008. Klådler serves vc's page, and how the Live pane trusts it](0008-page-from-kladler.md) | Accepted | 2026-12-15 |
 | [0009. The review diff compares git trees, snapshotted with a spare index](0009-diff-snapshots.md) | Accepted | 2026-12-16 |
-| [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Accepted | 2026-12-16 |
+| [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Replaced by 0024 | 2026-12-16 |
 | [0011. "Remember for this folder" holds to a fingerprint of what the folder can run](0011-remembered-trust.md) | Accepted | 2026-12-16 |
 | [0012. Claude's first read of a teammate's PR runs in Klådler's own clone](0012-pr-clones.md) | Accepted | 2026-12-16 |
 | [0013. The canvas wins on look; every UI PR shows mockup and build side by side](0013-build-what-the-board-shows.md) | Accepted | 2026-12-16 |
@@ -30,6 +30,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted | 2026-12-16 |
 | [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
+| [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
 
 ## Adding a record
 

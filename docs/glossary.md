@@ -9,6 +9,7 @@ do.
 | Approval | A card that asks you to allow or deny something Claude wants to do, such as running a command. |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
+| Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
 | First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in and suggested comments. |
