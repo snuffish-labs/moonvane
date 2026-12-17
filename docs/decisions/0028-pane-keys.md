@@ -31,4 +31,4 @@ what they mean in Vim.
 
 - Space w and Space w m wait for one more key, so the leader takes a run of keys: its panel's head names the keys
   typed so far. After Space w, Shift matters (H is not h); for the first key after Space it still doesn't.
-- With Settings › Vim's Vim keys off, Space w is off too; v, s and t in the sidebar still act.
+- With Settings › Vim's Vim keys off, Space w is off, and so are v, s and t in the sidebar, as j and k are.

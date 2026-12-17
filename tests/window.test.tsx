@@ -1775,9 +1775,21 @@ describe("the sidebar's workspaces", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("keeps Space w from acting behind the Review tab, where no panes show", () => {
+    it("dims Space w and keeps it from acting behind the Review tab, where no panes show", () => {
       const { onPanes } = paneWin("c", { review: true });
-      leader("w", "l");
+      fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+      const w = within(screen.getByRole("dialog", { name: "Space: what comes next" }))
+        .getAllByRole("listitem")
+        .find((r) => r.textContent?.startsWith("w"));
+      expect(w?.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.keyDown(document.body, { key: "w" });
+      fireEvent.keyDown(document.body, { key: "l" });
+      expect(onPanes).not.toHaveBeenCalled();
+    });
+
+    it("leaves v, s and t alone with Settings › Vim's Vim keys off, as j and k are", () => {
+      const { onPanes } = paneWin("c", { vim: { ...VIM, vimKeys: false } });
+      fireEvent.keyDown(list().getByRole("button", { name: /spike/ }), { key: "v" });
       expect(onPanes).not.toHaveBeenCalled();
     });
 

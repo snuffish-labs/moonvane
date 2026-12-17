@@ -100,8 +100,9 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPl
     ),
   };
   // Ahead of the window's listeners, so a view's own s (Needs you's Skip) doesn't take it too.
+  // Single letters, so they act only with Settings › Vim's Vim keys on, as j and k do.
   const place = (session: string | null, e: KeyboardEvent) => {
-    const key = placeKeyOf(e);
+    const key = vimKeys ? placeKeyOf(e) : null;
     if (!key) return false;
     e.preventDefault();
     e.stopPropagation();

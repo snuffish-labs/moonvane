@@ -247,10 +247,15 @@ function afterLeader(
 const paneSessionOf = (review: boolean | null, selected: string | null) => (review === false ? selected : null);
 
 /** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
-function leaderPanelOf(typed: string, mac: boolean, session: boolean): { title: string; groups: LeaderGroup[] } {
+function leaderPanelOf(
+  typed: string,
+  mac: boolean,
+  session: boolean,
+  panes: boolean,
+): { title: string; groups: LeaderGroup[] } {
   if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
   if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
-  return { title: "What next?", groups: leaderGroups(mac, session) };
+  return { title: "What next?", groups: leaderGroups(mac, session, panes) };
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
@@ -725,7 +730,7 @@ export function Window(props: WindowProps) {
         <LeaderPanel
           leader={vim.keys.leader}
           typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, review !== null)}
+          {...leaderPanelOf(typedKeys, mac, review !== null, paneSession !== null)}
           onClose={closeLeader}
         />
       )}

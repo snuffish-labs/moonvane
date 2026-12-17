@@ -147,7 +147,9 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     {
       title: "After Space",
       rows: [
-        ...leaderGroups(mac, true).flatMap((g) => g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name }))),
+        ...leaderGroups(mac, true, true).flatMap((g) =>
+          g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name })),
+        ),
         { keys: "W H / J / K / L", name: "Focus the pane that way" },
         { keys: "W ⇧H / ⇧J / ⇧K / ⇧L", name: "Move the session to that side of the layout" },
         { keys: "W M H / J / K / L", name: "Move the session into the pane that way, as a tab" },
@@ -174,7 +176,7 @@ export interface LeaderGroup {
 }
 
 /** The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. */
-export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
+export function leaderGroups(mac: boolean, session: boolean, panes: boolean): LeaderGroup[] {
   const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
   return [
     {
@@ -202,7 +204,7 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
       rows: [
         row("h", "Focus the pane on the left"),
         row("l", "Focus the pane on the right"),
-        row("w", "Pane keys", "", !session),
+        row("w", "Pane keys", "", !panes),
         row("t", "Light or dark"),
         row(",", "Settings", modKey(mac, ",")),
       ],
