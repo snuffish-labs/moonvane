@@ -152,8 +152,10 @@ function chapterKeyOf(e: KeyboardEvent, inChapters: boolean): ChapterKey | null 
  */
 export function useChapters<F extends { path: string }>(chapters: Chapter[] | null, files: F[], refocus: () => void) {
   const [lens, setLens] = useState<"files" | "chapters">("files");
-  const [at, setAt] = useState(0);
+  const [picked, setAt] = useState(0);
   const [only, setOnly] = useState<number | null>(null);
+  // A new push's read can have fewer chapters: the open one stays in range, and a narrowing past the end lapses.
+  const at = Math.min(picked, Math.max(0, (chapters?.length ?? 1) - 1));
   const reading = only === null ? undefined : chapters?.[only];
   const listed = reading ? files.filter((f) => reading.paths.includes(f.path)) : files;
   const read = (i: number) => {

@@ -520,6 +520,41 @@ describe("the pull request inbox", () => {
     expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 
+  it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
+    const readWith = (chapters: ReturnType<typeof chapter>[]): InboxPull["firstRead"] => ({
+      state: "read",
+      read: { summary: "", order: [], comments: [], signals: null, chapters },
+    });
+    const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
+    const view = (firstRead: InboxPull["firstRead"]) => (
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const { rerender } = render(view(two));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1" });
+    await screen.findByRole("article", { name: "a.ts" });
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "Enter" });
+    // Narrowed to Second: V marks its file, not the first one not viewed in the whole pull request.
+    fireEvent.keyDown(review, { key: "v" });
+    const box = (path: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `Viewed ${path}` });
+    expect(box("b.ts").checked).toBe(true);
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    rerender(view(readWith([chapter("Only", ["a.ts", "b.ts"])])));
+    expect(screen.getByRole("region", { name: "Only" }).textContent).toContain("Chapter 1 of 1");
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",

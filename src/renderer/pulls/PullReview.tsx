@@ -276,7 +276,8 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
-  const shown = shownSpots(files, (f) => isViewed(viewed, f));
+  // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
+  const shown = shownSpots(listed, (f) => isViewed(viewed, f));
   const underOf = (t: PullThread) => {
     const at = threadSpot(t);
     return at === null ? undefined : shown.get(at);
@@ -356,7 +357,7 @@ export function PullReview({
     if (e.key.toLowerCase() !== "v") return;
     e.preventDefault();
     const path = (e.target as Element).closest(".kd-review-file")?.getAttribute("aria-label");
-    const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
+    const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
 
