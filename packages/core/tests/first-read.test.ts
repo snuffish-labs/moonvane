@@ -64,7 +64,32 @@ describe("Claude's first read", () => {
       ],
       comments: [],
       signals: null,
+      chapters: null,
     });
+  });
+
+  it("puts each changed file in one chapter, drops paths that aren't changed, and gathers the rest last", async () => {
+    const chapters = [
+      {
+        title: "The retry loop",
+        story: "Adds it.",
+        note: "Check the backoff.",
+        paths: ["src/retry.ts", "x.ts"],
+        minutes: 10,
+      },
+      { title: "Callers", story: "Pay retries.", note: "", paths: ["src/pay.ts", "src/retry.ts"], minutes: -1 },
+      { title: "Empty", story: "", note: "", paths: ["src/retry.ts"], minutes: 1 },
+      { title: "", story: "No title", note: "", paths: ["README.md"], minutes: 1 },
+    ];
+    const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], chapters } })]);
+    expect((await firstRead(ask, cfg(query))).chapters).toEqual([
+      { title: "The retry loop", story: "Adds it.", note: "Check the backoff.", paths: ["src/retry.ts"], minutes: 10 },
+      { title: "Callers", story: "Pay retries.", note: "", paths: ["src/pay.ts"], minutes: 0 },
+      { title: "Other files", story: "The files no chapter took.", note: "", paths: ["README.md"], minutes: 0 },
+    ]);
+    const none = fake([init("none"), result({ structured_output: { summary: "s", order: [], chapters: [] } })]);
+    expect((await firstRead(ask, cfg(none.query))).chapters).toBeNull();
+    expect(none.asked[0]?.prompt).toContain("every changed");
   });
 
   it("hands back the preview's tags, and none when one is missing or not a count", async () => {

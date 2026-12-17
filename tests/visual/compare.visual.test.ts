@@ -337,6 +337,7 @@ const pulls: InboxPull[] = [
         order: [],
         comments: [],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+        chapters: null,
       },
     },
   }),

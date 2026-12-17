@@ -360,6 +360,7 @@ describe("the pull request inbox", () => {
       order: [{ path: "src/pay.ts", why: "The change itself." }],
       comments: [],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+      chapters: null,
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -414,6 +415,7 @@ describe("the pull request inbox", () => {
         ],
         comments: [],
         signals: null,
+        chapters: null,
       },
     };
     render(
@@ -647,6 +649,7 @@ describe("the pull request inbox", () => {
         { path: "src/pay.ts", line: 40, text: "Log the retry count." },
       ],
       signals: null,
+      chapters: null,
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -702,6 +705,7 @@ describe("the pull request inbox", () => {
       order: [],
       comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }],
       signals: null,
+      chapters: null,
     };
     render(
       <PullsView
