@@ -506,6 +506,17 @@ export class AzureDevOps {
     return this.readable([pull]).length > 0;
   }
 
+  /**
+   * You opened the review of your own pull request (issue 584): Claude's first read of it, with its chapters, comes
+   * next. Nothing is read when Settings has Claude read no code there.
+   */
+  readYours(key: PullKey): void {
+    const pull = this.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: a teammate's pull request is read when it waits on you`);
+    if (this.mayRead(pull)) this.firstReads.ask(pull);
+  }
+
   /** Queues the first reads of what waits on you; reads of what Claude may no longer read are forgotten. */
   private wantReads(inbox: Extract<Held, { state: "synced" }>): void {
     this.firstReads.want(this.readable(inbox.pulls), unread(inbox.failures));

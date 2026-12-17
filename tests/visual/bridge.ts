@@ -240,6 +240,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       seen: async () => undefined,
+      read: async () => undefined,
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },
   };

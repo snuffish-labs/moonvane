@@ -82,6 +82,7 @@ sending to the page, which listens with `on`.
 | `pulls:comments` | ask | `pulls.onComments(fn, onError)` | The new reviewer comments on your own pull requests, as of the last sync. |
 | `pulls:comments-changed` | push | `pulls.onComments(fn, onError)` | The new comments again, after a sync or after you open one of your pull requests. |
 | `pulls:seen` | ask | `pulls.seen(pull)` | You opened your own pull request: its comments so far are seen, and Needs you stops listing them. |
+| `pulls:read` | ask | `pulls.read(pull)` | You opened the review of your own pull request: Claude's first read of it, with its chapters, comes next and again at each push; nothing is read when Settings has Claude read no code there. Refused for a pull request that isn't yours. |
 | `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |

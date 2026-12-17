@@ -138,6 +138,37 @@ describe("Claude's first reads", () => {
     expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
   });
 
+  it("reads your own pull request once you open its review, next, and again at each push until sign-out (issue 584)", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, () => undefined);
+    const yours = pull(4, { group: "yours" });
+    reads.want([pull(1), pull(2), yours], []);
+    expect(reads.stateOf(yours)).toBeNull();
+    reads.ask(yours);
+    expect(reads.stateOf(yours)).toEqual({ state: "queued" });
+    r.end();
+    await settle();
+    // Ahead of pull request 2, which waited before you asked.
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4]);
+    r.end();
+    await settle();
+    expect(reads.stateOf(yours)).toEqual({ state: "read", read: readOf(yours) });
+    // Asking again for a head already read reads nothing more.
+    reads.ask(yours);
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2]);
+    r.end();
+    await settle();
+
+    const pushed = pull(4, { group: "yours", head: "c2" });
+    reads.want([pushed], []);
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
+    r.end();
+    await settle();
+    reads.stop();
+    reads.want([pull(4, { group: "yours", head: "c3" })], []);
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
+  });
+
   it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
     const at = file();
     const r = reader();
