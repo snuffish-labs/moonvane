@@ -57,7 +57,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
-| Window | `src/main.ts` (`createWindow`), `src/shell.ts` | Isolation, navigation and permission rules for every window. [The window](#the-window) |
+| Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
 | Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
@@ -156,7 +156,11 @@ page in. The proxy makes the app's cookies `SameSite=None; Secure` so a login st
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
 the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and the Claude app's `claude:`
 links to that app, only within 5 s of a click, Enter or Space, one link per press, so a screen can't open tabs by
-itself. A link of any other scheme isn't opened, and main logs it. Every web permission is denied
+itself. A link of any other scheme isn't opened, and main logs it. Every window shows the OS's own menu for text,
+links and images (`src/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
+suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
+click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
+doesn't interrupt marking. Every web permission is denied
 except copying text from Klådler's own pages: screens and Live get no camera, microphone, location, notifications or
 clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). `backgroundThrottling` is off, so the
 page's timers and ports keep full speed while hidden.

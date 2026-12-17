@@ -52,6 +52,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
+  type MenuItemConstructorOptions,
   MessageChannelMain,
   Notification,
   nativeImage,
@@ -74,6 +75,7 @@ import {
   readProjectOverrides,
   writeClaudeDefault,
 } from "./claude-settings.js";
+import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
@@ -676,6 +678,61 @@ function servePage(webDist: string): void {
   });
 }
 
+/** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
+function openInBrowser(target: string, asked: () => boolean): void {
+  if (!opensExternally(target))
+    return void log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
+  if (!asked()) return void log.warn(`didn't open ${target}: no click or key press asked for it`);
+  shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
+}
+
+/** The OS's menu for text, links and images, which Electron shows only when a window asks for it. */
+function attachContextMenu(w: BrowserWindow): void {
+  w.webContents.on("context-menu", (_e, params) => {
+    const entries = contextMenuFor(params);
+    if (entries.length === 0) return;
+    const wc = w.webContents;
+    const items = entries.map((entry): MenuItemConstructorOptions => {
+      if ("separator" in entry) return { type: "separator" };
+      const { label, enabled } = entry;
+      const click = (): void => {
+        switch (entry.action) {
+          case "replace-word":
+            wc.replaceMisspelling(entry.word);
+            break;
+          case "add-to-dictionary":
+            wc.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+            break;
+          case "cut":
+            wc.cut();
+            break;
+          case "copy":
+            wc.copy();
+            break;
+          case "paste":
+            wc.paste();
+            break;
+          case "select-all":
+            wc.selectAll();
+            break;
+          case "open-link":
+            // The menu click is the user's ask, so no press is needed as for a link the page opens.
+            openInBrowser(params.linkURL, () => true);
+            break;
+          case "copy-link":
+            clipboard.writeText(params.linkURL);
+            break;
+          case "copy-image":
+            wc.copyImageAt(params.x, params.y);
+            break;
+        }
+      };
+      return { label, enabled, click };
+    });
+    Menu.buildFromTemplate(items).popup({ window: w });
+  });
+}
+
 /**
  * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key press
  * in it: a screen can't open tabs by itself.
@@ -685,13 +742,7 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
   // Not `input-event`: that misses presses inside screens, which are frames of their own process.
   w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
   w.webContents.on("before-input-event", (_e, key) => presses.input(key));
-  const open = (target: string) => {
-    if (!opensExternally(target))
-      return void log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
-    if (presses.take())
-      shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
-    else log.warn(`didn't open ${target}: no click or key press asked for it`);
-  };
+  const open = (target: string) => openInBrowser(target, presses.take);
   w.webContents.setWindowOpenHandler(({ url: target }) => {
     open(target);
     return { action: "deny" };
@@ -725,6 +776,7 @@ function createWindow(url: string): BrowserWindow {
   });
   w.once("ready-to-show", () => w.show());
   openLinksOnPress(w, (target) => staysInWindow(target, url));
+  attachContextMenu(w);
   w.on("close", (e) => {
     if (onWindowClose(process.platform, quitting) === "hide") {
       e.preventDefault();
@@ -886,6 +938,7 @@ function createPanel(): BrowserWindow {
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   w.webContents.on("will-navigate", (e) => e.preventDefault());
+  attachContextMenu(w);
   // A panel, not a window: it goes when the user looks elsewhere.
   w.on("blur", () => w.hide());
   w.on("closed", () => (panel = null));
@@ -1683,6 +1736,7 @@ function openSettings(find?: string): void {
   });
   w.once("ready-to-show", () => w.show());
   openLinksOnPress(w, () => false);
+  attachContextMenu(w);
   // Claude Code's file may have changed in the CLI meanwhile.
   // Only logged: the window keeps what it shows, and a dialog would take the focus and come back on every return.
   w.on("focus", () => pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)));

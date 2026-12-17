@@ -97,6 +97,12 @@ describe("the feedback view", () => {
     expect(list.textContent).toContain("PinShould say the title");
   });
 
+  it("cancels a right-click on the screenshot, so the OS's menu doesn't interrupt marking", () => {
+    const { shot } = open();
+    // fireEvent returns false when the page called preventDefault.
+    expect(fireEvent.contextMenu(shot)).toBe(false);
+  });
+
   it("drops a mark whose note is left empty, and Remove takes one out", () => {
     const { shot } = open();
     fireEvent.pointerDown(shot, { button: 0, clientX: 100, clientY: 50 });

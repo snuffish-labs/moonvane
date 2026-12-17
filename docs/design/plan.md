@@ -615,7 +615,7 @@ menu for app things. Each step is one PR.
 
 - ✓ **CM0.** Decide and design: the decision, DESIGN.md's *Menu*, the README row and the glossary
   ([#601](https://github.com/snuffish/kladler/issues/601)).
-- **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
+- ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
 - **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish/kladler/issues/603)).
 - **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
 - **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)).
