@@ -1,4 +1,4 @@
-# ![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars, above the Working, Needs you and Done marks](assets/readme/banner.png#gh-dark-mode-only)![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars, above the Working, Needs you and Done marks](assets/readme/banner-latte.png#gh-light-mode-only)
+# ![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner.png#gh-dark-mode-only)![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner-latte.png#gh-light-mode-only)
 
 A desktop app for working with Claude Code. Klådler runs each session in a process of its own and owns the chat,
 the Needs you queue and the window around them ([decision 0002](docs/decisions/0002-kladler-orchestrates.md)).
