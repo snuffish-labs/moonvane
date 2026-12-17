@@ -20,7 +20,7 @@ describe("bundleCheck", () => {
     const root = build(budgets, { "index-a.js": 500, "View-b.js": 300, "index-c.css": 5000, "font.woff2": 5000 });
     expect(bundleCheck(root)).toEqual({
       report: [
-        "| Renderer bundle | Size | Budget |",
+        "| Renderer bundle | Measured | Budget |",
         "| --- | --- | --- |",
         "| Total JS (2 files) | 0.8 kB | 1.0 kB |",
         "| Largest chunk (index-a.js) | 0.5 kB | 0.6 kB |",
@@ -44,6 +44,6 @@ describe("bundleCheck", () => {
 
   it("fails loudly when perf-budgets.json has no bundle budget", () => {
     const root = build({ startup: {} }, { "index-a.js": 1 });
-    expect(() => bundleCheck(root)).toThrow("perf-budgets.json needs bundle.totalJsBytes and bundle.largestChunkBytes");
+    expect(() => bundleCheck(root)).toThrow("perf-budgets.json's bundle needs totalJsBytes and largestChunkBytes");
   });
 });
