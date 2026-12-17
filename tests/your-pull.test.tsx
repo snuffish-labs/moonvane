@@ -11,6 +11,7 @@ import { fixMessage } from "../src/renderer/pulls/fix-message.js";
 import { PullsView } from "../src/renderer/pulls/PullsView.js";
 import { reReviewDraft } from "../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../src/renderer/pulls/YourPull.js";
+import type { RingState } from "../src/ui/components/StatusRing.js";
 
 afterEach(() => {
   cleanup();
@@ -96,6 +97,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
         bringIn: nope,
         askReReview: nope,
         suggest: () => Promise.resolve([]),
+        ringOf: () => null,
         onOpenSession: vi.fn(),
         ...actions,
       }}
@@ -161,7 +163,7 @@ describe("Your PR (plan M6, YP1)", () => {
 
   it("fixes the picked thread in a session with ↵, then offers to open that session (YP3)", async () => {
     let started: (id: string) => void = () => undefined;
-    const fix = vi.fn((_p: InboxPull, _t: PullThread) => new Promise<string>((done) => (started = done)));
+    const fix = vi.fn((_p: InboxPull, _t: PullThread, _o: boolean) => new Promise<string>((done) => (started = done)));
     const onOpenSession = vi.fn();
     open(synced([pull()]), undefined, { fix, onOpenSession });
     const view = await screen.findByRole("region", { name: "Your PR !1507" });
@@ -169,7 +171,7 @@ describe("Your PR (plan M6, YP1)", () => {
     fireEvent.keyDown(view, { key: "n" });
     fireEvent.keyDown(view, { key: "Enter" });
     expect(fix).toHaveBeenCalledTimes(1);
-    expect(fix.mock.calls[0]).toEqual([expect.objectContaining({ id: 1507 }), THREADS[1]]);
+    expect(fix.mock.calls[0]).toEqual([expect.objectContaining({ id: 1507 }), THREADS[1], false]);
     const card = within(view).getByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
     expect(
       within(card)
@@ -420,6 +422,40 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
       "has Claude read no code",
     );
     expect(within(view).queryByText(/^suggest:/)).toBeNull();
+  });
+});
+
+describe("Fix it for a one-line change (plan M6, YP6)", () => {
+  const oneLine: ThreadSuggestion[] = [
+    { thread: 5, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
+  ];
+
+  it("starts the fix session with the short ask, and the card follows it to done in session", async () => {
+    const fix = vi.fn((_p: unknown, _t: PullThread, _o: boolean) => Promise.resolve("s-7"));
+    let ring: RingState | null = "working";
+    open(synced([pull({ id: 2001 })]), undefined, {
+      suggest: () => Promise.resolve(oneLine),
+      fix,
+      ringOf: (id) => (id === "s-7" ? ring : null),
+    });
+    const view = await screen.findByRole("region", { name: "Your PR !2001" });
+    const card = await within(view).findByRole("listitem", { name: "Anna L on README.md" });
+    await within(card).findByText("suggest: one-line");
+    // Fix it is Fix in a session with a shorter ask, so the card doesn't offer both.
+    expect(within(card).queryByRole("button", { name: /Fix in a session/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: /^Fix it/ }));
+    expect(fix).toHaveBeenCalledWith(expect.objectContaining({ id: 2001 }), THREADS[4], true);
+    expect(await within(card).findByText("working in a session")).toBeTruthy();
+    ring = "idle";
+    // The window re-renders when a session's ring changes; moving to the next card does the same here.
+    fireEvent.keyDown(view, { key: "n" });
+    expect(await within(card).findByText("done in session")).toBeTruthy();
+  });
+
+  it("asks a one-line fix session for just that change", () => {
+    const message = fixMessage(pull(), THREADS[4] as PullThread, true);
+    expect(message).toContain("It is a one-line change: make just that change, nothing around it");
+    expect(message).toContain("Don't push and don't reply in Azure DevOps.");
   });
 });
 

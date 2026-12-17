@@ -864,11 +864,12 @@ function App({ views }: { views: SessionViews }) {
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
             yours={{
-              fix: async (pull, thread) => {
+              fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));
-                started(id, fixMessage(pull, thread));
+                started(id, fixMessage(pull, thread, oneLine));
                 return id;
               },
+              ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
               reply: bridge().pulls.reply,
               fixState: bridge().pulls.fixState,
               push: bridge().pulls.push,

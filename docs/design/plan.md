@@ -558,7 +558,7 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   ([#470](https://github.com/snuffish/kladler/issues/470)).
 - ✓ **YP5.** Claude's next step for each thread (fix, one-line fix, answer, push back) and a draft reply, read-only
   ([#471](https://github.com/snuffish/kladler/issues/471)).
-- **YP6.** Fix it: a one-line fix in a session, and "done in session" on its card
+- ✓ **YP6.** Fix it: a one-line fix in a session, and "done in session" on its card
   ([#472](https://github.com/snuffish/kladler/issues/472)).
 - ✓ **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
   Post ([#473](https://github.com/snuffish/kladler/issues/473)).
