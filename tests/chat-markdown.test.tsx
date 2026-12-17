@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { ReplyMarkdown } from "../src/renderer/chat/Markdown.js";
+import { CommentMarkdown, ReplyMarkdown } from "../src/renderer/chat/Markdown.js";
+import { commentPreview } from "../src/renderer/chat/markdown-profiles.js";
 
 afterEach(() => {
   cleanup();
@@ -64,5 +65,73 @@ describe("ReplyMarkdown", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+// As Azure Pipelines writes its coverage comment on a pull request.
+const COVERAGE = [
+  "> :heavy_check_mark: Diff coverage check succeeded.",
+  ">&nbsp;&nbsp;63/64 (98.44 %) changed lines are covered up to [Update 1](https://dev.azure.com/c/p/_git/r/pullrequest/1).",
+  "",
+  "<details>",
+  "<summary> Details </summary>",
+  "",
+  "|Changed&nbsp;files|Lines&nbsp;covered|",
+  "|---|---|",
+  "|[src/pay.ts](https://dev.azure.com/c/p/_git/r/pullrequest/1?path=%2Fsrc%2Fpay.ts)|30/36&nbsp;(83.33&nbsp;%)|",
+  "",
+  "</details>",
+].join("\n");
+
+describe("CommentMarkdown", () => {
+  it("renders a pipeline's comment: quote, emoji, entities, link, and the table folded under its summary", () => {
+    const { container } = render(<CommentMarkdown source={COVERAGE} />);
+    const quote = container.querySelector("blockquote");
+    expect(quote?.textContent).toContain("✔️ Diff coverage check succeeded.");
+    expect(quote?.textContent).toContain("\u00a0\u00a063/64");
+    expect(screen.getByRole("link", { name: "Update 1" }).getAttribute("target")).toBe("_blank");
+    const details = container.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect([...(details?.querySelectorAll("th") ?? [])].map((th) => th.textContent)).toEqual([
+      "Changed\u00a0files",
+      "Lines\u00a0covered",
+    ]);
+    expect(details?.querySelector("td a")?.textContent).toBe("src/pay.ts");
+    expect(container.textContent).not.toMatch(/&nbsp;|<details>|<\/?summary>|:heavy_check_mark:/);
+  });
+
+  it("loads nothing from the network and runs nothing: images, other HTML and script links stay out", () => {
+    const { container } = render(
+      <CommentMarkdown
+        source={'![chart](https://example.com/c.png) <img src="x" onerror="alert(1)"> [run](javascript:alert(1))'}
+      />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("chart");
+    expect(container.textContent).toContain('<img src="x"');
+    expect(container.querySelector("a")?.getAttribute("href") ?? "").not.toMatch(/javascript:/i);
+  });
+
+  it("keeps entities and shortcodes inside code as written", () => {
+    const { container } = render(<CommentMarkdown source={"`a&nbsp;b :x:` and :x:"} />);
+    expect(container.querySelector("code")?.textContent).toBe("a&nbsp;b :x:");
+    expect(container.textContent).toContain("and ❌");
+  });
+
+  it("breaks the line at <br> and leaves unknown shortcodes and an unclosed fold readable", () => {
+    const { container } = render(<CommentMarkdown source={"one<br>two :not_an_emoji:\n\n<details>\nmore"} />);
+    expect(container.querySelector("br")).not.toBeNull();
+    expect(container.textContent).toContain(":not_an_emoji:");
+    expect(container.querySelector("details summary")?.textContent).toBe("Details");
+    expect(container.querySelector("details")?.textContent).toContain("more");
+  });
+});
+
+describe("commentPreview", () => {
+  it("reads a comment as one line of its words, without Markdown or folds", () => {
+    expect(commentPreview(COVERAGE)).toBe(
+      "✔️ Diff coverage check succeeded. 63/64 (98.44 %) changed lines are covered up to Update 1. Details Changed files Lines covered src/pay.ts 30/36 (83.33 %)",
+    );
   });
 });

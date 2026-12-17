@@ -10,6 +10,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
@@ -140,7 +141,7 @@ function ThreadSheet(props: {
           </span>
         </>
       ) : (
-        first && <p className="kd-review-comment">{first.text}</p>
+        first && <CommentMarkdown source={first.text} />
       )}
     </section>
   );
@@ -176,7 +177,7 @@ function Thread({
               </span>
             )}
           </header>
-          <p className="kd-review-comment">{c.text}</p>
+          <CommentMarkdown source={c.text} />
         </article>
       ))}
       {replies.drafts.map((d) => (
@@ -581,6 +582,7 @@ export function PullReview({
         draftError={draftError}
         loaded={loaded}
         empty={files.length === 0}
+        onFiles={tab === "files"}
         above={aboveFiles}
       />
       {tab === "files" && lens === "chapters" && files.length > 0 && (
@@ -686,15 +688,20 @@ export function PullReview({
   );
 }
 
-/** What the review says above its tab: what couldn't be read, and the notes with no file while there are no files. */
+/**
+ * What the review says above its tab: what couldn't be read, and on Files the notes with no file while there are no
+ * files. The Threads tab lists those itself.
+ */
 function Notices(props: {
   talk: string | null;
   draftError: string | null;
   loaded: Loading<FileDiff[]>;
   empty: boolean;
+  /** Whether the Files tab is shown. */
+  onFiles: boolean;
   above: ReactNode;
 }) {
-  const { talk, draftError, loaded, empty, above } = props;
+  const { talk, draftError, loaded, empty, onFiles, above } = props;
   return (
     <>
       {talk !== null && (
@@ -707,7 +714,8 @@ function Notices(props: {
           {draftError}
         </p>
       )}
-      {empty && above}
+      {/* The diffs' scroll, so a long conversation scrolls under the tabs instead of squeezing them. */}
+      {empty && onFiles && <div className="kd-review-diffs">{above}</div>}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">

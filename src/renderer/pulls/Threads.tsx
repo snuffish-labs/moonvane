@@ -8,6 +8,7 @@ import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { commentPreview } from "../chat/markdown-profiles.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
@@ -207,7 +208,7 @@ export function ThreadsTab(props: {
           </span>
           {first && (
             <span className="kd-threads-said">
-              <b>{first.author}</b> {first.text}
+              <b>{first.author}</b> {commentPreview(first.text)}
             </span>
           )}
           <span className="kd-threads-meta">
