@@ -15,3 +15,16 @@ export function pullsStatus(inbox: Inbox): string | null {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** The teammate's pull request open in the review, as the window's breadcrumb and status bar name it. */
+export type Reviewing = { id: number; title: string; drafts: number };
+
+/**
+ * The window's words on Pull requests: the status bar's and the breadcrumb's. With a review open (board V-PR),
+ * "Reviewing !1482 · 3 comments drafted" and "!1482 Title"; else the inbox's, and the view's own name.
+ */
+export function pullsWords(open: Reviewing | null, inbox: Inbox): { status: string | null; crumb: string | null } {
+  if (open === null) return { status: pullsStatus(inbox), crumb: null };
+  const drafted = open.drafts === 1 ? "1 comment drafted" : `${open.drafts} comments drafted`;
+  return { status: `Reviewing !${open.id} · ${drafted}`, crumb: `!${open.id} ${open.title}` };
+}

@@ -485,6 +485,7 @@ function WindowSample() {
   return (
     <div className="gallery-window">
       <Window
+        pullsCrumb={null}
         mac
         sessions={windowSessions}
         waiting={2}
@@ -528,6 +529,7 @@ function WindowSample() {
       >
         {selected === PULLS ? (
           <PullsView
+            onReviewing={() => undefined}
             inbox={inboxSample}
             now={HOME_NOW}
             onSignIn={() => undefined}
@@ -902,6 +904,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">A TEAMMATE'S PULL REQUEST</h2>
       <div className="gallery-review">
         <PullReview
+          onReviewing={() => undefined}
           pull={{
             ...pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
             firstRead: {

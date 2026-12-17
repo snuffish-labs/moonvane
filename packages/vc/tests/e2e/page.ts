@@ -92,7 +92,7 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     onWorkingSpinner(fn) { fn("twinkle"); return () => {}; },
     // Settings › Vim, at its defaults.
     onVimKeys(fn) { fn({ vimKeys: true, modeChip: true, leaveField: "esc", leaderPause: 400, hintLetters: "home-row", listWrap: false, hlPanes: "after-space", keys: { leader: "Space", hints: "f", command: ":" } }); return () => {}; },
-    pulls: { onChange(fn) { fn({ state: "signed-out" }); return () => {}; }, diff: async () => [], lines: async () => [], threads: async () => [] },
+    pulls: { onChange(fn) { fn({ state: "signed-out" }); return () => {}; }, onComments(fn) { fn([]); return () => {}; }, diff: async () => [], lines: async () => [], threads: async () => [] },
     spendByDay: async () => [],
     // Help › Send feedback is main's menu; vc's tests never open it.
     feedback: { onOpen() { return () => {}; }, send: async () => { throw new Error("vc's tests send no feedback"); }, ask() {} },

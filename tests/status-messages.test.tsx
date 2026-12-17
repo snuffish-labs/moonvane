@@ -26,6 +26,7 @@ const said: StatusMessage[] = [
 function win(messages: readonly StatusMessage[] = said) {
   render(
     <Window
+      pullsCrumb={null}
       mac
       sessions={[]}
       waiting={0}
