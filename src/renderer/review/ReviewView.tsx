@@ -7,6 +7,7 @@ import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
@@ -227,7 +228,16 @@ export function ReviewView(props: ReviewProps) {
           {loaded.message}
         </p>
       )}
-      {loaded.state === "ready" && files.length === 0 && <p className="kd-review-note">No changes in this scope.</p>}
+      {loaded.state === "ready" && files.length === 0 && (
+        <EmptyState scene="same" line="No changes in this scope. Claude's edits show here as it makes them.">
+          {/* The narrower scopes can be empty while the session changed files; Whole session shows them. */}
+          {(scope === "turn" || scope === "review") && (
+            <Button variant="secondary" onClick={() => setScope("session")}>
+              Whole session
+            </Button>
+          )}
+        </EmptyState>
+      )}
       {files.length > 0 && (
         <div className="kd-review-body">
           <FileList
