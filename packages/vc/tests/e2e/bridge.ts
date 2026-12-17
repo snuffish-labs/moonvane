@@ -180,6 +180,7 @@ export function installKladler(cwd: string): void {
         return () => {};
       },
       seen: async () => undefined,
+      read: async () => undefined,
     },
     // Help › Send feedback is main's menu; vc's tests never open it.
     feedback: { onOpen: off, send: refused, ask: () => undefined },

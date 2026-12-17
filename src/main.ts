@@ -265,6 +265,7 @@ const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
 const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
 const PULLS_SEEN = "pulls:seen";
+const PULLS_READ = "pulls:read";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_ASK = "pulls:ask";
@@ -1023,6 +1024,7 @@ function servePulls(): void {
   });
   handle(PULLS_COMMENTS, () => devOps.comments());
   handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
+  handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));

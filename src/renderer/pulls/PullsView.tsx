@@ -310,6 +310,11 @@ function opensAuthorView(pull: InboxPull): boolean {
   return pull.group === "yours" && pull.toWorkThrough !== 0;
 }
 
+/** What asks for Claude's first read of the review's pull request: a sync reads a teammate's, the review your own. */
+function readerOf(pull: InboxPull, yours: YoursActions): YoursActions["read"] | undefined {
+  return pull.group === "yours" ? yours.read : undefined;
+}
+
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
 export function sourceOf(pulls: InboxPull[]): string | null {
   const projects = [...new Set(pulls.map((p) => `${p.organization}/${p.project}`))];
@@ -551,6 +556,7 @@ export function PullsView({
         threads={threads}
         post={post}
         onReviewing={onReviewing}
+        readYours={readerOf(reviewed, yours)}
         onBack={() => setReviewing(null)}
       />
     );
