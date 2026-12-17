@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { groupPulls, readSeen, writeSeen } from "../src/inbox.js";
+import { groupPulls, pullKeyOf, readSeen, writeSeen } from "../src/inbox.js";
 import type { Pull, Vote } from "../src/protocol.js";
 
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
@@ -106,5 +106,20 @@ describe("pull-reviews.json", () => {
     const f = file();
     writeFileSync(f, '{"a":"c1"}');
     await expect(readSeen(f)).rejects.toThrow("a is not a vote and a commit");
+  });
+});
+
+describe("a pull request's key from the window", () => {
+  it("keeps only the organization, repository and id", () => {
+    expect(pullKeyOf({ organization: "shop", repositoryId: "r1", id: 3, range: null })).toEqual({
+      organization: "shop",
+      repositoryId: "r1",
+      id: 3,
+    });
+  });
+
+  it("refuses one that doesn't name a pull request", () => {
+    for (const value of [null, "shop/r1/3", { organization: "shop", repositoryId: "r1", id: "3" }])
+      expect(() => pullKeyOf(value)).toThrow("A pull request is named by its organization, repository and id");
   });
 });

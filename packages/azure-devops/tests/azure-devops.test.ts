@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
+import type { PullKey } from "../src/inbox.js";
 import type { Inbox, Pull, SyncRequest } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
@@ -67,7 +69,7 @@ afterEach(() => {
   for (const d of running.splice(0)) d.stop();
 });
 
-function devOps() {
+function devOps(fetcher: typeof fetch = devOpsFetch) {
   const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
@@ -81,7 +83,7 @@ function devOps() {
       children.push(c);
       return c as unknown as SyncChild;
     },
-    fetch: devOpsFetch,
+    fetch: fetcher,
     log: { info: () => undefined, warn: () => undefined, error: (_context, err) => `${String(err)} (error id 1)` },
     firstRead: () => null,
   });
@@ -98,6 +100,48 @@ function devOps() {
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
+
+/** Your own pull request: you are its author, and Ana reviews it. */
+const yourPull = (id: number): Pull => ({
+  ...pull(id),
+  author: { id: "me", name: "Sam" },
+  askedAs: null,
+  reviewers: [{ id: "ana", name: "Ana", vote: 0, required: true }],
+});
+
+const keyOf = (id: number): PullKey => ({ organization: "shop", repositoryId: "r1", id });
+
+/** Signed in, with a sync's answer of `pulls` in the inbox. */
+async function syncedWith(pulls: Pull[], fetcher?: typeof fetch) {
+  const t = devOps(fetcher);
+  await t.d.signIn({ kind: "token", token: "good" });
+  const child = await t.asked();
+  child.reply(synced(pulls));
+  await vi.waitFor(() => expect(t.d.state().state).toBe("synced"));
+  return { ...t, child };
+}
+
+/** The operations only your own pull request takes. */
+const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
+  reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
+  reReview: () => d.reReview(key, "Another look?"),
+  fix: () => d.fix(key),
+  fixState: () => d.fixState(key),
+  push: () => d.push(key),
+  bringIn: () => d.bringIn(key),
+});
+
+/** Every operation on one pull request, by its key. */
+const operations = (d: AzureDevOps, key: PullKey) => ({
+  diff: () => d.diff(key, null),
+  threads: () => d.threads(key),
+  iterations: () => d.iterations(key),
+  post: () => d.post(key, { comments: [], settles: [], vote: "approve" }),
+  ...yoursOnly(d, key),
+});
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
 
 describe("the Azure DevOps feature", () => {
   it("goes from signed out to syncing to synced", async () => {
@@ -178,5 +222,69 @@ describe("the Azure DevOps feature", () => {
     await expect(d.signIn({ kind: "token", token: "revoked" })).rejects.toThrow(/refused the sign-in/);
     expect(await signIns.read()).toEqual({ kind: "token", token: "good" });
     expect(states).toEqual([]);
+  });
+});
+
+describe("operations on one pull request", () => {
+  it("refuses a pull request that isn't in the inbox", async () => {
+    const { d } = await syncedWith([yourPull(1)]);
+    for (const [name, op] of Object.entries(operations(d, keyOf(2))))
+      await expect(op(), name).rejects.toThrow("That pull request isn't in the inbox any more");
+  });
+
+  it("works only on your own pull request where only yours may be", async () => {
+    const { d } = await syncedWith([pull(1)]);
+    for (const [name, op] of Object.entries(yoursOnly(d, keyOf(1))))
+      await expect(op(), name).rejects.toThrow("!1 isn't yours: only your own pull requests are worked on here");
+  });
+
+  it("refuses each one without a sign-in", async () => {
+    const { d, signIns } = await syncedWith([yourPull(1)]);
+    await signIns.clear();
+    for (const [name, op] of Object.entries(operations(d, keyOf(1))))
+      await expect(op(), name).rejects.toThrow("Klådler is not signed in to Azure DevOps");
+  });
+
+  it("says how much of a post went out when a later write fails, and syncs after it", async () => {
+    let threads = 0;
+    const failsSecond = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      threads++;
+      return threads === 1 ? Response.json({}) : new Response("", { status: 500, statusText: "Server Error" });
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([pull(1)], failsSecond);
+    const comment = { path: "a.ts", line: 1, removed: false, text: "Why?" };
+    const outcome = await d.post(keyOf(1), { comments: [comment, comment], settles: [], vote: "approve" });
+    expect(outcome).toEqual({
+      posted: 1,
+      settled: 0,
+      error: expect.stringMatching(/1 of 2 comments and the vote weren't posted\. \(error id 1\)$/),
+      unsure: false,
+    });
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+  });
+
+  it("pushes a fix and syncs after it", async () => {
+    const origin = mkdtempSync(join(tmpdir(), "kd-origin-"));
+    git(origin, "init", "--quiet", "-b", "main");
+    writeFileSync(join(origin, "a.txt"), "one\n");
+    git(origin, "add", ".");
+    git(origin, "commit", "--quiet", "-m", "first");
+    git(origin, "branch", "feature");
+    // The pull request's repository in Azure DevOps is the folder above.
+    const config = join(mkdtempSync(join(tmpdir(), "kd-gitconfig-")), "config");
+    writeFileSync(config, `[url "${origin}"]\n\tinsteadOf = https://dev.azure.com/shop/Payments/_git/web\n`);
+    vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+    try {
+      const { d, child } = await syncedWith([yourPull(1)]);
+      const tree = await d.fix(keyOf(1));
+      writeFileSync(join(tree, "a.txt"), "two\n");
+      git(tree, "commit", "--quiet", "-am", "fix");
+      await d.push(keyOf(1));
+      expect(git(origin, "log", "-1", "--format=%s", "feature")).toBe("fix");
+      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -1,11 +1,26 @@
-// The Azure DevOps feature as main runs it (decision 0027): the sign-in, the sync process's lifetime and the PR inbox.
-// Main holds one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
+// The Azure DevOps feature as main runs it (decision 0027): the sign-in, the sync process's lifetime, the PR inbox and
+// the operations on one pull request in it. Main holds one and passes in everything that needs Electron, so nothing
+// here imports it and tests pass fakes.
 
 import { join } from "node:path";
+import { blobLines, cacheRepo } from "@kladler/core";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
-import { type GroupedPull, groupPulls, readSeen, writeSeen } from "./inbox.js";
-import type { DevOpsState, DevOpsSyncNote, FirstReadState, Inbox, SyncFailure } from "./protocol.js";
+import { type PushRange, pullDiff } from "./diff.js";
+import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
+import { pullIterations } from "./iterations.js";
+import {
+  PostError,
+  type PostOutcome,
+  type PostReply,
+  type postOf,
+  postReply,
+  postReReview,
+  postReview,
+} from "./post.js";
+import type { DevOpsState, DevOpsSyncNote, FirstReadState, Inbox, InboxPull, SyncFailure } from "./protocol.js";
+import { bringInFix, checkoutFix, fixState, pushFix } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
+import { pullThreads } from "./threads.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -30,10 +45,14 @@ export class AzureDevOps {
   private me: string | null = null;
   private inbox: Held = { state: "signed-out" };
   private readonly listeners: Change[] = [];
+  /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
+  private readonly seenFile: string;
+  /** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
+  private readonly clones: string;
 
   constructor(
     private readonly deps: {
-      /** The profile folder, where pull-reviews.json is kept. */
+      /** The profile folder, where pull-reviews.json, pull-blobs and pull-clones are kept. */
       profile: string;
       signIns: SignInStore;
       forkSync: () => SyncChild;
@@ -43,6 +62,8 @@ export class AzureDevOps {
       firstRead: (pull: GroupedPull) => FirstReadState | null;
     },
   ) {
+    this.seenFile = join(deps.profile, "pull-reviews.json");
+    this.clones = join(deps.profile, "pull-clones");
     this.sync = new DevOpsSync(deps.forkSync, () => this.request(), {
       synced: (result) => this.synced(result),
       failed: (error) => {
@@ -64,11 +85,6 @@ export class AzureDevOps {
   /** Stops the sync process for good, as at quit. */
   stop(): void {
     this.sync.stop();
-  }
-
-  /** Syncs now, unless one is on its way. */
-  syncNow(): void {
-    void this.sync.sync();
   }
 
   /** Who the kept sign-in is, asked of Azure DevOps each time, since a token can be revoked or run out meanwhile. */
@@ -117,6 +133,142 @@ export class AzureDevOps {
     this.listeners.push(fn);
   }
 
+  /**
+   * A pull request the window names, found in the inbox: the window can only ask for one Klådler synced. Public for
+   * main's Claude reads and for opening your own pull request until plan steps AD5 and AD6 move them in.
+   */
+  pull(key: PullKey): InboxPull {
+    const inbox = this.state();
+    const pull =
+      inbox.state === "synced"
+        ? inbox.pulls.find(
+            (p) => p.organization === key.organization && p.repositoryId === key.repositoryId && p.id === key.id,
+          )
+        : undefined;
+    if (!pull) throw new Error("That pull request isn't in the inbox any more");
+    return pull;
+  }
+
+  /** The pull request's changed files, or those of the pushes in `range`. */
+  async diff(key: PullKey, range: PushRange | null) {
+    const pull = this.pull(key);
+    return pullDiff(pull, range, await this.auth(), this.deps.fetch, await this.blobs());
+  }
+
+  /** A blob's lines, from those a diff kept. */
+  async lines(blob: string): Promise<string[]> {
+    return blobLines(await this.blobs(), blob);
+  }
+
+  async threads(key: PullKey) {
+    const pull = this.pull(key);
+    return pullThreads(pull, await this.auth(), this.deps.fetch);
+  }
+
+  async iterations(key: PullKey) {
+    const pull = this.pull(key);
+    const auth = await this.auth();
+    return pullIterations(pull, reviewedHead(await readSeen(this.seenFile), pull), auth, this.deps.fetch);
+  }
+
+  // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
+  async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
+    const pull = this.pull(key);
+    const { comments, settles, vote } = review;
+    const auth = await this.auth();
+    try {
+      // Your id in the pull request's organization, which a guest account's profile id isn't.
+      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
+      this.deps.log.info(
+        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
+      );
+      return { posted: comments.length, settled: settles.length, error: null, unsure: false };
+    } catch (err) {
+      if (!(err instanceof PostError)) throw err;
+      const error = this.deps.log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
+    } finally {
+      // The vote moves the pull request in the inbox; the next sync shows it.
+      void this.sync.sync();
+    }
+  }
+
+  // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
+  async reply(key: PullKey, reply: PostReply): Promise<void> {
+    const { pull, auth } = await this.yours(key);
+    try {
+      await postReply(pull, reply, auth, this.deps.fetch);
+    } catch (err) {
+      throw new Error(
+        this.deps.log.error(`replying in thread ${reply.thread} on ${pull.organization} !${pull.id}`, err),
+      );
+    }
+    this.deps.log.info(
+      `azure devops: replied in thread ${reply.thread}${reply.resolve ? " and resolved it" : ""} on ${pull.organization} !${pull.id}`,
+    );
+  }
+
+  // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
+  async reReview(key: PullKey, text: string): Promise<void> {
+    const { pull, auth } = await this.yours(key);
+    await postReReview(
+      pull,
+      pull.reviewers.map((r) => r.id),
+      text,
+      auth,
+      this.deps.fetch,
+    );
+    this.deps.log.info(
+      `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
+    );
+  }
+
+  // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
+  async fix(key: PullKey): Promise<string> {
+    const { pull, auth } = await this.yours(key);
+    const cwd = await checkoutFix(this.clones, pull, auth);
+    this.deps.log.info(`azure devops: fix worktree for ${pull.organization} !${pull.id} in ${cwd}`);
+    return cwd;
+  }
+
+  async fixState(key: PullKey) {
+    const { pull, auth } = await this.yours(key);
+    return fixState(this.clones, pull, auth);
+  }
+
+  // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
+  async push(key: PullKey): Promise<void> {
+    const { pull, auth } = await this.yours(key);
+    await pushFix(this.clones, pull, auth);
+    this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
+    void this.sync.sync();
+  }
+
+  async bringIn(key: PullKey): Promise<void> {
+    const { pull, auth } = await this.yours(key);
+    await bringInFix(this.clones, pull, auth);
+  }
+
+  /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
+  private async yours(key: PullKey) {
+    const pull = this.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
+    return { pull, auth: await this.auth() };
+  }
+
+  /** The kept sign-in's Authorization header, made afresh each time: a CLI token lasts about an hour. */
+  private async auth(): Promise<string> {
+    const signIn = await this.deps.signIns.read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    return authHeader(signIn);
+  }
+
+  /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
+  private blobs(): Promise<string> {
+    return cacheRepo(join(this.deps.profile, "pull-blobs"));
+  }
+
   private set(next: Held, synced: boolean): void {
     this.inbox = next;
     const inbox = this.state();
@@ -130,9 +282,7 @@ export class AzureDevOps {
 
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
   private async request() {
-    const signIn = await this.deps.signIns.read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const auth = await authHeader(signIn);
+    const auth = await this.auth();
     const { id, organizations } = await whoAmI(auth, this.deps.fetch);
     this.me = id;
     return { type: "sync" as const, auth, organizations };
@@ -153,9 +303,8 @@ export class AzureDevOps {
   }
 
   private async grouped(result: Synced): Promise<Held> {
-    const file = join(this.deps.profile, "pull-reviews.json");
-    const grouped = groupPulls(result.pulls, await readSeen(file), unread(result.failures));
-    await writeSeen(file, grouped.seen);
+    const grouped = groupPulls(result.pulls, await readSeen(this.seenFile), unread(result.failures));
+    await writeSeen(this.seenFile, grouped.seen);
     return {
       state: "synced",
       at: result.at.toISOString(),
