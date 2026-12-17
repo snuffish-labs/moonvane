@@ -5,8 +5,8 @@
 
 ## Context
 
-Right-click does little in Klådler, and Electron gives text fields no menu without help, so Cut, Copy and Paste are
-missing where people expect them. On 2026-12-17 Snuffish asked for a right-click menu
+Right-click does nothing in Klådler's windows: none of them handles Electron's `context-menu` event, and Electron
+shows no menu by itself, so even Cut, Copy and Paste are missing from text fields. On 2026-12-17 Snuffish asked for a right-click menu
 wherever one is needed, and the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra) drew four
 looks (pages *Four looks* and *B variants*, boards B1 to B5). Two things pulled apart: some menus need no more than
 the OS gives, and some need to say which session or file they act on, which no native menu can.
