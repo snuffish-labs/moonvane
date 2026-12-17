@@ -77,6 +77,8 @@ export class AzureDevOps {
   private lastSync: DevOpsSyncNote | null = null;
   /** Your Azure DevOps identity, as the sync now running asked with; null once signed out. */
   private me: string | null = null;
+  /** Counts sign-ins and sign-outs: a sync grouped across one belongs to the account before it (issue 570). */
+  private turn = 0;
   private inbox: Held = { state: "signed-out" };
   private readonly listeners: Change[] = [];
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
@@ -167,21 +169,27 @@ export class AzureDevOps {
   /** Signs in and syncs. Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in. */
   async signIn(signIn: DevOpsSignIn): Promise<DevOpsState> {
     const account = await whoAmI(await authHeader(signIn), this.deps.fetch);
+    // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
+    // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
+    this.forget({ state: "syncing" });
     await this.deps.signIns.write(signIn);
     this.sync.start();
-    this.lastSync = null;
-    this.set({ state: "syncing" }, false);
-    void this.sync.sync();
     return { state: "signed-in", via: signIn.kind, account, sync: null };
   }
 
   async signOut(): Promise<void> {
+    this.forget({ state: "signed-out" });
+    await this.deps.signIns.clear();
+  }
+
+  /** Drops the sync, inbox and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
+  private forget(next: Held): void {
+    this.turn += 1;
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
-    this.set({ state: "signed-out" }, false);
+    this.set(next, false);
     this.firstReads.stop();
-    await this.deps.signIns.clear();
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read as it stands now. */
@@ -223,8 +231,8 @@ export class AzureDevOps {
 
   /** The pull request's changed files, or those of the pushes in `range`. */
   async diff(key: PullKey, range: PushRange | null) {
-    const pull = this.pull(key);
-    return pullDiff(pull, range, await this.auth(), this.deps.fetch, await this.blobs());
+    const { pull, auth } = await this.signed(key);
+    return pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
   }
 
   /** A blob's lines, from those a diff kept. */
@@ -233,21 +241,19 @@ export class AzureDevOps {
   }
 
   async threads(key: PullKey) {
-    const pull = this.pull(key);
-    return pullThreads(pull, await this.auth(), this.deps.fetch);
+    const { pull, auth } = await this.signed(key);
+    return pullThreads(pull, auth, this.deps.fetch);
   }
 
   async iterations(key: PullKey) {
-    const pull = this.pull(key);
-    const auth = await this.auth();
+    const { pull, auth } = await this.signed(key);
     return pullIterations(pull, reviewedHead(await readSeen(this.seenFile), pull), auth, this.deps.fetch);
   }
 
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
-    const pull = this.pull(key);
+    const { pull, auth } = await this.signed(key);
     const { comments, settles, vote } = review;
-    const auth = await this.auth();
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
       await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
@@ -326,11 +332,10 @@ export class AzureDevOps {
    * worktree of the PR like the first read. Asked again when the branch moves or a thread gets a comment.
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
-    const pull = this.pull(key);
+    const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const auth = await this.auth();
     // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
       (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
@@ -386,9 +391,8 @@ export class AzureDevOps {
    * the first read, with the questions asked before it in this review.
    */
   async ask(key: PullKey, question: string, history: QuestionAsk["history"]): Promise<Answer> {
-    const pull = this.pull(key);
+    const { pull, auth } = await this.signed(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const auth = await this.auth();
     const { cwd, files } = await this.worktree(pull, null, auth);
     const ask = {
       title: pull.title,
@@ -404,8 +408,8 @@ export class AzureDevOps {
     return reply.answer;
   }
 
-  private async askPush(pull: InboxPull, range: PushRange): Promise<PushRead> {
-    const auth = await this.auth();
+  private async askPush(found: InboxPull, range: PushRange): Promise<PushRead> {
+    const { pull, auth } = await this.signed(found);
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
       throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
     const { cwd, files } = await this.worktree(pull, range, auth);
@@ -552,13 +556,22 @@ export class AzureDevOps {
 
   /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
   private async yours(key: PullKey) {
-    const pull = this.pull(key);
+    const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
-    return { pull, auth: await this.auth() };
+    return { pull, auth };
   }
 
   /** The kept sign-in's Authorization header, made afresh each time: a CLI token lasts about an hour. */
+  /**
+   * The sign-in's header, then the pull request `key` in the inbox, in that order: a sign-in drops the inbox before it
+   * keeps the new account, so a pull request found after the header was read belongs to that header's account.
+   */
+  private async signed(key: PullKey): Promise<{ pull: InboxPull; auth: string }> {
+    const auth = await this.auth();
+    return { pull: this.pull(key), auth };
+  }
+
   private async auth(): Promise<string> {
     const signIn = await this.deps.signIns.read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
@@ -602,9 +615,10 @@ export class AzureDevOps {
     log.info(`azure devops: ${result.pulls.length} open pull requests`);
     for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
     if (!this.me) return;
-    // Signed out while this was grouped: the inbox stays signed out.
+    // Signed out or in again while this was grouped: the answer was the account before's, and goes.
+    const turn = this.turn;
     const keep = (next: Held) => {
-      if (this.sync.running) this.set(next, true);
+      if (this.turn === turn) this.set(next, true);
     };
     this.grouped(result).then(keep, (err: unknown) => keep(this.failed(log.error("grouping the PR inbox", err))));
   }

@@ -292,6 +292,66 @@ describe("the Azure DevOps feature", () => {
   });
 });
 
+describe("a sign-in as another account (issue 570)", () => {
+  /** Who each token is: "good" is Sam (me), "other" is Kim (kim). */
+  const ACCOUNTS: Record<string, string> = { [basic("good")]: "me", [basic("other")]: "kim" };
+  /** Azure DevOps for those two accounts. Each URL asked is kept with its header. */
+  function twoAccounts() {
+    const asked: [string, string | null][] = [];
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("Authorization");
+      asked.push([String(url), auth]);
+      const who = ACCOUNTS[auth ?? ""];
+      if (!who) return new Response("", { status: 401 });
+      if (String(url).includes("/profiles/me")) {
+        return Response.json({ id: who, displayName: who, emailAddress: `${who}@shop.example`, publicAlias: who });
+      }
+      if (String(url).includes("/threads")) return Response.json({ value: [] });
+      return Response.json({ value: [{ accountName: "shop" }] });
+    }) as typeof fetch;
+    return { fetcher, asked };
+  }
+
+  it("drops the answer to a sync asked before it, and shows the new account's pull requests once they come", async () => {
+    const { fetcher } = twoAccounts();
+    const { d, asked } = devOps(fetcher);
+    await d.signIn({ kind: "token", token: "good" });
+    const before = await asked();
+    await d.signIn({ kind: "token", token: "other" });
+    before.reply(synced([pull(1)]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(d.state()).toEqual({ state: "syncing" });
+    const after = await asked();
+    expect(after).not.toBe(before);
+    expect(after.sent[0]).toEqual({ type: "sync", auth: basic("other"), organizations: ["shop"] });
+    after.reply(synced([{ ...pull(2), me: "kim", askedAs: "kim" }]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    const inbox = d.state();
+    expect(inbox.state === "synced" && inbox.pulls.map((p) => p.id)).toEqual([2]);
+  });
+
+  it("never sends one account's pull request with the other's sign-in, when the sign-in comes mid-operation", async () => {
+    const { fetcher, asked: urls } = twoAccounts();
+    const t = await syncedWith([pull(1)], fetcher);
+    // The kept sign-in is read only once the new one is written, as a slow disk could do.
+    const read = t.signIns.read;
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    t.signIns.read = async () => {
+      await held;
+      return read();
+    };
+    const threads = t.d.threads(keyOf(1));
+    t.signIns.read = read;
+    await t.d.signIn({ kind: "token", token: "other" });
+    release();
+    await expect(threads).rejects.toThrow(/isn't in the inbox any more/);
+    expect(urls.filter(([url, auth]) => url.includes("/threads") && auth === basic("other"))).toEqual([]);
+  });
+});
+
 describe("operations on one pull request", () => {
   it("refuses a pull request that isn't in the inbox", async () => {
     const { d } = await syncedWith([yourPull(1)]);
