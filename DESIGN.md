@@ -239,7 +239,8 @@ A card for an `AskUserQuestion` or an approval.
 - The meter is `--context-meter` wide, mono `--text-xs`: "Context" in `--fg-2`, the figure (`612k · 61%`, the percent
   rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
-  percent and where it compacts.
+  percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
+  is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
 - In a session that runs a plan's phase, the strip starts with the plan: a 14px link icon and "PLAN" (caps, mono
   `--text-xs` weight 600, `--fg-3`) and the file in mono `--text-sm` `--fg-2`, then a chip per phase: `--space-6`
   tall, `--radius-full`, inline padding `--space-2`, gap `--space-2` between chips, `--text-sm` weight 600 with the

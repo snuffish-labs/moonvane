@@ -195,7 +195,7 @@ export async function startFromHandoff(
 /** What `Handoffs` needs from the rest of main. */
 type HandoffDeps = {
   sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
-  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link">;
+  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link" | "openSteps">;
   /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
   ask<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T>;
   /** The user's own pull requests in Azure DevOps; null while signed out. */
@@ -230,7 +230,7 @@ export class Handoffs {
     if (!info) throw new Error(`No session ${id}`);
     const sessionId = sessions.claudeSession(id);
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-    const outline = await ask({ cwd: info.cwd, sessionId }, handoffReplyOf);
+    const outline = midPhase(await ask({ cwd: info.cwd, sessionId }, handoffReplyOf), await plans.openSteps(id));
     const transcript = await readFile(findTranscript(sessionId), "utf8");
     const checks = await handoffChecks(info.cwd, transcript, this.deps.yourPulls());
     const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
@@ -297,6 +297,16 @@ export class Handoffs {
       throw err;
     }
   }
+}
+
+/**
+ * A handoff written before its phase ended (HO4c): its next steps start with the phase's checkboxes still open, as the
+ * plan file has them, then Claude's own steps the plan doesn't list (a test it broke, an edit half done). `open` is
+ * null outside a plan or once the phase ended.
+ */
+export function midPhase(outline: HandoffOutline, open: readonly string[] | null): HandoffOutline {
+  if (!open || open.length === 0) return outline;
+  return { ...outline, next: [...open, ...outline.next.filter((step) => !open.includes(step))] };
 }
 
 /** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */

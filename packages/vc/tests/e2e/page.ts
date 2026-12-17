@@ -86,6 +86,8 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     plan: { watch(_id, fn) { fn(null); return () => {}; }, onPhaseDone(_id, fn) { fn(null); return () => {}; }, onPhaseNext() { return () => {}; } },
     // The usage meters' warning level from Settings, and the popover's spend by day.
     onUsageWarning(fn) { fn(80); return () => {}; },
+    // Settings › Sessions' Suggest a handoff at; the Hub's session runs no plan, so the meter never shows it.
+    onHandoffAt(fn) { fn(60); return () => {}; },
     // The working spinner from Settings.
     onWorkingSpinner(fn) { fn("twinkle"); return () => {}; },
     // Settings › Vim, at its defaults.

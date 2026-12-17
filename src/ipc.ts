@@ -328,6 +328,11 @@ export type KladlerBridge = {
   spendByDay(): Promise<DaySpend[]>;
   /** Calls `fn` with the usage warning (Settings, Needs you & alerts) now and after each change; returns an unsubscribe. */
   onUsageWarning(fn: (percent: number | null) => void, onError: (err: Error) => void): () => void;
+  /**
+   * Calls `fn` with Settings › Sessions' Suggest a handoff at (percent of the context), then after each change (HO4c);
+   * `onError` gets a first read that failed.
+   */
+  onHandoffAt(fn: (percent: number) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
