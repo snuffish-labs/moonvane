@@ -155,6 +155,21 @@ describe("snapshot", () => {
     writeFileSync(join(cwd, "a.txt"), "a\n");
     expect((await diffSince(cwd, empty)).map((f) => f.path)).toEqual(["a.txt"]);
   });
+
+  it("captures later edits and additions across repeated snapshots on the same repository", async () => {
+    const cwd = repo({ "a.txt": "one\n" });
+    const first = await snapshot(cwd);
+    writeFileSync(join(cwd, "a.txt"), "two\n");
+    writeFileSync(join(cwd, "b.txt"), "new\n");
+    const second = await snapshot(cwd);
+    expect(second).not.toBe(first);
+    expect((await diffSince(cwd, first)).map((f) => [f.path, f.status])).toEqual([
+      ["a.txt", "modified"],
+      ["b.txt", "added"],
+    ]);
+    writeFileSync(join(cwd, "b.txt"), "newer\n");
+    expect((await diffSince(cwd, second)).map((f) => [f.path, f.status])).toEqual([["b.txt", "modified"]]);
+  });
 });
 
 describe("branchBase", () => {
