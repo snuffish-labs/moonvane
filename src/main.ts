@@ -12,7 +12,15 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadRequest } from "@kladler/core";
+import type {
+  Answer,
+  FirstRead,
+  FirstReadRequest,
+  PullAskReply,
+  PullAskRequest,
+  PushRead,
+  QuestionAsk,
+} from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
@@ -60,9 +68,9 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import { pullDiff, rangeOf } from "./devops-diff.js";
+import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
-import { pullIterations } from "./devops-iterations.js";
+import { isLatestPush, pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReply, postReview, readReply } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
@@ -71,7 +79,7 @@ import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
-import { FirstReads, replyOf } from "./first-reads.js";
+import { askOf, FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
 import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
@@ -135,6 +143,7 @@ import {
   PANEL_URL,
   pageFile,
   projectFolder,
+  pullAskHost,
   SETTINGS_URL,
   sessionArgs,
   shouldNotify,
@@ -243,6 +252,8 @@ const PULLS_THREADS = "pulls:threads";
 const PULLS_FIX = "pulls:fix";
 const PULLS_REPLY = "pulls:reply";
 const PULLS_ITERATIONS = "pulls:iterations";
+const PULLS_PUSH_READ = "pulls:push-read";
+const PULLS_ASK = "pulls:ask";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
@@ -393,7 +404,7 @@ const LOG_FLUSH_MS = 1000;
 /** Session `id`'s own log file (plan 7b), written off the main thread: a session can print many lines a second. */
 function sessionLogOf(id: string): LineLog {
   const known = sessionLogs.get(id);
-  if (known) return known;
+  if (known !== undefined) return known;
   let failedOnce = false;
   const made = openLineLog(app.getPath("logs"), `session-${id}`, LOG_BYTES, (err) => {
     const errorId = log.error(`writing session ${id}'s log`, err);
@@ -961,6 +972,17 @@ function servePulls(): void {
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const head = reviewedHead(await readSeen(seenFile()), pull);
     return pullIterations(pull, head, await authHeader(signIn), fetch);
+  });
+  handle(PULLS_PUSH_READ, async (value) => {
+    const pull = inboxPull(value);
+    const range = rangeOf((value as Record<string, unknown>).range);
+    if (!range) throw new Error("Claude reads a push against another one");
+    return readPush(pull, range);
+  });
+  handle(PULLS_ASK, async (value) => {
+    const pull = inboxPull(value);
+    const { question, history } = askOf(value);
+    return askAboutPull(pull, question, history);
   });
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   handle(PULLS_POST, async (value): Promise<PostOutcome> => {
@@ -1948,6 +1970,95 @@ async function readPull(pull: GroupedPull): Promise<FirstRead> {
     files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
   };
   return askFirstRead({ cwd, ask });
+}
+
+/** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
+const pushReads = new Map<string, Promise<PushRead>>();
+
+/**
+ * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
+ * thread. Like the first read, it reads only in Klådler's worktree, and Settings › Accounts can turn it off.
+ */
+function readPush(pull: InboxPull, range: PushRange): Promise<PushRead> {
+  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
+    return Promise.reject(new Error("Settings › Accounts has Claude read no code in this repository"));
+  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
+  const known = pushReads.get(key);
+  if (known !== undefined) return known;
+  const read = askPushRead(pull, range);
+  pushReads.set(key, read);
+  // A failed read can be asked again.
+  read.catch(() => pushReads.delete(key));
+  return read;
+}
+
+async function askPushRead(pull: InboxPull, range: PushRange): Promise<PushRead> {
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+  const auth = await authHeader(signIn);
+  if (!(await isLatestPush(pull, range.to, auth, fetch)))
+    throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
+  const cwd = await checkoutPull(clonesRoot(), pull, auth);
+  const files = await pullDiff(pull, range, auth, fetch, await pullCache());
+  const threads = (await pullThreads(pull, auth, fetch)).filter((t) => t.status === "active" || t.status === "pending");
+  const ask = {
+    title: pull.title,
+    author: pull.author.name,
+    from: range.from,
+    to: range.to,
+    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
+    threads: threads.map((t) => ({
+      id: t.id,
+      path: t.path,
+      line: t.line,
+      said: t.comments.map((c) => `${c.author}: ${c.text}`),
+    })),
+  };
+  const reply = await askPullHost({ cwd, kind: "push", ask });
+  if (reply.type !== "push") throw new Error("Claude's read of a push answered something else");
+  return reply.read;
+}
+
+/** One of Claude's other reads of a pull request in its own process (decision 0007): it answers once and ends. */
+function askPullHost(request: PullAskRequest): Promise<PullAskReply> {
+  const name = request.kind === "push" ? "Claude's read of a push" : "Claude's answer";
+  const host: Host = {
+    name,
+    fork: (dir) => forkHost(pullAskHost(root, app.isPackaged ? process.resourcesPath : null), name, dir),
+    log,
+    timeoutMs: FIRST_READ_MS,
+  };
+  return askHost(host, request, (value) => {
+    const reply = pullAskReplyOf(value);
+    if (reply.type === "failed") throw new Error(reply.error);
+    return reply;
+  });
+}
+
+/**
+ * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in Klådler's worktree like
+ * the first read, with the questions asked before it in this review. Settings › Accounts can turn it off.
+ */
+async function askAboutPull(pull: InboxPull, question: string, history: QuestionAsk["history"]): Promise<Answer> {
+  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
+    throw new Error("Settings › Accounts has Claude read no code in this repository");
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+  const auth = await authHeader(signIn);
+  const cwd = await checkoutPull(clonesRoot(), pull, auth);
+  const files = await pullDiff(pull, null, auth, fetch, await pullCache());
+  const ask = {
+    title: pull.title,
+    author: pull.author.name,
+    source: pull.source,
+    target: pull.target,
+    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
+    history,
+    question,
+  };
+  const reply = await askPullHost({ cwd, kind: "question", ask });
+  if (reply.type !== "answer") throw new Error("Claude's answer came back as something else");
+  return reply.answer;
 }
 
 const firstReads = new FirstReads(

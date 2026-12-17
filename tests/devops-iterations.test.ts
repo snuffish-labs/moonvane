@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pullIterations } from "../src/devops-iterations.js";
+import { isLatestPush, pullIterations } from "../src/devops-iterations.js";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -56,6 +56,7 @@ describe("a pull request's pushes", () => {
         head: "c1",
         commits: [{ id: "a1", message: "Retry payments" }],
         files: 2,
+        paths: ["a.ts", "b.ts"],
         reviewed: true,
       },
       {
@@ -68,6 +69,7 @@ describe("a pull request's pushes", () => {
           { id: "b2", message: "Log ids" },
         ],
         files: 1,
+        paths: ["a.ts"],
         reviewed: false,
       },
     ]);
@@ -75,6 +77,11 @@ describe("a pull request's pushes", () => {
     expect(asked).toContain("/iterations/2/changes?$compareTo=1&$top=2000&api-version=7.1");
     expect(asked).toContain("/iterations/1/changes?$compareTo=0&$top=2000&api-version=7.1");
     expect((await pullIterations(REF, null, "Basic x", devOps([]))).some((p) => p.reviewed)).toBe(false);
+  });
+
+  it("tells the latest push from an older one", async () => {
+    expect(await isLatestPush(REF, 2, "Basic x", devOps([]))).toBe(true);
+    expect(await isLatestPush(REF, 1, "Basic x", devOps([]))).toBe(false);
   });
 
   it("says when Azure DevOps refuses the sign-in", async () => {

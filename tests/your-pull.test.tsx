@@ -57,6 +57,7 @@ const thread = (id: number, author: string, text: string, over: Partial<PullThre
   path: "src/AdminTable.tsx",
   line: 48,
   removed: false,
+  iteration: null,
   comments: [{ id: 1, author, text, published: "2026-12-17T10:00:00Z" }],
   ...over,
 });
@@ -83,6 +84,8 @@ const open = (
       onSignIn={vi.fn()}
       diff={() => Promise.reject(new Error("the author view reads no diff"))}
       iterations={() => Promise.resolve([])}
+      pushRead={() => Promise.reject(new Error("the author view reads no push"))}
+      ask={() => Promise.reject(new Error("the author view asks nothing"))}
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}

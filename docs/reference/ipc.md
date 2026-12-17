@@ -65,6 +65,8 @@ sending to the page, which listens with `on`.
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of Klådler's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |
+| `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
+| `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
 | `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote. |
 

@@ -1,12 +1,67 @@
+import type { PushRead } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";
+import { ChangedSince, changedSince } from "./Threads.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Claude's read of a push while it comes, once it has, or why it couldn't. */
+export type PushReading =
+  { state: "idle" } | { state: "reading" } | { state: "read"; read: PushRead } | { state: "error"; message: string };
+
+/** Asks for Claude's read of `range` (main asks Claude once per range), again only when the range changes. */
+export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range: PushRange | null): PushReading {
+  const [reading, setReading] = useState<PushReading>({ state: "idle" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ask again only for another range, not a new `read`.
+  useEffect(() => {
+    if (!range) {
+      setReading({ state: "idle" });
+      return;
+    }
+    let current = true;
+    setReading({ state: "reading" });
+    read(range).then(
+      (value) => current && setReading({ state: "read", read: value }),
+      (err: unknown) => current && setReading({ state: "error", message: errorText(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [range?.from, range?.to]);
+  return reading;
+}
+
+/** A range Claude can read: Klådler's copy of the branch is at the latest push, so only one that ends there. */
+const upToLatest = (range: PushRange | null, pushes: PullIteration[]) =>
+  range && range.to === pushes.at(-1)?.id ? range : null;
+
+/** Claude's note on what a push changed (board PRD-Iterations), as it comes. */
+function PushNote({ reading }: { reading: PushReading }) {
+  if (reading.state === "idle")
+    return <p className="kd-pulls-note">Claude reads only up to the latest push, which is what its copy holds.</p>;
+  return (
+    <section className="kd-push-note" aria-label="What this push changed">
+      <p className="kd-push-note-head">
+        <Spark size={12} />
+        <b>Claude</b>
+        <span className="kd-threads-meta">what this push changed · read only</span>
+      </p>
+      {reading.state === "reading" && <p className="kd-pulls-note">Claude is reading this push.</p>}
+      {reading.state === "error" && (
+        <p className="kd-pulls-error" role="alert">
+          Claude couldn't read this push: {reading.message}
+        </p>
+      )}
+      {reading.state === "read" && <p className="kd-push-note-text">{reading.read.summary}</p>}
+    </section>
+  );
+}
 
 /** The range the tab opens on: from the push you reviewed when a newer one came, else from the target branch. */
 export function startRange(pushes: PullIteration[]): PushRange | null {
@@ -36,9 +91,12 @@ export function IterationsTab(props: {
   changes: (range: PushRange) => Promise<FileDiff[]>;
   /** Files, showing what changed in `range`, or every change for null. */
   onOpen: (range: PushRange | null) => void;
+  /** Claude's read of a push against another (PC3). */
+  pushRead: (range: PushRange) => Promise<PushRead>;
 }) {
-  const { pushes, target, now, threads, changes, onOpen } = props;
+  const { pushes, target, now, threads, changes, onOpen, pushRead } = props;
   const [range, setRange] = useState(() => startRange(pushes));
+  const reading = usePushRead(pushRead, upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
   const root = useRef<HTMLElement>(null);
   useEffect(() => root.current?.focus(), []);
@@ -172,6 +230,7 @@ export function IterationsTab(props: {
               {open.head.slice(0, 7)}
             </span>
           </header>
+          {range && open.id === range.to && <PushNote reading={reading} />}
           <section className="kd-chapter-files" aria-label="Commits">
             <h3 className="kd-pulls-caps">Commits · {open.commits.length}</h3>
             <ul>
@@ -220,6 +279,7 @@ export function IterationsTab(props: {
                       {t.path}
                       {t.line !== null && `:${t.line}`} · {t.comments[0]?.author}
                     </span>
+                    {changedSince(t, pushes) && <ChangedSince />}
                     <span className="kd-pulls-tag" data-status={t.status}>
                       {t.status === "active" || t.status === "pending" ? "active" : "resolved"}
                     </span>

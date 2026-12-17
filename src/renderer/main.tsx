@@ -858,6 +858,8 @@ function App({ views }: { views: SessionViews }) {
             onSignIn={openSettings}
             diff={bridge().pulls.diff}
             iterations={bridge().pulls.iterations}
+            pushRead={bridge().pulls.pushRead}
+            ask={bridge().pulls.ask}
             lines={bridge().pulls.lines}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}

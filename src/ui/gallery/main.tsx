@@ -375,6 +375,7 @@ const threadsSample: PullThread[] = [
     path: null,
     line: null,
     removed: false,
+    iteration: null,
     comments: [
       {
         id: 1,
@@ -390,6 +391,7 @@ const threadsSample: PullThread[] = [
     path: "src/ui/components/Spark.tsx",
     line: 13,
     removed: false,
+    iteration: null,
     comments: [
       {
         id: 1,
@@ -534,6 +536,8 @@ function WindowSample() {
             fix={() => Promise.reject(new Error("no fix in the gallery"))}
             reply={() => Promise.reject(new Error("no fix in the gallery"))}
             onOpenSession={() => undefined}
+            pushRead={() => Promise.reject(new Error("No read"))}
+            ask={() => Promise.reject(new Error("No answer"))}
             lines={() => Promise.resolve([])}
             threads={() => Promise.resolve([])}
             post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}
@@ -907,6 +911,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           diff={() => Promise.resolve(changes)}
           iterations={() => Promise.resolve([])}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           now={HOME_NOW}
           syncedAt="2026-12-16T11:58:00Z"

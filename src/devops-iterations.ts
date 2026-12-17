@@ -15,6 +15,8 @@ export type PullIteration = {
   commits: { id: string; message: string }[];
   /** Files this push changed since the one before it (the first: since the target branch). */
   files: number;
+  /** Their paths, without the leading slash (plan M3 PC1: a thread on one of them changed since it was written). */
+  paths: string[];
   reviewed: boolean;
 };
 
@@ -25,6 +27,17 @@ const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key]
 
 /** A commit's first line: what the board lists. */
 const subjectOf = (comment: unknown) => (typeof comment === "string" ? (comment.split("\n")[0] ?? "") : "");
+
+/**
+ * Whether `to` is the pull request's latest push (plan M3 PC3): Klådler's worktree holds only the latest, so Claude can
+ * read no other.
+ */
+export async function isLatestPush(ref: IterationsRef, to: number, auth: string, fetcher: typeof fetch) {
+  const at = (s: string) => encodeURIComponent(s);
+  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
+  const ids = list(await getJson(`${pullUrl}/iterations?api-version=7.1`, auth, fetcher), "value").map((i) => i.id);
+  return ids.at(-1) === to;
+}
 
 /** The pull request's pushes, oldest first; `reviewedHead` is the head your vote was on, if you voted. */
 export async function pullIterations(
@@ -52,13 +65,19 @@ export async function pullIterations(
       auth,
       fetcher,
     );
+    const paths = list(changes, "changeEntries").flatMap((e) =>
+      isObject(e.item) && e.item.gitObjectType === "blob" && typeof e.item.path === "string"
+        ? [e.item.path.replace(/^\//, "")]
+        : [],
+    );
     read.push({
       id,
       author: isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : "Someone",
       created: typeof it.createdDate === "string" ? it.createdDate : "",
       head,
       commits,
-      files: list(changes, "changeEntries").filter((e) => isObject(e.item) && e.item.gitObjectType === "blob").length,
+      files: paths.length,
+      paths,
       reviewed: reviewedHead !== null && head === reviewedHead,
     });
   }

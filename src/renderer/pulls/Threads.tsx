@@ -1,11 +1,68 @@
+import type { PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { PushRange } from "../../devops-diff.js";
+import type { PullIteration } from "../../devops-iterations.js";
 import type { PostSettle } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
+import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+
+/**
+ * Whether a thread's file changed in a push after the one it was written on (plan M3 PC1): what it says about may be
+ * different code now.
+ */
+export const changedSince = (t: PullThread, pushes: PullIteration[]) =>
+  t.iteration !== null &&
+  t.path !== null &&
+  pushes.some((p) => p.id > (t.iteration ?? 0) && t.path !== null && p.paths.includes(t.path));
+
+/** The "changed since" tag, on a thread whose file changed after it was written. */
+export const ChangedSince = () => (
+  <span className="kd-pulls-tag" data-group="updated">
+    changed since
+  </span>
+);
+
+/** "Not answered yet." and the rest of Claude's note on a thread, as the board starts it. */
+const ANSWERED = { yes: "Answered.", partly: "Partly answered.", no: "Not answered yet." } as const;
+
+/**
+ * Claude's note on the open thread from its read of the latest push (board PRD-Threads): whether the push answers it,
+ * and Turn into a reply, which makes its suggested reply your draft.
+ */
+function ThreadNoteView(props: {
+  reading: PushReading;
+  thread: PullThread;
+  onReplyWith: (t: PullThread, text: string) => void;
+}) {
+  const { reading, thread, onReplyWith } = props;
+  const note = reading.state === "read" ? reading.read.threads.find((n) => n.thread === thread.id) : undefined;
+  if (!note) return null;
+  return (
+    <section className="kd-push-note" aria-label="Claude's note on this thread">
+      <p className="kd-push-note-head">
+        <Spark size={12} />
+        <b>Claude</b>
+        <span className="kd-threads-meta">read the latest push against this thread</span>
+      </p>
+      <p className="kd-push-note-text">
+        <b>{ANSWERED[note.answered]}</b> {note.note}
+      </p>
+      {note.reply && (
+        <span>
+          <Button variant="primary" onClick={() => onReplyWith(thread, note.reply)}>
+            Turn into a reply
+          </Button>
+        </span>
+      )}
+    </section>
+  );
+}
 
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
@@ -70,6 +127,12 @@ export function ThreadsTab(props: {
   /** Your drafts of new threads; replies show in their thread. */
   drafts: PullDraft[];
   files: FileDiff[];
+  /** The pull request's pushes, for "changed since"; none while they are read. */
+  pushes: PullIteration[];
+  /** Claude's read of a push (PC3): for each open thread, whether the latest push answers it. */
+  pushRead: (range: PushRange) => Promise<PushRead>;
+  /** Adds a draft reply in a thread: Claude's suggested one, as Turn into a reply puts it. */
+  onReplyWith: (t: PullThread, text: string) => void;
   now: number;
   /** Your name as Azure DevOps writes it on comments, for Mine; null when the inbox doesn't say. */
   me: string | null;
@@ -83,7 +146,9 @@ export function ThreadsTab(props: {
   /** Files, at this file. */
   onShow: (path: string) => void;
 }) {
-  const { threads, drafts, files, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
+  const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
@@ -134,6 +199,7 @@ export function ThreadsTab(props: {
         >
           <span className="kd-threads-row-head">
             <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
+            {changedSince(t, pushes) && <ChangedSince />}
             <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
               {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
             </span>
@@ -223,6 +289,7 @@ export function ThreadsTab(props: {
           <header className="kd-threads-open-head">
             <span className="kd-threads-open-place">{current.path ?? "The pull request"}</span>
             {current.line !== null && <span className="kd-threads-meta">line {current.line}</span>}
+            {changedSince(current, pushes) && <ChangedSince />}
             {current.path && (
               <Button variant="secondary" kbd="↵" onClick={() => current.path && onShow(current.path)}>
                 Show in Files
@@ -245,6 +312,7 @@ export function ThreadsTab(props: {
             </div>
           )}
           {thread(current)}
+          <ThreadNoteView reading={reading} thread={current} onReplyWith={props.onReplyWith} />
           {isOpen(current) && <Settle status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
         </section>
       )}
@@ -253,7 +321,7 @@ export function ThreadsTab(props: {
 }
 
 /** The review's tabs (boards PRD-Threads and PRD-Iterations). */
-export type ReviewTab = "files" | "threads" | "iterations";
+export type ReviewTab = "overview" | "files" | "threads" | "iterations";
 
 /**
  * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
@@ -271,7 +339,18 @@ export function useTabs(goTo: (path: string) => void) {
     setTab("files");
     setShowing(path);
   };
-  return { tab, setTab, show };
+  // ⌘L: Files, with the focus in Ask Claude's box at the walkthrough's foot once it is drawn.
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (tab !== "files" || !asking) return;
+    document.querySelector<HTMLInputElement>(".kd-ask-input")?.focus();
+    setAsking(false);
+  }, [tab, asking]);
+  const ask = () => {
+    setTab("files");
+    setAsking(true);
+  };
+  return { tab, setTab, show, ask };
 }
 
 /** The thread states waiting for Post on one pull request, kept like your drafts; `onError` says when they can't be. */
