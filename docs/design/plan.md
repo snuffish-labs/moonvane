@@ -576,7 +576,7 @@ content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snu
 [decision 0024](../decisions/0024-shiki-code-view.md)). Every code block, snippet and file is shown in one code view,
 coloured by Shiki from the whole file. Each step is one PR, and its issue's *Depends on* says what comes first.
 
-- **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish/kladler/issues/522)).
+- ✓ **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish/kladler/issues/522)).
 - ✓ **CV1.** Shiki colours code; diffs are coloured from the whole file
   ([#523](https://github.com/snuffish/kladler/issues/523)).
 - **CV2.** The changed words inside a changed diff line are marked
