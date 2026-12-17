@@ -489,7 +489,7 @@ After **Back to CLI** the terminal may be appending to the same session, so `--c
 
 ## Leaving
 
-**Back to CLI** (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd>) hands the session to a terminal. Klådler's window has no button for it at full width; the key opens a dialog that lists what is still waiting. In a narrow window it is also ⟲ Back to CLI in the phone bar's ⋯ menu.
+**Back to CLI** (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd>) hands the session to a terminal. It is in Klådler's session menu, at the status bar's right end; the key or the menu item opens a dialog that lists what is still waiting. In a narrow window it is also ⟲ Back to CLI in the phone bar's ⋯ menu.
 
 **Stop and hand over** (<kbd>⌘</kbd><kbd>↵</kbd>) denies anything still waiting, stops the turn and replaces the session's view with a hand-over page. The page shows the `claude --resume` command that continues the session in a terminal, with **Copy**. **Stay** (<kbd>Esc</kbd>) closes the dialog.
 

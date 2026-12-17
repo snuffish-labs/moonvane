@@ -1,5 +1,5 @@
 // The session menu (plan M2, docs/design/README.md "Session menu"): the shown session's model, effort and mode, from
-// the title bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
+// the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
 import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
@@ -136,6 +136,10 @@ export function SessionMenu(props: {
   onMarkDone: () => void;
   /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
   onArchive: () => void;
+  /** Opens the session's Back to CLI confirmation, as its ⇧⌘E does. */
+  onBackToCli: () => void;
+  /** The key Back to CLI is bound to in the session's view (⇧⌘E unless the user rebound it); null when unbound. */
+  backKey: string | null;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
   onHandOff: () => void;
   /** Run as phases: a new session in this one's folder on its plan's first phase not done. */
@@ -143,8 +147,8 @@ export function SessionMenu(props: {
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const [open, setOpen] = useState(false);
-  // Hand off, Run as phases, Rename, Mark done and Archive open a sheet or another session, or take this one away from under the
-  // menu, so it closes first.
+  // Hand off, Run as phases, Rename, Mark done, Back to CLI and Archive open a sheet or another session, or take this one
+  // away from under the menu, so it closes first.
   const closing = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -216,6 +220,14 @@ export function SessionMenu(props: {
           </Button>
           <Button variant="quiet" kbd={modKey(mac, "D")} onClick={closing(props.onMarkDone)}>
             {props.done ? "Mark not done" : "Mark done"}
+          </Button>
+          <Button
+            variant="quiet"
+            disabled={!live}
+            {...(props.backKey === null ? {} : { kbd: props.backKey })}
+            onClick={closing(props.onBackToCli)}
+          >
+            Back to CLI
           </Button>
           <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
             Archive

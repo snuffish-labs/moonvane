@@ -27,23 +27,37 @@ export function createSession(id?: string): Session {
  * vc's session view (cards and panes) rendered into `el` by Klådler's renderer (plan 0d4b), which imports it as
  * `visual-companion/session-view` and passes the window's `session` and its own chat column (`chat`, plan 0d4c2c2).
  * Klådler keeps one per session and shows one (plan 3b4): `show(false)` keeps the view, its screens and Live loaded,
- * but turns its page-wide hotkeys and alerts off.
+ * but turns its page-wide hotkeys and alerts off. `backToCli()` opens Back to CLI's confirmation, as the view's ⇧⌘E does,
+ * for Klådler's session menu.
  */
 export function mountSessionView(
   el: HTMLElement,
   session: Session,
   chat: ChatSlot,
   starting: StartingSlot,
-): { show(visible: boolean): void; unmount(): void } {
+): { show(visible: boolean): void; backToCli(): void; unmount(): void } {
   // Before the first render, so a touch screen never paints the fine density first.
   initPointer();
   const root = createRoot(el);
-  const render = (visible: boolean) =>
+  let visible = true;
+  // A new number for each ask, so the view opens the confirmation once per ask, not on every render.
+  let backAsked = 0;
+  const render = () =>
     root.render(
       <StrictMode>
-        <App session={session} chat={chat} starting={starting} visible={visible} />
+        <App session={session} chat={chat} starting={starting} visible={visible} backAsked={backAsked} />
       </StrictMode>,
     );
-  render(true);
-  return { show: render, unmount: () => root.unmount() };
+  render();
+  return {
+    show: (next) => {
+      visible = next;
+      render();
+    },
+    backToCli: () => {
+      backAsked += 1;
+      render();
+    },
+    unmount: () => root.unmount(),
+  };
 }

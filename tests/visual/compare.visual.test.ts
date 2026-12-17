@@ -154,6 +154,47 @@ const phaseHello = {
   },
 };
 
+/** What Account header's vc says on connecting, for the V-Menu board: its four models, high effort and Ask. */
+const menuHello = {
+  ...phaseHello,
+  context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
+  threadId: "account-header",
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", content: "Map every place the account page reads user data." }] },
+    { id: "m1", role: "assistant", parts: [{ type: "text", content: "Splitting this three ways so it goes faster." }] },
+  ],
+  settings: {
+    model: null,
+    effort: "high",
+    mode: "default",
+    models: [
+      {
+        value: "default",
+        displayName: "Opus 5.5",
+        description: "",
+        resolvedModel: null,
+        efforts: ["low", "medium", "high", "max"],
+      },
+      {
+        value: "fable",
+        displayName: "Fable 5.2",
+        description: "",
+        resolvedModel: null,
+        efforts: ["low", "medium", "high", "max"],
+      },
+      {
+        value: "sonnet",
+        displayName: "Sonnet 5.5",
+        description: "",
+        resolvedModel: null,
+        efforts: ["low", "medium", "high"],
+      },
+      { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
+    ],
+  },
+  usage: { ...phaseHello.usage, context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 } },
+};
+
 /**
  * The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty, and
  * phase 2's session still open behind the plan's one row.
@@ -1265,6 +1306,47 @@ describe.each([
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+// The canvas draws the session menu in Mocha only: Latte's build is written alone, for the PR's side-by-side.
+describe("the session menu beside its board", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "writes V-Menu in %s",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, {
+        past,
+        sessions,
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "3": [menuHello] },
+      } satisfies BridgeData);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+3");
+      await page.getByRole("button", { name: /Model, effort and mode/ }).click();
+      await page.getByRole("button", { name: /^Back to CLI/ }).waitFor();
+      const build = await page.screenshot({ path: resolve(out, "build", `V-Menu-${mode}.png`) });
+      if (mode === "mocha") {
+        const render = readFileSync(resolve(boards, "V-Menu-mocha.png"));
+        await sideBySide(page, "V-Menu · mocha", render, build, resolve(out, "V-Menu-mocha.png"));
+      }
       await page.close();
       expect(errors).toEqual([]);
     },
