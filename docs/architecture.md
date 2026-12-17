@@ -57,7 +57,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts` | Isolation, navigation and permission rules for every window. [The window](#the-window) |
-| Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards; answers, undo and alerts. [Needs you](#needs-you) |
+| Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/diff.ts`, `src/review.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
@@ -172,6 +172,13 @@ sure first, then oldest; or oldest first). An answer from the window waits in an
 default) before main sends it to the card's session, checked first (`answerMsgOf`). A card that closes takes its held
 answer with it. Quitting sends what is held and waits up to 3 s for the sessions to take it. With Screens to review
 off, screens are followed but left out of the queue, the badge and the alerts.
+
+A card closes with its outcome: the core's `CardBroker` reports the answer the session took, or why it was cancelled,
+and vc's host passes it on in `card-closed`, as it does a screen's status and picks in `screen-closed`. When a card
+that counted leaves the queue, main keeps it in `needs-you-history.json` for Needs you's Earlier list: what it asked
+(an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's name, folder
+and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before its session
+had a Claude Code session (a trust prompt comes first) gets it once the session learns it, in the same run.
 
 Comments from reviewers on your own pull requests join the queue's counts and alerts too; see
 [Azure DevOps](#azure-devops).

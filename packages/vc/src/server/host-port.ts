@@ -43,13 +43,16 @@ function hostMsgsOf(msg: ServerMsg): HostMsg[] {
   }
   if (msg.type === "context") return msg.context.sessionId ? [{ type: "session", id: msg.context.sessionId }] : [];
   if (msg.type === "card") return [{ type: "card", card: msg.card }];
-  if (msg.type === "card-closed") return [{ type: "card-closed", id: msg.id }];
+  if (msg.type === "card-closed") return [{ type: "card-closed", id: msg.id, ...(msg.outcome ? { outcome: msg.outcome } : {}) }];
   // A screen updated in place comes again: main keeps the first.
   if (msg.type === "screen") {
     const screen = waitingOf(msg.screen);
     return screen ? [{ type: "screen", screen }] : [];
   }
-  if (msg.type === "screen-closed") return [{ type: "screen-closed", id: msg.id }];
+  if (msg.type === "screen-closed") {
+    const outcome = { status: msg.status, choices: msg.outcome?.choices ?? [] };
+    return [{ type: "screen-closed", id: msg.id, outcome }];
+  }
   if (msg.type === "busy") return [{ type: msg.busy ? "turn" : "idle" }];
   return [];
 }

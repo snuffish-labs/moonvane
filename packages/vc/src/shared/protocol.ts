@@ -223,6 +223,7 @@ import type {
   CardAnswer,
   ApprovalAnswer,
   Card,
+  CardOutcome,
   EffortLevel,
   ImageInput,
   ModelOption,
@@ -319,7 +320,7 @@ export type ServerMsg =
   /** One AG-UI StreamChunk (typed in the web client). */
   | { type: "agui"; chunk: unknown }
   | { type: "card"; card: Card }
-  | { type: "card-closed"; id: string }
+  | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "screen"; screen: ScreenCard }
   | { type: "screen-closed"; id: string; status: ScreenStatus; outcome?: ScreenCardOutcome }
   /** `error`: why Claude Code did not start, with auth "failed" (the same text as the chat notice). */

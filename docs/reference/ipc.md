@@ -49,6 +49,8 @@ sending to the page, which listens with `on`.
 | `needs-you:next` | ask | `needsYou.next(cardId)` | ⌘J: the card after this one. |
 | `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification). |
 | `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |
+| `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
+| `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
 
 ## Review and pull requests
 

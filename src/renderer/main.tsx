@@ -34,6 +34,7 @@ import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
 import type { Waiting } from "../needs-you.js";
+import type { PastAsk } from "../needs-you-history.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
 import { DEFAULT_SETTINGS, vimOf } from "../settings.js";
@@ -187,6 +188,13 @@ function useQueue(): Queue {
   const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [] });
   useEffect(() => bridge().needsYou.onQueue((waiting, sending) => setQueue({ waiting, sending })), []);
   return queue;
+}
+
+/** The asks that left Needs you, newest first, as main keeps them (issue 518). */
+function useEarlier(): readonly PastAsk[] {
+  const [asks, setAsks] = useState<readonly PastAsk[]>([]);
+  useEffect(() => bridge().needsYou.onEarlier(setAsks), []);
+  return asks;
 }
 
 /** Folders from the Claude Code history, read when the caller mounts (the ⌘N sheet opens, or home shows). */
@@ -666,6 +674,12 @@ function App({ views }: { views: SessionViews }) {
   const project = useLastFolder(selected, sessions);
   const visited = useVisited(selected);
   const queue = useQueue();
+  const earlier = useEarlier();
+  // History's Reopen, from the palette or an earlier ask in Needs you: the session that goes on with it.
+  const reopen = (id: string) =>
+    bridge()
+      .history.reopen(id)
+      .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
   const [reviewing, setReviewing] = useState(false);
   // The teammate's pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
@@ -925,6 +939,8 @@ function App({ views }: { views: SessionViews }) {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
             setPicked(PULLS);
           }}
+          earlier={earlier}
+          onReopen={reopen}
           queue={queue.waiting}
           sending={queue.sending}
           said={outbox.said}
@@ -997,10 +1013,7 @@ function App({ views }: { views: SessionViews }) {
             setPicked(NEEDS_YOU);
           },
           select: setPicked,
-          reopen: (id) =>
-            bridge()
-              .history.reopen(id)
-              .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`)),
+          reopen,
           newSession: () => setStarting(true),
           next,
           review: () => setReviewing(true),

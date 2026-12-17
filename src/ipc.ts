@@ -23,6 +23,7 @@ import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Waiting } from "./needs-you.js";
+import type { PastAsk } from "./needs-you-history.js";
 import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
@@ -61,6 +62,8 @@ export type NeedsYouBridge = {
   open(cardId: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
+  /** Calls `fn` now, then after each change, with the asks that left the queue, newest first (the Earlier list). */
+  onEarlier(fn: (asks: PastAsk[]) => void): () => void;
 };
 
 /** What Claude changed in a session, for the Review tab (plan step 6). */

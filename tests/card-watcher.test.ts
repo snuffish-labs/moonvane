@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Card, HostMsg, MainMsg } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
-import { type Ask, answerMsgOf, type CardPort, CardWatcher } from "../src/card-watcher.js";
+import { type Ask, answerMsgOf, type CardPort, CardWatcher, type Closing } from "../src/card-watcher.js";
 import { answerFor } from "../src/cards.js";
 
 /** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
@@ -95,6 +95,27 @@ describe("card-watcher.ts with a fake port", () => {
     expect(w.cards).toEqual([]);
   });
 
+  it("passes on how each card and screen closed, and a closing it can't read as one with no outcome", () => {
+    const p = new FakePort();
+    const how: unknown[] = [];
+    new CardWatcher(p, { opened: () => {}, closed: (id, h) => how.push([id, h]) }, () => {});
+    const screen = (id: string) => ({ id, file: `${id}.html`, asker: "Main", confidence: null, openedAt: 1 });
+    p.host({ type: "cards", cards: [card("a"), card("b"), card("c")] });
+    p.host({ type: "screens", screens: [screen("s1"), screen("s2")] });
+    p.host({ type: "card-closed", id: "a", outcome: { answer: { decision: "deny", note: "no" } } });
+    p.host({ type: "card-closed", id: "b", outcome: { cancelled: "The request was interrupted." } });
+    p.host({ type: "card-closed", id: "c", outcome: "answered" });
+    p.host({ type: "screen-closed", id: "s1", outcome: { status: "sent", choices: ["Rail left"] } });
+    p.host({ type: "screen-closed", id: "s2", outcome: { status: "lost", choices: [] } });
+    expect(how).toEqual([
+      ["a", { answer: { decision: "deny", note: "no" } }],
+      ["b", { cancelled: "The request was interrupted." }],
+      ["c", undefined],
+      ["s1", { status: "sent", choices: ["Rail left"] }],
+      ["s2", undefined],
+    ]);
+  });
+
   it("sends an answer only for an open card; the process exiting closes every card", () => {
     const p = new FakePort();
     const { w, log } = watch(p);
@@ -161,11 +182,15 @@ describe("card-watcher.ts against vc's real Hub over its host port", () => {
       { signal: new AbortController().signal, toolUseID: "t" },
     );
 
-  it("answers a question card from the main process", async () => {
+  it("answers a question card from the main process, and hears the answer the session took", async () => {
     const opened: Ask[] = [];
-    const closed: string[] = [];
+    const closed: [string, Closing][] = [];
     const s = await session();
-    const w = new CardWatcher(s.main, { opened: (c) => opened.push(c), closed: (id) => closed.push(id) }, () => {});
+    const w = new CardWatcher(
+      s.main,
+      { opened: (c) => opened.push(c), closed: (id, how) => closed.push([id, how]) },
+      () => {},
+    );
     // The list posted on connect came before the watcher here; vc's real host posts it after main listens.
     const result = ask(s.hub);
     await expect.poll(() => opened.length).toBe(1);
@@ -176,7 +201,7 @@ describe("card-watcher.ts against vc's real Hub over its host port", () => {
       behavior: "allow",
       updatedInput: { answers: { "Which layout?": "Rail right" } },
     });
-    await expect.poll(() => closed).toEqual([first?.id]);
+    await expect.poll(() => closed).toEqual([[first?.id, { answer: { answers: { "Which layout?": "Rail right" } } }]]);
   });
 
   it("keeps a card open while only the main process is connected (window closed or hidden)", async () => {

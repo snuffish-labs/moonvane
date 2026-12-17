@@ -6,6 +6,7 @@ import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
+import type { PastAsk } from "../../src/needs-you-history.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
@@ -44,6 +45,8 @@ export type BridgeData = {
   iterations?: PullIteration[];
   /** Claude's read of any push asked about; without one, the read is refused. */
   pushRead?: PushRead;
+  /** Needs you's Earlier list; empty without. */
+  earlier?: PastAsk[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -96,6 +99,10 @@ export function installBridge(data: BridgeData): void {
       onChime: off,
       open: async () => {},
       next: async () => null,
+      onEarlier: (fn) => {
+        fn(data.earlier ?? []);
+        return () => {};
+      },
     },
     history: {
       list: async () => past,

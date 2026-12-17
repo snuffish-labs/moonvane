@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker, sessionRule } from "../src/cards.js";
-import type { Card } from "../src/protocol.js";
+import type { Card, CardOutcome } from "../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
 const SHOW_SCREEN_TOOL = "mcp__vc__show_screen";
@@ -13,13 +13,20 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${na
 function broker() {
   const cards: Card[] = [];
   const closed: string[] = [];
+  const outcomes: CardOutcome[] = [];
   let n = 0;
   const b = new CardBroker(
-    { onCard: (c) => cards.push(c), onClosed: (id) => closed.push(id) },
+    {
+      onCard: (c) => cards.push(c),
+      onClosed: (id, outcome) => {
+        closed.push(id);
+        outcomes.push(outcome);
+      },
+    },
     new Set([SHOW_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL]),
     () => `id-${++n}`,
   );
-  return { b, cards, closed };
+  return { b, cards, closed, outcomes };
 }
 
 const signal = () => new AbortController().signal;
@@ -139,13 +146,43 @@ describe("cards.ts CardBroker approvals", () => {
   });
 
   it("ignores an answer for an unknown id, and a second tab's answer", async () => {
-    const { b, closed } = broker();
+    const { b, closed, outcomes } = broker();
     const p = ask(b);
     expect(b.answer("nope", { decision: "allow" })).toBe(false);
-    expect(b.answer("id-1", { decision: "allow" })).toBe(true);
+    expect(b.answer("id-1", { decision: "allow", extra: "dropped" })).toBe(true);
     expect(b.answer("id-1", { decision: "deny" })).toBe(false);
     expect(await p).toMatchObject({ behavior: "allow" });
     expect(closed).toEqual(["id-1"]);
+    // Only what the session took, not what the tab sent.
+    expect(outcomes).toEqual([{ answer: { decision: "allow" } }]);
+  });
+
+  it("says how each kind of card closed: the answer taken, or why it was cancelled", async () => {
+    const { b, outcomes } = broker();
+    void ask(b);
+    b.answer("id-1", { decision: "deny", note: " use a temp dir " });
+    void b.canUseTool(
+      "AskUserQuestion",
+      { questions: [{ question: "Q?", header: "", multiSelect: false, options: [] }] },
+      {
+        signal: signal(),
+        toolUseID: "t2",
+      } as never,
+    );
+    b.answer("id-2", { answers: { "Q?": "Yes" }, annotations: {} });
+    void b.askTrust("/w", { files: [], hooks: [], mcpServers: [], unreadable: [] });
+    b.answer("id-3", { trusted: true });
+    void b.askCompact();
+    b.answer("id-4", { compact: false });
+    void ask(b);
+    b.cancelAll("The session was stopped.");
+    expect(outcomes).toEqual([
+      { answer: { decision: "deny", note: "use a temp dir" } },
+      { answer: { answers: { "Q?": "Yes" } } },
+      { answer: { trusted: true, remember: false } },
+      { answer: { compact: false } },
+      { cancelled: "The session was stopped." },
+    ]);
   });
 
   it("keeps the card open on a malformed answer", () => {
@@ -164,12 +201,13 @@ describe("cards.ts CardBroker approvals", () => {
   });
 
   it("an aborted request closes its card", async () => {
-    const { b, closed } = broker();
+    const { b, closed, outcomes } = broker();
     const ac = new AbortController();
     const p = b.canUseTool("Bash", { command: "x" }, { signal: ac.signal, toolUseID: "t" } as never);
     ac.abort();
     expect(await p).toMatchObject({ behavior: "deny" });
     expect(closed).toEqual(["id-1"]);
+    expect(outcomes).toEqual([{ cancelled: "The request was interrupted." }]);
   });
 
   it("allows show_screen from the in-process server without a card", async () => {

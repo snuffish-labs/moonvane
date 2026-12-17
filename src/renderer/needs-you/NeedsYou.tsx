@@ -2,8 +2,10 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
 import type { Ask, ScreenAsk } from "../../card-watcher.js";
+import { summaryOf } from "../../cards.js";
 import type { NewComment } from "../../devops-comments.js";
 import type { Waiting } from "../../needs-you.js";
+import type { PastAsk } from "../../needs-you-history.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -13,19 +15,11 @@ import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+import { Earlier } from "./Earlier.js";
 
 /** Where a comment is: its file and line, its file, or the whole pull request. */
 const placeOf = (c: NewComment) =>
   c.path === null ? "" : c.line ? `${c.path.slice(c.path.lastIndexOf("/") + 1)}:${c.line}` : c.path;
-
-/** A card's one line when it is folded: what it asks; a screen's file. */
-export function summaryOf(card: Ask): string {
-  if (card.kind === "screen") return card.file;
-  if (card.kind === "approval") return `Approve ${card.tool}?`;
-  if (card.kind === "trust") return "Load this folder's settings?";
-  if (card.kind === "compact") return "Hand off or compact?";
-  return card.questions[0]?.question ?? "Question";
-}
 
 /** What a card asks for, as its row and the open card's head name it (board C-queue). */
 const KIND: Record<Ask["kind"], string> = {
@@ -86,8 +80,8 @@ const CHIP: Record<Ask["kind"], Filter> = {
   screen: "screens",
 };
 
-/** Whether the filter shows the card. */
-export const fits = (card: Ask, filter: Filter) => filter === "all" || CHIP[card.kind] === filter;
+/** Whether the filter shows the card, or an earlier ask of its kind. */
+export const fits = (card: Pick<Ask, "kind">, filter: Filter) => filter === "all" || CHIP[card.kind] === filter;
 
 /** The cards the filter shows, in the queue's order. */
 function filtered(queue: readonly Waiting[], filter: Filter): readonly Waiting[] {
@@ -155,6 +149,10 @@ interface NeedsYouProps {
   comments: readonly NewComment[];
   /** Opens a comment's pull request in the author view, on its thread. */
   onOpenComment: (comment: NewComment) => void;
+  /** The asks that left the queue, newest first: the Earlier list below everything waiting. */
+  earlier: readonly PastAsk[];
+  /** Opens an earlier ask's Claude Code session. */
+  onReopen: (claudeSession: string) => void;
 }
 
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
@@ -191,6 +189,8 @@ export function NeedsYou(props: NeedsYouProps) {
     onFilter,
     comments,
     onOpenComment,
+    earlier,
+    onReopen,
   } = props;
   const waited = (item: Waiting) => ageOf(Math.max(0, now - item.since));
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
@@ -382,6 +382,7 @@ export function NeedsYou(props: NeedsYouProps) {
           ))}
         </p>
       )}
+      <Earlier asks={earlier.filter((a) => fits(a, filter))} onReopen={onReopen} now={now} />
     </section>
   );
 }

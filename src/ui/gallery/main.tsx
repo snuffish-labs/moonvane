@@ -718,6 +718,33 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <NeedsYou
         comments={[]}
         onOpenComment={() => undefined}
+        earlier={[
+          {
+            id: "e1",
+            kind: "approval",
+            asked: "Approve Bash?",
+            outcome: "approved",
+            said: "Always",
+            sessionName: "kladler",
+            cwd: "~/Projects/kladler",
+            claudeSession: "c1",
+            since: HOME_NOW - 20 * 60_000,
+            at: HOME_NOW - 18 * 60_000,
+          },
+          {
+            id: "e2",
+            kind: "question",
+            asked: "Which layout?",
+            outcome: "answered",
+            said: "Rail right",
+            sessionName: "api",
+            cwd: "~/Projects/api",
+            claudeSession: "c2",
+            since: HOME_NOW - 70 * 60_000,
+            at: HOME_NOW - 65 * 60_000,
+          },
+        ]}
+        onReopen={() => undefined}
         queue={[
           {
             sessionId: "1",

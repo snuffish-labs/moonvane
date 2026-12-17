@@ -5,6 +5,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastSession } from "../../src/ipc.js";
+import type { PastAsk } from "../../src/needs-you-history.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 
 /**
@@ -180,4 +181,66 @@ describe("home's folder list", () => {
     expect(await list.evaluate(edges)).toEqual(composer);
     await page.close();
   }, 30_000);
+});
+
+describe("Needs you's Earlier list", () => {
+  const ask = (id: string, kind: PastAsk["kind"], minutes: number, rest: Partial<PastAsk>): PastAsk => ({
+    id,
+    kind,
+    asked: "Which layout should the session list use?",
+    outcome: "answered",
+    said: "One list, waiting first",
+    sessionName: "Fix the Safari export button",
+    cwd: "/Users/me/Projects/shop",
+    claudeSession: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21",
+    since: now - (minutes + 1) * 60_000,
+    at: now - minutes * 60_000,
+    ...rest,
+  });
+  const earlier: PastAsk[] = [
+    ask("e1", "approval", 3, { asked: "Approve Bash?", outcome: "approved", said: "Always" }),
+    ask("e2", "question", 12, {}),
+    ask("e3", "approval", 40, { asked: "Approve Edit?", outcome: "denied", said: "Keep the old export for now" }),
+    ask("e4", "screen", 95, { asked: "export-dialog.html", outcome: "expired", said: "A newer screen took its place" }),
+    ask("e5", "trust", 300, {
+      asked: "Load this folder's settings?",
+      outcome: "dismissed",
+      said: "The request was interrupted.",
+      sessionName: "dotfiles",
+      claudeSession: null,
+    }),
+  ];
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "lists what left the queue below the empty state in %s",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], earlier };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+0");
+      const list = page.getByRole("region", { name: "Earlier" });
+      await list.waitFor();
+      expect(await list.getByRole("button").count()).toBe(5);
+      await page.screenshot({ path: resolve(shots, `window-needs-you-earlier-${mode}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      await page.close();
+      expect(errors).toEqual([]);
+      expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    },
+    60_000,
+  );
 });

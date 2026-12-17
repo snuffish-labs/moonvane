@@ -1,6 +1,6 @@
 import type { Card, MainMsg } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardPort } from "../src/card-watcher.js";
+import type { CardPort, Closing } from "../src/card-watcher.js";
 import { NeedsYou, type QueueRules, type Waiting } from "../src/needs-you.js";
 
 const OUTBOX_MS = 8000;
@@ -35,12 +35,14 @@ function needsYou(outboxMs = OUTBOX_MS, rules: Partial<QueueRules> = {}) {
   const now: QueueRules = { outboxMs, screens: true, order: "least-sure", ...rules };
   const log: string[] = [];
   const bad: string[] = [];
+  const left: [string, Closing][] = [];
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
   const q = new NeedsYou(
     {
       opened: (w, first) => log.push(`+${w.sessionId}/${w.card.id}${first ? " first" : ""}`),
       closed: (w) => log.push(`-${w.sessionId}/${w.card.id}`),
+      left: (w, how) => left.push([`${w.sessionId}/${w.card.id}`, how]),
       changed: (waiting, held) => {
         queue = waiting;
         sending = held;
@@ -49,7 +51,7 @@ function needsYou(outboxMs = OUTBOX_MS, rules: Partial<QueueRules> = {}) {
     (sessionId) => bad.push(sessionId),
     () => now,
   );
-  return { q, log, now, bad, queue: () => ids(queue), sending: () => ids(sending) };
+  return { q, log, left, now, bad, queue: () => ids(queue), sending: () => ids(sending) };
 }
 
 describe("needs-you.ts", () => {
@@ -128,6 +130,42 @@ describe("needs-you.ts", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("says how each card left: its answer, its cancelling, or nothing when its session ended", () => {
+    const { q, left } = needsYou();
+    const a = new FakePort();
+    q.watch("s1", a);
+    a.card("x");
+    a.card("y");
+    a.card("z");
+    a.emit("message", { type: "card-closed", id: "x", outcome: { answer: { decision: "allow" } } });
+    a.emit("message", { type: "card-closed", id: "y", outcome: { cancelled: "The session was stopped." } });
+    a.emit("exit");
+    expect(left).toEqual([
+      ["s1/x", { answer: { decision: "allow" } }],
+      ["s1/y", { cancelled: "The session was stopped." }],
+      ["s1/z", undefined],
+    ]);
+  });
+
+  it("keeps out of Earlier a screen that only stopped counting, or that never counted", () => {
+    const { q, left, now } = needsYou();
+    const a = new FakePort();
+    q.watch("s1", a);
+    const screen = (id: string) =>
+      a.emit("message", {
+        type: "screen",
+        screen: { id, file: `${id}.html`, asker: "Main", confidence: null, openedAt: 1 },
+      });
+    screen("s");
+    now.screens = false;
+    q.recount();
+    a.emit("message", { type: "screen-closed", id: "s", outcome: { status: "sent", choices: ["A"] } });
+    now.screens = true;
+    screen("t");
+    a.emit("message", { type: "screen-closed", id: "t", outcome: { status: "sent", choices: ["B"] } });
+    expect(left).toEqual([["s1/t", { status: "sent", choices: ["B"] }]]);
   });
 
   it("drops a session's cards when its process exits, and keeps the others", () => {

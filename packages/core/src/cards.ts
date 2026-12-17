@@ -1,18 +1,29 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import type { ApprovalCard, Card, CompactCard, FolderSettings, Question, QuestionCard, TrustCard } from "./protocol.js";
+import type {
+  ApprovalAnswer,
+  ApprovalCard,
+  Card,
+  CardAnswer,
+  CardOutcome,
+  CompactCard,
+  FolderSettings,
+  Question,
+  QuestionCard,
+  TrustCard,
+} from "./protocol.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
 
 type Pending = {
   card: Card;
-  /** Returns false when the answer is malformed; the card then stays open. */
-  settle: (answer: unknown) => boolean;
+  /** The answer as the session took it, or null when it is malformed; the card then stays open. */
+  settle: (answer: unknown) => CardAnswer | null;
   cancel: (reason: string) => void;
 };
 
-export type CardEvents = { onCard: (card: Card) => void; onClosed: (id: string) => void };
+export type CardEvents = { onCard: (card: Card) => void; onClosed: (id: string, outcome: CardOutcome) => void };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -79,24 +90,26 @@ export class CardBroker {
       return;
     }
     this.pending.set(card.id, { card, settle, cancel });
-    signal?.addEventListener("abort", () => this.close(card.id, (p) => p.cancel("The request was interrupted.")), {
-      once: true,
-    });
+    signal?.addEventListener("abort", () => this.cancel(card.id, "The request was interrupted."), { once: true });
     this.events.onCard(card);
   }
 
-  private close(id: string, run: (p: Pending) => unknown): boolean {
+  private cancel(id: string, reason: string): void {
     const p = this.pending.get(id);
-    if (!p) return false;
-    if (run(p) === false) return false;
+    if (!p) return;
     this.pending.delete(id);
-    this.events.onClosed(id);
-    return true;
+    p.cancel(reason);
+    this.events.onClosed(id, { cancelled: reason });
   }
 
   /** Answer from a browser tab. Unknown or already-answered ids return false and change nothing. */
   answer(id: string, answer: unknown): boolean {
-    return this.close(id, (p) => p.settle(answer));
+    const p = this.pending.get(id);
+    const took = p?.settle(answer);
+    if (!took) return false;
+    this.pending.delete(id);
+    this.events.onClosed(id, { answer: took });
+    return true;
   }
 
   /**
@@ -111,13 +124,13 @@ export class CardBroker {
 
   /** Denies the approvals and questions one subagent asked (by its task id), once it was stopped. */
   cancelAgent(agent: string, reason: string): void {
-    for (const p of this.cards()) if ("agent" in p && p.agent === agent) this.close(p.id, (x) => x.cancel(reason));
+    for (const p of this.cards()) if ("agent" in p && p.agent === agent) this.cancel(p.id, reason);
   }
 
   /** Denies every approval and question, declines trust. Returns how many cards were open. */
   cancelAll(reason: string): number {
     const ids = [...this.pending.keys()];
-    for (const id of ids) this.close(id, (p) => p.cancel(reason));
+    for (const id of ids) this.cancel(id, reason);
     return ids.length;
   }
 
@@ -153,10 +166,10 @@ export class CardBroker {
       ...agent,
     };
     return new Promise((resolve) => {
-      const settle = (answer: unknown): boolean => {
-        const result = approvalResult(answer, input, rule);
-        if (result) resolve(result);
-        return result !== null;
+      const settle = (answer: unknown): ApprovalAnswer | null => {
+        const taken = approvalResult(answer, input, rule);
+        if (taken) resolve(taken.result);
+        return taken?.answer ?? null;
       };
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
       this.open(card, settle, cancel, signal);
@@ -171,10 +184,10 @@ export class CardBroker {
     const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
     const card: QuestionCard = { id: this.newId(), kind: "question", questions, ...agent };
     return new Promise((resolve) => {
-      const settle = (answer: unknown): boolean => {
-        const result = questionResult(answer, questions, input);
-        if (result) resolve(result);
-        return result !== null;
+      const settle = (answer: unknown): CardAnswer | null => {
+        const taken = questionResult(answer, questions, input);
+        if (taken) resolve(taken.result);
+        return taken ? { answers: taken.answers } : null;
       };
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
       this.open(card, settle, cancel, signal);
@@ -188,11 +201,12 @@ export class CardBroker {
   askTrust(cwd: string, settings: FolderSettings): Promise<{ trusted: boolean; remember: boolean }> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
-      const settle = (answer: unknown): boolean => {
-        if (!isObj(answer) || typeof answer.trusted !== "boolean") return false;
-        if (answer.remember !== undefined && typeof answer.remember !== "boolean") return false;
-        resolve({ trusted: answer.trusted, remember: answer.trusted && answer.remember === true });
-        return true;
+      const settle = (answer: unknown): CardAnswer | null => {
+        if (!isObj(answer) || typeof answer.trusted !== "boolean") return null;
+        if (answer.remember !== undefined && typeof answer.remember !== "boolean") return null;
+        const taken = { trusted: answer.trusted, remember: answer.trusted && answer.remember === true };
+        resolve(taken);
+        return taken;
       };
       this.open(card, settle, () => resolve({ trusted: false, remember: false }));
     });
@@ -206,38 +220,48 @@ export class CardBroker {
   askCompact(signal?: AbortSignal): Promise<boolean> {
     const card: CompactCard = { id: this.newId(), kind: "compact" };
     return new Promise((resolve) => {
-      const settle = (answer: unknown): boolean => {
-        if (!isObj(answer) || typeof answer.compact !== "boolean") return false;
+      const settle = (answer: unknown): CardAnswer | null => {
+        if (!isObj(answer) || typeof answer.compact !== "boolean") return null;
         resolve(answer.compact);
-        return true;
+        return { compact: answer.compact };
       };
       this.open(card, settle, () => resolve(true), signal);
     });
   }
 }
 
-/** An approval card's answer from a tab, or null when it is malformed (the card then stays open). */
+/**
+ * An approval card's answer from a tab, as the SDK's result and as the session took it; null when it is malformed (the
+ * card then stays open).
+ */
 function approvalResult(
   answer: unknown,
   input: Record<string, unknown>,
   rule: ReturnType<typeof sessionRule>,
-): PermissionResult | null {
+): { result: PermissionResult; answer: ApprovalAnswer } | null {
   if (!isObj(answer)) return null;
   const note = typeof answer.note === "string" ? answer.note.slice(0, MAX_ANSWER).trim() : "";
-  if (answer.decision === "allow") return { behavior: "allow", updatedInput: input };
+  if (answer.decision === "allow")
+    return { result: { behavior: "allow", updatedInput: input }, answer: { decision: "allow" } };
   if (answer.decision === "always" && rule)
-    return { behavior: "allow", updatedInput: input, updatedPermissions: [rule.update] };
+    return {
+      result: { behavior: "allow", updatedInput: input, updatedPermissions: [rule.update] },
+      answer: { decision: "always" },
+    };
   if (answer.decision === "deny")
-    return { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." };
+    return {
+      result: { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." },
+      answer: note ? { decision: "deny", note } : { decision: "deny" },
+    };
   return null;
 }
 
-/** A question card's answer: every question answered, within the cap, plus any notes; null otherwise. */
+/** A question card's answer, as the SDK's result and the answers taken: every question answered, within the cap, plus any notes; null otherwise. */
 function questionResult(
   answer: unknown,
   questions: Question[],
   input: Record<string, unknown>,
-): PermissionResult | null {
+): { result: PermissionResult; answers: Record<string, string> } | null {
   if (!isObj(answer) || !isObj(answer.answers)) return null;
   const answers: Record<string, string> = {};
   for (const q of questions) {
@@ -248,7 +272,7 @@ function questionResult(
   const updatedInput: Record<string, unknown> = { ...input, answers };
   const annotations = isObj(answer.annotations) ? notesFor(answer.annotations, answers) : {};
   if (Object.keys(annotations).length) updatedInput.annotations = annotations;
-  return { behavior: "allow", updatedInput };
+  return { result: { behavior: "allow", updatedInput }, answers };
 }
 
 /** The non-empty notes a tab sent, only for questions that were answered. */
