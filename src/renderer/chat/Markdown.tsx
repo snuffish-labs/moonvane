@@ -89,17 +89,20 @@ function useCopy(): [string, (text: string) => void] {
 
 /**
  * A code block in the code view (board A, decision 0024): its language and line count, Copy, Wrap (W) and Open (↵,
- * the large dialog) over the coloured code, which scrolls sideways inside the block until wrapped.
+ * the large dialog) over the coloured code, which scrolls sideways inside the block until wrapped. A Markdown block
+ * opens rendered, with Preview and Source to switch (board E).
  */
 export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const [copyLabel, copy] = useCopy();
   const [wrap, setWrap] = useState(false);
+  const [source, setSource] = useState(false);
   // The text last opened stays after close, so the dialog can finish closing and give focus back.
   const [opened, setOpened] = useState("");
   const [open, setOpen] = useState(false);
   const lang = fenceLang(props.children);
   const text = fenceText(props.children).replace(/\n$/, "");
   const count = text.split("\n").length;
+  const prose = lang !== null && MARKDOWN_LANGS.has(lang);
   const show = () => {
     setOpened(text);
     setOpen(true);
@@ -118,28 +121,49 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
       <header className="kd-code-head">
         <span className="kd-code-lang">{lang ?? "text"}</span>
         <span className="kd-code-count">{count === 1 ? "1 line" : `${count} lines`}</span>
+        {prose && (
+          <fieldset className="kd-review-scopes">
+            <legend className="kd-sr-only">Show</legend>
+            <button type="button" className="kd-review-scope" aria-pressed={!source} onClick={() => setSource(false)}>
+              Preview
+            </button>
+            <button type="button" className="kd-review-scope" aria-pressed={source} onClick={() => setSource(true)}>
+              Source
+            </button>
+          </fieldset>
+        )}
         <Button variant="quiet" onClick={() => copy(text)}>
           {copyLabel}
         </Button>
-        <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
-          Wrap
-        </Button>
+        {(!prose || source) && (
+          <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+            Wrap
+          </Button>
+        )}
         <Button variant="quiet" kbd="↵" onClick={show}>
           Open
         </Button>
       </header>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-      <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
-        <code>
-          <ColouredCode text={text} lang={lang} />
-        </code>
-      </pre>
+      {prose && !source ? (
+        <div className="kd-md kd-code-prose">
+          <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
+            {parseFile(text)}
+          </Markdown>
+        </div>
+      ) : (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+        <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
+          <code>
+            <ColouredCode text={text} lang={lang} />
+          </code>
+        </pre>
+      )}
       <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />
     </section>
   );
 }
 
-type Mode = "preview" | "code";
+type Mode = "preview" | "source";
 
 interface PreviewProps {
   text: string;
@@ -150,11 +174,11 @@ interface PreviewProps {
 
 /**
  * The block in a large dialog. Markdown (an `md` fence, or one with no language) switches between rendered Preview
- * and raw Code; other languages show Code only.
+ * and its Source; other languages show the source only.
  */
 export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const renderable = lang === null || MARKDOWN_LANGS.has(lang);
-  const [mode, setMode] = useState<Mode>(lang !== null && renderable ? "preview" : "code");
+  const [mode, setMode] = useState<Mode>(lang !== null && renderable ? "preview" : "source");
   const [copyLabel, copy] = useCopy();
   // Not gated on `open`: the dialog stays mounted while it closes, and its tabs list needs the Tabs root till then.
   const parsed = useMemo(() => (renderable ? parseFile(text) : null), [renderable, text]);
@@ -169,7 +193,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
       {renderable && (
         <TabsList className="kd-tabs" aria-label="View">
           <TabsTab value="preview">Preview</TabsTab>
-          <TabsTab value="code">Code</TabsTab>
+          <TabsTab value="source">Source</TabsTab>
         </TabsList>
       )}
       <Button variant="quiet" onClick={() => copy(text)}>
@@ -194,7 +218,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
                   {parsed}
                 </Markdown>
               </TabsPanel>
-              <TabsPanel value="code">{code}</TabsPanel>
+              <TabsPanel value="source">{code}</TabsPanel>
             </div>
           </Tabs>
         ) : (
