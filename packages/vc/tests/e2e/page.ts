@@ -62,5 +62,6 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     connectTab(hub, tab);
     current = { message: (text) => onMessage({ data: text }), close: () => onClose() };
   });
-  await page.addInitScript(installKladler, hub.context.cwd);
+  // tsx (scripts/screenshots.ts) names functions with esbuild's __name helper, which the page lacks.
+  await page.addInitScript(`var __name = (f) => f; (${installKladler})(${JSON.stringify(hub.context.cwd)});`);
 }
