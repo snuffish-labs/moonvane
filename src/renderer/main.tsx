@@ -1088,6 +1088,7 @@ function App({ views }: { views: SessionViews }) {
               },
               ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
               seen: bridge().pulls.seen,
+              read: bridge().pulls.read,
               reply: bridge().pulls.reply,
               fixState: bridge().pulls.fixState,
               push: bridge().pulls.push,

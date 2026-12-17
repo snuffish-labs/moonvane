@@ -564,6 +564,33 @@ describe("Claude's reads of a pull request", () => {
     expect(hosts).toHaveLength(1);
   });
 
+  it("reads your own pull request only once you open its review (issue 584)", async () => {
+    const { head } = origin();
+    const { d, hosts } = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => []),
+      {
+        readCode: true,
+        neverRead: {},
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hosts).toEqual([]);
+    d.readYours(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]).toMatchObject({ kind: "first-read" });
+    hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read" }));
+  });
+
+  it("reads none of your own with code reading off, and refuses a teammate's pull request", async () => {
+    const { d, hosts } = await syncedWith([yourPull(1), pull(2)]);
+    d.readYours(keyOf(1));
+    expect(firstReadsOf(d)).toEqual({ 1: null, 2: null });
+    expect(() => d.readYours(keyOf(2))).toThrow("!2 isn't yours");
+    expect(hosts).toEqual([]);
+  });
+
   it("asks for next steps once per head and comment count, and again after a failure", async () => {
     const { head } = origin();
     let comments = 1;

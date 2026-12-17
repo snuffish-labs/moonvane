@@ -1,5 +1,6 @@
 // Claude's first read of teammates' pull requests (plan M3, F2b): each one waiting on you is read on its own, one at
-// a time, once per push, and the reads are kept in first-reads.json in the profile. A read that failed is not tried
+// a time, once per push, and the reads are kept in first-reads.json in the profile. Your own pull request is read the
+// same way once you open its review. A read that failed is not tried
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
 import {
@@ -153,6 +154,8 @@ export class FirstReads {
   #reading: { key: string; head: string } | null = null;
   /** The pull requests the last `want` named: a read that ends for one no longer named is not kept. */
   #named = new Set<string>();
+  /** Your own pull requests whose review you opened: read like those waiting on you, at each push, until sign-out. */
+  readonly #asked = new Set<string>();
 
   /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
   constructor(file: string, read: (pull: Grouped) => Promise<FirstRead>, changed: () => void) {
@@ -187,9 +190,24 @@ export class FirstReads {
     for (const key of Object.keys(this.#kept)) {
       if (!open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`))) delete this.#kept[key];
     }
-    this.#queue = pulls.filter(
-      (p) => (p.group === "waiting" || p.group === "updated") && p.head !== null && !this.#settled(p),
-    );
+    const due = (p: Grouped) => p.head !== null && !this.#settled(p);
+    // Your own pull requests are read only once you open their review (issue 584), and ahead of the rest, as you wait.
+    this.#queue = [
+      ...pulls.filter((p) => p.group === "yours" && this.#asked.has(pullKey(p)) && due(p)),
+      ...pulls.filter((p) => (p.group === "waiting" || p.group === "updated") && due(p)),
+    ];
+    this.#changed();
+    this.#next();
+  }
+
+  /**
+   * You opened the review of your own pull request `pull`, one Claude may read: it is read next, unless its head is read
+   * already, and again at each push while Klådler runs.
+   */
+  ask(pull: Grouped): void {
+    this.#asked.add(pullKey(pull));
+    if (pull.head === null || this.#settled(pull) || this.#queue.some((q) => pullKey(q) === pullKey(pull))) return;
+    this.#queue.unshift(pull);
     this.#changed();
     this.#next();
   }
@@ -197,6 +215,7 @@ export class FirstReads {
   /** At sign-out: nothing more starts; a read already running still ends and is kept. */
   stop(): void {
     this.#queue = [];
+    this.#asked.clear();
     this.#changed();
   }
 

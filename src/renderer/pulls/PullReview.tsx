@@ -295,6 +295,7 @@ export function PullReview({
   threads,
   post,
   onReviewing,
+  readYours,
   onBack,
 }: {
   pull: InboxPull;
@@ -317,6 +318,11 @@ export function PullReview({
   post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
   onReviewing: (r: Reviewing | null) => void;
+  /**
+   * The bridge's `kladler.pulls.read`, for your own pull request only: no sync reads it, so the review asks for its
+   * first read and chapters (issue 584).
+   */
+  readYours: ((pull: Ref) => Promise<void>) | undefined;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -357,6 +363,13 @@ export function PullReview({
     [onReviewing, id, pull.title, drafts.length],
   );
   useEffect(() => () => onReviewing(null), [onReviewing]);
+  // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it asks again.
+  useEffect(() => {
+    readYours?.({ organization, repositoryId, id }).catch((err: unknown) =>
+      setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
+    );
+  }, [readYours, organization, repositoryId, id, head]);
   // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
   const refocus = () => root.current?.focus({ preventScroll: true });
   const setDrafts = (next: PullDraft[]) => {

@@ -69,6 +69,7 @@ const noYours = {
   suggest: nope,
   ringOf: () => null,
   seen: () => Promise.resolve(),
+  read: () => Promise.resolve(),
   onOpenSession: () => undefined,
 };
 
