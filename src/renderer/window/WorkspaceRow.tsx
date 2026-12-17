@@ -1,0 +1,183 @@
+import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { SessionRow } from "../../ui/components/SessionRow.js";
+import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import type { SessionEntry, WorkspaceEntry } from "./Window.js";
+
+/** The order a row's ring picks from: what needs you first, as the status bar says it. */
+const URGENCY: readonly RingState[] = ["waiting", "done", "working", "idle"];
+
+/** The session that says most about a row: the first that waits, else that is done, else that works. */
+export function leadOf(sessions: readonly SessionEntry[]): SessionEntry | undefined {
+  return URGENCY.map((ring) => sessions.find((s) => s.ring === ring)).find(Boolean);
+}
+
+/** A row with several sessions in one line: "1 waits · 2 working", or Idle when none waits, is done or works. */
+export function summaryOf(sessions: readonly SessionEntry[]): string {
+  const count = (ring: RingState) => sessions.filter((s) => s.ring === ring).length;
+  const parts = [
+    count("waiting") && `${count("waiting")} waits`,
+    count("done") && `${count("done")} done`,
+    count("working") && `${count("working")} working`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "Idle";
+}
+
+interface WorkspaceRowProps {
+  row: WorkspaceEntry;
+  selected: string | null;
+  kbd?: string;
+  /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
+  vimKeys: boolean;
+  onSelect: (id: string) => void;
+}
+
+/** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
+function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
+  const more = row.sessions.length - 1;
+  return (
+    <span className="kd-workspace-words">
+      <span className="kd-session-name">
+        {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
+      </span>
+      <span className="kd-session-status">{summaryOf(row.sessions)}</span>
+      <span className="kd-session-path">{row.focus.path}</span>
+    </span>
+  );
+}
+
+/** The split's pane map: a small box per pane with its shown session's ring, the focused pane outlined. */
+function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string) => void }) {
+  const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
+  return (
+    <span className="kd-workspace-map">
+      {row.panes.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          tabIndex={-1}
+          className="kd-workspace-cell"
+          aria-label={`Show ${p.active.name}`}
+          data-focus={p.tabs.some((t) => t.id === row.focus.id) || undefined}
+          style={{ left: pct(p.x), top: pct(p.y), width: pct(p.w), height: pct(p.h) }}
+          onClick={() => onSelect(p.active.id)}
+        >
+          <StatusRing state={leadOf(p.tabs)?.ring ?? "idle"} size={12} />
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * One row of WORKSPACES (board *Workspace · A*): a session alone as a session row; a group (one pane, several tabs)
+ * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
+ * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
+ */
+export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect }: WorkspaceRowProps) {
+  const [within, setWithin] = useState(false);
+  const self = useRef<HTMLDivElement>(null);
+  const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
+  const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
+  if (only) {
+    return (
+      <div className="kd-workspace">
+        <SessionRow
+          name={only.name}
+          state={only.ring}
+          status={only.status}
+          age={only.age}
+          path={only.path}
+          plan={only.earlierPhases !== undefined}
+          selected={current}
+          {...(kbd ? { kbd } : {})}
+          onSelect={() => onSelect(only.id)}
+        />
+      </div>
+    );
+  }
+  const split = row.panes.length > 1;
+  const bare = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey);
+  // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
+  const into = (e: KeyboardEvent) => {
+    if ((e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
+    e.preventDefault();
+    const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
+    members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
+  };
+  // Whether focus is still in the row once it leaves one of its buttons, for aria-expanded.
+  const left = (e: FocusEvent) =>
+    setWithin(e.relatedTarget instanceof Node && self.current?.contains(e.relatedTarget) === true);
+  const back = (e: KeyboardEvent) => {
+    const out = e.key === "ArrowLeft" || e.key === "Escape" || (vimKeys && e.key === "h");
+    if (!out || !bare(e)) return;
+    e.preventDefault();
+    self.current?.querySelector<HTMLElement>(".kd-workspace-main")?.focus();
+  };
+  return (
+    <div ref={self} className="kd-workspace">
+      <div className="kd-workspace-row" aria-current={current || undefined}>
+        {split ? (
+          <PaneMap row={row} onSelect={onSelect} />
+        ) : (
+          <span className="kd-workspace-stack" aria-hidden="true">
+            <StatusRing state="idle" size={14} />
+            <StatusRing state={leadOf(row.sessions)?.ring ?? "idle"} size={14} />
+          </span>
+        )}
+        <button
+          type="button"
+          className="kd-workspace-main"
+          aria-expanded={within}
+          onClick={() => onSelect(row.focus.id)}
+          onKeyDown={into}
+          onFocus={() => setWithin(true)}
+          onBlur={left}
+        >
+          <Words row={row} tag={split ? `${row.panes.length} panes` : `group · ${row.sessions.length}`} />
+          <span className="kd-workspace-end">
+            {kbd && <Kbd keys={kbd} />}
+            {!split && (
+              <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-chevron">
+                <path d="M6 4l4 4-4 4" />
+              </svg>
+            )}
+          </span>
+        </button>
+      </div>
+      <div className="kd-workspace-fly" data-nav-list=".kd-workspace-member">
+        <div className="kd-workspace-fly-head">
+          <span className="kd-sidebar-caps">{`${row.focus.name} · ${row.sessions.length}`}</span>
+          <Kbd keys={vimKeys ? "l" : "→"} />
+        </div>
+        {row.sessions.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className="kd-workspace-member"
+            aria-current={s.id === selected || undefined}
+            onClick={() => onSelect(s.id)}
+            onKeyDown={back}
+            onFocus={() => setWithin(true)}
+            onBlur={left}
+          >
+            <StatusRing state={s.ring} size={14} />
+            <span className="kd-workspace-words">
+              <span className="kd-session-name">{s.name}</span>
+              <span className="kd-session-status">
+                {s.status} · {s.age}
+              </span>
+              <span className="kd-session-path">{s.path}</span>
+            </span>
+          </button>
+        ))}
+        <div className="kd-workspace-fly-foot">
+          <Kbd keys="↵" />
+          <span>open</span>
+          <Kbd keys={vimKeys ? "h" : "←"} />
+          <span>back</span>
+        </div>
+      </div>
+    </div>
+  );
+}

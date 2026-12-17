@@ -4,7 +4,6 @@ import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -14,6 +13,7 @@ import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from 
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
+import { WorkspaceRow } from "./WorkspaceRow.js";
 
 /** The sidebar entry above the sessions, selected like one. */
 export const NEEDS_YOU = "needs-you";
@@ -36,10 +36,29 @@ export interface SessionEntry {
   earlierPhases?: readonly SessionEntry[];
 }
 
+/** One pane of a workspace, for the row's pane map: its place as shares of the whole, its tabs and the one shown. */
+export interface PaneEntry {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tabs: readonly SessionEntry[];
+  active: SessionEntry;
+}
+
+/** One row of the sidebar's WORKSPACES (decision 0026): its sessions pane by pane, its panes, and the one it opens. */
+export interface WorkspaceEntry {
+  id: string;
+  sessions: readonly SessionEntry[];
+  panes: readonly PaneEntry[];
+  focus: SessionEntry;
+}
+
 interface WindowProps {
   /** macOS: the title bar leaves room for the traffic lights, and ⌘ is the shortcut key (Ctrl elsewhere). */
   mac: boolean;
-  sessions: readonly SessionEntry[];
+  rows: readonly WorkspaceEntry[];
   /** How many cards wait in Needs you. */
   waiting: number;
   /** How many pull requests want something from you. */
@@ -102,7 +121,7 @@ const inDialog = (target: EventTarget | null) =>
 
 type KeyProps = Pick<
   WindowProps,
-  | "sessions"
+  | "rows"
   | "onSelect"
   | "onNext"
   | "onNew"
@@ -139,8 +158,8 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "n") return p.onNew;
   if (key === "⇧n") return () => p.onSelect(HOME);
   if (key === "k") return p.onPalette;
-  const session = /^[1-9]$/.test(key) ? p.sessions[Number(key) - 1] : undefined;
-  return session ? () => p.onSelect(session.id) : sessionKey(key, p);
+  const row = /^[1-9]$/.test(key) ? p.rows[Number(key) - 1] : undefined;
+  return row ? () => p.onSelect(row.focus.id) : sessionKey(key, p);
 }
 
 /** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
@@ -172,17 +191,18 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
 function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+  const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
     // The completion puts a whole name on the line, so a session of exactly that name wins over the best match.
     const found =
-      p.sessions.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? ranked(p.sessions, name, (s) => s.name)[0];
+      sessions.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? ranked(sessions, name, (s) => s.name)[0];
     if (name && found) return void p.onSelect(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
   const review = p.review;
   return [
-    { name: "session", detail: p.sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
+    { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
     {
       name: "search",
@@ -359,7 +379,7 @@ function Breadcrumb(props: {
 export function Window(props: WindowProps) {
   const {
     mac,
-    sessions,
+    rows,
     waiting,
     pulls,
     selected,
@@ -390,7 +410,7 @@ export function Window(props: WindowProps) {
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const acts: LeaderProps = {
-    sessions,
+    rows,
     onSelect,
     onNext,
     onNew,
@@ -429,7 +449,7 @@ export function Window(props: WindowProps) {
       // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
       if (key === null || (key === "backspace" && (typing(e.target) || inDialog(e.target)))) return;
       const act = keyAction(key, {
-        sessions,
+        rows,
         onSelect,
         onNext,
         onNew,
@@ -449,7 +469,7 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [
     mac,
-    sessions,
+    rows,
     onSelect,
     onNext,
     onNew,
@@ -465,6 +485,7 @@ export function Window(props: WindowProps) {
   ]);
 
   // Every session in the window, with plans' earlier phases that have no row of their own.
+  const sessions = rows.flatMap((r) => r.sessions);
   const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
   const shown = all.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
@@ -504,7 +525,11 @@ export function Window(props: WindowProps) {
         </div>
       </header>
       {banner}
-      <nav className="kd-sidebar" aria-label="Sessions" data-nav-list=".kd-sidebar-entry, .kd-session">
+      <nav
+        className="kd-sidebar"
+        aria-label="Sessions"
+        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main"
+      >
         <button
           type="button"
           className="kd-sidebar-entry"
@@ -541,22 +566,17 @@ export function Window(props: WindowProps) {
           {pulls > 0 && <span className="kd-sidebar-count">{pulls}</span>}
           <Kbd keys={modKey(mac, "P", true)} />
         </button>
-        <h2 className="kd-sidebar-caps">Sessions</h2>
+        <h2 className="kd-sidebar-caps">Workspaces</h2>
         <div className="kd-sidebar-list">
-          {sessions.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
-          {sessions.map((s, i) => (
-            <SessionRow
-              key={s.id}
-              name={s.name}
-              state={s.ring}
-              status={s.status}
-              age={s.age}
-              path={s.path}
-              plan={s.earlierPhases !== undefined}
-              // An earlier phase opened from the Plan pane or History shows under its plan's row.
-              selected={s.id === selected || s.earlierPhases?.some((e) => e.id === selected) === true}
+          {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
+          {rows.map((row, i) => (
+            <WorkspaceRow
+              key={row.id}
+              row={row}
+              selected={selected}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
-              onSelect={() => onSelect(s.id)}
+              vimKeys={vim.vimKeys}
+              onSelect={onSelect}
             />
           ))}
         </div>

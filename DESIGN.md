@@ -133,13 +133,13 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 | `--text-2xl` | 21 | 1.15 | Empty-state headline, view titles |
 | `--text-3xl` | 28 | 1.2 | The home composer's question only |
 
-- **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`SESSIONS`) are mono, `--text-xs`, tracking +0.06em.
+- **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`WORKSPACES`) are mono, `--text-xs`, tracking +0.06em.
 
 ## Space, size and shape
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), the reviewers column beside your own PR 330px (`--yours-side`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`), a view's empty picture 144px wide (`--empty-picture`, 3:2) and the sidebar's 96px (`--empty-picture-sm`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, workspaces, History; a split's pane map 38px, `--pane-map`), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), the reviewers column beside your own PR 330px (`--yours-side`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`), a view's empty picture 144px wide (`--empty-picture`, 3:2) and the sidebar's 96px (`--empty-picture-sm`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -281,8 +281,16 @@ A card for an `AskUserQuestion` or an approval.
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
-- Selected: `--surface-high` fill. Rows are separated by a `--line` hairline. Sorted waiting first, then done, then working, then idle.
+- Selected: `--surface-high` fill. Rows are separated by a `--line` hairline.
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
+
+### Workspace row
+
+- The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged.
+- With several sessions the three lines are the focused session's name, then `+n` and a tag in mono `--fg-2` (`group · 2`, `3 panes`), then a summary in mono `--text-xs` `--fg-2` (`1 waits · 2 working`, else `Idle`), then the focused session's path.
+- A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
+- A split leads with its pane map (`--pane-map`, 38px square): a box per pane at its share of the layout, `--radius-1`, `--surface-raised` with a `--line-frame` border (`--accent` for the focused pane), the shown session's 12px ring in the middle.
+- Hovering a row with several sessions, or reaching it with the keyboard, slides its members out to the right (upwards from a row low in the list); a click alone leaves them with the pointer: a `--sidebar`-wide panel on `--surface-raised` with a `--line-pop` border and `--radius-2`, a caps header with an `l` chip (`→` with Vim keys off), a session row per member (`--radius-1`, no hairline), and a foot of key chips (`↵` open, `h` or `←` back) in `--text-xs` `--fg-3`. It slides in over `--motion-state`; under reduced motion it just appears. Below 960px a group or split keeps its rings or map on the rail, and the whole row is one button.
 
 ### Diff and review
 
