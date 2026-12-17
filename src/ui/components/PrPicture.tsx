@@ -193,7 +193,10 @@ const SPOTS: Record<PictureScene, Record<Spot, [number, number]>> = {
   pulls: { left: [44, 70], centre: [120, 84], right: [196, 70], above: [72, 32], below: [120, 108] },
 };
 
-/** How far a second or third prop at one spot steps toward the middle, so they sit side by side. */
+/**
+ * How far a second or third prop at one spot steps aside, so they sit side by side: toward the middle, except above,
+ * where the middle is the Spark.
+ */
 const STEP = 24;
 
 /**
@@ -209,6 +212,8 @@ export function PrPicture({ read }: { read: FirstRead | null }) {
       className="kd-pr-picture"
       data-scene={drawn}
       viewBox="0 0 240 120"
+      // A prop at the below spot reaches a few units past the grid's bottom edge; the column's padding takes it.
+      overflow="visible"
       aria-hidden="true"
       focusable="false"
     >
@@ -217,7 +222,7 @@ export function PrPicture({ read }: { read: FirstRead | null }) {
       {props.map(({ prop, spot }, i) => {
         const [x, y] = SPOTS[drawn][spot];
         const before = props.slice(0, i).filter((p) => p.spot === spot).length;
-        const dx = before * STEP * (x > 120 ? -1 : 1);
+        const dx = before * STEP * (x > 120 || spot === "above" ? -1 : 1);
         return (
           <g
             // biome-ignore lint/suspicious/noArrayIndexKey: one read's props, never reordered; a prop can repeat.

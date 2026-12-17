@@ -699,6 +699,8 @@
   flex: none;
   align-self: center;
   width: var(--pr-picture);
+  /* The Overview's side column has a fixed width, so a narrow window leaves the main column less than the picture. */
+  max-width: 100%;
   aspect-ratio: 2 / 1;
 }
 .kd-pr-picture-prop {

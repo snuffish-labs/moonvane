@@ -1069,6 +1069,14 @@ describe("the pull request inbox", () => {
     // Two props at one spot sit side by side, not on top of each other.
     const [card, lock] = [...(picture()?.querySelectorAll(".kd-pr-picture-prop") ?? [])];
     expect(card?.getAttribute("transform")).not.toBe(lock?.getAttribute("transform"));
+    // Props above step away from the Spark in the middle, and none is cut off at the grid's edge.
+    const key = { prop: "key", spot: "above" } as const;
+    rerender(view({ state: "read", read: { ...read, props: [key, key, key] } }));
+    const lefts = [...(picture()?.querySelectorAll(".kd-pr-picture-prop") ?? [])].map((g) =>
+      Number(/translate\((\S+)/.exec(g.getAttribute("transform") ?? "")?.[1]),
+    );
+    expect(lefts).toEqual([56, 32, 8]);
+    expect(picture()?.getAttribute("overflow")).toBe("visible");
 
     rerender(view(null));
     expect(picture()?.getAttribute("data-scene")).toBe("pulls");
