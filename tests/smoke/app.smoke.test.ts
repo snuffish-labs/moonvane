@@ -284,7 +284,7 @@ describe("the built app", () => {
   it("posts a review only for a pull request in the inbox", async () => {
     const page = await app.firstWindow();
     const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
-    await expect(page.evaluate(`kladler.pulls.post(${pull}, [], "approve")`)).rejects.toThrow(/isn't in the inbox/);
+    await expect(page.evaluate(`kladler.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(/isn't in the inbox/);
   });
 
   it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {

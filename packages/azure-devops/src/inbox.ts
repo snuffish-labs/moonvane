@@ -8,6 +8,17 @@ import type { InboxGroup, Pull } from "./protocol.js";
 /** A pull request with its inbox group, before main adds its first read. */
 export type GroupedPull = Pull & { group: InboxGroup };
 
+/** What names a pull request in the inbox, as the window sends it. */
+export type PullKey = Pick<Pull, "organization" | "repositoryId" | "id">;
+
+/** A pull request's key from the window, checked where it enters main. */
+export function pullKeyOf(value: unknown): PullKey {
+  const { organization, repositoryId, id } = isObject(value) ? value : {};
+  if (typeof organization !== "string" || typeof repositoryId !== "string" || typeof id !== "number")
+    throw new Error("A pull request is named by its organization, repository and id");
+  return { organization, repositoryId, id };
+}
+
 /** Your vote on a pull request, and its head when you cast it, by `pullKey`. */
 export type Seen = Record<string, { vote: number; head: string | null }>;
 

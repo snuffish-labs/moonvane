@@ -17,41 +17,31 @@ import {
   allSeen,
   askOf,
   authHeader,
-  bringInFix,
-  checkoutFix,
   checkoutPull,
   commentsKey,
   FirstReads,
-  fixState,
   type GroupedPull,
   inboxRepos,
   isLatestPush,
   neverReadChange,
   newComments,
-  PostError,
   postOf,
-  postReply,
-  postReReview,
-  postReview,
   pruneCheckouts,
   pullAskReplyOf,
   pullDiff,
-  pullIterations,
+  pullKeyOf,
   pullThreads,
-  pushFix,
   rangeOf,
   readable,
   readReply,
-  readSeen,
   readSeenComments,
   replyOf,
-  reviewedHead,
   type SeenComments,
   signInFile,
   signInOf,
   writeSeenComments,
 } from "@kladler/azure-devops";
-import type { Inbox, InboxPull, NewComment, PostOutcome, PushRange, SyncFailure } from "@kladler/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment, PushRange, SyncFailure } from "@kladler/azure-devops/protocol";
 import type {
   Answer,
   FirstRead,
@@ -63,7 +53,6 @@ import type {
   ThreadSuggestion,
 } from "@kladler/core";
 import {
-  blobLines,
   buildSdkEnv,
   cacheRepo,
   claudeSources,
@@ -1042,158 +1031,60 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
 /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
 const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
 
-/** A pull request the page names, found in the inbox: the page can only ask for one Klådler synced. */
-function inboxPull(value: unknown): InboxPull {
-  const { organization, repositoryId, id } = (typeof value === "object" && value !== null ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  const inbox = devOps.state();
-  const pull =
-    inbox.state === "synced"
-      ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId && p.id === id)
-      : undefined;
-  if (!pull) throw new Error("That pull request isn't in the inbox any more");
-  return pull;
-}
+/** The value's `range`, once `pullKeyOf` has checked the value is an object. */
+const rangeIn = (value: unknown) => rangeOf((value as Record<string, unknown>).range);
 
-/** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. */
+/** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. Each value is checked here, at the edge. */
 function servePulls(): void {
   handle(PULLS_GET, () => devOps.state());
-  handle(PULLS_DIFF, async (value) => {
-    const pull = inboxPull(value);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const range = rangeOf((value as Record<string, unknown>).range);
-    return pullDiff(pull, range, await authHeader(signIn), fetch, await pullCache());
-  });
-  handle(PULLS_LINES, async (blob) => {
+  handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
+  handle(PULLS_LINES, (blob) => {
     if (typeof blob !== "string") throw new Error("A blob id is text");
-    return blobLines(await pullCache(), blob);
+    return devOps.lines(blob);
   });
-  handle(PULLS_THREADS, async (value) => {
-    const pull = inboxPull(value);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    return pullThreads(pull, await authHeader(signIn), fetch);
-  });
-  /** Your own pull request named by the page, and the sign-in for its fix branch's git commands. */
-  const yours = async (value: unknown) => {
-    const pull = inboxPull(value);
-    if (pull.group !== "yours")
-      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    return { pull, auth: await authHeader(signIn) };
-  };
-  handle(PULLS_FIX_STATE, async (value) => {
-    const { pull, auth } = await yours(value);
-    return fixState(clonesRoot(), pull, auth);
-  });
-  // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
-  handle(PULLS_PUSH, async (value) => {
-    const { pull, auth } = await yours(value);
-    await pushFix(clonesRoot(), pull, auth);
-    log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
-    devOps.syncNow();
-  });
-  // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
-  handle(PULLS_RE_REVIEW, async (value) => {
-    const { pull, auth } = await yours(value);
+  handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
+  handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
+  handle(PULLS_PUSH, (value) => devOps.push(pullKeyOf(value)));
+  handle(PULLS_RE_REVIEW, (value) => {
+    const key = pullKeyOf(value);
     const { text } = value as Record<string, unknown>;
     if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
-    await postReReview(
-      pull,
-      pull.reviewers.map((r) => r.id),
-      text,
-      auth,
-      fetch,
-    );
-    log.info(
-      `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
-    );
+    return devOps.reReview(key, text);
   });
   handle(PULLS_COMMENTS, () => freshComments);
   // Opening your own pull request sees its comments: Needs you stops listing them.
   handle(PULLS_SEEN, async (value) => {
-    const { pull, auth } = await yours(value);
-    const threads = await pullThreads(pull, auth, fetch);
+    const key = pullKeyOf(value);
+    const pull = devOps.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
+    const threads = await devOps.threads(key);
     const seen = await readSeenComments(commentsFile());
     await writeSeenComments(commentsFile(), { ...seen, [commentsKey(pull)]: allSeen(pull, threads) });
     setComments(freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) !== commentsKey(pull)));
   });
   handle(PULLS_SUGGEST, async (value) => {
-    const pull = inboxPull(value);
+    const pull = devOps.pull(pullKeyOf(value));
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
     return suggestNextSteps(pull);
   });
-  handle(PULLS_BRING_IN, async (value) => {
-    const { pull, auth } = await yours(value);
-    await bringInFix(clonesRoot(), pull, auth);
-  });
-  // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
-  handle(PULLS_REPLY, async (value) => {
-    const { pull, auth } = await yours(value);
-    const reply = readReply(value);
-    try {
-      await postReply(pull, reply, auth, fetch);
-    } catch (err) {
-      const id = log.error(`replying in thread ${reply.thread} on ${pull.organization} !${pull.id}`, err);
-      throw new Error(withErrorId(err instanceof Error ? err.message : String(err), id));
-    }
-    log.info(
-      `azure devops: replied in thread ${reply.thread}${reply.resolve ? " and resolved it" : ""} on ${pull.organization} !${pull.id}`,
-    );
-  });
-  // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
-  handle(PULLS_FIX, async (value) => {
-    const { pull, auth } = await yours(value);
-    const cwd = await checkoutFix(clonesRoot(), pull, auth);
-    log.info(`azure devops: fix worktree for ${pull.organization} !${pull.id} in ${cwd}`);
-    return cwd;
-  });
-  handle(PULLS_ITERATIONS, async (value) => {
-    const pull = inboxPull(value);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const head = reviewedHead(await readSeen(seenFile()), pull);
-    return pullIterations(pull, head, await authHeader(signIn), fetch);
-  });
+  handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
+  handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
+  handle(PULLS_FIX, (value) => devOps.fix(pullKeyOf(value)));
+  handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
   handle(PULLS_PUSH_READ, async (value) => {
-    const pull = inboxPull(value);
-    const range = rangeOf((value as Record<string, unknown>).range);
+    const pull = devOps.pull(pullKeyOf(value));
+    const range = rangeIn(value);
     if (!range) throw new Error("Claude reads a push against another one");
     return readPush(pull, range);
   });
   handle(PULLS_ASK, async (value) => {
-    const pull = inboxPull(value);
+    const pull = devOps.pull(pullKeyOf(value));
     const { question, history } = askOf(value);
     return askAboutPull(pull, question, history);
   });
-  // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
-  handle(PULLS_POST, async (value): Promise<PostOutcome> => {
-    const pull = inboxPull(value);
-    const { comments, settles, vote } = postOf(value);
-    const signIn = await devOpsSignIn().read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    const auth = await authHeader(signIn);
-    try {
-      // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, settles, vote, auth, fetch);
-      log.info(
-        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
-      );
-      return { posted: comments.length, settled: settles.length, error: null, unsure: false };
-    } catch (err) {
-      if (!(err instanceof PostError)) throw err;
-      const id = log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
-      return { posted: err.posted, settled: err.settled, error: withErrorId(err.message, id), unsure: err.unsure };
-    } finally {
-      // The vote moves the pull request in the inbox; the next sync shows it.
-      devOps.syncNow();
-    }
-  });
+  handle(PULLS_POST, (value) => devOps.post(pullKeyOf(value), postOf(value)));
 }
 
 function serveUsage(): void {
@@ -2092,7 +1983,6 @@ function syncedPulls(): InboxPull[] {
   const inbox = devOps.state();
   return inbox.state === "synced" ? inbox.pulls : [];
 }
-const seenFile = () => join(app.getPath("userData"), "pull-reviews.json");
 
 /**
  * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
@@ -2377,7 +2267,7 @@ async function findNewComments(yours: InboxPull[]): Promise<void> {
   setComments(fresh, true);
 }
 
-/** The Azure DevOps feature: the sign-in, the sync process and the PR inbox (decision 0027). */
+/** The Azure DevOps feature: the sign-in, the sync process, the PR inbox and its operations (decision 0027). */
 const devOps = new AzureDevOps({
   profile: app.getPath("userData"),
   signIns: devOpsSignIn(),

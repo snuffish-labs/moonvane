@@ -65,7 +65,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, diffs, threads and posting. [Azure DevOps](#azure-devops) |
+| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, and each pull request's diffs, threads, posting and fix branch, by pull key. [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
 | Claude on pull requests | `packages/azure-devops/src/first-reads.ts`, `src/host-ask.ts`; core's `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
@@ -301,13 +301,17 @@ week, from the cost each host reports after each turn.
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only the
-inbox's types (`@kladler/azure-devops/protocol`). Main is the only process that writes to Azure DevOps, and only
-through the package's `post.ts` and the push in its `pull-clones.ts`.
+inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps`, is the only process that writes to
+Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
-Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process and the inbox. Main passes
-in what needs Electron: the profile folder, the kept sign-in over `safeStorage`, the sync's fork, `fetch`, the log and,
-for now, each pull request's first read. It reacts to the class's changes by pushing the inbox to the window and, after
-a sync, by starting first reads and reading new comments.
+Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox and the
+operations on one pull request in it. Each operation takes a pull key (organization, repository and id), and the class
+finds the pull request in the inbox, checks it is yours where only yours may be, and makes the Authorization header
+from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept sign-in over `safeStorage`, the
+sync's fork, `fetch`, the log and, for now, each pull request's first read. Main's `servePulls` checks each value from
+the window with the package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`) and makes one call. It reacts to
+the class's changes by pushing the inbox to the window and, after a sync, by starting first reads and reading new
+comments.
 
 **Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
@@ -327,16 +331,16 @@ Azure DevOps keeps no time for a vote, so it remembers your vote and the source 
 head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
-**Diffs, threads and pushes.** For a pull request in the inbox, main reads the changes from Azure DevOps, fetches each
-blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
+**Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches
+each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
-way. Main refuses a request for a pull request the inbox doesn't hold. Draft comments stay in the page's
-`localStorage` until Post.
+way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
+and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
 
 **Posting.** Post sends the comments as new threads or replies, then the thread states you set, then your vote, in
 that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.
-Replies and Ask for re-review on your own pull requests go through the same module. A personal access token needs
-Code (Read & write) for this.
+Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class
+asks for a sync, so the inbox shows the new vote or head. A personal access token needs Code (Read & write) for this.
 
 **New comments on your pull requests.** After each good sync, main reads the threads of your own pull requests and
 keeps the reviewers' comments you have seen in `pull-comments.json`. The rest show in Needs you below the cards, count
@@ -404,8 +408,8 @@ Claude Code plugin folder; the core's `Agent` merges it into the `query()` optio
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
-[plan](design/plan.md#azure-devops-out-of-main) build. It holds the sign-in, the sync and the inbox; until the
-steps are done, the operations on one pull request, Claude's reads of them and new comments are still in
+[plan](design/plan.md#azure-devops-out-of-main) build. It holds the sign-in, the sync, the inbox and the operations on
+one pull request; until the steps are done, Claude's reads of pull requests and new comments are still in
 `src/main.ts`. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits
 for a second caller.
 

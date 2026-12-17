@@ -14,9 +14,9 @@ export {
 } from "./comments.js";
 export { pullDiff, rangeOf } from "./diff.js";
 export { askOf, FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
-export { type GroupedPull, readSeen, reviewedHead } from "./inbox.js";
-export { isLatestPush, pullIterations } from "./iterations.js";
+export { type GroupedPull, pullKeyOf } from "./inbox.js";
+export { isLatestPush } from "./iterations.js";
 export { inboxRepos, neverReadChange, readable } from "./never-read.js";
-export { PostError, postOf, postReply, postReReview, postReview, readReply } from "./post.js";
-export { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
+export { postOf, readReply } from "./post.js";
+export { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 export { pullThreads } from "./threads.js";

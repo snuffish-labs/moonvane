@@ -616,7 +616,7 @@ that needs Electron. One lane, in order; each step is one PR.
   ([#559](https://github.com/snuffish/kladler/issues/559)).
 - ✓ **AD2.** Move the Azure DevOps files into their package ([#560](https://github.com/snuffish/kladler/issues/560)).
 - ✓ **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish/kladler/issues/561)).
-- **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
+- ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
 - **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
 - **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
 
