@@ -21,6 +21,10 @@ const PICTURES = [
   ["next-phase", "I-Next"],
   ["history", "V-History"],
   ["history-plans", "I-History"],
+  ["leader", "K-leader"],
+  ["hints", "K-hints"],
+  ["command-line", "K-command"],
+  ["shortcuts", "V-Keys"],
 ] as const;
 
 const SHOTS = PICTURES.flatMap(([, board]) => [`${board}-mocha.png`, `${board}-latte.png`]);

@@ -36,6 +36,14 @@ const SHOTS = {
   "history-latte.png": "V-History-latte.png",
   "history-plans.png": "I-History-mocha.png",
   "history-plans-latte.png": "I-History-latte.png",
+  "leader.png": "K-leader-mocha.png",
+  "leader-latte.png": "K-leader-latte.png",
+  "hints.png": "K-hints-mocha.png",
+  "hints-latte.png": "K-hints-latte.png",
+  "command-line.png": "K-command-mocha.png",
+  "command-line-latte.png": "K-command-latte.png",
+  "shortcuts.png": "V-Keys-mocha.png",
+  "shortcuts-latte.png": "V-Keys-latte.png",
 } as const;
 
 /** Copies each picture from `from` (compare's build shots) to `to`, and fails on any `npm run compare` didn't take. */

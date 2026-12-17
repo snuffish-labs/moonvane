@@ -14,14 +14,10 @@ The palette searches the cards in Needs you, the sessions, the screens and decis
 Settings. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
-## Run a command from the keyboard
+## Go there without the palette
 
-With focus outside a text field, press `:` for the command line in the status bar. It matches the same way, so `ny`
-finds Needs you. Type `session` and a session's name to go to it. Tab completes, ↵ runs, Esc closes.
-
-Press Space for a panel of the keys that can follow it, such as Space N for Needs you or Space Y for History. Press F
-to label everything you can click, then type a label to click it. `?` lists every key; so does
-[Keyboard shortcuts](../reference/keys.md).
+The command line (`:`), the leader (Space, then N for Needs you or Y for History) and hints (F) get you to the same
+places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 
 ## Find a past session
 

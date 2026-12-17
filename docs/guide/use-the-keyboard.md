@@ -1,0 +1,80 @@
+# Use the keyboard
+
+Move through Klådler without the mouse: open any view with Space, click anything with F and run commands with `:`.
+These Vim-style keys are on by default ([decision 0016](../decisions/0016-vim-style-keys.md)); Settings › Vim turns
+them off. Every key is listed in [Keyboard shortcuts](../reference/keys.md). Keys are written for the Mac; on Linux,
+Ctrl stands in for ⌘.
+
+## Know which mode the keys are in
+
+The status bar's left end names the mode. **INSERT** means focus is in a text field, so keys type. **NORMAL** means
+single keys act. Picking a view puts focus in it: the open card, the first or picked row, or the message box.
+
+- Press Esc to leave a text field. Settings › Vim's **Leave a text field** adds a second way out: J then K, J twice,
+  or Ctrl-[.
+- In normal mode, J and K move through a list, and gg and G go to its first and last row.
+
+## Open a view with Space
+
+![Space pressed over Needs you: the status bar says SPACE, and a panel at the foot lists the keys that can follow, grouped under Go to, Session, Window and More](images/leader.png#gh-dark-mode-only)
+![Space pressed over Needs you: the status bar says SPACE, and a panel at the foot lists the keys that can follow, grouped under Go to, Session, Window and More](images/leader-latte.png#gh-light-mode-only)
+
+1. Press Space. The status bar says SPACE.
+2. Press the next key: N for Needs you, P for pull requests, Y for History, 1–9 for a session, T for light or dark.
+   If you pause, a panel at the foot of the view lists every key that can follow.
+3. Press Esc to close the panel without doing anything.
+
+The next key works before the panel shows, so once you know a key you never wait for it. While a sheet is open, or
+focus is inside a screen, Space is theirs.
+
+## Click with hints
+
+![F pressed over Needs you: a short letter label on every button, row, chip and option, and HINTS in the status bar](images/hints.png#gh-dark-mode-only)
+![F pressed over Needs you: a short letter label on every button, row, chip and option, and HINTS in the status bar](images/hints-latte.png#gh-light-mode-only)
+
+1. Press F. Everything you can click gets a short label, and the status bar says HINTS.
+2. Type a label to click that thing. Backspace takes a letter back; Esc closes the labels.
+
+With a sheet open, only the sheet gets labels.
+
+## Run a command
+
+![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, search and send-feedback, each with what it does and its ⌘ key](images/command-line.png#gh-dark-mode-only)
+![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, search and send-feedback, each with what it does and its ⌘ key](images/command-line-latte.png#gh-light-mode-only)
+
+1. Press `:`. The command line opens in the status bar, which says COMMAND.
+2. Type a few letters. They only need to come in order, so `ny` finds `needs-you`
+   ([decision 0018](../decisions/0018-fuzzy-search.md)). The best match is picked.
+3. Press ↵ to run it. Tab completes, ↑ and ↓ pick another, and Esc closes.
+
+To go to a session, type `session` and its name, or letters from it. Each command shows its ⌘ key, for next time.
+
+## Look up a key
+
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen and changes and After Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen and changes and After Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
+
+Press `?`. The sheet opens on the tab for the view behind it. Type to search every tab at once; Tab and ⇧Tab step
+through the tabs. **Keyboard settings** opens Settings › Keyboard.
+
+## Change the keys
+
+Space, F and `:` can each be another key.
+
+1. Open Settings (⌘,) and pick **Vim**.
+2. Press **Change** on the Leader key, Hint key or Command line row.
+3. Press the new key, or Esc to keep the old one.
+
+A key the window, Needs you, Review or Visual Companion already uses is refused, and the dialog says what holds it.
+
+The three keys are kept in `keys.json` in the [profile folder](../reference/profile.md). **Open** opens it in your
+editor, and **Reset to defaults** puts the defaults back. You can edit the file yourself; each key is `Space` or one
+character ([decision 0022](../decisions/0022-key-map-file.md)):
+
+```json
+{ "leader": ",", "hints": "t", "command": ";" }
+```
+
+The rest of Settings › Vim turns the Vim keys off, hides the mode chip, and sets the leader's pause, the hint letters,
+whether lists wrap at their ends and whether H and L move between panes. Each is in the
+[settings reference](../reference/settings.md#vim).
