@@ -236,6 +236,8 @@ export function YourPull(props: {
       return;
     }
     if (typingOrChord(e)) return;
+    // The card keys act on cards you can see: on Files only Esc does.
+    if (shown === "files" && e.key !== "Escape") return;
     const onButton = (e.target as Element).closest("a, button") !== null;
     const keys: Record<string, (() => void) | undefined> = {
       Escape: onBack,

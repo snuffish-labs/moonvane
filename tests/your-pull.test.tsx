@@ -244,13 +244,17 @@ describe("Your PR (plan M6, YP1)", () => {
 describe("your pull request's files (#537)", () => {
   it("shows the files in their own tab, read only when it opens", async () => {
     const diff = vi.fn(() => Promise.resolve([CHANGED]));
-    open(synced([pull()]), undefined, {}, diff);
+    const fix = vi.fn(() => Promise.resolve("s1"));
+    open(synced([pull()]), undefined, { fix }, diff);
     await screen.findByRole("tab", { name: "Comments · 3" });
     expect(diff).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Files · 6" }));
     const file = await screen.findByRole("article", { name: "src/AdminTable.tsx" });
     expect(file.textContent).toContain("<RetryColumn />");
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1507 });
+    // The card keys don't reach the hidden cards: ↵ starts no fix.
+    fireEvent.keyDown(file, { key: "Enter" });
+    expect(fix).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Comments · 3" }));
     expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
   });
