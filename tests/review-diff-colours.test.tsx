@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import type { FileDiff } from "../src/diff.js";
+import { FileDiffView } from "../src/renderer/review/ReviewView.js";
+
+afterEach(cleanup);
+
+// The comment opens above the hunk: only the whole file says line 4 is inside it.
+const NOW = [
+  "class A",
+  "{",
+  "    /*",
+  "     * try again later,",
+  "     * return to the start.",
+  "     */",
+  "    int x = 1;",
+  "}",
+];
+const file: FileDiff = {
+  path: "src/A.cs",
+  status: "modified",
+  binary: false,
+  added: 1,
+  removed: 1,
+  blob: "b",
+  hunks: [
+    {
+      oldStart: 5,
+      oldLines: 3,
+      newStart: 5,
+      newLines: 3,
+      section: "",
+      lines: [
+        { kind: "del", text: "     * return to the top.", old: 5 },
+        { kind: "add", text: "     * return to the start.", new: 5 },
+        { kind: "context", text: "     */", old: 6, new: 6 },
+        { kind: "context", text: "    int x = 1;", old: 7, new: 7 },
+      ],
+    },
+  ],
+};
+
+const kinds = (row: Element | null | undefined) =>
+  [...(row?.querySelectorAll(".kd-code") ?? [])].map((c) => `${c.getAttribute("data-kind")}:${c.textContent?.trim()}`);
+const rowOf = (text: string) =>
+  screen.getByText((_, el) => el?.classList.contains("kd-diff-code") === true && el.textContent === text);
+
+it("colours a diff from the whole file once it is read, so a comment opened above the hunk stays a comment", async () => {
+  render(<FileDiffView file={file} folded={false} lines={() => Promise.resolve(NOW)} split={false} />);
+  // From the hunk alone, `return` reads as a keyword.
+  await waitFor(() => expect(kinds(rowOf("     * return to the start."))).toContain("keyword:return"));
+  fireEvent.click(screen.getByRole("button", { name: "Show 4 unchanged lines" }));
+  await waitFor(() => expect(kinds(rowOf("     * return to the start."))).toEqual(["comment:* return to the start."]));
+  expect(kinds(rowOf("     * return to the top."))).toEqual(["comment:* return to the top."]);
+  expect(kinds(rowOf("    int x = 1;"))).toContain("keyword:int");
+});
+
+it("shows a file it has no grammar for as plain text", () => {
+  render(
+    <FileDiffView
+      file={{ ...file, path: "notes.txt" }}
+      folded={false}
+      lines={() => Promise.resolve(NOW)}
+      split={false}
+    />,
+  );
+  expect(document.querySelectorAll(".kd-code")).toHaveLength(0);
+  expect(rowOf("    int x = 1;")).toBeTruthy();
+});

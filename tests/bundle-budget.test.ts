@@ -8,32 +8,46 @@ function build(budgets: unknown, assets: Record<string, number>): string {
   const root = mkdtempSync(join(tmpdir(), "bundle-budget-"));
   writeFileSync(join(root, "perf-budgets.json"), JSON.stringify(budgets));
   const dir = join(root, "dist/renderer/assets");
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(dir, "highlight"), { recursive: true });
   for (const [file, bytes] of Object.entries(assets)) writeFileSync(join(dir, file), "x".repeat(bytes));
   return root;
 }
 
-const budgets = { bundle: { totalJsBytes: 1000, largestChunkBytes: 600 } };
+const budgets = { bundle: { totalJsBytes: 1000, largestChunkBytes: 600, highlightJsBytes: 900 } };
 
 describe("bundleCheck", () => {
-  it("reports the total JS and the largest chunk, ignoring other assets", () => {
-    const root = build(budgets, { "index-a.js": 500, "View-b.js": 300, "index-c.css": 5000, "font.woff2": 5000 });
+  it("reports the total JS, the largest chunk and syntax colours apart, ignoring other assets", () => {
+    const root = build(budgets, {
+      "index-a.js": 500,
+      "View-b.js": 300,
+      "index-c.css": 5000,
+      "font.woff2": 5000,
+      "highlight/csharp-d.js": 400,
+      "highlight/core-e.js": 200,
+    });
     expect(bundleCheck(root)).toEqual({
       report: [
         "| Renderer bundle | Measured | Budget |",
         "| --- | --- | --- |",
         "| Total JS (2 files) | 0.8 kB | 1.0 kB |",
         "| Largest chunk (index-a.js) | 0.5 kB | 0.6 kB |",
+        "| Syntax colours (2 files) | 0.6 kB | 0.9 kB |",
       ].join("\n"),
       problems: [],
     });
   });
 
   it("names each budget the build is over", () => {
-    const root = build(budgets, { "index-a.js": 700, "View-b.js": 400 });
+    const root = build(budgets, {
+      "index-a.js": 500,
+      "View-b.js": 600,
+      "highlight/tsx-c.js": 700,
+      "highlight/csharp-d.js": 300,
+    });
     expect(bundleCheck(root).problems).toEqual([
       "Total JS (2 files) is 1100 bytes, over its budget of 1000 in perf-budgets.json",
-      "Largest chunk (index-a.js) is 700 bytes, over its budget of 600 in perf-budgets.json",
+      "Largest chunk (tsx-c.js) is 700 bytes, over its budget of 600 in perf-budgets.json",
+      "Syntax colours (2 files) is 1000 bytes, over its budget of 900 in perf-budgets.json",
     ]);
   });
 
@@ -44,6 +58,8 @@ describe("bundleCheck", () => {
 
   it("fails loudly when perf-budgets.json has no bundle budget", () => {
     const root = build({ startup: {} }, { "index-a.js": 1 });
-    expect(() => bundleCheck(root)).toThrow("perf-budgets.json's bundle needs totalJsBytes and largestChunkBytes");
+    expect(() => bundleCheck(root)).toThrow(
+      "perf-budgets.json's bundle needs totalJsBytes and largestChunkBytes and highlightJsBytes",
+    );
   });
 });

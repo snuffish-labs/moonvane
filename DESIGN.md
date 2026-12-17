@@ -287,7 +287,7 @@ A card for an `AskUserQuestion` or an approval.
 ### Diff and review
 
 - Diff lines: mono `--text-sm`, 22px rows, line numbers in `--fg-3` (`--fg-2` on added and removed rows, where Latte's `--fg-3` falls under 4.5:1). Added lines on `--done-surface` with a `+` in `--done`; removed on `--error-surface` with `−` in `--error`. Split view puts old and new side by side with a `--line` divider.
-- Syntax colours are Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
+- Syntax colours come from Shiki ([decision 0024](docs/decisions/0024-shiki-code-view.md)), coloured from the whole file so a comment or string over several lines keeps its colour; a file Klådler has no grammar for shows plain. Its scopes map onto eight Catppuccin roles, at 4.5:1 on `--surface-raised`, `--done-surface` and `--error-surface`. Functions and tags take `--code-tag`, types and classes `--code-component`, operators `--code-punct`. Latte is darkened in OKLCH (hue and chroma kept); Mocha's overlay2 fails, so its punctuation and comments use subtext0:
 
 | Role | Catppuccin | Mocha | Latte |
 | --- | --- | --- | --- |

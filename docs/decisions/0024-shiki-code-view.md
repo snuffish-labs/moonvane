@@ -31,10 +31,13 @@ D and E from the code-presentation canvas on 2026-12-17 ([tracking issue #521](h
 
 ## Consequences
 
-- One runtime dependency (the three Shiki packages, about 110 KB unpacked before grammars). Each grammar is its own
-  chunk, loaded on demand; the renderer stays within `perf-budgets.json`, which CI checks.
+- One runtime dependency (the three Shiki packages, about 110 KB unpacked before grammars). Shiki and each grammar
+  are chunks of their own in `dist/renderer/assets/highlight`, loaded the first time code is coloured, so the window's
+  start doesn't load them. They have their own budget in `perf-budgets.json` (`highlightJsBytes`, about 1.25 MB for
+  the first set), apart from the window's total JS.
 - A grammar loads the first time its language shows: until then the code shows plain, then the colours swap in, with
   no animation.
 - Languages are added one import at a time; the first set is TypeScript/TSX, JavaScript, JSON, CSS/SCSS, HTML, Razor,
-  C#, SQL, PowerShell, Bash, Python, YAML, XML, Markdown, Dockerfile and Bicep.
+  C#, SQL, PowerShell, Bash, Python, YAML, XML, Markdown, Dockerfile and Bicep. `.jsx` uses the TSX grammar, which
+  reads it as well, rather than a grammar of its own.
 - `src/renderer/review/syntax.ts` goes in CV1. This record replaces 0010.

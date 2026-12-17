@@ -11,8 +11,8 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { useColours } from "./highlight.js";
 import { splitRows } from "./split.js";
-import { familyOf, tokenize } from "./syntax.js";
 import { moveFocus } from "./walk.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -320,8 +320,8 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const { file, folded, comments, notesAt, lines, revert, split, head } = props;
-  const family = familyOf(file.path);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
+  const colours = useColours(file, whole.state === "read" ? whole.lines : null);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
@@ -360,7 +360,7 @@ export function FileDiffView(props: FileDiffProps) {
           oldNo={side === "new" ? undefined : l.old}
           newNo={side === "old" ? undefined : l.new}
         >
-          {tokenize(l.text, family).map((t, j) =>
+          {colours.tokensOf(l).map((t, j) =>
             t.role ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
               <Code key={j} kind={t.role}>
@@ -436,6 +436,11 @@ export function FileDiffView(props: FileDiffProps) {
         {head}
       </header>
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
+      {!folded && colours.error && (
+        <p className="kd-review-error" role="alert">
+          {colours.error}
+        </p>
+      )}
       {!folded && whole.state === "error" && (
         <p className="kd-review-error" role="alert">
           {whole.message}

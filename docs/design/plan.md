@@ -577,7 +577,7 @@ content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snu
 coloured by Shiki from the whole file. Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish/kladler/issues/522)).
-- **CV1.** Shiki colours code; diffs are coloured from the whole file
+- ✓ **CV1.** Shiki colours code; diffs are coloured from the whole file
   ([#523](https://github.com/snuffish/kladler/issues/523)).
 - **CV2.** The changed words inside a changed diff line are marked
   ([#524](https://github.com/snuffish/kladler/issues/524)).
