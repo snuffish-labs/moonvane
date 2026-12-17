@@ -192,17 +192,25 @@ export class Sessions {
 
   /** The sessions still starting or running, as a launch would bring them back. */
   open(): OpenSession[] {
-    return [...this.entries.values()]
-      .filter((e) => e.info.state !== "stopped")
-      .map((e) => ({
-        cwd: e.info.cwd,
-        resume: e.resume,
-        mode: e.mode,
-        model: e.model,
-        title: e.info.title ?? null,
-        handoff: e.info.handoff ?? null,
-        done: e.info.done === true,
-      }));
+    return this.opened().map((e) => ({
+      cwd: e.info.cwd,
+      resume: e.resume,
+      mode: e.mode,
+      model: e.model,
+      title: e.info.title ?? null,
+      handoff: e.info.handoff ?? null,
+      done: e.info.done === true,
+    }));
+  }
+
+  /** The ids of the sessions `open` lists, in its order, so the saved workspaces can name them by place. */
+  openIds(): string[] {
+    return this.opened().map((e) => e.info.id);
+  }
+
+  /** The entries a launch would bring back, in the list's order: `open` and `openIds` both read them. */
+  private opened(): Entry[] {
+    return [...this.entries.values()].filter((e) => e.info.state !== "stopped");
   }
 
   /** The Claude Code session a session goes on with; null until its first turn has made one. */

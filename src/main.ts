@@ -118,7 +118,7 @@ import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./lo
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
-import { type OpenSession, readOpenSessions, writeOpenSessions } from "./open-sessions.js";
+import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -165,6 +165,18 @@ import {
   vcHost,
 } from "./shell.js";
 import { spendFile } from "./spend.js";
+import {
+  activate,
+  counter,
+  even,
+  fromSaved,
+  move,
+  resize,
+  sync,
+  targetOf,
+  toSaved,
+  type Workspace,
+} from "./workspaces.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -220,6 +232,13 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
+/** The sidebar's workspaces (plan M8): the list, pushed on every change, and the moves the window asks for. */
+const WORKSPACES_LIST = "workspaces:list";
+const WORKSPACES_CHANGED = "workspaces:changed";
+const WORKSPACE_MOVE = "workspace:move";
+const WORKSPACE_ACTIVATE = "workspace:activate";
+const WORKSPACE_RESIZE = "workspace:resize";
+const WORKSPACE_EVEN = "workspace:even";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge; written in src/preload.cts too). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
@@ -395,10 +414,22 @@ const phasesDone = new PhasesDone({
 let saving = Promise.resolve();
 let savingFailed = false;
 
-/** Saves the open sessions, one write at a time, so an older list never lands after a newer one. */
-function saveOpenSessions(list: OpenSession[]): void {
+/** The sidebar's workspaces (plan M8): main keeps them beside the sessions and the page draws them. */
+let workspaces: Workspace[] = [];
+const workspaceId = counter();
+
+/** The workspaces now: sent to the page and, unless quitting, saved with the open sessions. */
+function setWorkspaces(all: Sessions, next: Workspace[]): void {
+  workspaces = next;
+  win?.webContents.send(WORKSPACES_CHANGED, next);
+  if (!quitting) saveOpenSessions(all);
+}
+
+/** Saves the open sessions and their workspaces, one write at a time, so an older file never lands after a newer one. */
+function saveOpenSessions(all: Sessions): void {
+  const open = { sessions: all.open(), workspaces: toSaved(workspaces, all.openIds()) };
   saving = saving
-    .then(() => writeOpenSessions(openSessionsFile(), list))
+    .then(() => writeOpenSessions(openSessionsFile(), open))
     .catch((err: unknown) => {
       const id = log.error("saving the open sessions", err);
       // Once: it fails the same way on every change, and the sessions themselves still work.
@@ -512,7 +543,14 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
-        if (!quitting) saveOpenSessions(all.open());
+        setWorkspaces(
+          all,
+          sync(
+            workspaces,
+            list.map((s) => s.id),
+            workspaceId,
+          ),
+        );
         void plans.sync(list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) })));
       },
       died(info) {
@@ -541,9 +579,27 @@ async function openSessions(
   };
   const saved = await readOpenSessions(openSessionsFile()).catch((err: unknown) => {
     fail("Reading the open sessions", err);
-    return [];
+    return { sessions: [], workspaces: [], layoutError: null };
   });
-  const back = sessions.bringBack(saved).map((s) => ({
+  if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
+  const started = sessions.bringBack(saved.sessions);
+  // Each session got a row of its own as it joined the list; the saved rows take their place, and are saved again.
+  // With none back, nothing is saved yet: a file that couldn't be read stays as it was until a session starts.
+  if (started.length > 0) {
+    setWorkspaces(
+      sessions,
+      sync(
+        fromSaved(
+          saved.workspaces,
+          started.map((s) => s.id),
+          workspaceId,
+        ),
+        sessions.list().map((s) => s.id),
+        workspaceId,
+      ),
+    );
+  }
+  const back = started.map((s) => ({
     ...s,
     back: s.ready.then(
       () => true,
@@ -1349,6 +1405,21 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   handle(SESSION_ARCHIVE, async (id) => {
     await needsYou.flush(QUIT_FLUSH_MS, idOf(id));
     await sessions.archive(idOf(id));
+  });
+  handle(WORKSPACES_LIST, () => workspaces);
+  handle(WORKSPACE_MOVE, (arg) => {
+    const { session, to } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    setWorkspaces(sessions, move(workspaces, idOf(session), targetOf(to), workspaceId));
+  });
+  handle(WORKSPACE_ACTIVATE, (session) => setWorkspaces(sessions, activate(workspaces, idOf(session))));
+  handle(WORKSPACE_RESIZE, (arg) => {
+    const { split, ratio } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (typeof split !== "string" || typeof ratio !== "number") throw new Error("A divider takes its split and place");
+    setWorkspaces(sessions, resize(workspaces, split, ratio));
+  });
+  handle(WORKSPACE_EVEN, (row) => {
+    if (typeof row !== "string") throw new Error("Even sizes takes a workspace");
+    setWorkspaces(sessions, even(workspaces, row));
   });
   handle(FOLDERS_PICK, async () => {
     const options: OpenDialogOptions = {
