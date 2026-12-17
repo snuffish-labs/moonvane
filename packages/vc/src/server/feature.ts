@@ -29,6 +29,8 @@ export type VcFeatureSpec = {
   phaseDone: () => void;
   /** The PreCompact hook's answer: holds a plan session's first automatic compact (plan HO4d). */
   beforeCompact: NonNullable<HookConfig["beforeCompact"]>;
+  /** The PostCompact hook: a compact ran, which closes a held compact's question. */
+  afterCompact: NonNullable<HookConfig["afterCompact"]>;
 };
 
 /**
@@ -74,6 +76,9 @@ export async function vcFeature(s: VcFeatureSpec): Promise<Feature> {
     hooks: hooksFor({
       onStop: (input) => (live() ? hub.onStop(input) : {}),
       beforeCompact: (trigger) => (live() ? s.beforeCompact(trigger) : {}),
+      afterCompact: () => {
+        if (live()) s.afterCompact();
+      },
       onEdit: (input) => {
         if (!live()) return;
         const target = editTarget(input.toolName, input.toolInput);
