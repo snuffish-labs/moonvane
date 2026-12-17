@@ -1,10 +1,10 @@
 {
   "name": "kladler",
-  "productName": "Kl\u00e5dler",
+  "productName": "Klådler",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kl\u00e5dler: a desktop window around Visual Companion (vc), with its cards as notifications.",
+  "description": "Klådler: a desktop window around Visual Companion (vc), with its cards as notifications.",
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -30,6 +30,9 @@
   "dependencies": {
     "@fontsource/figtree": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
+    "@shikijs/core": "^4.6.1",
+    "@shikijs/engine-javascript": "^4.6.1",
+    "@shikijs/langs": "^4.6.1",
     "@tanstack/ai": "^1.13.1",
     "@tanstack/markdown": "^1.2.2",
     "@ui-sdk/core": "0.1.0-beta.25",

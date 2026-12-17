@@ -174,6 +174,9 @@ describe("shell.ts", () => {
       type: "text/javascript; charset=utf-8",
     });
     expect(pageFile("/w", "app://kladler/assets/f.woff2?v=1")?.path).toBe("/w/assets/f.woff2");
+    expect(pageFile("/w", "app://kladler/assets/highlight/csharp-1.js")?.path).toBe("/w/assets/highlight/csharp-1.js");
+    expect(pageFile("/w", "app://kladler/assets/other/x.js")).toBeNull();
+    expect(pageFile("/w", "app://kladler/assets/highlight/../../x.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/../../etc/passwd")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/%2e%2e%2fsecret.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/.hidden.js")).toBeNull();
