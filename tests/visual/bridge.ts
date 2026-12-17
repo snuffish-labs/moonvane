@@ -107,6 +107,7 @@ export function installBridge(data: BridgeData): void {
     },
     plan: {
       run: refused,
+      stop: refused,
       watch: (id, fn) => {
         fn(data.plans?.[id] ?? null);
         return () => {};

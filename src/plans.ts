@@ -125,8 +125,11 @@ const phaseMessage = (phase: { number: number; name: string }, file: string) =>
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
 type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
 
-/** A window session's run and the phase it runs; its Claude Code session id comes with its first turn. */
-type Running = { run: PlanRun; phase: number };
+/**
+ * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
+ * is the record of that phase it took over (a mid-phase handoff's writer), put back if it is stopped.
+ */
+type Running = { run: PlanRun; phase: number; claude?: string; replaced?: RanPhase };
 
 export class PlanRuns {
   readonly #file: string;
@@ -265,10 +268,35 @@ export class PlanRuns {
     if (learned) await this.#save();
   }
 
+  /**
+   * Stop on a phase started on its own (HO4b): once `end` has ended session `id`, it no longer runs its phase, so the
+   * run goes back to how it was before it started, with the record it took over put back. A failed `end` leaves the
+   * run as it was. Nothing more for a session that runs no plan.
+   */
+  async stop(id: string, end: () => Promise<void>): Promise<void> {
+    const running = this.#running.get(id);
+    await end();
+    if (!running) return;
+    this.#running.delete(id);
+    const { run, phase, claude, replaced } = running;
+    if (!claude) return;
+    run.phases = [
+      ...run.phases.filter((p) => !(p.phase === phase && p.session === claude)),
+      ...(replaced ? [replaced] : []),
+    ];
+    await this.#save();
+    this.#push(run.file);
+  }
+
   /** Notes the Claude Code session that runs a phase; true when it is new. */
   #learn(running: Running, claude: string): boolean {
     const { run, phase } = running;
-    if (run.phases.some((p) => p.phase === phase && p.session === claude)) return false;
+    const record = run.phases.find((p) => p.phase === phase);
+    if (record?.session === claude) return false;
+    // A session started from a mid-phase handoff has taken this phase over: its writer, still open, leaves it be.
+    if (record && running.claude !== undefined && record.session !== running.claude) return false;
+    if (record && running.claude === undefined) running.replaced = record;
+    running.claude = claude;
     run.phases = [...run.phases.filter((p) => p.phase !== phase), { phase, session: claude }];
     return true;
   }
