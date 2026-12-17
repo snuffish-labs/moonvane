@@ -24,15 +24,16 @@ draws it, with keys to do the same without a mouse.
 - **Kept by place, not id.** Session ids start again at 1 each launch, so `open-sessions.json` holds
   `{ sessions, workspaces }` and a workspace names its sessions by their place in that list, written in the same
   rename. A file from before is the list alone, and each session comes back in a row of its own.
-- **The window's selection stays a session**: the focused pane's. The stage shows the workspace that holds it, so
-  Needs you, ⌘J, the palette and History go on picking sessions as they do.
+- **The window's selection stays a session**: the focused pane's. From WS3 the stage shows the workspace that holds
+  it, so Needs you, ⌘J, the palette and History go on picking sessions as they do.
 - A workspace has no name of its own yet: its row says its focused session's.
 
 ## Consequences
 
 - The list caption becomes `WORKSPACES`, and ⌘1–9 pick rows.
-- Several sessions' views show at once. Only the focused pane's view takes its keys and raises its alerts; the
-  others are drawn but quiet, as a hidden view was.
+- From WS3, several sessions' views show at once. Only the focused pane's view takes its keys and raises its
+  alerts; the others are drawn but quiet, as a hidden view was.
 - A plan's next phase starts in a row of its own, as any new session does; the plan row (`planRows`) still hides
   the earlier phases' rows. Putting the next phase in its predecessor's pane is left for later.
-- An older Klådler can't read the new file, so going back a version loses the open sessions once.
+- An older Klådler can't read the new file, so going back a version loses the open sessions once. A saved layout
+  that can't be read is left out with an error, and its sessions come back in rows of their own.

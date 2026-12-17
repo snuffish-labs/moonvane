@@ -173,10 +173,9 @@ import {
   move,
   resize,
   sync,
-  type Target,
+  targetOf,
   toSaved,
   type Workspace,
-  type Zone,
 } from "./workspaces.js";
 
 /** This repository: main.js runs from dist/. */
@@ -579,22 +578,26 @@ async function openSessions(
   };
   const saved = await readOpenSessions(openSessionsFile()).catch((err: unknown) => {
     fail("Reading the open sessions", err);
-    return { sessions: [], workspaces: [] };
+    return { sessions: [], workspaces: [], layoutError: null };
   });
+  if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
   const started = sessions.bringBack(saved.sessions);
   // Each session got a row of its own as it joined the list; the saved rows take their place, and are saved again.
-  setWorkspaces(
-    sessions,
-    sync(
-      fromSaved(
-        saved.workspaces,
-        started.map((s) => s.id),
+  // With none back, nothing is saved yet: a file that couldn't be read stays as it was until a session starts.
+  if (started.length > 0) {
+    setWorkspaces(
+      sessions,
+      sync(
+        fromSaved(
+          saved.workspaces,
+          started.map((s) => s.id),
+          workspaceId,
+        ),
+        sessions.list().map((s) => s.id),
         workspaceId,
       ),
-      sessions.list().map((s) => s.id),
-      workspaceId,
-    ),
-  );
+    );
+  }
   const back = started.map((s) => ({
     ...s,
     back: s.ready.then(
@@ -1361,17 +1364,6 @@ function serveNeedsYou(appUrl: string): void {
  * Gives vc's page a port to a session (plan 0d3), the first one when it names none: main keeps neither end. Each
  * ask makes a new tab, so a reloaded page asks again.
  */
-const ZONES: readonly Zone[] = ["left", "right", "top", "bottom", "centre"];
-
-/** Where the page asks to move a session: "own", a pane's side or middle, or a row. */
-function targetOf(to: unknown): Target {
-  if (to === "own") return to;
-  const { pane, zone, row } = typeof to === "object" && to !== null ? (to as Record<string, unknown>) : {};
-  if (typeof pane === "string" && ZONES.includes(zone as Zone)) return { pane, zone: zone as Zone };
-  if (typeof row === "string") return { row };
-  throw new Error("A move goes to a pane's side or middle, a workspace, or a row of its own");
-}
-
 function serveSessions(sessions: Sessions, first: string, appUrl: string): void {
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
     const target = id === undefined ? first : typeof id === "string" ? id : null;

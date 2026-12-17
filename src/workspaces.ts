@@ -16,6 +16,17 @@ export type Workspace = { id: string; root: Layout; focus: string };
 /** Where `move` puts a session: a pane's side or middle, a row (its focused pane, as a tab), or a row of its own. */
 export type Target = { pane: string; zone: Zone } | { row: string } | "own";
 
+const ZONES: readonly Zone[] = ["left", "right", "top", "bottom", "centre"];
+
+/** Where the window asks to move a session, checked as it arrives: "own", a pane's side or middle, or a row. */
+export function targetOf(to: unknown): Target {
+  if (to === "own") return to;
+  const { pane, zone, row } = typeof to === "object" && to !== null ? (to as Record<string, unknown>) : {};
+  if (typeof pane === "string" && ZONES.includes(zone as Zone)) return { pane, zone: zone as Zone };
+  if (typeof row === "string") return { row };
+  throw new Error("A move goes to a pane's side or middle, a workspace, or a row of its own");
+}
+
 /** Makes a fresh id for a row (`w`), a pane (`p`) or a split (`s`). */
 export type NewId = (kind: "w" | "p" | "s") => string;
 
@@ -165,12 +176,15 @@ function mapSplits(layout: Layout, fn: (s: Split) => Split): Layout {
 /** Sets a divider: split `id`'s first side takes `ratio` of the space, kept between 0.15 and 0.85. */
 export function resize(rows: readonly Workspace[], id: string, ratio: number): Workspace[] {
   if (!Number.isFinite(ratio)) throw new Error("A divider's place must be a number");
+  const holds = (l: Layout): boolean => l.kind === "split" && (l.id === id || holds(l.a) || holds(l.b));
+  if (!rows.some((row) => holds(row.root))) throw new Error(`No split ${id}`);
   const r = Math.min(MAX, Math.max(MIN, ratio));
   return rows.map((row) => ({ ...row, root: mapSplits(row.root, (s) => (s.id === id ? { ...s, ratio: r } : s)) }));
 }
 
 /** Gives every split in row `id` an even share. */
 export function even(rows: readonly Workspace[], id: string): Workspace[] {
+  if (!rows.some((row) => row.id === id)) throw new Error(`No workspace ${id}`);
   return rows.map((row) =>
     row.id === id ? { ...row, root: mapSplits(row.root, (s) => ({ ...s, ratio: 0.5 })) } : row,
   );

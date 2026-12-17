@@ -10,6 +10,7 @@ import {
   resize,
   sessionsOf,
   sync,
+  targetOf,
   toSaved,
   type Workspace,
 } from "../src/workspaces.js";
@@ -103,6 +104,21 @@ describe("workspaces", () => {
     expect(ratio(resize(split, id, 0.95))).toBe(0.85);
     expect(ratio(resize(split, id, 0.3))).toBe(0.3);
     expect(ratio(even(resize(split, id, 0.3), split[0]?.id as string))).toBe(0.5);
+  });
+
+  it("refuses a divider or a row that is gone", () => {
+    const { rows } = start("a");
+    expect(() => resize(rows, "s99", 0.5)).toThrow(/No split s99/);
+    expect(() => even(rows, "w99")).toThrow(/No workspace w99/);
+  });
+
+  it("checks where the window asks to move a session", () => {
+    expect(targetOf("own")).toBe("own");
+    expect(targetOf({ pane: "p1", zone: "top" })).toEqual({ pane: "p1", zone: "top" });
+    expect(targetOf({ row: "w1" })).toEqual({ row: "w1" });
+    for (const to of [undefined, "w1", { pane: "p1" }, { pane: "p1", zone: "middle" }, { row: 1 }]) {
+      expect(() => targetOf(to)).toThrow(/A move goes to/);
+    }
   });
 
   it("comes back after a launch with the sessions' new ids, and leaves out a session that didn't", () => {

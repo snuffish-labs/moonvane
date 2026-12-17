@@ -26,10 +26,16 @@ export type OpenSession = {
 /** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0025). */
 export type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
 
-/** What was saved; none when the file isn't there yet. Throws on a file that isn't one. */
-export async function readOpenSessions(file: string): Promise<OpenSessions> {
+/** What a launch reads: the file, and why its workspaces were left out, when they were. */
+export type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
+
+/**
+ * What was saved; none when the file isn't there yet. Throws on a file that isn't one. Workspaces that aren't ones
+ * are left out with their error, so the sessions still come back, each in a row of its own.
+ */
+export async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return { sessions: [], workspaces: [] };
+  if (data === undefined) return { sessions: [], workspaces: [], layoutError: null };
   // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
   const { sessions, workspaces = [] } = Array.isArray(data)
     ? { sessions: data }
@@ -38,7 +44,11 @@ export async function readOpenSessions(file: string): Promise<OpenSessions> {
       : {};
   if (!Array.isArray(sessions)) throw new Error(`${file} is not a list of sessions`);
   const list = sessions.map((item: unknown) => openSessionOf(item, file));
-  return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file) };
+  try {
+    return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), layoutError: null };
+  } catch (err) {
+    return { sessions: list, workspaces: [], layoutError: err instanceof Error ? err : new Error(String(err)) };
+  }
 }
 
 /** Replaces what was saved in one step, so a crash mid-write leaves the old file, not half a file. */
