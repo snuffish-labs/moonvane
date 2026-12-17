@@ -898,6 +898,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           sessionId="1"
           diff={() => Promise.resolve(changes)}
           reviewed={() => Promise.resolve()}
+          open={() => Promise.resolve()}
           send={() => undefined}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           revert={() => Promise.resolve()}

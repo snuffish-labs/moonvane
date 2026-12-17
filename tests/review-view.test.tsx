@@ -18,6 +18,7 @@ const done = () => Promise.resolve();
 const noSend = () => {};
 const noLines = () => Promise.reject(new Error("no lines in this test"));
 const noRevert = () => Promise.reject(new Error("no revert in this test"));
+const noOpen = () => Promise.reject(new Error("Opening a file isn't part of this test"));
 
 const changed: FileDiff = {
   path: "src/a.ts",
@@ -58,6 +59,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -80,6 +82,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -96,13 +99,22 @@ describe("ReviewView", () => {
     const viewedBox = async () =>
       ((await screen.findByRole("checkbox", { name: "Viewed src/a.ts" })) as HTMLInputElement).checked;
     const { rerender, unmount } = render(
-      <ReviewView lines={noLines} revert={noRevert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />,
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
     );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
     rerender(
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={`${sid}-other`}
         reviewed={done}
         send={noSend}
@@ -111,7 +123,17 @@ describe("ReviewView", () => {
     );
     expect(await viewedBox()).toBe(false);
     unmount();
-    render(<ReviewView lines={noLines} revert={noRevert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
+    );
     expect(await viewedBox()).toBe(true);
   });
 
@@ -122,6 +144,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={lines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -145,6 +168,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={lines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -161,6 +185,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -186,6 +211,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -215,6 +241,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -235,7 +262,17 @@ describe("ReviewView", () => {
 
   it("asks for the scope picked, starting with Since my review", async () => {
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
-    render(<ReviewView lines={noLines} revert={noRevert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
+    );
     await screen.findByText("src/a.ts", { selector: "h3" });
     expect(diff).toHaveBeenLastCalledWith(sid, "review");
     fireEvent.click(screen.getByRole("button", { name: "Branch vs main" }));
@@ -248,6 +285,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -260,6 +298,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -271,7 +310,17 @@ describe("ReviewView", () => {
 
   it("offers Whole session when a narrower scope has no changes", async () => {
     const diff = vi.fn((_id: string, scope: string) => Promise.resolve(scope === "session" ? [changed] : []));
-    render(<ReviewView lines={noLines} revert={noRevert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Whole session" }));
     expect(await screen.findByText("src/a.ts")).toBeTruthy();
     expect(diff).toHaveBeenLastCalledWith(sid, "session");
@@ -283,7 +332,15 @@ describe("ReviewView", () => {
     const reviewed = vi.fn((_id: string) => Promise.resolve());
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
     render(
-      <ReviewView lines={noLines} revert={noRevert} sessionId={sid} diff={diff} reviewed={reviewed} send={send} />,
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        diff={diff}
+        reviewed={reviewed}
+        send={send}
+      />,
     );
     const requestChanges = await screen.findByRole("button", { name: /Request changes/ });
     expect((requestChanges as HTMLButtonElement).disabled).toBe(true);
@@ -313,6 +370,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         diff={() => Promise.resolve([changed])}
         reviewed={done}
@@ -338,6 +396,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         diff={() => Promise.resolve([changed])}
         reviewed={reviewed}
@@ -360,6 +419,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         diff={() => Promise.resolve([changed])}
         reviewed={() => Promise.reject(new Error("git failed"))}
@@ -369,10 +429,52 @@ describe("ReviewView", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Approve/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("didn't move: git failed");
   });
+  it("opens a file in Antigravity at its first change, and says why when it can't", async () => {
+    const open = vi.fn(() => Promise.resolve());
+    const { unmount } = render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={open}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/a.ts" }));
+    expect(open).toHaveBeenCalledWith(sid, "src/a.ts", changed.hunks[0]?.newStart);
+    unmount();
+    const refused = () => Promise.reject(new Error("src/a.ts isn't a file in /r"));
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={refused}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/a.ts" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("isn't a file in /r");
+  });
+
   it("reverts a hunk after asking, and reads the diff again", async () => {
     const diff = vi.fn().mockResolvedValueOnce([changed]).mockResolvedValue([]);
     const revert = vi.fn(done);
-    render(<ReviewView lines={noLines} revert={revert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={revert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Revert hunk" }));
     expect(revert).not.toHaveBeenCalled();
     expect(screen.getByText("Revert this change?")).toBeTruthy();
@@ -385,7 +487,17 @@ describe("ReviewView", () => {
     const added: FileDiff = { ...changed, path: "new.ts", status: "added" };
     const revert = () => Promise.reject(new Error("That change no longer matches src/a.ts"));
     const diff = () => Promise.resolve([changed, added]);
-    render(<ReviewView lines={noLines} revert={revert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={revert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={diff}
+      />,
+    );
     const buttons = await screen.findAllByRole("button", { name: "Revert hunk" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0] as HTMLElement);
@@ -399,6 +511,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}
@@ -441,6 +554,7 @@ describe("ReviewView", () => {
       <ReviewView
         lines={noLines}
         revert={noRevert}
+        open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={noSend}

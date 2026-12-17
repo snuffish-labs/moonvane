@@ -108,7 +108,8 @@ one is over its budget. Why budgets fail the build and trends don't is in
   the largest session in `dist/perf/memory.json`. The first budgets are about 1.5 × the first CI run, until at least
   10 CI runs on `main` give the numbers decision 0021 asks for.
 - **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's total JS and its
-  largest chunk in `dist/renderer/assets`.
+  largest chunk in `dist/renderer/assets`. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
+  when code is first coloured, so they have a budget of their own.
 - **Performance trend.** On pushes to `main` only, `scripts/perf-trend.ts` downloads the `perf` artifacts of `main`'s
   last 10 finished runs (the Klådler job reads Actions for this). It writes each startup and memory number, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.

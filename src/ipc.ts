@@ -76,6 +76,8 @@ export type ReviewBridge = {
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+  /** Opens `path` in the session's folder in Antigravity, at `line` (null: the top); rejects for a path outside it. */
+  open(sessionId: string, path: string, line: number | null): Promise<void>;
 };
 
 /** Handoffs between phases (plan M4). */

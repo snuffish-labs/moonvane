@@ -8,16 +8,21 @@ import { budgetCheck, budgetsOf, finish } from "./perf-budget.ts";
 
 /** The report for the build in `root`: a Markdown table of sizes and budgets, and each budget the build is over. */
 export function bundleCheck(root: string): { report: string; problems: string[] } {
-  const budget = budgetsOf(root, "bundle", ["totalJsBytes", "largestChunkBytes"]);
+  const budget = budgetsOf(root, "bundle", ["totalJsBytes", "largestChunkBytes", "highlightJsBytes"]);
+  const chunksIn = (dir: string) =>
+    readdirSync(dir)
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => ({ file, bytes: statSync(join(dir, file)).size }));
+  const sum = (list: { bytes: number }[]) => list.reduce((total, chunk) => total + chunk.bytes, 0);
   const assets = join(root, "dist/renderer/assets");
-  const chunks = readdirSync(assets)
-    .filter((file) => file.endsWith(".js"))
-    .map((file) => ({ file, bytes: statSync(join(assets, file)).size }));
-  const largest = chunks.reduce((a, b) => (b.bytes > a.bytes ? b : a), { file: "none", bytes: 0 });
-  const total = chunks.reduce((sum, chunk) => sum + chunk.bytes, 0);
+  const chunks = chunksIn(assets);
+  // Shiki and its grammars (decision 0024) load only when code is first coloured, so they have a budget of their own.
+  const highlight = chunksIn(join(assets, "highlight"));
+  const largest = [...chunks, ...highlight].reduce((a, b) => (b.bytes > a.bytes ? b : a), { file: "none", bytes: 0 });
   const rows = [
-    { name: `Total JS (${chunks.length} files)`, value: total, limit: budget.totalJsBytes },
+    { name: `Total JS (${chunks.length} files)`, value: sum(chunks), limit: budget.totalJsBytes },
     { name: `Largest chunk (${largest.file})`, value: largest.bytes, limit: budget.largestChunkBytes },
+    { name: `Syntax colours (${highlight.length} files)`, value: sum(highlight), limit: budget.highlightJsBytes },
   ];
   return budgetCheck("Renderer bundle", "bytes", rows, (bytes) => `${(bytes / 1000).toFixed(1)} kB`);
 }

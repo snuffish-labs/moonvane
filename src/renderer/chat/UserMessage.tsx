@@ -7,7 +7,7 @@ import { CodeBlock } from "./Markdown.js";
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
-/** The user's words stay as typed; only their ``` blocks show as code, with Preview and Copy. */
+/** The user's words stay as typed; only their ``` blocks show as code, in the code view. */
 function UserText({ text }: { text: string }) {
   return (
     <>
