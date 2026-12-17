@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -22,7 +22,8 @@ const git = (cwd: string, ...args: string[]) =>
   }).trim();
 
 function repo(): string {
-  const cwd = mkdtempSync(join(tmpdir(), "kladler-handoff-"));
+  // git reports the real path, and macOS keeps tmpdir() behind the /var -> /private/var link.
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "kladler-handoff-")));
   git(cwd, "init", "-q", "-b", "checkout/payments");
   writeFileSync(join(cwd, "a.txt"), "a\n");
   git(cwd, "add", "--all");

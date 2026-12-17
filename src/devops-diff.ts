@@ -39,8 +39,9 @@ function changeOf(entry: Json): Change | null {
   // Azure DevOps paths start at the repository's root with a slash; git's don't.
   const path = item.path.replace(/^\//, "");
   const oldPath = typeof entry.originalPath === "string" ? entry.originalPath.replace(/^\//, "") : path;
-  const blob = !deleted && typeof item.objectId === "string" ? item.objectId : null;
-  const oldBlob = !added && typeof item.originalObjectId === "string" ? item.originalObjectId : null;
+  // Azure DevOps can send an object id in capitals; git names objects in lower case, and the hash check compares them.
+  const blob = !deleted && typeof item.objectId === "string" ? item.objectId.toLowerCase() : null;
+  const oldBlob = !added && typeof item.originalObjectId === "string" ? item.originalObjectId.toLowerCase() : null;
   return { path, oldPath, blob, oldBlob };
 }
 
