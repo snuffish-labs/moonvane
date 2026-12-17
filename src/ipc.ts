@@ -33,6 +33,7 @@ import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
+import type { Target, Workspace } from "./workspaces.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -282,6 +283,23 @@ export type PlanBridge = {
   stop(id: string): Promise<void>;
 };
 
+/** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
+export type WorkspacesBridge = {
+  /**
+   * Calls `fn` with the workspaces now, then after each change, until the returned function is called; `onError`
+   * when asking for them now fails.
+   */
+  on(fn: (rows: Workspace[]) => void, onError: (err: Error) => void): () => void;
+  /** Moves a session onto a pane's side or middle, into a workspace, or into a row of its own. */
+  move(session: string, to: Target): Promise<void>;
+  /** Shows a session in its pane and focuses it in its workspace. */
+  activate(session: string): Promise<void>;
+  /** Sets a divider: the split's first side takes `ratio` of the space. */
+  resize(split: string, ratio: number): Promise<void>;
+  /** Gives every split in a workspace an even share. */
+  even(row: string): Promise<void>;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -302,6 +320,8 @@ export type KladlerBridge = {
   archive(id: string): Promise<void>;
   /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
   markDone(id: string, done: boolean): Promise<void>;
+  /** The sidebar's workspaces (plan M8), kept by main across launches. */
+  workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */

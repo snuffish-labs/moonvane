@@ -9,6 +9,7 @@ import type { Waiting } from "../../src/needs-you.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
+import type { Workspace } from "../../src/workspaces.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -44,6 +45,8 @@ export type BridgeData = {
   iterations?: PullIteration[];
   /** Claude's read of any push asked about; without one, the read is refused. */
   pushRead?: PushRead;
+  /** The sidebar's workspaces; without, each session has a row of its own. */
+  workspaces?: Workspace[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -72,6 +75,22 @@ export function installBridge(data: BridgeData): void {
     rename: refused,
     archive: refused,
     markDone: refused,
+    workspaces: {
+      on: (fn) => {
+        // Without workspaces of its own, each session has a row, as a launch from an older file gives.
+        const rows = sessions.map((s) => ({
+          id: `w${s.id}`,
+          root: { kind: "pane" as const, id: `p${s.id}`, tabs: [s.id], active: s.id },
+          focus: s.id,
+        }));
+        fn(data.workspaces ?? rows);
+        return () => {};
+      },
+      move: refused,
+      activate: async () => {},
+      resize: refused,
+      even: refused,
+    },
     pickFolder: async () => null,
     recentFolders: async () =>
       past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
