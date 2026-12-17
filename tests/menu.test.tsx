@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ContextMenu } from "../src/ui/components/Menu.js";
+import "./setup-ui-sdk.js";
+
+afterEach(cleanup);
+
+function menu(run = vi.fn()) {
+  render(
+    <>
+      <ContextMenu
+        header={{ ring: "idle", name: "Docs sweep", folder: "~/code/kladler" }}
+        groups={[
+          [
+            { label: "Rename", keys: "⌘R", onSelect: () => run("rename") },
+            { label: "Back to CLI", disabled: true, onSelect: () => run("back") },
+            { label: "Archive", destructive: true, onSelect: () => run("archive") },
+          ],
+          [
+            {
+              label: "Place in this workspace",
+              items: [{ label: "Beside", keys: "V", onSelect: () => run("beside") }],
+            },
+          ],
+        ]}
+      >
+        <button type="button">row</button>
+      </ContextMenu>
+      <button type="button">elsewhere</button>
+    </>,
+  );
+  return run;
+}
+
+const row = () => screen.getByRole("button", { name: "row" });
+const press = (key: string, init: KeyboardEventInit = {}) =>
+  act(() => void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init }));
+/** What Chromium sends for ⇧F10 and the Menu key: a `contextmenu` event on the focused element, not made by the mouse. */
+const keyboardMenu = () => act(() => void fireEvent.contextMenu(document.activeElement ?? document.body));
+/** The item the keys are on: ui-sdk gives the highlighted item focus. */
+const on = () => document.activeElement?.textContent;
+
+describe("the right-click menu", () => {
+  it("opens at the pointer on a right-click, headed by what it acts on", () => {
+    menu();
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(row(), { button: 2, clientX: 40, clientY: 50 });
+    const open = screen.getByRole("menu", { name: "Docs sweep" });
+    expect(open.style.inset).toBe("50px auto auto 40px");
+    expect(within(open).getByText("~/code/kladler")).toBeTruthy();
+    expect(within(open).getByText("⌘R")).toBeTruthy();
+  });
+
+  it("opens for the focused row on ⇧F10, moves with ↑↓ and runs the item ↵ is on", async () => {
+    const run = menu();
+    row().focus();
+    keyboardMenu();
+    await waitFor(() => expect(on()).toBe("Rename⌘R"));
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(on()).toBe("Archive");
+    press("ArrowUp");
+    press("ArrowUp");
+    expect(on()).toBe("Rename⌘R");
+    press("ArrowUp");
+    expect(on()).toBe("Place in this workspace›");
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowDown");
+    press("Enter");
+    expect(run).toHaveBeenCalledExactlyOnceWith("archive");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("leaves an item that is off alone on ↵", async () => {
+    const run = menu();
+    row().focus();
+    keyboardMenu();
+    await waitFor(() => expect(on()).toBe("Rename⌘R"));
+    press("ArrowDown");
+    expect(on()).toBe("Back to CLI");
+    press("Enter");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("opens a submenu with → and closes it with ←, leaving the menu open", async () => {
+    const run = menu();
+    row().focus();
+    keyboardMenu();
+    await waitFor(() => expect(on()).toBe("Rename⌘R"));
+    press("ArrowUp");
+    expect(on()).toBe("Place in this workspace›");
+    press("ArrowRight");
+    await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(2));
+    await waitFor(() => expect(on()).toBe("BesideV"));
+    press("ArrowLeft");
+    await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(1));
+    press("ArrowRight");
+    await waitFor(() => expect(on()).toBe("BesideV"));
+    press("Enter");
+    expect(run).toHaveBeenCalledExactlyOnceWith("beside");
+  });
+
+  it("closes on Esc with focus back on the row, and on a click outside", async () => {
+    menu();
+    row().focus();
+    keyboardMenu();
+    await waitFor(() => expect(on()).toBe("Rename⌘R"));
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(row()));
+    fireEvent.contextMenu(row(), { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "elsewhere" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("marks the row it is open on while it is open", () => {
+    menu();
+    fireEvent.contextMenu(row(), { button: 2, clientX: 1, clientY: 1 });
+    expect(row().parentElement?.hasAttribute("data-open")).toBe(true);
+  });
+});

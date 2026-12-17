@@ -122,6 +122,11 @@ function startDropped(folder: File, started: (id: string) => void, notice: (mess
     notice("That isn't a folder on this computer.");
     return;
   }
+  startIn(path, started, notice);
+}
+
+/** A session in `path` with Claude Code's own mode and model, as a dropped folder and a row's New session start one. */
+function startIn(path: string, started: (id: string) => void, notice: (message: string) => void): void {
   bridge()
     .start(path)
     .then(started, (err: unknown) => notice(`Couldn't start a session in ${path}: ${errorText(err)}`));
@@ -381,6 +386,8 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
       status: s.status,
       age: ageOf(Math.max(0, now - s.since)),
       path: shortPath(s.info.cwd),
+      done: s.info.done === true,
+      stopped: s.info.state !== "running",
     })),
     plans,
   );
@@ -946,11 +953,21 @@ function App({ views }: { views: SessionViews }) {
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
+  // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
+  const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
+  const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  const handOff = useHandOff();
+  // Back to CLI's confirmation is in the session's view, so a session not shown is shown first, out of its Review.
+  const [backing, setBacking] = useState<string | null>(null);
+  useEffect(() => {
+    if (backing === null || backing !== selected || reviewing) return;
+    setBacking(null);
+    backToCli(views, backing, setNotice);
+  }, [backing, selected, reviewing, views, setNotice]);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
-  const onRename = () => setRenaming(shown?.info ?? null);
+  const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && archive(shown.info, setNotice);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
-  const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
   // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
   const viewHandoff = useRef(handOff.view);
@@ -1020,6 +1037,32 @@ function App({ views }: { views: SessionViews }) {
       onArchive={onArchive}
       onHandOff={onHandOff}
       onPanes={(intent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice })}
+      rowActions={{
+        newIn: (id) => {
+          const info = infoOf(id);
+          if (info) startIn(info.cwd, setPicked, setNotice);
+        },
+        rename,
+        markDone: (id) => {
+          const info = infoOf(id);
+          if (info) markDone(info, setNotice);
+        },
+        handOff: (id) => handOff.start(id),
+        runPlan: (id) => {
+          const info = infoOf(id);
+          if (info) runPlan(info.cwd, started, setNotice);
+        },
+        backToCli: (id) => {
+          setReviewing(false);
+          setPicked(id);
+          setBacking(id);
+        },
+        archive: (id) => {
+          const info = infoOf(id);
+          if (info) archive(info, setNotice);
+        },
+        backKey: backKey(),
+      }}
       notice={notice ?? connection(shown)}
       messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}

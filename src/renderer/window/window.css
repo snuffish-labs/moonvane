@@ -280,6 +280,11 @@ body,
 .kd-workspace {
   anchor-scope: --kd-workspace;
 }
+/* A right-click outlines the row its menu is open on, as focus does, in --pick; it doesn't select it. */
+.kd-workspace[data-open] > .kd-session {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-workspace-row {
   anchor-name: --kd-workspace;
   display: flex;

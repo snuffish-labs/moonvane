@@ -168,6 +168,7 @@
   --usage: 320px; /* the usage popover */
   --search: 320px; /* the title bar's ⌘K search */
   --session-menu: 320px; /* the session menu */
+  --menu: 248px; /* the right-click menu */
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
   --output-h: 240px; /* a `! <cmd>` output before it scrolls */

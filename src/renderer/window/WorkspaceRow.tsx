@@ -3,6 +3,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
+import { type RowActions, RowMenu } from "./row-menu.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** The order a row's ring picks from: what needs you first, as the status bar says it. */
@@ -30,6 +31,10 @@ interface WorkspaceRowProps {
   kbd?: string;
   /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
   vimKeys: boolean;
+  /** macOS: the menu's keys are ⌘'s, Ctrl's elsewhere. */
+  mac: boolean;
+  /** What the right-click menu of a session's row does. */
+  actions: RowActions;
   onSelect: (id: string) => void;
   /** A session being dragged (WS4): a plain row and each slide-out member is one to drag, and the row takes one. */
   drag: SessionDrag;
@@ -86,7 +91,17 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
  * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
  */
-export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPlace }: WorkspaceRowProps) {
+export function WorkspaceRow({
+  row,
+  selected,
+  kbd,
+  vimKeys,
+  mac,
+  actions,
+  onSelect,
+  drag,
+  onPlace,
+}: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
@@ -111,7 +126,16 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPl
   };
   if (only) {
     return (
-      <div className="kd-workspace" {...takes} {...drag.source(only.id)}>
+      <RowMenu
+        className="kd-workspace"
+        session={only}
+        mac={mac}
+        vimKeys={vimKeys}
+        actions={actions}
+        onPlace={onPlace}
+        {...takes}
+        {...drag.source(only.id)}
+      >
         <SessionRow
           name={only.name}
           state={only.ring}
@@ -124,7 +148,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPl
           onSelect={() => onSelect(only.id)}
           onKeyDown={(e) => place(only.id, e)}
         />
-      </div>
+      </RowMenu>
     );
   }
   const split = row.panes.length > 1;

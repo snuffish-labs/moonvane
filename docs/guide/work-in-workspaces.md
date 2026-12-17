@@ -16,6 +16,9 @@ of its own at the end, and Klådler keeps your workspaces across launches.
 - Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
   H or Esc back out, and ↵ or a click opens one.
 - ⌘1–9 opens the session a row focuses.
+- Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
+  Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
+  The menu acts on the row you opened it on, not the session shown, and the shown session stays as it is.
 
 ## See a workspace
 

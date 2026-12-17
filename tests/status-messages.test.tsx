@@ -14,6 +14,7 @@ import {
 import { Window as Bare } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 import "./setup-ui-sdk.js";
+import { rowActions } from "./row-actions.js";
 
 afterEach(cleanup);
 
@@ -49,6 +50,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
+      rowActions={rowActions()}
       selected={null}
       meters={null}
       setup={null}

@@ -1,0 +1,82 @@
+import type { ComponentProps } from "react";
+import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
+import { modKey, startsHereKey } from "../keys.js";
+import type { SessionEntry } from "./Window.js";
+
+/** What a session's right-click menu does to the session with this id, which may not be the one shown. */
+export interface RowActions {
+  /** A new session in the session's folder, as ⌥⌘N does for the shown one. */
+  newIn: (id: string) => void;
+  rename: (id: string) => void;
+  markDone: (id: string) => void;
+  handOff: (id: string) => void;
+  runPlan: (id: string) => void;
+  /** Shows the session first when it isn't, since its Back to CLI confirmation is in its view. */
+  backToCli: (id: string) => void;
+  archive: (id: string) => void;
+  /** The key Back to CLI is bound to in the session's view (⇧⌘E unless the user rebound it); null when unbound. */
+  backKey: string | null;
+}
+
+interface MenuContext {
+  mac: boolean;
+  /** Settings › Vim's Vim keys: V, S and T place a session only with them on. */
+  vimKeys: boolean;
+  actions: RowActions;
+  /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
+  onPlace: (session: string, key: "v" | "s" | "t") => void;
+}
+
+/** The groups of board B1 for one session: start, the session's own actions, place, archive. */
+export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
+  const { mac, vimKeys, actions } = c;
+  const place = (label: string, key: "v" | "s" | "t"): MenuAction => ({
+    label,
+    ...(vimKeys ? { keys: key.toUpperCase() } : {}),
+    onSelect: () => c.onPlace(s.id, key),
+  });
+  return [
+    [{ label: "New session in this folder", keys: startsHereKey(mac), onSelect: () => actions.newIn(s.id) }],
+    [
+      { label: "Rename", keys: modKey(mac, "R"), onSelect: () => actions.rename(s.id) },
+      {
+        label: s.done ? "Mark not done" : "Mark done",
+        keys: modKey(mac, "D"),
+        onSelect: () => actions.markDone(s.id),
+      },
+      { label: "Hand off…", keys: modKey(mac, "H", true), onSelect: () => actions.handOff(s.id) },
+      { label: "Run as phases…", onSelect: () => actions.runPlan(s.id) },
+      {
+        label: "Back to CLI",
+        ...(actions.backKey === null ? {} : { keys: actions.backKey }),
+        disabled: s.stopped === true,
+        onSelect: () => actions.backToCli(s.id),
+      },
+    ],
+    [
+      {
+        label: "Place in this workspace",
+        items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
+      },
+    ],
+    [{ label: "Archive", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
+  ];
+}
+
+/** The area a session's right-click menu opens on, headed by the session's ring, name and folder. */
+export function RowMenu({
+  session,
+  mac,
+  vimKeys,
+  actions,
+  onPlace,
+  ...area
+}: MenuContext & { session: SessionEntry } & Omit<ComponentProps<typeof ContextMenu>, "header" | "groups">) {
+  return (
+    <ContextMenu
+      header={{ ring: session.ring, name: session.name, folder: session.path }}
+      groups={sessionMenu(session, { mac, vimKeys, actions, onPlace })}
+      {...area}
+    />
+  );
+}
