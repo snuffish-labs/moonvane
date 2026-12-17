@@ -240,6 +240,80 @@ describe("a workspace laid out in panes", () => {
   );
 });
 
+describe("dragging a session", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "drops a tab on a pane's side and a slide-out member on its own row in %s, with no serious or critical axe issues",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, splitData());
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
+      await page.keyboard.press("Meta+1");
+      const target = page.getByRole("region", { name: "payment-api pane" });
+      await target.waitFor();
+      const box = async (l: ReturnType<Page["locator"]>) => {
+        const b = await l.boundingBox();
+        if (!b) throw new Error("Nothing to drag to");
+        return b;
+      };
+      const moves = () => page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
+      const issues: string[] = [];
+      const check = async (name: string) => {
+        await page.screenshot({ path: resolve(shots, `window-drag-${name}-${mode}.png`) });
+        await page.addScriptTag({ content: axe.source });
+        const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+        issues.push(
+          ...results.violations
+            .filter((v) => v.impact === "serious" || v.impact === "critical")
+            .flatMap((v) => v.nodes.map((n) => `${name}: ${v.id} (${v.impact}): ${n.target.join(" ")}`)),
+        );
+      };
+      // A tab over the right edge of another pane: the right half shows it would split there.
+      const tab = await box(page.getByRole("tab", { name: "checkout-ui" }));
+      await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+      await page.mouse.down();
+      const pane = await box(target);
+      await page.mouse.move(pane.x + pane.width - 20, pane.y + pane.height / 2, { steps: 8 });
+      await page.locator(".kd-workspace-zone[data-zone='right']").getByText("Split right").waitFor();
+      await check("pane");
+      await page.mouse.up();
+      expect(await moves()).toEqual([["1", { pane: "p2", zone: "right" }]]);
+      await page.locator(".kd-workspace-drop").first().waitFor({ state: "detached" });
+      // A member of the row's slide-out, onto "Drop here for its own row".
+      await page.getByRole("button", { name: /webhooks \+2/ }).hover();
+      const member = await box(page.locator(".kd-workspace-member", { hasText: "payment-api" }));
+      await page.mouse.move(member.x + member.width / 2, member.y + member.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(member.x + member.width / 2 + 20, member.y + member.height / 2 + 20, { steps: 4 });
+      const own = page.getByText("Drop here for its own row");
+      const spot = await box(own);
+      await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2, { steps: 8 });
+      await page.locator(".kd-sidebar-own[data-over]").waitFor();
+      await check("own");
+      await page.mouse.up();
+      expect(await moves()).toEqual([
+        ["1", { pane: "p2", zone: "right" }],
+        ["2", "own"],
+      ]);
+      await page.close();
+      expect(errors).toEqual([]);
+      expect(issues).toEqual([]);
+    },
+    60_000,
+  );
+});
+
 describe("home's folder list", () => {
   it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
     const clone =

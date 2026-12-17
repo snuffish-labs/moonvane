@@ -1,5 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import type { Zone } from "../../workspaces.js";
+import { type SessionDrag, zoneAt } from "./drag.js";
 import type { DividerEntry, PaneEntry, WorkspaceEntry } from "./Window.js";
 
 /** How far an arrow key moves a divider: a twentieth of the space its split shares. */
@@ -19,10 +21,12 @@ interface PanesProps {
   onOwnRow: (session: string) => void;
   /** A divider moved: while it is dragged (`done` false), then where it was let go or where a key put it. */
   onResize: (split: string, ratio: number, done: boolean) => void;
+  /** A session being dragged (WS4): each tab is one to drag. */
+  drag: SessionDrag;
 }
 
 /** One pane's frame: its tab strip, a tab per session, and the button that gives its shown session a row of its own. */
-function Pane({ pane, focused, onSelect, onOwnRow }: { pane: PaneEntry; focused: boolean } & PanesProps) {
+function Pane({ pane, focused, onSelect, onOwnRow, drag }: { pane: PaneEntry; focused: boolean } & PanesProps) {
   return (
     <section
       className="kd-workspace-pane"
@@ -40,6 +44,7 @@ function Pane({ pane, focused, onSelect, onOwnRow }: { pane: PaneEntry; focused:
               className="kd-workspace-tab"
               aria-selected={t.id === pane.active.id}
               onClick={() => onSelect(t.id)}
+              {...drag.source(t.id)}
             >
               <StatusRing state={t.ring} size={12} />
               <span className="kd-workspace-tab-name">{t.name}</span>
@@ -139,6 +144,54 @@ export function Panes(props: PanesProps) {
       {props.row.dividers.map((d) => (
         <Divider key={d.split} d={d} onResize={props.onResize} />
       ))}
+    </div>
+  );
+}
+
+/** What a drop on each part of a pane does, as its highlight says it. */
+const DOES: Record<Zone, string> = {
+  left: "Split left",
+  right: "Split right",
+  top: "Split up",
+  bottom: "Split down",
+  centre: "Add as a tab",
+};
+
+/** Where in its box a drag event is, as a zone of the pane. */
+const zoneOf = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  return zoneAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+};
+
+/**
+ * While a session is dragged (WS4, board *Workspace · A*), a layer over each pane of the shown workspace that takes it:
+ * near a side it splits the pane that way, in the middle it adds a tab. The part a drop would take shows as it would.
+ * Over the views too, which as frames of their own would never see the drag.
+ */
+export function Drops({ panes, drag }: { panes: readonly PaneEntry[]; drag: SessionDrag }) {
+  if (!drag.session) return null;
+  return (
+    <div className="kd-workspace-panes">
+      {panes.map((p) => {
+        const zone = (Object.keys(DOES) as Zone[]).find((z) => drag.over === `${p.id}:${z}`);
+        return (
+          <div
+            key={p.id}
+            className="kd-workspace-drop"
+            style={placed(p)}
+            {...drag.target(
+              (e) => `${p.id}:${zoneOf(e)}`,
+              (e) => ({ pane: p.id, zone: zoneOf(e) }),
+            )}
+          >
+            {zone && (
+              <span className="kd-workspace-zone" data-zone={zone}>
+                <span>{DOES[zone]}</span>
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

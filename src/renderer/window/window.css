@@ -117,6 +117,14 @@ body,
 .kd-titlebar-end {
   justify-content: flex-end;
 }
+/* While a session is dragged (WS4): where it can go. */
+.kd-titlebar-drag {
+  overflow: hidden;
+  color: var(--accent);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .kd-titlebar-waiting {
   display: inline-flex;
   align-items: center;
@@ -233,6 +241,22 @@ body,
 .kd-sidebar-empty-title {
   color: var(--fg);
   font-weight: 600;
+}
+
+/* While a session is dragged (WS4), under the rows: a drop here gives it a row of its own. */
+.kd-sidebar-own {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) dashed var(--line-frame);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-sidebar-own[data-over] {
+  border-color: var(--pick);
 }
 
 /* History sits at the sidebar's foot, under the sessions, and the usage under it. */
@@ -426,7 +450,7 @@ body,
   background: transparent;
   color: var(--fg);
   text-align: left;
-  cursor: pointer;
+  cursor: grab;
 }
 .kd-workspace-member:hover,
 .kd-workspace-member[aria-current="true"] {
@@ -440,6 +464,14 @@ body,
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-offset) * -1);
 }
+.kd-workspace-grip {
+  flex: none;
+  margin-top: var(--space-half);
+  fill: var(--fg-3);
+}
+.kd-workspace-fly-drag {
+  margin-right: var(--space-2);
+}
 .kd-workspace-fly-foot {
   display: flex;
   flex-wrap: wrap;
@@ -449,6 +481,21 @@ body,
   border-top: var(--rule) solid var(--line);
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+
+/* A session dragged over a row (WS4) joins it when dropped. */
+.kd-workspace[data-drop] > .kd-workspace-row,
+.kd-workspace[data-drop] > .kd-session {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* A plain row, like a tab and a slide-out member, can be dragged onto a pane or a row (WS4). */
+.kd-workspace[draggable="true"] > .kd-session {
+  cursor: grab;
+}
+/* Drops pass through a slide-out that stays out over the panes while one of its members is dragged, as "Drop here for its own row" shows. */
+.kd-window:has(.kd-sidebar-own) .kd-workspace-fly {
+  pointer-events: none;
 }
 
 .kd-window-main {
@@ -807,7 +854,7 @@ body,
   color: var(--fg-2);
   font: inherit;
   font-size: var(--text-sm);
-  cursor: pointer;
+  cursor: grab;
 }
 .kd-workspace-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
@@ -841,6 +888,47 @@ body,
 .kd-workspace-tab:hover,
 .kd-workspace-own:hover {
   color: var(--fg);
+}
+/* While a session is dragged (WS4), a layer over each pane takes the drop, above the views and the dividers. */
+.kd-workspace-drop {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--x) * 100% + var(--space-1));
+  top: calc(var(--y) * 100% + var(--space-1));
+  width: calc(var(--w) * 100% - 2 * var(--space-1));
+  height: calc(var(--h) * 100% - 2 * var(--space-1));
+  pointer-events: auto;
+}
+/* The part of the pane a drop would take: a half beside an edge, or all of it for a tab. */
+.kd-workspace-zone {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: var(--focus-width) solid var(--pick);
+  background: color-mix(in srgb, var(--pick) 16%, transparent);
+  pointer-events: none;
+}
+.kd-workspace-zone[data-zone="left"] {
+  right: 50%;
+}
+.kd-workspace-zone[data-zone="right"] {
+  left: 50%;
+}
+.kd-workspace-zone[data-zone="top"] {
+  bottom: 50%;
+}
+.kd-workspace-zone[data-zone="bottom"] {
+  top: 50%;
+}
+.kd-workspace-zone > span {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--pick-surface);
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
 /* A divider lies in the gap between two panes, as wide as the gap on both sides; its bar shows on hover and focus. */
 .kd-workspace-divider {
