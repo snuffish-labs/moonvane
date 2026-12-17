@@ -83,3 +83,17 @@ it("starts a very large diff folded, and shows it on Show", () => {
   fireEvent.click(screen.getByRole("button", { name: "Show" }));
   expect(document.body.textContent).toContain("const line0 = 0;");
 });
+
+it("draws a file with notes under its lines at once, so N can reach a suggestion far down the list", () => {
+  stubObserver();
+  render(
+    <FileDiffView
+      file={fileOf("src/b.ts", 3)}
+      folded={false}
+      keepDrawn
+      lines={() => Promise.resolve([])}
+      split={false}
+    />,
+  );
+  expect(document.body.textContent).toContain("const line0 = 0;");
+});

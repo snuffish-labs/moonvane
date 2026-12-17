@@ -311,6 +311,8 @@ type FileDiffProps = {
   comments?: FileComments;
   /** What else shows under a line, such as teammates' threads on a pull request. */
   notesAt?: (spot: Spot) => ReactNode;
+  /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
+  keepDrawn?: boolean;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
   /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
@@ -353,15 +355,15 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, notesAt, lines, revert, split, head } = props;
+  const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head } = props;
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
   const near = useNear(article);
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
-  const large = size > LARGE && !showLarge;
+  const large = size > LARGE && !showLarge && !keepDrawn;
   // Rows, colours and word marks only for a file near the viewport: a long review stays quick to open and scroll.
-  const drawn = near && !large;
+  const drawn = (near || keepDrawn) && !large;
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),

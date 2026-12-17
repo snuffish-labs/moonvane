@@ -628,6 +628,11 @@ export function PullReview({
                   folded={isViewed(viewed, f)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
+                  keepDrawn={
+                    suggestions.paths.has(f.path) ||
+                    narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
+                    drafts.some((d) => d.path === f.path && inlineDraft(d))
+                  }
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
                     writing: writing?.path === f.path ? writing : null,
