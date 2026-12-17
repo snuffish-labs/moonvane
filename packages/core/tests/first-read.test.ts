@@ -65,7 +65,39 @@ describe("Claude's first read", () => {
       comments: [],
       signals: null,
       chapters: null,
+      scene: null,
+      props: [],
     });
+  });
+
+  it("hands back the picture's scene and props from the kit, dropping unknown words and props past three", async () => {
+    const picture = async (scene: unknown, props: unknown) => {
+      const output = { summary: "s", order: [], scene, props };
+      const { query, asked } = fake([init("none"), result({ structured_output: output })]);
+      const read = await firstRead(ask, cfg(query));
+      return { scene: read.scene, props: read.props, prompt: asked[0]?.prompt };
+    };
+    const props = [
+      { prop: "card", spot: "left" },
+      { prop: "unicorn", spot: "left" },
+      { prop: "lock", spot: "behind" },
+      { prop: "arrow-back", spot: "centre" },
+      "lock",
+      { prop: "eye-off", spot: "below" },
+      { prop: "key", spot: "above" },
+    ];
+    const guard = await picture("guard", props);
+    expect(guard).toMatchObject({
+      scene: "guard",
+      props: [
+        { prop: "card", spot: "left" },
+        { prop: "arrow-back", spot: "centre" },
+        { prop: "eye-off", spot: "below" },
+      ],
+    });
+    expect(guard.prompt).toContain("the picture of the PR");
+    expect(await picture("rewrite", props)).toMatchObject({ scene: null, props: [] });
+    expect(await picture("docs", "lock")).toMatchObject({ scene: "docs", props: [] });
   });
 
   it("puts each changed file in one chapter, drops paths that aren't changed, and gathers the rest last", async () => {

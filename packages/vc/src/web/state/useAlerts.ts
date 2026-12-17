@@ -4,7 +4,7 @@ import { loadAlerts, newAudioContext, notificationsSupported, playTone, saveAler
 const permission = (): NotificationPermission | "unsupported" => (notificationsSupported() ? Notification.permission : "unsupported");
 
 /**
- * The alerts settings and the phone ⋯ menu's one toggle.
+ * The phone ⋯ menu's one alerts toggle, over the alerts settings.
  * Permission is asked on the user's click, never on load.
  */
 export function useAlerts() {
@@ -54,14 +54,10 @@ export function useAlerts() {
   };
 
   return {
-    alerts,
-    perm,
     asking,
     on: alerts.notify || alerts.sound,
     /** Reads the browser's permission again (it may have changed in the site settings). */
     refresh: () => setPerm(permission()),
-    toggleNotify,
-    toggleSound,
     toggleAll,
   };
 }

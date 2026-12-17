@@ -2,6 +2,7 @@ import type { InboxPull } from "@kladler/azure-devops/protocol";
 import type { Chapter, FileDiff } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 
@@ -127,6 +128,7 @@ export function OverviewTab(props: {
             </section>
           )}
         </div>
+        <PrPicture read={read} />
       </div>
       <aside className="kd-overview-side" aria-label="Your review">
         <h3 className="kd-pulls-caps">Your review</h3>

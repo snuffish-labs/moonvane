@@ -52,10 +52,12 @@ export type {
   FirstReadAsk,
   FirstReadReply,
   FirstReadRequest,
+  PictureProp,
   ReadSignals,
+  Scene,
   SuggestedComment,
 } from "./first-read.js";
-export { signalsOf } from "./first-read.js";
+export { pictureOf, signalsOf } from "./first-read.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
 export type {
   AskRequest,

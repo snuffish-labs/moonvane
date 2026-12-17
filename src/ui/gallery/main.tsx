@@ -495,6 +495,11 @@ const inboxSample: Inbox = {
           comments: [],
           signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
           chapters: null,
+          scene: "fix",
+          props: [
+            { prop: "card", spot: "left" },
+            { prop: "arrow-back", spot: "centre" },
+          ],
         },
       },
     },
@@ -958,6 +963,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                 ],
                 signals: null,
                 chapters: null,
+                scene: null,
+                props: [],
               },
             },
           }}
