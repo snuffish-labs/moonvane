@@ -88,7 +88,11 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
-        { keys: "⇥ / ⇧⇥", name: "Step through the tabs, in the palette and the shortcuts sheet" },
+        {
+          keys: "⇥ / ⇧⇥",
+          name: "Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review",
+        },
+        { keys: "[ / ]", name: "Step through the filters in a pull request's Threads tab" },
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },

@@ -1,6 +1,6 @@
 import type { Answer, PushRead, ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
 import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
@@ -9,8 +9,10 @@ import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey } from "../keys.js";
+import { modKey, typing } from "../keys.js";
+import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
 import { readOpened, writeOpened } from "./opened.js";
@@ -366,6 +368,7 @@ function Head(props: {
           ))}
         </RadioGroup>
       )}
+      {inbox.state === "synced" && <Kbd keys="⇥" />}
       {inbox.state === "synced" && <SyncLine inbox={inbox} now={now} />}
       {next && (
         <Button variant="primary" onClick={() => onReview(next)}>
@@ -462,6 +465,19 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
+  // ⇥ and ⇧⇥ step the filter tabs. The focused row may not fit the new tab, so focus goes to the picked row, or to the
+  // view while the tab lists none, where the next ⇥ still reaches it.
+  const view = useRef<HTMLElement>(null);
+  const [stepped, setStepped] = useState(0);
+  useEffect(() => {
+    if (stepped === 0) return;
+    (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus({ preventScroll: true });
+  }, [stepped]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (inbox.state !== "synced" || typing(e.target)) return;
+    const values = FILTERS.map((f) => f.value);
+    if (stepTabs(e, values, filter, setFilter)) setStepped((n) => n + 1);
+  };
   if (reviewed?.group === "yours")
     return (
       <YourPull
@@ -493,7 +509,7 @@ export function PullsView({
       />
     );
   return (
-    <section className="kd-pulls" aria-label="Pull requests">
+    <section ref={view} className="kd-pulls" aria-label="Pull requests" tabIndex={-1} onKeyDown={onKeyDown}>
       <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
       <div className="kd-pulls-main" data-nav-list=".kd-pulls-row">
         {inbox.state === "signed-out" && (

@@ -7,8 +7,10 @@ import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
+import { nextTab } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
@@ -99,7 +101,9 @@ function Settle(props: {
 /** The threads still waiting on someone; the rest (resolved, won't fix, closed, by design) are settled. */
 const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending";
 
-type Filter = "open" | "resolved" | "all";
+/** The list's filter tabs, in the order they show, which [ and ] step through. */
+const FILTERS = ["open", "resolved", "all"] as const;
+type Filter = (typeof FILTERS)[number];
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 export const placeOf = (path: string | null, line: number | null) =>
@@ -181,6 +185,14 @@ export function ThreadsTab(props: {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as Element;
+    // [ and ] step the filter tabs, since ⇥ steps the review's tabs around them. ⌥ is let through: Swerty types [ and ]
+    // with it.
+    if ((e.key === "[" || e.key === "]") && !target.closest("input, textarea") && !e.metaKey && !e.ctrlKey) {
+      setFilter(nextTab(FILTERS, filter, e.key === "["));
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const act = keys[e.key.toLowerCase()];
     if (!act || target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     act(target);
@@ -239,7 +251,7 @@ export function ThreadsTab(props: {
         <div className="kd-threads-filters">
           <fieldset className="kd-review-scopes">
             <legend className="kd-sr-only">Show</legend>
-            {(["open", "resolved", "all"] as const).map((f) => (
+            {FILTERS.map((f) => (
               <button
                 key={f}
                 type="button"
@@ -251,6 +263,7 @@ export function ThreadsTab(props: {
               </button>
             ))}
           </fieldset>
+          <Kbd keys="[ ]" />
           {me !== null && (
             <button type="button" aria-pressed={mine} className="kd-review-scope" onClick={() => setMine(!mine)}>
               Mine
