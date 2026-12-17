@@ -926,19 +926,21 @@ function servePulls(): void {
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   handle(PULLS_POST, async (value): Promise<PostOutcome> => {
     const pull = inboxPull(value);
-    const { comments, vote } = postOf(value);
+    const { comments, settles, vote } = postOf(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const auth = await authHeader(signIn);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, vote, auth, fetch);
-      log.info(`azure devops: posted ${comments.length} comments and a vote on ${pull.organization} !${pull.id}`);
-      return { posted: comments.length, error: null, unsure: false };
+      await postReview(pull, pull.me, comments, settles, vote, auth, fetch);
+      log.info(
+        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
+      );
+      return { posted: comments.length, settled: settles.length, error: null, unsure: false };
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
       const id = log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
-      return { posted: err.posted, error: withErrorId(err.message, id), unsure: err.unsure };
+      return { posted: err.posted, settled: err.settled, error: withErrorId(err.message, id), unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
       void devOpsSync.sync();

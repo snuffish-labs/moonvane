@@ -464,7 +464,7 @@ Post.
    - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish/kladler/issues/457)).
 5. **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish/kladler/issues/460)): the review gets tabs Files, Threads and Iterations.
    - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
-   - [ ] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post.
+   - [x] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post, then sent after the comments and before the vote.
    - [ ] **IT1.** The pull request's pushes for the window.
    - [ ] **IT2.** The Iterations tab.
    - [ ] **IT3.** Open FROM → TO in Files.

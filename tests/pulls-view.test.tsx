@@ -611,6 +611,48 @@ describe("the pull request inbox", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts");
   });
 
+  it("resolves a thread with X, keeps it for Post, and sends it with the vote", async () => {
+    const thread = {
+      id: 2,
+      status: "active",
+      path: "src/pay.ts",
+      line: 3,
+      removed: false,
+      comments: [{ id: 1, author: "Jonas B.", text: "Retry once?", published: "2026-12-16T11:20:00Z" }],
+    } as PullThread;
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 0, settled: 1, error: null, unsure: false }),
+    );
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.resolve([thread])}
+        post={post}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 1" }));
+    const tab = screen.getByRole("region", { name: "Threads tab" });
+    fireEvent.keyDown(tab, { key: "x" });
+    expect(tab.textContent).toContain("Resolved when you post.");
+    expect(within(screen.getByRole("navigation", { name: "Threads" })).getByText("resolving")).toBeTruthy();
+    // Kept like a draft: nothing went to Azure DevOps yet.
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    expect(sheet.textContent).toContain("pay.ts:3 Resolve this thread");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve");
+    expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -1043,7 +1085,9 @@ describe("posting a review", () => {
       { line: 3, text: "Log the retry", head: "abc" },
       { line: 9, text: "Written before the push", head: "old" },
     ]);
-    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 1, error: null, unsure: false }));
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 1, settled: 0, error: null, unsure: false }),
+    );
     const sheet = await open(post);
     expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as threads on their lines, then your vote.");
     expect(sheet.textContent).toContain("1 other draft stays, above the files.");
@@ -1061,6 +1105,7 @@ describe("posting a review", () => {
     expect(post).toHaveBeenCalledWith(
       { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
       [{ path: "src/pay.ts", line: 3, removed: false, text: "Log the retry" }],
+      [],
       "wait",
     );
     expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
@@ -1075,8 +1120,8 @@ describe("posting a review", () => {
       { line: 4, text: "Second", head: "abc" },
     ]);
     const post = vi
-      .fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 0, error: null, unsure: false }))
-      .mockResolvedValueOnce({ posted: 1, error: "Azure DevOps refused the second thread", unsure: false });
+      .fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 0, settled: 0, error: null, unsure: false }))
+      .mockResolvedValueOnce({ posted: 1, settled: 0, error: "Azure DevOps refused the second thread", unsure: false });
     const sheet = await open(post);
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Approve with suggestions/ }));
     fireEvent.keyDown(sheet, { key: "Enter", ctrlKey: true });
@@ -1089,6 +1134,7 @@ describe("posting a review", () => {
     expect(post).toHaveBeenLastCalledWith(
       expect.anything(),
       [{ path: "src/pay.ts", line: 4, removed: false, text: "Second" }],
+      [],
       "suggestions",
     );
   });
@@ -1108,7 +1154,9 @@ describe("posting a review", () => {
   });
 
   it("drafts a reply in a teammate's thread and posts it there", async () => {
-    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 1, error: null, unsure: false }));
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 1, settled: 0, error: null, unsure: false }),
+    );
     render(
       <PullsView
         inbox={synced([pull(1, "waiting")])}
@@ -1141,6 +1189,7 @@ describe("posting a review", () => {
     expect(post).toHaveBeenCalledWith(
       { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
       [{ path: "", line: 0, removed: false, text: "To keep the old one stable.", thread: 41 }],
+      [],
       "approve",
     );
     expect(within(talk).queryByText("To keep the old one stable.")).toBeNull();
@@ -1153,7 +1202,9 @@ describe("posting a review", () => {
         "contoso/r-web-shop/1": [{ path: "", line: 0, removed: false, text: "Gone thread", head: "abc", thread: 99 }],
       }),
     );
-    const post = vi.fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 0, error: null, unsure: false }));
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 0, settled: 0, error: null, unsure: false }),
+    );
     render(
       <PullsView
         inbox={synced([pull(1, "waiting")])}
