@@ -38,7 +38,7 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 
 | Tab | Shows |
 | --- | --- |
-| Overview | Claude's first read, where to look, what changed by chapter, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
+| Overview | Claude's first read, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
 | Files | Every changed file, in the order Claude suggests. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |

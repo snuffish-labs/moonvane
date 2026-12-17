@@ -36,6 +36,8 @@ const readOf = (p: Pull): FirstRead => ({
   comments: [],
   signals: null,
   chapters: null,
+  scene: null,
+  props: [],
 });
 
 /** A read that ends when the test says so, and the pull requests it was asked for, in order. */
@@ -208,7 +210,15 @@ describe("Claude's first reads", () => {
     const comments = [{ path: "a", line: 3, text: "Why?" }];
     expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }], comments } })).toEqual({
       type: "read",
-      read: { summary: "s", order: [{ path: "a", why: "b" }], comments, signals: null, chapters: null },
+      read: {
+        summary: "s",
+        order: [{ path: "a", why: "b" }],
+        comments,
+        signals: null,
+        chapters: null,
+        scene: null,
+        props: [],
+      },
     });
     const badChapter = { summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] };
     expect(() => replyOf({ type: "read", read: badChapter })).toThrow(/not a read/);
@@ -217,26 +227,30 @@ describe("Claude's first reads", () => {
     expect(() => replyOf({ type: "read", read: badComment })).toThrow(/not a read/);
   });
 
-  it("reads kept before suggested comments, tags and chapters as reads with none, and keeps those of newer ones", async () => {
+  it("reads kept before suggested comments, tags, chapters and the picture as reads with none, and keeps those of newer ones", async () => {
     const at = file();
     const signals = { minutes: 25, likelyBugs: 1, testsAdded: true };
     const chapters = [{ title: "The client", story: "Adds it.", note: "", paths: ["a.ts"], minutes: 5 }];
+    const props = [{ prop: "people", spot: "centre" }];
     writeFileSync(
       at,
       JSON.stringify({
         "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } },
-        "shop/r1/2": { head: "c1", read: { summary: "New", order: [], comments: [], signals, chapters } },
+        "shop/r1/2": {
+          head: "c1",
+          read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props },
+        },
+        "shop/r1/3": { head: "c1", read: { summary: "Odd", order: [], scene: "rewrite", props } },
       }),
     );
     const reads = new FirstReads(at, reader().read, () => undefined);
     await reads.load();
-    expect(reads.stateOf(pull(1))).toEqual({
-      state: "read",
-      read: { summary: "Old", order: [], comments: [], signals: null, chapters: null },
-    });
+    const none = { comments: [], signals: null, chapters: null, scene: null, props: [] };
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { summary: "Old", order: [], ...none } });
     expect(reads.stateOf({ ...pull(2), head: "c1" })).toEqual({
       state: "read",
-      read: { summary: "New", order: [], comments: [], signals, chapters },
+      read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props },
     });
+    expect(reads.stateOf(pull(3))).toEqual({ state: "read", read: { summary: "Odd", order: [], ...none } });
   });
 });

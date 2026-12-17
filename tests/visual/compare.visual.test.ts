@@ -381,6 +381,8 @@ const pulls: InboxPull[] = [
         comments: [],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: null,
+        scene: null,
+        props: [],
       },
     },
   }),
@@ -502,6 +504,8 @@ const reviewedPull: InboxPull = pull({
       ],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
       chapters: null,
+      scene: null,
+      props: [],
     },
   },
 });
@@ -536,6 +540,12 @@ const chapteredPull: InboxPull = {
                 paths: ["docs/payments.md"],
                 minutes: 0,
               },
+            ],
+            // The Overview's picture: a retry queue added for declined cards.
+            scene: "add",
+            props: [
+              { prop: "card", spot: "left" },
+              { prop: "arrow-back", spot: "right" },
             ],
           },
         }

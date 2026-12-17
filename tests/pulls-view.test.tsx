@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Inbox, InboxPull, PostOutcome, PullThread } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff, FirstRead } from "@kladler/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
@@ -460,6 +460,8 @@ describe("the pull request inbox", () => {
       comments: [],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
       chapters: null,
+      scene: null,
+      props: [],
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -531,6 +533,8 @@ describe("the pull request inbox", () => {
         comments: [],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -590,6 +594,8 @@ describe("the pull request inbox", () => {
             minutes: 0,
           },
         ],
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -643,7 +649,7 @@ describe("the pull request inbox", () => {
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
     const readWith = (chapters: ReturnType<typeof chapter>[]): InboxPull["firstRead"] => ({
       state: "read",
-      read: { summary: "", order: [], comments: [], signals: null, chapters },
+      read: { summary: "", order: [], comments: [], signals: null, chapters, scene: null, props: [] },
     });
     const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
     const view = (firstRead: InboxPull["firstRead"]) => (
@@ -976,6 +982,8 @@ describe("the pull request inbox", () => {
         comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -1013,6 +1021,67 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(overview, { key: "Enter" });
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+  });
+
+  it("draws the PR's picture in the Overview: the read's scene and props, the pulls scene without a read", async () => {
+    const read: FirstRead = {
+      summary: "Stops a closed ticket from moving.",
+      order: [],
+      comments: [],
+      signals: null,
+      chapters: null,
+      scene: "guard",
+      props: [
+        { prop: "card", spot: "left" },
+        { prop: "lock", spot: "left" },
+        { prop: "arrow-back", spot: "centre" },
+      ],
+    };
+    const view = (firstRead: InboxPull["firstRead"]) => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />
+    );
+    const { rerender } = render(view({ state: "read", read }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const picture = () => screen.getByRole("region", { name: "Overview tab" }).querySelector("#ov-picture");
+    const drawn = () =>
+      [...(picture()?.querySelectorAll<SVGElement>(".kd-pr-picture-prop") ?? [])].map(
+        (g) => `${g.dataset.prop}@${g.dataset.spot}`,
+      );
+    expect(picture()?.getAttribute("data-scene")).toBe("guard");
+    expect(drawn()).toEqual(["card@left", "lock@left", "arrow-back@centre"]);
+    // Two props at one spot sit side by side, not on top of each other.
+    const [card, lock] = [...(picture()?.querySelectorAll(".kd-pr-picture-prop") ?? [])];
+    expect(card?.getAttribute("transform")).not.toBe(lock?.getAttribute("transform"));
+    // Props above step away from the Spark in the middle, and none is cut off at the grid's edge.
+    const key = { prop: "key", spot: "above" } as const;
+    rerender(view({ state: "read", read: { ...read, props: [key, key, key] } }));
+    const lefts = [...(picture()?.querySelectorAll(".kd-pr-picture-prop") ?? [])].map((g) =>
+      Number(/translate\((\S+)/.exec(g.getAttribute("transform") ?? "")?.[1]),
+    );
+    expect(lefts).toEqual([56, 32, 8]);
+    expect(picture()?.getAttribute("overflow")).toBe("visible");
+
+    rerender(view(null));
+    expect(picture()?.getAttribute("data-scene")).toBe("pulls");
+    expect(drawn()).toEqual([]);
+    expect(picture()?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("still asks Claude with ⌘L when the changes couldn't be read", async () => {
@@ -1108,6 +1177,8 @@ describe("the pull request inbox", () => {
         ],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -1157,6 +1228,8 @@ describe("the pull request inbox", () => {
         comments: [{ path: "src/pay.ts", line: 3, text: "Log the retry." }],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     const onReviewing = vi.fn();
@@ -1641,6 +1714,8 @@ describe("the pull request inbox", () => {
       ],
       signals: null,
       chapters: null,
+      scene: null,
+      props: [],
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -1704,6 +1779,8 @@ describe("the pull request inbox", () => {
       comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }],
       signals: null,
       chapters: null,
+      scene: null,
+      props: [],
     };
     render(
       <PullsView
