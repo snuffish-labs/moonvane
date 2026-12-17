@@ -41,8 +41,10 @@ import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
+import { workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
+import { counter, move, panes, sync, type Workspace } from "../../workspaces.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment } from "../components/Comment.js";
@@ -343,7 +345,30 @@ const windowSessions: SessionEntry[] = [
     path: "~/Projects/visual-companion",
   },
   { id: "c", name: "dotfiles", ring: "idle", status: "Idle", age: "3h", path: "~/dotfiles" },
+  { id: "d", name: "shop", ring: "done", status: "Done", age: "12m", path: "~/Projects/shop" },
+  { id: "e", name: "shop-api", ring: "working", status: "Working", age: "now", path: "~/Projects/shop-api" },
+  { id: "f", name: "notes", ring: "idle", status: "Idle", age: "1d", path: "~/notes" },
 ];
+
+/** The sidebar's three kinds of row, made the way main makes them: kladler and visual-companion as a group, shop
+ * beside shop-api over notes as a split, and dotfiles alone. */
+function windowRows() {
+  const newId = counter();
+  const paneOf = (rows: readonly Workspace[], s: string) => {
+    const pane = rows.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(s));
+    if (!pane) throw new Error(`No pane holds ${s}`);
+    return pane.id;
+  };
+  let rows = sync(
+    [],
+    windowSessions.map((s) => s.id),
+    newId,
+  );
+  rows = move(rows, "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+  rows = move(rows, "e", { pane: paneOf(rows, "d"), zone: "right" }, newId);
+  rows = move(rows, "f", { pane: paneOf(rows, "d"), zone: "bottom" }, newId);
+  return workspaceRows(rows, windowSessions);
+}
 
 /** A fixed clock, so the home view's ages are the same on every screenshot. */
 const HOME_NOW = Date.UTC(2026, 11, 16);
@@ -487,7 +512,7 @@ function WindowSample() {
       <Window
         pullsCrumb={null}
         mac
-        sessions={windowSessions}
+        rows={windowRows()}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         pullsStatus={null}

@@ -85,7 +85,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
-        { keys: modKey(mac, "1–9"), name: "Show session 1 to 9" },
+        { keys: modKey(mac, "1–9"), name: "Show workspace 1 to 9" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
         {
@@ -96,6 +96,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
+        { keys: "L / H", name: "Step into a workspace's sessions in the sidebar, or back out" },
         { keys: "W", name: "Wrap the code block the focus is in" },
         { keys: "↵", name: "Open the code block the focus is in, large" },
         { keys: keyLabel(keys.leader), name: "Show the keys that can follow, at the view's foot" },
@@ -175,7 +176,7 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
         row("p", "Pull requests", modKey(mac, "P", true)),
         row("y", "History", modKey(mac, "Y")),
         row("o", "Home", modKey(mac, "N", true)),
-        row("1–9", "Session 1 to 9", modKey(mac, "1–9")),
+        row("1–9", "Workspace 1 to 9", modKey(mac, "1–9")),
       ],
     },
     {

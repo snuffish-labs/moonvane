@@ -86,6 +86,8 @@ export interface PaletteContext {
   mac: boolean;
   queue: readonly Waiting[];
   sessions: readonly SessionEntry[];
+  /** The session each of ⌘1–9 shows: each sidebar row's focused one, in the sidebar's order. */
+  numbered: readonly string[];
   /** Session ids in the order they were shown, most recent first; the one shown now comes first. */
   visited: readonly string[];
   /** The selected session's id, for its Review tab; null with none selected. */
@@ -134,14 +136,14 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     run: () => c.openCard(w),
   }));
   const sessions = recentFirst(c.sessions, c.visited).map((s) => {
-    // ⌘1–9 follow the sidebar's order, whatever order the palette lists them in.
-    const i = c.sessions.indexOf(s);
+    // ⌘1–9 follow the sidebar's rows, whatever order the palette lists them in; a row's other sessions have none.
+    const i = c.numbered.indexOf(s.id);
     return {
       id: `session-${s.id}`,
       group: "Sessions" as const,
       label: s.name,
       detail: `${s.status} · ${s.path}`,
-      ...(i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
+      ...(i !== -1 && i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
       run: () => c.select(s.id),
     };
   });
