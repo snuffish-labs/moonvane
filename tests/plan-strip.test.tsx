@@ -8,7 +8,9 @@ afterEach(cleanup);
 describe("PlanStrip", () => {
   it("opens the handoff sheet from Hand off, which shows its key", () => {
     const onHandOff = vi.fn();
-    render(<PlanStrip mac={false} plan={null} onHandOff={onHandOff} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip warnAt={null} mac={false} plan={null} onHandOff={onHandOff} context={null} pane onPane={vi.fn()} />,
+    );
     const button = screen.getByRole("button", { name: /^Hand off/ });
     expect(button.textContent).toBe("Hand offCtrl⇧H");
     fireEvent.click(button);
@@ -18,6 +20,7 @@ describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
     render(
       <PlanStrip
+        warnAt={null}
         mac
         plan={null}
         onHandOff={vi.fn()}
@@ -34,9 +37,32 @@ describe("PlanStrip", () => {
     expect(meter.querySelector<HTMLElement>(".kd-context-tick")?.style.left).toBe("80%");
   });
 
+  it("turns the meter peach in a plan session at Settings' Suggest a handoff at, not below it", () => {
+    const strip = (percent: number) =>
+      render(
+        <PlanStrip
+          warnAt={60}
+          mac
+          plan={null}
+          onHandOff={vi.fn()}
+          pane
+          onPane={vi.fn()}
+          context={{ tokens: percent * 10_000, max: 1_000_000, percent, autoCompact: null }}
+        />,
+      );
+    strip(59.4);
+    expect(screen.getByRole("meter", { name: "Context used" }).hasAttribute("data-past")).toBe(false);
+    cleanup();
+    strip(60);
+    const meter = screen.getByRole("meter", { name: "Context used" });
+    expect(meter.hasAttribute("data-past")).toBe(true);
+    expect(meter.getAttribute("aria-valuetext")).toBe("600k tokens, 60%; past 60%, a good time to hand off");
+  });
+
   it("has no tick when Claude Code won't compact on its own", () => {
     render(
       <PlanStrip
+        warnAt={null}
         mac
         plan={null}
         onHandOff={vi.fn()}
@@ -52,7 +78,7 @@ describe("PlanStrip", () => {
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(<PlanStrip mac plan={null} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(<PlanStrip warnAt={null} mac plan={null} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
   });
@@ -71,7 +97,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Plan" }).textContent).toMatch(/^Plan docs\/plan\.md/);
     const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
     expect(phases.map((p) => p.textContent)).toEqual(["✓ done, 1Map the cart", "2Payment service", "3Checkout UI"]);
@@ -89,7 +115,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
-    render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
@@ -105,7 +131,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(<PlanStrip mac plan={plan} onHandOff={vi.fn()} context={null} pane={false} onPane={onPane} />);
+    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane={false} onPane={onPane} />);
     const button = screen.getByRole("button", { name: "Plan docs/plan.md" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);

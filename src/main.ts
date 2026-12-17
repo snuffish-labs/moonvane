@@ -71,7 +71,7 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
 import { FirstReads, replyOf } from "./first-reads.js";
-import { contextTokens, Handoffs } from "./handoffs.js";
+import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
   DevOpsState,
@@ -205,6 +205,8 @@ const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
+const HANDOFF_AT = "handoff:at";
+const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
 const VIM = "keys:vim";
@@ -225,6 +227,7 @@ const PLAN_GET = "plan:get";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_GET = "phase:get";
 const PHASE_DONE = "phase:done";
+const PHASE_NEXT = "phase:next";
 const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
@@ -322,8 +325,21 @@ const plans = new PlanRuns(
   (id, phase) =>
     void phasesDone
       .check(id, phase)
-      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err)),
+      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err))
+      // What comes next doesn't wait on the checks: they only fill the card.
+      .then(() => goOn(id, phase)),
 );
+/** The phases whose end already went on to what comes next (HO4b), as `session#phase`. */
+const phasesGoneOn = new Set<string>();
+/** After a phase's end, by Settings › Sessions' At the end of a phase; the plan's last phase keeps only its card. */
+function goOn(id: string, phase: number): Promise<void> {
+  if (!handoffs) return Promise.resolve();
+  const view = plans.view(id);
+  const last = !view?.phases.some((p) => !p.done && p.number !== phase);
+  return afterPhase({ from: id, phase, phaseEnd: settings.phaseEnd, last }, phasesGoneOn, handoffs, (step) =>
+    win?.webContents.send(PHASE_NEXT, step),
+  );
+}
 /** The last phase each session ended, with Klådler's checks, for its Phase done card. */
 const phasesDone = new PhasesDone({
   session(id) {
@@ -922,6 +938,7 @@ function servePulls(): void {
 function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
   handle(USAGE_WARNING, () => settings.usageWarning);
+  handle(HANDOFF_AT, () => settings.handoffAt);
   handle(SPINNER, () => settings.workingSpinner);
   handle(VIM, vimKeys);
   handle(USAGE_DAYS, () => spend.days(Date.now()));
@@ -1288,6 +1305,8 @@ async function phaseTokens(sessionId: string): Promise<number | null> {
 }
 
 let sessions: Sessions | null = null;
+/** The page's handoff channels, made with the sessions; a phase's end writes and starts from handoffs through them. */
+let handoffs: Handoffs | null = null;
 
 app.on("before-quit", (e) => {
   // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
@@ -1581,6 +1600,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
 /** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
 function tellWindow(change: Partial<Settings>): void {
   if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
+  if ("handoffAt" in change) win?.webContents.send(HANDOFF_AT_CHANGED, settings.handoffAt);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
   if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimKeys());
 }
@@ -2088,15 +2108,14 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview();
-    serveHandoffs(
-      new Handoffs({
-        sessions,
-        plans,
-        ask: (request, parse) => askHost(handoffHostOf(), request, parse),
-        yourPulls,
-        log,
-      }),
-    );
+    handoffs = new Handoffs({
+      sessions,
+      plans,
+      ask: (request, parse) => askHost(handoffHostOf(), request, parse),
+      yourPulls,
+      log,
+    });
+    serveHandoffs(handoffs);
     servePlans(sessions);
     serveUsage();
     serveFeedback(PAGE_URL);

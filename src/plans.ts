@@ -16,7 +16,8 @@ import { modelOf, modeOf } from "./shell.js";
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
 type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
 /** A phase that ran: its Claude Code session, and once it wrote one, its handoff and the tokens the phase used. */
-type RanPhase = { phase: number; session: string; handoff?: string; tokens?: number | null };
+/** `ended`: ticked or said done by Claude, so a handoff it wrote goes on to the next phase, not this one (HO4c). */
+type RanPhase = { phase: number; session: string; handoff?: string; tokens?: number | null; ended?: true };
 
 /**
  * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
@@ -110,7 +111,8 @@ async function readRuns(file: string): Promise<PlanRun[]> {
         throw new Error(`${file}: a phase of ${run.file} has no number or session`);
       const handoff = typeof p.handoff === "string" ? { handoff: p.handoff } : {};
       const tokens = typeof p.tokens === "number" ? { tokens: p.tokens } : {};
-      return { phase: p.phase as number, session: p.session, ...handoff, ...tokens };
+      const ended = p.ended === true ? { ended: true as const } : {};
+      return { phase: p.phase as number, session: p.session, ...handoff, ...tokens, ...ended };
     });
     return { file: run.file, cwd: run.cwd, phases };
   });
@@ -133,6 +135,8 @@ export class PlanRuns {
   readonly #done: (id: string, phase: number) => void;
   /** The phases whose end was told, as `file#phase`, so an edit after the tick doesn't tell it again. */
   readonly #told = new Set<string>();
+  /** Phases ended in this run, as `file#phase`, also before their session is known and saved with them. */
+  readonly #ended = new Set<string>();
   #runs: PlanRun[] = [];
   readonly #running = new Map<string, Running>();
   readonly #followed = new Map<string, Followed>();
@@ -180,8 +184,12 @@ export class PlanRuns {
     const ran = run?.phases.find((p) => p.session === from)?.phase;
     if (!run || ran === undefined) return null;
     const plan = this.#followed.get(run.file)?.plan ?? readPlan(await readFile(run.file, "utf8"));
-    // Not the phase that wrote the handoff, even when its boxes aren't all ticked yet.
-    const phase = plan.phases.find((p) => p.number > ran && !p.done);
+    const own = plan.phases.find((p) => p.number === ran);
+    // A handoff written mid-phase (HO4c) goes on with that phase; one written once it ended goes on to the next not
+    // done, even when the ended phase's boxes aren't all ticked yet.
+    const midPhase =
+      own && !own.done && !run.phases.find((p) => p.session === from)?.ended && !this.#ended.has(`${run.file}#${ran}`);
+    const phase = midPhase ? own : plan.phases.find((p) => p.number > ran && !p.done);
     if (!phase) return null;
     return {
       file: run.file,
@@ -320,7 +328,6 @@ export class PlanRuns {
     );
   }
 
-  /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
   /**
    * Claude called phase_done in a session: its phase is told now, unless it was told already. A phase the file doesn't
    * tick yet is told again when the file ticks it, so the card's checks catch up. False when the session runs no plan.
@@ -332,10 +339,29 @@ export class PlanRuns {
     if (this.#told.has(key)) return true;
     const plan = this.#followed.get(running.run.file)?.plan;
     if (plan?.phases.find((p) => p.number === running.phase)?.done) this.#told.add(key);
+    this.#end(running);
     this.#done(id, running.phase);
     return true;
   }
 
+  /**
+   * The checkboxes still open in the phase window session `id` runs, while that phase isn't done: a mid-phase
+   * handoff's next steps (HO4c). Null outside a plan, or once the phase ended, ticked or said done by Claude. A plan
+   * file that can't be read now gives the steps as the strip last read them.
+   */
+  async openSteps(id: string): Promise<string[] | null> {
+    const running = this.#running.get(id);
+    if (!running || this.#hasEnded(running)) return null;
+    // Read now: a box Claude ticked a moment ago may not have reached the watcher yet.
+    const plan = await readFile(running.run.file, "utf8").then(
+      readPlan,
+      () => this.#followed.get(running.run.file)?.plan,
+    );
+    const phase = plan?.phases.find((p) => p.number === running.phase);
+    return phase && !phase.done ? phase.open : null;
+  }
+
+  /** What window session `id`'s plan strip shows; null when it runs no phase of a plan. */
   view(id: string): PlanView | null {
     const running = this.#running.get(id);
     const followed = running && this.#followed.get(running.run.file);
@@ -397,6 +423,7 @@ export class PlanRuns {
       // Only a phase read as done before is skipped: a half-written file can read without it.
       if (!done(plan, running.phase) || done(before, running.phase) === true) continue;
       this.#told.add(key);
+      this.#end(running);
       this.#done(id, running.phase);
     }
   }
@@ -409,6 +436,25 @@ export class PlanRuns {
   }
 
   /** One write at a time, each in one rename, so an older list never lands after a newer one. */
+  /** The phase that `running` runs, as saved, once its Claude Code session is known. */
+  #ranOf(running: Running): RanPhase | undefined {
+    return running.run.phases.find((p) => p.phase === running.phase);
+  }
+
+  /** Whether the phase `running` runs has ended, in this run or (as plans.json keeps it) an earlier one. */
+  #hasEnded(running: Running): boolean {
+    return this.#ended.has(`${running.run.file}#${running.phase}`) || this.#ranOf(running)?.ended === true;
+  }
+
+  /** Marks the phase `running` runs as ended, and in plans.json once its session is known, for the next launch. */
+  #end(running: Running): void {
+    this.#ended.add(`${running.run.file}#${running.phase}`);
+    const ran = this.#ranOf(running);
+    if (!ran || ran.ended) return;
+    ran.ended = true;
+    void this.#save();
+  }
+
   #save(): Promise<void> {
     const runs = this.#runs.filter((r) => r.phases.length > 0);
     this.#saving = this.#saving

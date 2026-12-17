@@ -820,6 +820,10 @@
   border-radius: var(--radius-full);
   background: linear-gradient(to right, var(--accent) var(--used), var(--line) var(--used));
 }
+/* Past Settings' Suggest a handoff at, in a plan session (HO4c): peach, as what needs you. */
+.kd-context-bar[data-past] {
+  background: linear-gradient(to right, var(--waiting) var(--used), var(--line) var(--used));
+}
 /* Where Claude Code compacts on its own. */
 .kd-context-tick {
   position: absolute;
