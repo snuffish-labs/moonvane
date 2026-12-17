@@ -50,11 +50,11 @@ maximizes the screen.
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
+| W | Wrap the code block the focus is in |
+| ↵ | Open the code block the focus is in, large |
 | Space | Show the keys that can follow, at the view's foot |
 | F | Label what you can click; type a label to click it |
 | : | Open the command line at the status bar |
-| W | Wrap the code block the focus is in |
-| ↵ | Open the code block the focus is in, large |
 
 ## Needs you
 
