@@ -17,6 +17,9 @@ You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Wor
 Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how
 many comments there are to work through and how many are resolved. Press N or J for the next card, and K to go back.
 
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)
+
 Claude reads the threads against your latest push and suggests a next step for each, shown after the Spark as
 `suggest:`. The cards are sorted by that step: fixes first, then answers, push-backs and one-line changes. Each card
 has one button, which follows the suggestion. Press ↵ on the picked card to use it.

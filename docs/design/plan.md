@@ -606,6 +606,18 @@ Snuffish on 2026-12-16. Each item is one PR.
     and a section per area for the detail ([#497](https://github.com/snuffish/kladler/issues/497)).
   - ✓ D9c. How-tos for teammates' PRs, your own PR and finding things; drift in the guide fixed
     ([#498](https://github.com/snuffish/kladler/issues/498)).
+  - ✓ D9d. Pictures from the build in every how-to: `npm run docs:screenshots` copies the PR, plan, handoff and
+    History boards too ([#502](https://github.com/snuffish/kladler/issues/502)).
+  - D9e. Diagrams for the flows the how-tos describe: a card's path, the review scopes, phases and handoffs, and the
+    loop on your own pull request ([#503](https://github.com/snuffish/kladler/issues/503)).
+  - D9f. A how-to for the keyboard, and `keys.md`'s intro cut to reference
+    ([#504](https://github.com/snuffish/kladler/issues/504)).
+  - D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
+    ([#505](https://github.com/snuffish/kladler/issues/505)).
+  - D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
+    ([#506](https://github.com/snuffish/kladler/issues/506)).
+  - D9i. vc's architecture and guide rewritten for life inside Klådler
+    ([#507](https://github.com/snuffish/kladler/issues/507)).
 
 ## Ideas
 

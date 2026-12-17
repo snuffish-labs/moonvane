@@ -25,12 +25,16 @@ to label everything you can click, then type a label to click it. `?` lists ever
 
 ## Find a past session
 
+![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
+![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
+
 1. Press ⌘Y for History.
 2. Type to search titles, transcripts, handoffs and screens. Filter with **Sessions**, **Plans**, **Screens**,
-   **Decisions** or **This project**.
+   **Decisions** or **This project**; a filter shows once there is something under it.
 3. Pick a row with J and K. The preview shows how the session started and how it ended.
 4. Press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
-   from a copy of it. The old conversation stays as it was.
+   from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
+   session in a terminal instead.
 
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.
