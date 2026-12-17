@@ -155,7 +155,7 @@ export async function viewMenu(page: Page) {
 export async function openHistory(page: Page): Promise<void> {
   const size = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: /History/ }).click();
   await page.getByRole("dialog", { name: "History" }).waitFor();
   if (size) await page.setViewportSize(size);
