@@ -338,7 +338,7 @@ async function main(): Promise<number> {
         model: settings.model,
         effort: settings.effort,
         // A new feature per session: an MCP server instance stays bound to the transport it first connected to.
-        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }), beforeCompact: hold.before }),
+        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }), beforeCompact: hold.before, afterCompact: hold.after }),
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);

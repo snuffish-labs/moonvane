@@ -272,6 +272,8 @@ export type PlanBridge = {
    * handoff sheet, the next phase started on its own, or why that failed; until the returned function is called.
    */
   onPhaseNext(fn: (next: PhaseNext) => void): () => void;
+  /** Stop on the banner of a phase started on its own: drops it from its plan run, then archives the session. */
+  stop(id: string): Promise<void>;
 };
 
 export type KladlerBridge = {
