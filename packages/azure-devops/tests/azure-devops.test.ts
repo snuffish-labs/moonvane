@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,7 +71,8 @@ function devOps() {
   const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
-  const states: Inbox["state"][] = [];
+  /** Each change: the inbox's state, and whether a sync's answer was just grouped into it. */
+  const states: [Inbox["state"], boolean][] = [];
   const d = new AzureDevOps({
     profile,
     signIns,
@@ -84,7 +85,7 @@ function devOps() {
     log: { info: () => undefined, warn: () => undefined, error: (_context, err) => `${String(err)} (error id 1)` },
     firstRead: () => null,
   });
-  d.onChange((inbox) => states.push(inbox.state));
+  d.onChange((inbox, wasSynced) => states.push([inbox.state, wasSynced]));
   running.push(d);
   /** The latest sync process, once it has been asked for a sync. */
   const asked = async () => {
@@ -107,7 +108,10 @@ describe("the Azure DevOps feature", () => {
     expect(child.sent[0]).toEqual({ type: "sync", auth: basic("good"), organizations: ["shop"] });
     child.reply(synced([pull(1)]));
     await vi.waitFor(() => expect(d.state().state).toBe("synced"));
-    expect(states).toEqual(["syncing", "synced"]);
+    expect(states).toEqual([
+      ["syncing", false],
+      ["synced", true],
+    ]);
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => [p.id, p.group, p.firstRead])).toEqual([
       [1, "waiting", null],
@@ -126,7 +130,7 @@ describe("the Azure DevOps feature", () => {
   });
 
   it("keeps the pull requests when a sync fails after a good one, and adds why", async () => {
-    const { d, asked } = devOps();
+    const { d, states, asked } = devOps();
     await d.signIn({ kind: "token", token: "good" });
     const child = await asked();
     child.reply(synced([pull(1)]));
@@ -135,7 +139,20 @@ describe("the Azure DevOps feature", () => {
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => p.id)).toEqual([1]);
     expect(inbox.state === "synced" && inbox.error).toMatch(/sync stopped \(exit code 1\)/);
+    // A failure is no sync's answer: what follows a sync doesn't run for it.
+    expect(states.at(-1)).toEqual(["synced", false]);
     expect(await d.account()).toMatchObject({ sync: { error: expect.stringMatching(/exit code 1/) } });
+  });
+
+  it("shows why a sync couldn't be grouped, with its error id", async () => {
+    const { d, profile, states, asked } = devOps();
+    writeFileSync(join(profile, "pull-reviews.json"), '"not votes"');
+    await d.signIn({ kind: "token", token: "good" });
+    const child = await asked();
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(() => expect(d.state().state).toBe("failed"));
+    expect(d.state()).toEqual({ state: "failed", error: expect.stringMatching(/is not an object \(error id 1\)$/) });
+    expect(states.at(-1)).toEqual(["failed", true]);
   });
 
   it("stays signed out after a sign-out while a sync is being grouped", async () => {
@@ -148,7 +165,10 @@ describe("the Azure DevOps feature", () => {
     await vi.waitFor(() => expect(existsSync(join(profile, "pull-reviews.json"))).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(d.state()).toEqual({ state: "signed-out" });
-    expect(states).toEqual(["syncing", "signed-out"]);
+    expect(states).toEqual([
+      ["syncing", false],
+      ["signed-out", false],
+    ]);
     expect(await d.account()).toEqual({ state: "signed-out" });
   });
 

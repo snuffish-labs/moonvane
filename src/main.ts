@@ -1324,10 +1324,10 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 }
 
 /** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
-function yourPulls(): InboxPull[] | null {
+const yourPulls = (): InboxPull[] | null => {
   const inbox = devOps.state();
   return inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null;
-}
+};
 
 function servePlans(all: Sessions): void {
   handle(PLAN_RUN, (arg) =>
