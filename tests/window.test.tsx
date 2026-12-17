@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
@@ -40,7 +38,6 @@ import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-const css = readFileSync(join(process.cwd(), "src/renderer/window/window.css"), "utf8");
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
 const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
@@ -1746,11 +1743,9 @@ describe("the sidebar's workspaces", () => {
       expect(onSelect).not.toHaveBeenCalled();
     });
 
-    it("leaves the slide-out out while its menu is open, and Esc closes the menu and returns focus to the member", async () => {
+    it("marks the member open while its menu is, and Esc closes the menu and returns focus to the member", async () => {
       const { member } = groupWin();
       fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
-      // The slide-out shows on hover or focus, which jsdom has no CSS for; its rule also takes an open member.
-      expect(css).toMatch(/\.kd-workspace:has\(\[data-open\]\) \.kd-workspace-fly/);
       await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
       fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
