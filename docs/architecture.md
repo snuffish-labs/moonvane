@@ -121,7 +121,8 @@ main checks that the request comes from the window's top frame on the page's ori
 to the host as a `tab` and the other to the page, and keeps neither. Both ends carry the Hub's own JSON messages, so
 the window speaks the same protocol a WebSocket did, and vc needs no app port. A reloaded page asks for a new port;
 the tab leaves when the page's end closes. vc's end-to-end tests connect the same way, through a Playwright binding
-(`bridgeSession` in `tests/e2e/page.ts`).
+(`bridgeSession` in `tests/e2e/page.ts`), with a stand-in for the rest of the bridge typed as `KladlerBridge`
+(`tests/e2e/bridge.ts`), so a member the window starts calling fails typecheck until the stand-in has it.
 
 ### Why main is a tab
 

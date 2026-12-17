@@ -671,6 +671,8 @@ Snuffish on 2026-12-16. Each item is one PR.
     ([#506](https://github.com/snuffish/kladler/issues/506)).
   - ✓ D9i. vc's architecture and guide rewritten for life inside Klådler
     ([#507](https://github.com/snuffish/kladler/issues/507)).
+  - ✓ D9j. Settings' Appearance and Needs you & alerts in the settings how-to, and vc's guide pictures shot again
+    inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish/kladler/issues/513)).
 
 ## Ideas
 
