@@ -17,6 +17,10 @@ body,
     "side main"
     "side foot";
   height: 100%;
+  /* Absolute children with no positioned pane (.kd-sr-only in a long list) would stretch the page past the window,
+     and a pane's wheel would then scroll the page under the status bar; clip lets nothing scroll the window itself. */
+  position: relative;
+  overflow: clip;
   background: var(--surface);
   color: var(--fg);
   font: var(--text-base) / var(--leading-base) var(--font-ui);
