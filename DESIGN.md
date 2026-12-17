@@ -139,7 +139,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 - **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
+- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. Klådler adds a **sidebar** of 240px (Needs you, Pull requests, sessions, History), which folds to a 52px rail of status rings below 960px. Other fixed widths: review file list 300px, PR preview 420px (`--pr-preview`), History's list at least a dialog wide (`--dialog`) and a third of a wide window, with its preview taking the rest, docked inspector 256px, home composer 680px, dialogs 560px, palette 600px, the title bar's ⌘K search 320px (`--search`), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`), a view's empty picture 144px wide (`--empty-picture`, 3:2) and the sidebar's 96px (`--empty-picture-sm`), Settings window 1120×800 with a 232px section list, the menu-bar answer panel 400×480. In the chat: image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side).
 - **Radii** (the one place Mocka departs from vc, which is square):
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
@@ -321,6 +321,18 @@ A card for an `AskUserQuestion` or an approval.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
 - The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+
+### Empty state
+
+- A view with nothing in it (boards *F-Empty-…*): a picture, one line in the view's words, and the action that fills
+  the view, centred, `--space-3` apart, with `--space-12` above and below. `<EmptyState scene line>` in
+  `src/ui/components/EmptyState.tsx`; the sidebar's no sessions yet uses its `<EmptyPicture>` alone.
+- The picture is the still Spark on a `--pick-surface` halo in an abstract scene drawn on a 120 × 80 grid:
+  `--line-frame` strokes, 1.5 units wide with round ends. Never a letter, never the "å". It is decorative
+  (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
+- The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
+- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting); *sessions*, the Spark over three idle
+  rings (the sidebar with no sessions yet).
 
 ### Message box
 

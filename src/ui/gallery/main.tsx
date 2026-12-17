@@ -757,6 +757,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         now={HOME_NOW}
         onShowSession={() => undefined}
         onHandOff={() => undefined}
+        onNewSession={() => undefined}
+        mac
         filter={needsFilter}
         onFilter={setNeedsFilter}
       />

@@ -352,6 +352,8 @@ describe("the window", () => {
     const onDropFolder = vi.fn();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onDropFolder, selected: null });
     const empty = screen.getByRole("region", { name: "No sessions yet" });
+    // One line under the title; the picture beside it is for the eye only.
+    expect(empty.textContent).toBe("No sessions yetDrop a folder here to start one.");
     const folder = new File([], "kladler");
     fireEvent.dragOver(empty, { dataTransfer: { files: [folder] } });
     expect(empty.hasAttribute("data-over")).toBe(true);
