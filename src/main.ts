@@ -2267,7 +2267,7 @@ async function findNewComments(yours: InboxPull[]): Promise<void> {
   setComments(fresh, true);
 }
 
-/** The Azure DevOps feature: the sign-in, the sync process and the PR inbox (decision 0027). */
+/** The Azure DevOps feature: the sign-in, the sync process, the PR inbox and its operations (decision 0027). */
 const devOps = new AzureDevOps({
   profile: app.getPath("userData"),
   signIns: devOpsSignIn(),

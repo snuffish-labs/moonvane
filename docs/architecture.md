@@ -301,8 +301,8 @@ week, from the cost each host reports after each turn.
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only the
-inbox's types (`@kladler/azure-devops/protocol`). Main is the only process that writes to Azure DevOps, and only
-through the package's `post.ts` and the push in its `pull-clones.ts`.
+inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps`, is the only process that writes to
+Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox and the
 operations on one pull request in it. Each operation takes a pull key (organization, repository and id), and the class

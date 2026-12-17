@@ -264,6 +264,28 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("replies and asks for re-review on your own pull request, and a failed reply has its error id", async () => {
+    const sent: [string, unknown][] = [];
+    const writes = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      sent.push([new URL(String(url)).pathname, JSON.parse(String(init.body))]);
+      return String(url).includes("/threads/9/")
+        ? new Response("", { status: 403, statusText: "Forbidden" })
+        : Response.json({});
+    }) as typeof fetch;
+    const { d } = await syncedWith([yourPull(1)], writes);
+    await d.reply(keyOf(1), { thread: 7, text: "Done", resolve: false });
+    await d.reReview(keyOf(1), "Another look?");
+    const threads = "/shop/p1/_apis/git/repositories/r1/pullRequests/1/threads";
+    expect(sent).toEqual([
+      [`${threads}/7/comments`, { parentCommentId: 0, content: "Done", commentType: 1 }],
+      [threads, { comments: [{ parentCommentId: 0, content: "@<ana> Another look?", commentType: 1 }], status: 1 }],
+    ]);
+    await expect(d.reply(keyOf(1), { thread: 9, text: "Done", resolve: false })).rejects.toThrow(
+      /the reply wasn't posted\. \(error id 1\)$/,
+    );
+  });
+
   it("pushes a fix and syncs after it", async () => {
     const origin = mkdtempSync(join(tmpdir(), "kd-origin-"));
     git(origin, "init", "--quiet", "-b", "main");
