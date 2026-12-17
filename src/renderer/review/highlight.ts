@@ -1,9 +1,9 @@
 // Syntax colours from Shiki (decision 0024): its core, the JavaScript regex engine and one grammar per language, loaded
 // the first time a file in it shows. Klådler takes tokens, never HTML, and maps them onto DESIGN.md's `--code-*` roles.
 
+import type { FileDiff, DiffLine as Line } from "@kladler/core";
 import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from "@shikijs/core";
 import { useEffect, useState } from "react";
-import type { FileDiff, DiffLine as Line } from "../../diff.js";
 import type { CodeRole } from "../../ui/components/Diff.js";
 
 export type Token = { text: string; role?: CodeRole };

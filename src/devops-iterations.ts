@@ -2,8 +2,8 @@
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { isObject } from "@kladler/core";
 import { getJson, type Json } from "./devops-get.js";
-import { isObject } from "./json-file.js";
 
 /** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
 export type PullIteration = {

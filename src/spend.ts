@@ -2,7 +2,7 @@
 // what a turn cost, and main adds it to the day's total in spend.json in the profile, so it outlives the sessions and
 // the app. No Electron import, so tests use real files.
 
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core";
 
 /** One day's spend; `day` is the local date, "2026-12-16". */
 export type DaySpend = { day: string; usd: number };

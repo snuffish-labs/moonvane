@@ -1,5 +1,5 @@
+import type { DiffLine } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import type { DiffLine } from "../src/diff.js";
 import { changedWords, marked, marksOf } from "../src/renderer/review/word-diff.js";
 
 const text = (s: string, rs: { from: number; to: number }[]) => rs.map((r) => s.slice(r.from, r.to));

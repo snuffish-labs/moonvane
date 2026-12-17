@@ -20,6 +20,22 @@ export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
 export { claudeSources, type DefaultModelSources, defaultModel, modelName } from "./default-model.js";
 export {
+  blobLines,
+  branchBase,
+  cacheRepo,
+  type DiffLine,
+  diffSince,
+  diffTrees,
+  type FileDiff,
+  type Hunk,
+  hasBlob,
+  hunkOf,
+  revertHunk,
+  snapshot,
+  storeBlob,
+  treeOf,
+} from "./diff.js";
+export {
   AuthError,
   assertAccount,
   assertSubscription,
@@ -69,6 +85,7 @@ export {
   storedMessages,
   toUIMessages,
 } from "./history.js";
+export { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 export { type Plan, type PlanPhase, readPlan } from "./plan.js";
 export type {
   AnswerMsg,

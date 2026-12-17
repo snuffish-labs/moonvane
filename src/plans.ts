@@ -6,9 +6,18 @@ import { type FSWatcher, watch } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { findTranscript, type HandoffOutline, type Plan, readHandoff, readPlan, SESSION_ID } from "@kladler/core";
+import {
+  findTranscript,
+  type HandoffOutline,
+  isObject,
+  type Plan,
+  readHandoff,
+  readJsonFile,
+  readPlan,
+  SESSION_ID,
+  writeJsonAtomic,
+} from "@kladler/core";
 import { handoffChecks } from "./handoffs.js";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { Sessions } from "./sessions.js";
 import { modelOf, modeOf } from "./shell.js";

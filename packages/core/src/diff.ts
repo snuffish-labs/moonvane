@@ -1,6 +1,6 @@
 // What a session changed in its folder, read from git for the review view (plan step 6a). A point in time is a
 // tree id from `snapshot`, so every review scope (this turn, since my review, the whole session) is one
-// tree-to-tree diff, and untracked files count like any other ([decision 0009](../docs/decisions/0009-diff-snapshots.md)).
+// tree-to-tree diff, and untracked files count like any other ([decision 0009](../../../docs/decisions/0009-diff-snapshots.md)).
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";

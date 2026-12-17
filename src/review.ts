@@ -2,7 +2,7 @@
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
 // where its branch left main.
 
-import { blobLines, branchBase, diffSince, type FileDiff, type Hunk, revertHunk, snapshot } from "./diff.js";
+import { blobLines, branchBase, diffSince, type FileDiff, type Hunk, revertHunk, snapshot } from "@kladler/core";
 import { editorLink } from "./editor.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */

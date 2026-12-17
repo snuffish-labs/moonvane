@@ -7,16 +7,18 @@ import {
   type Chapter,
   type FirstRead,
   type FirstReadReply,
+  isObject,
   NEXT_STEPS,
   type PullAskReply,
+  readJsonFile,
   type SuggestedComment,
   signalsOf,
   type ThreadNote,
   type ThreadSuggestion,
+  writeJsonAtomic,
 } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** The reads kept, by pull request, with the head each one read. */
 type Kept = Record<string, { head: string; read: FirstRead }>;

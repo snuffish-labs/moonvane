@@ -26,7 +26,7 @@ doesn't list, or one listed here is gone from it.
 | `pull-reviews.json` | Your vote and the source head on each pull request when the vote changed, so the inbox can say *updated*. | `src/devops-inbox.ts`. |
 | `first-reads.json` | Claude's first read of each pull request, by head. | `src/first-reads.ts`. |
 | `plans.json` | Each plan run as phases: its plan file, its folder and the Claude Code session that ran each phase, so a session that comes back after a launch finds its plan again, and the handoff each phase wrote with the tokens it used, and whether the phase ended (ticked, or said done by Claude), so a handoff written before that goes on with the same phase. | `src/plans.ts`, in one rename once a phase's session is known, when it writes a handoff and when it ends. |
-| `pull-blobs` | A git repository of the blobs that pull request diffs need. | `src/diff.ts`, from `src/devops-diff.ts`. |
+| `pull-blobs` | A git repository of the blobs that pull request diffs need. | Core's `diff.ts`, from `src/devops-diff.ts`. |
 | `pull-clones` | One git repository per teammate's repository, with a detached worktree per pull request ([decision 0012](../decisions/0012-pr-clones.md)), and for your own pull request a worktree on its branch that fix sessions commit in (`<repository>-fix-<id>`, [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). | `src/pull-clones.ts`. |
 | `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/feedback.ts`. |
 | `logs` | Klådler's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/Klådler`. | `src/log.ts`. |

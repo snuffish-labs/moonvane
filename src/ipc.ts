@@ -2,7 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { Pull, SyncFailure } from "@kladler/azure-devops/protocol";
-import type { Answer, FirstRead, HandoffOutline, PushRead, ThreadSuggestion } from "@kladler/core";
+import type { Answer, FileDiff, FirstRead, HandoffOutline, Hunk, PushRead, ThreadSuggestion } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -18,7 +18,6 @@ import type { PushRange } from "./devops-diff.js";
 import type { PullIteration } from "./devops-iterations.js";
 import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
-import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";

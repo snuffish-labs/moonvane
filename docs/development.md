@@ -70,6 +70,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships; critical for `packages/vc` until the `@a2ui/web_core` zod 3 advisory has a fix |
+| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, or misses an icon |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs: the docs check, Klådler's checks, vc's unit tests, and vc's end-to-end tests split
@@ -170,6 +171,15 @@ When the check is wrong about a line, see [When the docs check is wrong](#when-t
 The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
+
+After `npm run package`, it checks the packaged app with its own Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
+
+- `app.asar` holds every icon main loads.
+- vc's session host, the Azure DevOps sync and Claude's first read each load from the resources folder, and stop
+  with the line that says they run only inside Klådler.
+- Main loads `@kladler/core` and `@kladler/azure-devops/protocol` from `app.asar/dist`. The step runs from a copy of
+  the app outside the checkout, because from inside it Node would find the workspace's own `node_modules` above
+  `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the

@@ -1,9 +1,8 @@
 import type { Reviewer } from "@kladler/azure-devops/protocol";
-import type { ThreadSuggestion } from "@kladler/core";
+import type { FileDiff, ThreadSuggestion } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { PostReply } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
-import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
 import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";

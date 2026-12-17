@@ -1,4 +1,4 @@
-import type { DiffLine as Line } from "../../diff.js";
+import type { DiffLine as Line } from "@kladler/core";
 
 /** One row of a split diff: the old side's line and the new side's; a context line is the same line on both. */
 export type SplitRow = { left: Line | null; right: Line | null };

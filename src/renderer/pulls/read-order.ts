@@ -1,4 +1,4 @@
-import type { FileDiff } from "../../diff.js";
+import type { FileDiff } from "@kladler/core";
 import type { InboxPull } from "../../ipc.js";
 
 /**

@@ -1,7 +1,7 @@
 // Reading from Azure DevOps's REST API with the user's sign-in, for the modules that read a pull request (its diff,
 // threads and pushes). No Electron import: callers pass `fetch` in.
 
-import { isObject } from "./json-file.js";
+import { isObject } from "@kladler/core";
 
 export type Json = Record<string, unknown>;
 

@@ -1,5 +1,5 @@
+import type { FileDiff } from "@kladler/core";
 import { type RefObject, useState } from "react";
-import type { FileDiff } from "../../diff.js";
 import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { fuzzyMatches } from "../fuzzy.js";

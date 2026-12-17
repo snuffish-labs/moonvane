@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+
+import type { FileDiff } from "@kladler/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileDiff } from "../src/diff.js";
 import { ReviewView } from "../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);

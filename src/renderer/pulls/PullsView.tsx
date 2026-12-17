@@ -1,11 +1,10 @@
-import type { Answer, PushRead, ReadSignals } from "@kladler/core";
+import type { Answer, FileDiff, PushRead, ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
 import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
-import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";

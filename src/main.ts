@@ -23,11 +23,14 @@ import type {
   ThreadSuggestion,
 } from "@kladler/core";
 import {
+  blobLines,
   buildSdkEnv,
+  cacheRepo,
   claudeSources,
   defaultModel,
   findTranscript,
   historyPreview,
+  hunkOf,
   listHistory,
   loadToken,
   recentFolders,
@@ -86,7 +89,6 @@ import { PostError, type PostOutcome, postOf, postReply, postReReview, postRevie
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
-import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";

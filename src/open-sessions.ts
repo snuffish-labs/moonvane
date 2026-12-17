@@ -1,10 +1,9 @@
 // The sessions open when Klådler last ran (plan M2, sessions that survive): main keeps them in a file in its profile
 // and resumes each one on launch. No Electron import, so tests read and write real files.
 
-import { SESSION_ID } from "@kladler/core";
+import { readJsonFile, SESSION_ID, writeJsonAtomic } from "@kladler/core";
 import type { PermissionMode } from "@kladler/core/protocol";
 import type { HandoffLink } from "./handoffs.js";
-import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { modelOf, modeOf } from "./shell.js";
 import { type SavedWorkspace, savedWorkspacesOf } from "./workspaces.js";
 
