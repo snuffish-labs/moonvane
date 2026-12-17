@@ -14,9 +14,14 @@ const whereOf = (t: PullThread) =>
 
 /**
  * The first message of a fix session (plan M6, YP3): the pull request, the thread with every comment in it, and what
- * Claude may do. It commits and stops there; pushing and replying stay with you (decision 0023).
+ * Claude may do; for Fix it (YP6), just the one-line change. It commits and stops there; pushing and replying stay with
+ * you (decision 0023).
  */
-export function fixMessage(pull: Pick<InboxPull, "id" | "title" | "source" | "target">, thread: PullThread): string {
+export function fixMessage(
+  pull: Pick<InboxPull, "id" | "title" | "source" | "target">,
+  thread: PullThread,
+  oneLine = false,
+): string {
   const [first, ...rest] = thread.comments;
   const said = [
     first ? `${first.author} on ${whereOf(thread)}:\n${quote(first.text)}` : `A thread on ${whereOf(thread)}.`,
@@ -25,7 +30,10 @@ export function fixMessage(pull: Pick<InboxPull, "id" | "title" | "source" | "ta
   return [
     `Fix a reviewer's comment on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}).`,
     ...said,
-    "Make the change on this branch and commit it with a message that says what it fixes. Don't push and don't reply " +
-      "in Azure DevOps: I look at the commit, push it from Klådler and write the reply myself.",
+    oneLine
+      ? "It is a one-line change: make just that change, nothing around it, and commit it with a message that says " +
+        "what it fixes. Don't push and don't reply in Azure DevOps."
+      : "Make the change on this branch and commit it with a message that says what it fixes. Don't push and don't " +
+        "reply in Azure DevOps: I look at the commit, push it from Klådler and write the reply myself.",
   ].join("\n\n");
 }

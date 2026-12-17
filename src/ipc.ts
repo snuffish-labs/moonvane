@@ -2,7 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type { Pull, SyncFailure } from "@kladler/azure-devops/protocol";
-import type { Answer, FirstRead, HandoffOutline, PushRead } from "@kladler/core";
+import type { Answer, FirstRead, HandoffOutline, PushRead, ThreadSuggestion } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -405,6 +405,11 @@ export type PullsBridge = {
    * sent only when you press Post. Rejects with whether it went out.
    */
   askReReview(pull: Pick<Pull, "organization" | "repositoryId" | "id">, text: string): Promise<void>;
+  /**
+   * Claude's next step for each reviewer's open thread on your own pull request (plan M6, YP5): fix, one-line, answer or
+   * push back, why, and a draft reply. Read-only; rejects when Settings has Claude read no code there.
+   */
+  suggest(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ThreadSuggestion[]>;
   /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
   bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**
