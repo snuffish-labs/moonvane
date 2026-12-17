@@ -17,47 +17,30 @@ import {
   allSeen,
   askOf,
   authHeader,
-  checkoutPull,
   commentsKey,
-  FirstReads,
-  type GroupedPull,
   inboxRepos,
-  isLatestPush,
   neverReadChange,
   newComments,
   postOf,
-  pruneCheckouts,
-  pullAskReplyOf,
-  pullDiff,
   pullKeyOf,
   pullThreads,
   rangeOf,
-  readable,
   readReply,
   readSeenComments,
-  replyOf,
   type SeenComments,
   signInFile,
   signInOf,
   writeSeenComments,
 } from "@kladler/azure-devops";
-import type { Inbox, InboxPull, NewComment, PushRange, SyncFailure } from "@kladler/azure-devops/protocol";
-import type {
-  Answer,
-  FirstRead,
-  FirstReadRequest,
-  PullAskReply,
-  PullAskRequest,
-  PushRead,
-  QuestionAsk,
-  ThreadSuggestion,
-} from "@kladler/core";
+import type { Inbox, InboxPull, NewComment } from "@kladler/azure-devops/protocol";
 import {
+  askHost,
   buildSdkEnv,
-  cacheRepo,
   claudeSources,
   defaultModel,
   findTranscript,
+  type Host,
+  type HostProcess,
   historyPreview,
   hunkOf,
   listHistory,
@@ -105,7 +88,6 @@ import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
 import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
-import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type { PastDecision, PastScreen, PastSession, Project, SettingsSnapshot } from "./ipc.js";
 import {
   DEFAULT_KEY_MAP,
@@ -1028,9 +1010,6 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   });
 }
 
-/** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
-const pullCache = () => cacheRepo(join(app.getPath("userData"), "pull-blobs"));
-
 /** The value's `range`, once `pullKeyOf` has checked the value is an object. */
 const rangeIn = (value: unknown) => rangeOf((value as Record<string, unknown>).range);
 
@@ -1063,26 +1042,21 @@ function servePulls(): void {
     await writeSeenComments(commentsFile(), { ...seen, [commentsKey(pull)]: allSeen(pull, threads) });
     setComments(freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) !== commentsKey(pull)));
   });
-  handle(PULLS_SUGGEST, async (value) => {
-    const pull = devOps.pull(pullKeyOf(value));
-    if (pull.group !== "yours")
-      throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
-    return suggestNextSteps(pull);
-  });
+  handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
   handle(PULLS_FIX, (value) => devOps.fix(pullKeyOf(value)));
   handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
-  handle(PULLS_PUSH_READ, async (value) => {
-    const pull = devOps.pull(pullKeyOf(value));
+  handle(PULLS_PUSH_READ, (value) => {
+    const key = pullKeyOf(value);
     const range = rangeIn(value);
     if (!range) throw new Error("Claude reads a push against another one");
-    return readPush(pull, range);
+    return devOps.readPush(key, range);
   });
-  handle(PULLS_ASK, async (value) => {
-    const pull = devOps.pull(pullKeyOf(value));
+  handle(PULLS_ASK, (value) => {
+    const key = pullKeyOf(value);
     const { question, history } = askOf(value);
-    return askAboutPull(pull, question, history);
+    return devOps.ask(key, question, history);
   });
   handle(PULLS_POST, (value) => devOps.post(pullKeyOf(value), postOf(value)));
 }
@@ -1773,7 +1747,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   applyToWindows(change);
   tellWindow(change);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
-  if ("readCode" in change || "neverRead" in change) followReadSettings();
+  if ("readCode" in change || "neverRead" in change) devOps.readSettingsChanged();
 }
 
 /** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
@@ -1782,16 +1756,6 @@ function tellWindow(change: Partial<Settings>): void {
   if ("handoffAt" in change) win?.webContents.send(HANDOFF_AT_CHANGED, settings.handoffAt);
   if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
   if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimKeys());
-}
-
-/**
- * After Accounts' Code in PRs and branches or Per-repo opt out changed: the queue of first reads follows, and reads of
- * what Claude may no longer read are forgotten, a running one included once it ends.
- */
-function followReadSettings(): void {
-  const inbox = devOps.state();
-  if (inbox.state === "synced") afterSync(inbox);
-  else firstReads.stop();
 }
 
 /** The settings every window shows alike: text size, reduced motion, density, code font and accent. */
@@ -2000,204 +1964,9 @@ async function readModelLabel(): Promise<string | null> {
   }
 }
 
-/** Organizations whose pull requests didn't come at all: what was known of them is kept. */
-const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
-
-/** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
-const clonesRoot = () => join(app.getPath("userData"), "pull-clones");
-/** A read that runs longer than this is stopped and shown as failed. */
-const FIRST_READ_MS = 10 * 60_000;
-
-/** One first read in its own process (decision 0007): it answers once and ends. */
-function askFirstRead(request: FirstReadRequest): Promise<FirstRead> {
-  const host: Host = {
-    name: "Claude's first read",
-    fork: (cwd) =>
-      forkHost(firstReadHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's first read", cwd),
-    log,
-    timeoutMs: FIRST_READ_MS,
-  };
-  return askHost(host, request, (value) => {
-    const reply = replyOf(value);
-    if (reply.type === "read") return reply.read;
-    throw new Error(reply.error);
-  });
-}
-
-/** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
-async function readPull(pull: GroupedPull): Promise<FirstRead> {
-  const signIn = await devOpsSignIn().read();
-  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-  const auth = await authHeader(signIn);
-  const cwd = await checkoutPull(clonesRoot(), pull, auth);
-  const files = await pullDiff(pull, null, auth, fetch, await pullCache());
-  const ask = {
-    title: pull.title,
-    author: pull.author.name,
-    source: pull.source,
-    target: pull.target,
-    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
-  };
-  return askFirstRead({ cwd, ask });
-}
-
-/** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
-const nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
-
-/**
- * Claude's next step for each reviewer's open thread on your own pull request (plan M6 YP5), read-only in Klådler's
- * worktree of the PR like the first read; Settings › Accounts can turn it off. Asked again when the branch moves or a
- * thread gets a comment.
- */
-async function suggestNextSteps(pull: InboxPull): Promise<ThreadSuggestion[]> {
-  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
-    throw new Error("Settings › Accounts has Claude read no code in this repository");
-  const signIn = await devOpsSignIn().read();
-  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-  const auth = await authHeader(signIn);
-  // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
-  const threads = (await pullThreads(pull, auth, fetch)).filter(
-    (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
-  );
-  if (threads.length === 0) return [];
-  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
-  const known = nextSteps.get(key);
-  if (known !== undefined) return known;
-  const read = (async () => {
-    const cwd = await checkoutPull(clonesRoot(), pull, auth);
-    const files = await pullDiff(pull, null, auth, fetch, await pullCache());
-    const ask = {
-      title: pull.title,
-      source: pull.source,
-      target: pull.target,
-      files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
-      threads: threads.map((t) => ({
-        id: t.id,
-        path: t.path,
-        line: t.line,
-        said: t.comments.map((c) => `${c.author}: ${c.text}`),
-      })),
-    };
-    const reply = await askPullHost({ cwd, kind: "threads", ask });
-    if (reply.type !== "suggestions") throw new Error("Claude's next steps came back as something else");
-    return reply.suggestions;
-  })();
-  nextSteps.set(key, read);
-  // A failed read can be asked again.
-  read.catch(() => nextSteps.delete(key));
-  return read;
-}
-
-/** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
-const pushReads = new Map<string, Promise<PushRead>>();
-
-/**
- * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
- * thread. Like the first read, it reads only in Klådler's worktree, and Settings › Accounts can turn it off.
- */
-function readPush(pull: InboxPull, range: PushRange): Promise<PushRead> {
-  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
-    return Promise.reject(new Error("Settings › Accounts has Claude read no code in this repository"));
-  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
-  const known = pushReads.get(key);
-  if (known !== undefined) return known;
-  const read = askPushRead(pull, range);
-  pushReads.set(key, read);
-  // A failed read can be asked again.
-  read.catch(() => pushReads.delete(key));
-  return read;
-}
-
-async function askPushRead(pull: InboxPull, range: PushRange): Promise<PushRead> {
-  const signIn = await devOpsSignIn().read();
-  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-  const auth = await authHeader(signIn);
-  if (!(await isLatestPush(pull, range.to, auth, fetch)))
-    throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
-  const cwd = await checkoutPull(clonesRoot(), pull, auth);
-  const files = await pullDiff(pull, range, auth, fetch, await pullCache());
-  const threads = (await pullThreads(pull, auth, fetch)).filter((t) => t.status === "active" || t.status === "pending");
-  const ask = {
-    title: pull.title,
-    author: pull.author.name,
-    from: range.from,
-    to: range.to,
-    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
-    threads: threads.map((t) => ({
-      id: t.id,
-      path: t.path,
-      line: t.line,
-      said: t.comments.map((c) => `${c.author}: ${c.text}`),
-    })),
-  };
-  const reply = await askPullHost({ cwd, kind: "push", ask });
-  if (reply.type !== "push") throw new Error("Claude's read of a push answered something else");
-  return reply.read;
-}
-
-/** One of Claude's other reads of a pull request in its own process (decision 0007): it answers once and ends. */
-function askPullHost(request: PullAskRequest): Promise<PullAskReply> {
-  const name = { push: "Claude's read of a push", question: "Claude's answer", threads: "Claude's next steps" }[
-    request.kind
-  ];
-  const host: Host = {
-    name,
-    fork: (dir) => forkHost(pullAskHost(root, app.isPackaged ? process.resourcesPath : null), name, dir),
-    log,
-    timeoutMs: FIRST_READ_MS,
-  };
-  return askHost(host, request, (value) => {
-    const reply = pullAskReplyOf(value);
-    if (reply.type === "failed") throw new Error(reply.error);
-    return reply;
-  });
-}
-
-/**
- * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in Klådler's worktree like
- * the first read, with the questions asked before it in this review. Settings › Accounts can turn it off.
- */
-async function askAboutPull(pull: InboxPull, question: string, history: QuestionAsk["history"]): Promise<Answer> {
-  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
-    throw new Error("Settings › Accounts has Claude read no code in this repository");
-  const signIn = await devOpsSignIn().read();
-  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-  const auth = await authHeader(signIn);
-  const cwd = await checkoutPull(clonesRoot(), pull, auth);
-  const files = await pullDiff(pull, null, auth, fetch, await pullCache());
-  const ask = {
-    title: pull.title,
-    author: pull.author.name,
-    source: pull.source,
-    target: pull.target,
-    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
-    history,
-    question,
-  };
-  const reply = await askPullHost({ cwd, kind: "question", ask });
-  if (reply.type !== "answer") throw new Error("Claude's answer came back as something else");
-  return reply.answer;
-}
-
-const firstReads = new FirstReads(
-  join(app.getPath("userData"), "first-reads.json"),
-  (pull) =>
-    readPull(pull).catch((err: unknown) => {
-      log.error(`Claude's first read of pull request ${pull.id}`, err);
-      throw err;
-    }),
-  () => {
-    const inbox = devOps.state();
-    if (inbox.state === "synced") win?.webContents.send(PULLS_CHANGED, inbox);
-  },
-);
-
-/** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
+/** After each good sync: reads your own pull requests' threads for new comments. */
 function afterSync(next: Inbox): void {
   if (next.state !== "synced") return;
-  // With Code in PRs and branches off Claude reads none, and the reads kept so far are forgotten.
-  firstReads.want(settings.readCode ? readable(next.pulls, settings.neverRead) : [], unread(next.failures));
-  pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
   findNewComments(next.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
     log.error("reading new comments on your pull requests", err),
   );
@@ -2281,13 +2050,19 @@ const devOps = new AzureDevOps({
     if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
     return child;
   },
+  forkHost: (kind, cwd) => {
+    const resources = app.isPackaged ? process.resourcesPath : null;
+    return kind === "first-read"
+      ? forkHost(firstReadHost(root, resources), "Claude's first read", cwd)
+      : forkHost(pullAskHost(root, resources), "Claude's read of a pull request", cwd);
+  },
+  readSettings: () => settings,
   fetch,
   log: {
     info: (text) => log.info(text),
     warn: (text) => log.warn(text),
     error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
   },
-  firstRead: (pull) => firstReads.stateOf(pull),
 });
 devOps.onChange((inbox, synced) => {
   win?.webContents.send(PULLS_CHANGED, inbox);
@@ -2306,7 +2081,6 @@ function serveDevOps(): void {
   });
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
-    firstReads.stop();
     return devOps.signOut();
   });
 }
@@ -2377,8 +2151,6 @@ app.whenReady().then(async () => {
   await followKeyMap();
   serveSettings();
   serveDevOps();
-  // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
-  await firstReads.load().catch((err: unknown) => log.error("reading first-reads.json", err));
   void devOps.start();
   setMenu();
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);

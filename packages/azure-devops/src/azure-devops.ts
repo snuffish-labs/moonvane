@@ -1,13 +1,29 @@
-// The Azure DevOps feature as main runs it (decision 0027): the sign-in, the sync process's lifetime, the PR inbox and
-// the operations on one pull request in it. Main holds one and passes in everything that needs Electron, so nothing
-// here imports it and tests pass fakes.
+// The Azure DevOps feature as main runs it (decision 0027): the sign-in, the sync process's lifetime, the PR inbox,
+// the operations on one pull request in it and Claude's reads of them. Main holds one and passes in everything that
+// needs Electron, so nothing here imports it and tests pass fakes.
 
 import { join } from "node:path";
-import { blobLines, cacheRepo } from "@kladler/core";
+import {
+  type Answer,
+  askHost,
+  blobLines,
+  cacheRepo,
+  type FirstRead,
+  type FirstReadRequest,
+  type Host,
+  type HostProcess,
+  type PullAskReply,
+  type PullAskRequest,
+  type PushRead,
+  type QuestionAsk,
+  type ThreadSuggestion,
+} from "@kladler/core";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { type PushRange, pullDiff } from "./diff.js";
+import { FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
-import { pullIterations } from "./iterations.js";
+import { isLatestPush, pullIterations } from "./iterations.js";
+import { readable } from "./never-read.js";
 import {
   PostError,
   type PostOutcome,
@@ -17,8 +33,8 @@ import {
   postReReview,
   postReview,
 } from "./post.js";
-import type { DevOpsState, DevOpsSyncNote, FirstReadState, Inbox, InboxPull, SyncFailure } from "./protocol.js";
-import { bringInFix, checkoutFix, fixState, pushFix } from "./pull-clones.js";
+import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, Pull, SyncFailure } from "./protocol.js";
+import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
@@ -34,8 +50,16 @@ type Held =
 
 type Change = (inbox: Inbox, synced: boolean) => void;
 
+/** Claude's read-only hosts: the first read's, and the one that reads a push, answers a question or suggests next steps. */
+type ReadHost = "first-read" | "pull-ask";
+
 /** Organizations whose pull requests didn't come at all: what was known of them is kept. */
 const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
+
+/** A read that runs longer than this is stopped and shown as failed. */
+const READ_MS = 10 * 60_000;
+
+const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
@@ -49,21 +73,39 @@ export class AzureDevOps {
   private readonly seenFile: string;
   /** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
   private readonly clones: string;
+  private readonly firstReads: FirstReads;
+  /** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
+  private readonly nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
+  /** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
+  private readonly pushReads = new Map<string, Promise<PushRead>>();
 
   constructor(
     private readonly deps: {
-      /** The profile folder, where pull-reviews.json, pull-blobs and pull-clones are kept. */
+      /** The profile folder, where pull-reviews.json, first-reads.json, pull-blobs and pull-clones are kept. */
       profile: string;
       signIns: SignInStore;
       forkSync: () => SyncChild;
+      /** Forks one of Claude's read-only hosts (decision 0007) in a pull request's worktree. */
+      forkHost: (kind: ReadHost, cwd: string) => HostProcess;
+      /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
+      readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
       fetch: typeof fetch;
       log: DevOpsLog;
-      /** Claude's first read of a pull request as main has it: main runs the first reads until plan step AD5. */
-      firstRead: (pull: GroupedPull) => FirstReadState | null;
     },
   ) {
     this.seenFile = join(deps.profile, "pull-reviews.json");
     this.clones = join(deps.profile, "pull-clones");
+    this.firstReads = new FirstReads(
+      join(deps.profile, "first-reads.json"),
+      (pull) =>
+        this.firstRead(pull).catch((err: unknown) => {
+          deps.log.error(`Claude's first read of pull request ${pull.id}`, err);
+          throw err;
+        }),
+      () => {
+        if (this.inbox.state === "synced") this.tell(false);
+      },
+    );
     this.sync = new DevOpsSync(deps.forkSync, () => this.request(), {
       synced: (result) => this.synced(result),
       failed: (error) => {
@@ -76,6 +118,8 @@ export class AzureDevOps {
 
   /** Starts the sync when a sign-in is kept; one that can't be read is shown in Settings › Accounts instead. */
   async start(): Promise<void> {
+    // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
+    await this.firstReads.load().catch((err: unknown) => this.deps.log.error("reading first-reads.json", err));
     const signIn = await this.deps.signIns.read().catch(() => null);
     if (!signIn) return;
     this.set({ state: "syncing" }, false);
@@ -118,6 +162,7 @@ export class AzureDevOps {
     this.lastSync = null;
     this.me = null;
     this.set({ state: "signed-out" }, false);
+    this.firstReads.stop();
     await this.deps.signIns.clear();
   }
 
@@ -125,7 +170,16 @@ export class AzureDevOps {
   state(): Inbox {
     const inbox = this.inbox;
     if (inbox.state !== "synced") return inbox;
-    return { ...inbox, pulls: inbox.pulls.map((p) => ({ ...p, firstRead: this.deps.firstRead(p) })) };
+    return { ...inbox, pulls: inbox.pulls.map((p) => ({ ...p, firstRead: this.firstReads.stateOf(p) })) };
+  }
+
+  /**
+   * After Settings › Accounts' Code in PRs and branches or Per-repo opt out changed: the first reads follow, and reads
+   * of what Claude may no longer read are forgotten, a running one included once it ends.
+   */
+  readSettingsChanged(): void {
+    if (this.inbox.state === "synced") this.wantReads(this.inbox);
+    else this.firstReads.stop();
   }
 
   /** `fn` gets the inbox on each change; `synced` says a sync's answer was just grouped into it. */
@@ -135,7 +189,7 @@ export class AzureDevOps {
 
   /**
    * A pull request the window names, found in the inbox: the window can only ask for one Klådler synced. Public for
-   * main's Claude reads and for opening your own pull request until plan steps AD5 and AD6 move them in.
+   * opening your own pull request until plan step AD6 moves it in.
    */
   pull(key: PullKey): InboxPull {
     const inbox = this.state();
@@ -249,6 +303,185 @@ export class AzureDevOps {
     await bringInFix(this.clones, pull, auth);
   }
 
+  /**
+   * Claude's next step for each reviewer's open thread on your own pull request (plan M6 YP5), read-only in Klådler's
+   * worktree of the PR like the first read. Asked again when the branch moves or a thread gets a comment.
+   */
+  async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
+    const pull = this.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    const auth = await this.auth();
+    // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
+    const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
+      (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
+    );
+    if (threads.length === 0) return [];
+    const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
+    const known = this.nextSteps.get(at);
+    if (known !== undefined) return known;
+    const read = (async () => {
+      const { cwd, files } = await this.worktree(pull, null, auth);
+      const ask = {
+        title: pull.title,
+        source: pull.source,
+        target: pull.target,
+        files,
+        threads: threads.map((t) => ({
+          id: t.id,
+          path: t.path,
+          line: t.line,
+          said: t.comments.map((c) => `${c.author}: ${c.text}`),
+        })),
+      };
+      const reply = await this.askPull({ cwd, kind: "threads", ask });
+      if (reply.type !== "suggestions") throw new Error("Claude's next steps came back as something else");
+      return reply.suggestions;
+    })();
+    this.nextSteps.set(at, read);
+    // A failed read can be asked again.
+    read.catch(() => this.nextSteps.delete(at));
+    return read;
+  }
+
+  /**
+   * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
+   * thread. Like the first read, it reads only in Klådler's worktree.
+   */
+  // Nothing is awaited before the read is kept, so two asks at once share one read.
+  async readPush(key: PullKey, range: PushRange): Promise<PushRead> {
+    const pull = this.pull(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
+    const known = this.pushReads.get(at);
+    if (known !== undefined) return known;
+    const read = this.askPush(pull, range);
+    this.pushReads.set(at, read);
+    // A failed read can be asked again.
+    read.catch(() => this.pushReads.delete(at));
+    return read;
+  }
+
+  /**
+   * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in Klådler's worktree like
+   * the first read, with the questions asked before it in this review.
+   */
+  async ask(key: PullKey, question: string, history: QuestionAsk["history"]): Promise<Answer> {
+    const pull = this.pull(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    const auth = await this.auth();
+    const { cwd, files } = await this.worktree(pull, null, auth);
+    const ask = {
+      title: pull.title,
+      author: pull.author.name,
+      source: pull.source,
+      target: pull.target,
+      files,
+      history,
+      question,
+    };
+    const reply = await this.askPull({ cwd, kind: "question", ask });
+    if (reply.type !== "answer") throw new Error("Claude's answer came back as something else");
+    return reply.answer;
+  }
+
+  private async askPush(pull: InboxPull, range: PushRange): Promise<PushRead> {
+    const auth = await this.auth();
+    if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
+      throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
+    const { cwd, files } = await this.worktree(pull, range, auth);
+    const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
+      (t) => t.status === "active" || t.status === "pending",
+    );
+    const ask = {
+      title: pull.title,
+      author: pull.author.name,
+      from: range.from,
+      to: range.to,
+      files,
+      threads: threads.map((t) => ({
+        id: t.id,
+        path: t.path,
+        line: t.line,
+        said: t.comments.map((c) => `${c.author}: ${c.text}`),
+      })),
+    };
+    const reply = await this.askPull({ cwd, kind: "push", ask });
+    if (reply.type !== "push") throw new Error("Claude's read of a push answered something else");
+    return reply.read;
+  }
+
+  /** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
+  private async firstRead(pull: GroupedPull): Promise<FirstRead> {
+    const auth = await this.auth();
+    const { cwd, files } = await this.worktree(pull, null, auth);
+    const request: FirstReadRequest = {
+      cwd,
+      ask: { title: pull.title, author: pull.author.name, source: pull.source, target: pull.target, files },
+    };
+    const host: Host = {
+      name: "Claude's first read",
+      fork: (dir) => this.deps.forkHost("first-read", dir),
+      log: this.deps.log,
+      timeoutMs: READ_MS,
+    };
+    return askHost(host, request, (value) => {
+      const reply = replyOf(value);
+      if (reply.type === "read") return reply.read;
+      throw new Error(reply.error);
+    });
+  }
+
+  /** One of Claude's other reads of a pull request in its own process (decision 0007): it answers once and ends. */
+  private askPull(request: PullAskRequest): Promise<PullAskReply> {
+    const name = { push: "Claude's read of a push", question: "Claude's answer", threads: "Claude's next steps" }[
+      request.kind
+    ];
+    const host: Host = {
+      name,
+      fork: (dir) => this.deps.forkHost("pull-ask", dir),
+      log: this.deps.log,
+      timeoutMs: READ_MS,
+    };
+    return askHost(host, request, (value) => {
+      const reply = pullAskReplyOf(value);
+      if (reply.type === "failed") throw new Error(reply.error);
+      return reply;
+    });
+  }
+
+  /** The pull request checked out in Klådler's worktree, and its changed files: all, or those of the pushes in `range`. */
+  private async worktree(pull: GroupedPull, range: PushRange | null, auth: string) {
+    const cwd = await checkoutPull(this.clones, pull, auth);
+    const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
+    return { cwd, files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })) };
+  }
+
+  /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
+  private readable<P extends Pull>(pulls: P[]): P[] {
+    const { readCode, neverRead } = this.deps.readSettings();
+    return readCode ? readable(pulls, neverRead) : [];
+  }
+
+  private mayRead(pull: Pull): boolean {
+    return this.readable([pull]).length > 0;
+  }
+
+  /** Queues the first reads of what waits on you; reads of what Claude may no longer read are forgotten. */
+  private wantReads(inbox: Extract<Held, { state: "synced" }>): void {
+    this.firstReads.want(this.readable(inbox.pulls), unread(inbox.failures));
+  }
+
+  /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
+  private afterSync(): void {
+    if (this.inbox.state !== "synced") return;
+    this.wantReads(this.inbox);
+    pruneCheckouts(this.clones, this.inbox.pulls).catch((err: unknown) =>
+      this.deps.log.error("removing old PR worktrees", err),
+    );
+  }
+
   /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
   private async yours(key: PullKey) {
     const pull = this.pull(key);
@@ -271,6 +504,11 @@ export class AzureDevOps {
 
   private set(next: Held, synced: boolean): void {
     this.inbox = next;
+    this.tell(synced);
+    if (synced) this.afterSync();
+  }
+
+  private tell(synced: boolean): void {
     const inbox = this.state();
     for (const fn of this.listeners) fn(inbox, synced);
   }

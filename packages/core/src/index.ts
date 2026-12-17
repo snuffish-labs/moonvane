@@ -86,6 +86,7 @@ export {
   storedMessages,
   toUIMessages,
 } from "./history.js";
+export { askHost, type Host, type HostProcess } from "./host-ask.js";
 export { type Plan, type PlanPhase, readPlan } from "./plan.js";
 export type {
   AnswerMsg,

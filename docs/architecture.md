@@ -65,9 +65,9 @@ Each row is one concern, the files that own it, and the section below that expla
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, and each pull request's diffs, threads, posting and fix branch, by pull key. [Azure DevOps](#azure-devops) |
+| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key. [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
-| Claude on pull requests | `packages/azure-devops/src/first-reads.ts`, `src/host-ask.ts`; core's `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
+| Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-reads.ts`); core's `host-ask.ts`, `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
@@ -304,14 +304,15 @@ is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`
 inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps`, is the only process that writes to
 Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
-Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox and the
-operations on one pull request in it. Each operation takes a pull key (organization, repository and id), and the class
-finds the pull request in the inbox, checks it is yours where only yours may be, and makes the Authorization header
-from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept sign-in over `safeStorage`, the
-sync's fork, `fetch`, the log and, for now, each pull request's first read. Main's `servePulls` checks each value from
-the window with the package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`) and makes one call. It reacts to
-the class's changes by pushing the inbox to the window and, after a sync, by starting first reads and reading new
-comments.
+Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
+operations on one pull request in it and Claude's reads of them. Each operation takes a pull key (organization,
+repository and id), and the class finds the pull request in the inbox, checks it is yours where only yours may be, and
+makes the Authorization header from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept
+sign-in over `safeStorage`, the sync's fork, the forks of Claude's read-only hosts (`forkHost(kind, cwd)`), the
+settings (`readSettings()`), `fetch` and the log. Main's `servePulls` checks each value from the window with the
+package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`, `askOf`) and makes one call. It reacts to the
+class's changes by pushing the inbox to the window and, after a sync, by reading new comments; when Settings ›
+Accounts' code reading changes, it calls `readSettingsChanged()`.
 
 **Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
@@ -361,11 +362,14 @@ fix branch lacks (Bring them in merges them first, undoing a conflict), and push
 ### Claude on pull requests
 
 Every Claude query on a pull request runs in a read-only host forked in that pull request's worktree: Read, Grep and
-Glob, no settings (`readOnlyOptions` in core). Settings › Accounts can turn code reading off, or opt out a repository
-(`neverRead`), and then none of these run.
+Glob, no settings (`readOnlyOptions` in core). The `AzureDevOps` class runs them all: it checks the pull request out,
+lists its changed files, and asks the host through core's `askHost`, stopping it after 10 minutes. Main forks the host
+(the first read's, or the one for the other three) in Electron's `utilityProcess`. Settings › Accounts can turn code
+reading off, or opt out a repository (`neverRead`), and then none of these run; the class reads those settings
+through `readSettings()` at each read, and drops the queued first reads when they change.
 
-- **First read.** After each sync, main reads the pull requests waiting on you whose head has no read yet, one at a
-  time, each stopped after 10 minutes. A read is a summary, chapters that hold every changed file once, the order to
+- **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
+  at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every changed file once, the order to
   read the files in, and suggested comments. Reads are kept per pull request and head in `first-reads.json`; a failed
   one isn't tried again for that head until a restart.
 - **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
@@ -409,8 +413,7 @@ A feature imports only core's public exports. Its main-side code is one class in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
 [plan](design/plan.md#azure-devops-out-of-main) build. It holds the sign-in, the sync, the inbox and the operations on
-one pull request; until the steps are done, Claude's reads of pull requests and new comments are still in
-`src/main.ts`. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits
+one pull request, and Claude's reads of them; until the steps are done, new comments are still in `src/main.ts`. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits
 for a second caller.
 
 ## Tests
