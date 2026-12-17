@@ -24,6 +24,7 @@ import type { Log } from "./log.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
 import type { PlanRuns } from "./plans.js";
 import type { Sessions } from "./sessions.js";
+import type { PhaseEnd } from "./settings.js";
 import { modelOf, modeOf } from "./shell.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
@@ -194,7 +195,7 @@ export async function startFromHandoff(
 /** What `Handoffs` needs from the rest of main. */
 type HandoffDeps = {
   sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
-  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link">;
+  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link" | "openSteps">;
   /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
   ask<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T>;
   /** The user's own pull requests in Azure DevOps; null while signed out. */
@@ -229,7 +230,7 @@ export class Handoffs {
     if (!info) throw new Error(`No session ${id}`);
     const sessionId = sessions.claudeSession(id);
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-    const outline = await ask({ cwd: info.cwd, sessionId }, handoffReplyOf);
+    const outline = midPhase(await ask({ cwd: info.cwd, sessionId }, handoffReplyOf), await plans.openSteps(id));
     const transcript = await readFile(findTranscript(sessionId), "utf8");
     const checks = await handoffChecks(info.cwd, transcript, this.deps.yourPulls());
     const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
@@ -295,5 +296,53 @@ export class Handoffs {
       this.deps.log.error(`asking session ${from}`, err);
       throw err;
     }
+  }
+}
+
+/**
+ * A handoff written before its phase ended (HO4c): its next steps start with the phase's checkboxes still open, as the
+ * plan file has them, then Claude's own steps the plan doesn't list (a test it broke, an edit half done). `open` is
+ * null outside a plan or once the phase ended.
+ */
+export function midPhase(outline: HandoffOutline, open: readonly string[] | null): HandoffOutline {
+  if (!open || open.length === 0) return outline;
+  return { ...outline, next: [...open, ...outline.next.filter((step) => !open.includes(step))] };
+}
+
+/** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
+export type PhaseNext =
+  | { from: string; step: "ask" }
+  | { from: string; step: "started"; id: string; message: string }
+  | { from: string; step: "failed"; error: string; file: string | null };
+
+/**
+ * After phase `phase` of window session `from` ended, as Settings' At the end of a phase says: nothing but the card
+ * (off), the handoff sheet (ask), or the handoff written and the next phase started from it (auto). Once per session
+ * and phase, kept in `seen`: a phase can end twice, when Claude says so and when the plan file ticks it. The plan's
+ * last phase has no next to start, so it keeps only the card. A failure is sent to the page with the handoff file when
+ * it was written, so the page can start from it rather than write another.
+ */
+export async function afterPhase(
+  ended: { from: string; phase: number; phaseEnd: PhaseEnd; last: boolean },
+  seen: Set<string>,
+  handoffs: Pick<Handoffs, "write" | "start">,
+  send: (next: PhaseNext) => void,
+): Promise<void> {
+  const { from, phase, phaseEnd, last } = ended;
+  const key = `${from}#${phase}`;
+  if (phaseEnd === "off" || seen.has(key)) return;
+  seen.add(key);
+  if (phaseEnd === "ask") {
+    send({ from, step: "ask" });
+    return;
+  }
+  if (last) return;
+  let file: string | null = null;
+  try {
+    file = (await handoffs.write(from)).file;
+    const started = await handoffs.start(file, null, null);
+    send({ from, step: "started", ...started });
+  } catch (err) {
+    send({ from, step: "failed", error: err instanceof Error ? err.message : String(err), file });
   }
 }

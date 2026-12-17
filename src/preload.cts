@@ -92,6 +92,23 @@ const bridge: KladlerBridge = {
       ipcRenderer.off("usage:warning-changed", listener);
     };
   },
+  onHandoffAt(fn, onError) {
+    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
+    let current = true;
+    const listener = (_e: unknown, percent: number) => {
+      current = false;
+      fn(percent);
+    };
+    ipcRenderer.on("handoff:at-changed", listener);
+    ipcRenderer.invoke("handoff:at").then(
+      (percent: number) => current && fn(percent),
+      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+    );
+    return () => {
+      current = false;
+      ipcRenderer.off("handoff:at-changed", listener);
+    };
+  },
   onWorkingSpinner(fn, onError) {
     // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
     let current = true;
@@ -203,6 +220,11 @@ const bridge: KladlerBridge = {
       ipcRenderer.on("phase:done", listener);
       void ipcRenderer.invoke("phase:get", id).then(fn);
       return () => ipcRenderer.off("phase:done", listener);
+    },
+    onPhaseNext(fn) {
+      const listener = (_e: unknown, next: Parameters<typeof fn>[0]) => fn(next);
+      ipcRenderer.on("phase:next", listener);
+      return () => ipcRenderer.off("phase:next", listener);
     },
   },
   settings: {

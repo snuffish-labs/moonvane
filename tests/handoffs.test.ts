@@ -3,7 +3,16 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { answerOf, editHandoff, Handoffs, handoffChecks, handoffReplyOf, saveHandoff } from "../src/handoffs.js";
+import {
+  afterPhase,
+  answerOf,
+  editHandoff,
+  Handoffs,
+  handoffChecks,
+  handoffReplyOf,
+  midPhase,
+  saveHandoff,
+} from "../src/handoffs.js";
 import { openLog } from "../src/log.js";
 import type { SessionInfo } from "../src/sessions.js";
 
@@ -174,6 +183,7 @@ describe("Handoffs", () => {
         handedOff: async () => {},
         handoffSource: (file) => (planned?.file === file ? { cwd: planned.cwd, from: planned.from } : null),
         isHandoff: () => false,
+        openSteps: async () => null,
         link: async () => {
           linked.push("link");
         },
@@ -228,5 +238,75 @@ describe("Handoffs", () => {
     const { handoffs } = setup();
     await expect(handoffs.write("9")).rejects.toThrow("No session 9");
     await expect(handoffs.write(9)).rejects.toThrow("Klådler got a handoff request it can't read.");
+  });
+});
+
+describe("after a phase ends", () => {
+  const written = { file: "/repo/docs/handoffs/checkout/2-to-3.md" };
+  const ended = (phaseEnd: "auto" | "ask" | "off", last = false) => ({ from: "2", phase: 2, phaseEnd, last });
+  function fakes(fail: "write" | "start" | null = null) {
+    const calls: string[] = [];
+    const handoffs = {
+      write: async (id: unknown) => {
+        calls.push(`write ${String(id)}`);
+        if (fail === "write") throw new Error("The fork stopped");
+        const checks = { branch: null, commit: null, uncommitted: 0, tests: null, pull: null, tokens: null };
+        return { ...written, title: "Checkout", from: 2, to: 3, outline, checks };
+      },
+      start: async (file: unknown) => {
+        calls.push(`start ${String(file)}`);
+        if (fail === "start") throw new Error("No session could start");
+        return { id: "9", message: "Go on from the handoff." };
+      },
+    };
+    const sent: unknown[] = [];
+    return { handoffs, calls, sent, send: (next: unknown) => sent.push(next), seen: new Set<string>() };
+  }
+
+  it("on its own, writes phase N's handoff and then starts phase N+1 from it, once per phase", async () => {
+    const { handoffs, calls, sent, send, seen } = fakes();
+    await afterPhase(ended("auto"), seen, handoffs, send);
+    // The plan file ticking the phase after Claude said it was done ends it a second time.
+    await afterPhase(ended("auto"), seen, handoffs, send);
+    expect(calls).toEqual(["write 2", `start ${written.file}`]);
+    expect(sent).toEqual([{ from: "2", step: "started", id: "9", message: "Go on from the handoff." }]);
+  });
+
+  it("starts nothing after the plan's last phase, leaving the card", async () => {
+    const { handoffs, calls, sent, send, seen } = fakes();
+    await afterPhase(ended("auto", true), seen, handoffs, send);
+    expect(calls).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("asks with the handoff sheet, writing nothing; off leaves only the card", async () => {
+    const ask = fakes();
+    await afterPhase(ended("ask"), ask.seen, ask.handoffs, ask.send);
+    expect(ask.calls).toEqual([]);
+    expect(ask.sent).toEqual([{ from: "2", step: "ask" }]);
+    const off = fakes();
+    await afterPhase(ended("off"), off.seen, off.handoffs, off.send);
+    expect(off.calls).toEqual([]);
+    expect(off.sent).toEqual([]);
+  });
+
+  it("says why the handoff or the start failed, with the handoff when it was written", async () => {
+    const write = fakes("write");
+    await afterPhase(ended("auto"), write.seen, write.handoffs, write.send);
+    expect(write.calls).toEqual(["write 2"]);
+    expect(write.sent).toEqual([{ from: "2", step: "failed", error: "The fork stopped", file: null }]);
+    const start = fakes("start");
+    await afterPhase(ended("auto"), start.seen, start.handoffs, start.send);
+    expect(start.sent).toEqual([{ from: "2", step: "failed", error: "No session could start", file: written.file }]);
+  });
+});
+
+describe("a mid-phase handoff", () => {
+  it("puts the phase's open checkboxes first, keeps Claude's other steps, and only Claude's once the phase ended", () => {
+    const claude = { ...outline, next: ["Fix the cart test I broke", "Pay"] };
+    expect(midPhase(claude, ["Cart", "Pay"]).next).toEqual(["Cart", "Pay", "Fix the cart test I broke"]);
+    expect(midPhase(outline, ["Cart summary"]).goal).toBe(outline.goal);
+    expect(midPhase(outline, null)).toBe(outline);
+    expect(midPhase(outline, [])).toBe(outline);
   });
 });

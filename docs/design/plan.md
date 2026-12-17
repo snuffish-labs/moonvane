@@ -495,8 +495,8 @@ first.
 - **HO4 · Hands off on its own.**
   - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish/kladler/issues/304)).
-  - **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
-  - **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
+  - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
+  - ✓ **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
   - **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish/kladler/issues/307)).
 
 Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue
@@ -511,9 +511,9 @@ CI measures startup time, memory per session and the renderer's bundle size, eac
 Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish/kladler/issues/415)).
-- ✓ **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
+- **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
   ([#416](https://github.com/snuffish/kladler/issues/416)).
-- ✓ **PB2.** Memory of main, the renderer and each session, with budgets
+- **PB2.** Memory of main, the renderer and each session, with budgets
   ([#417](https://github.com/snuffish/kladler/issues/417)).
 - ✓ **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
   ([#418](https://github.com/snuffish/kladler/issues/418)).

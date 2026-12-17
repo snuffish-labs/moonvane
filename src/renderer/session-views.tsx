@@ -86,6 +86,9 @@ export class SessionViews {
   private reviewers = new Set<(id: string) => void>();
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
+  private ownStoppers = new Set<(id: string, edit: boolean) => void>();
+  /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
+  private onItsOwn = new Set<string>();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -144,6 +147,17 @@ export class SessionViews {
   onWriteHandoff(fn: (id: string) => void): () => void {
     this.handoffWriters.add(fn);
     return () => this.handoffWriters.delete(fn);
+  }
+
+  /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
+  startedOnItsOwn(id: string): void {
+    this.onItsOwn.add(id);
+  }
+
+  /** Calls `fn` with a session's id when its banner asks to Stop (or, with `edit`, to Edit) a phase it started on its own. */
+  onStopOwn(fn: (id: string, edit: boolean) => void): () => void {
+    this.ownStoppers.add(fn);
+    return () => this.ownStoppers.delete(fn);
   }
 
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
@@ -210,6 +224,10 @@ export class SessionViews {
                 if (file) for (const fn of this.handoffOpeners) fn(file);
               }}
               watchPhases={watchPhases}
+              onItsOwn={this.onItsOwn.has(id)}
+              onStop={(edit) => {
+                for (const fn of this.ownStoppers) fn(id, edit);
+              }}
               onWriteHandoff={() => {
                 for (const fn of this.handoffWriters) fn(id);
               }}
