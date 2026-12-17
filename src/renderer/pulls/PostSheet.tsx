@@ -10,7 +10,7 @@ import { Button } from "../../ui/components/Button.js";
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The votes, in Azure DevOps' words, from the kindest. */
-const VOTES: { vote: Vote; label: string; note: string }[] = [
+export const VOTES: { vote: Vote; label: string; note: string }[] = [
   { vote: "approve", label: "Approve", note: "The changes can go in as they are." },
   { vote: "suggestions", label: "Approve with suggestions", note: "They can go in; your comments are worth a look." },
   { vote: "wait", label: "Wait for author", note: "The author should answer your comments first." },
@@ -46,13 +46,14 @@ const staying = (n: number) =>
 export type SheetSettle = PostSettle & { where: string };
 
 /**
- * Mounted while open. `comments` are the drafts Post sends, as they were when it opened, and `settles` the threads you
+ * Mounted while open, with `picked` the vote chosen in the review's header, if any. `comments` are the drafts Post sends, as they were when it opened, and `settles` the threads you
  * resolved or marked won't fix; `older` counts the other drafts (from an earlier push, or replies in a thread not
  * shown), which stay. `onPosted` gets the comments and states that went out, whether or not the post finished, so
  * they stop being drafts.
  */
 export function PostSheet<C extends PostComment>(props: {
   pull: { id: number; title: string };
+  picked: Vote | null;
   comments: C[];
   settles: SheetSettle[];
   older: number;
@@ -60,8 +61,8 @@ export function PostSheet<C extends PostComment>(props: {
   onPosted: (posted: C[], settled: SheetSettle[]) => void;
   onClose: () => void;
 }) {
-  const { pull, comments, settles, older, post, onPosted, onClose } = props;
-  const [vote, setVote] = useState<Vote | null>(null);
+  const { pull, picked, comments, settles, older, post, onPosted, onClose } = props;
+  const [vote, setVote] = useState<Vote | null>(picked);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a partial post, only the comments that didn't go out are left to send.

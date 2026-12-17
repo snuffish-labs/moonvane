@@ -440,6 +440,34 @@
 .kd-pull-head > .kd-button[data-variant="primary"] {
   margin-left: auto;
 }
+.kd-pull-post {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.kd-pull-votes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.kd-pull-votes .kd-segment {
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font-family: var(--font-ui);
+}
+.kd-pull-votes .kd-segment + .kd-segment {
+  border-left: var(--rule) solid var(--line-control);
+}
+.kd-pull-votes .kd-segment:hover {
+  background: var(--surface-high);
+}
+.kd-pull-votes .kd-segment:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .kd-pull-id {
   color: var(--fg-3);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
@@ -1289,6 +1317,94 @@
   padding-left: var(--space-4);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+
+/* The review below 960px (board F-Narrow-pr): one column. The header keeps one row, the votes wait in the Post sheet,
+   the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
+@media (max-width: 959px) {
+  .kd-pull-review .kd-pull-votes,
+  .kd-pull-review .kd-pull-head .kd-pull-author {
+    display: none;
+  }
+  .kd-pull-review .kd-pull-head .kd-pull-title {
+    flex: 1;
+  }
+  .kd-pull-review .kd-pull-post {
+    margin-left: 0;
+  }
+  .kd-pull-review .kd-review-body {
+    position: relative;
+    flex-direction: column;
+  }
+}
+.kd-pull-narrow-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-pull-narrow-count {
+  margin-right: auto;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+/* Over the diffs, and over their file heads, which stick. */
+.kd-pull-walk-over {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: flex;
+  max-width: 100%;
+  background: var(--surface);
+}
+.kd-pull-sheet {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 50%;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-pull-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.kd-pull-sheet-head > :last-child {
+  margin-left: auto;
+}
+.kd-pull-sheet-count {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-pull-sheet-count:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+.kd-pull-sheet .kd-review-comment {
+  margin: 0;
+}
+/* The thread in the sheet is the sheet's own content, not a card inside it. */
+.kd-pull-thread-sheet .kd-pull-thread {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.kd-pull-sheet-steps {
+  display: flex;
+  gap: var(--space-2);
 }
 .kd-yours-claude {
   display: flex;

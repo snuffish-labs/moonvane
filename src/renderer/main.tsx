@@ -52,7 +52,7 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
-import { pullsCount, pullsStatus } from "./pulls/count.js";
+import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
@@ -667,6 +667,8 @@ function App({ views }: { views: SessionViews }) {
   const visited = useVisited(selected);
   const queue = useQueue();
   const [reviewing, setReviewing] = useState(false);
+  // The teammate's pull request open in Pull requests' review, for the breadcrumb and the status bar.
+  const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   // The session whose chat asked for its Review tab on This turn, until that view has switched.
   const [askTurn, setAskTurn] = useState<string | null>(null);
   const turnShown = useCallback(() => setAskTurn(null), []);
@@ -801,7 +803,8 @@ function App({ views }: { views: SessionViews }) {
       sessions={entries}
       waiting={queue.waiting.length}
       pulls={pullsCount(inbox)}
-      pullsStatus={pullsStatus(inbox)}
+      pullsStatus={pullsWords(pullOpen, inbox).status}
+      pullsCrumb={pullsWords(pullOpen, inbox).crumb}
       selected={selected}
       onSelect={setPicked}
       onNext={() => next()}
@@ -879,6 +882,7 @@ function App({ views }: { views: SessionViews }) {
             post={bridge().pulls.post}
             open={openPull}
             onOpened={() => setOpenPull(null)}
+            onReviewing={setPullOpen}
             yours={{
               fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));
