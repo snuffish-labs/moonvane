@@ -205,6 +205,11 @@ export class Sessions {
       }));
   }
 
+  /** The ids of the sessions `open` lists, in its order, so the saved workspaces can name them by place. */
+  openIds(): string[] {
+    return [...this.entries.values()].filter((e) => e.info.state !== "stopped").map((e) => e.info.id);
+  }
+
   /** The Claude Code session a session goes on with; null until its first turn has made one. */
   claudeSession(id: string): string | null {
     return this.entry(id).resume;

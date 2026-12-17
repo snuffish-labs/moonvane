@@ -6,6 +6,7 @@ import type { PermissionMode } from "@kladler/core/protocol";
 import type { HandoffLink } from "./handoffs.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { modelOf, modeOf } from "./shell.js";
+import { type SavedWorkspace, savedWorkspacesOf } from "./workspaces.js";
 
 export type OpenSession = {
   cwd: string;
@@ -22,17 +23,27 @@ export type OpenSession = {
   done: boolean;
 };
 
-/** The saved list; none when the file isn't there yet. Throws on a file that isn't a list of sessions. */
-export async function readOpenSessions(file: string): Promise<OpenSession[]> {
+/** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0025). */
+export type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
+
+/** What was saved; none when the file isn't there yet. Throws on a file that isn't one. */
+export async function readOpenSessions(file: string): Promise<OpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return [];
-  if (!Array.isArray(data)) throw new Error(`${file} is not a list of sessions`);
-  return data.map((item: unknown) => openSessionOf(item, file));
+  if (data === undefined) return { sessions: [], workspaces: [] };
+  // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
+  const { sessions, workspaces = [] } = Array.isArray(data)
+    ? { sessions: data }
+    : typeof data === "object" && data !== null
+      ? (data as Record<string, unknown>)
+      : {};
+  if (!Array.isArray(sessions)) throw new Error(`${file} is not a list of sessions`);
+  const list = sessions.map((item: unknown) => openSessionOf(item, file));
+  return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file) };
 }
 
-/** Replaces the saved list in one step, so a crash mid-write leaves the old list, not half a file. */
-export async function writeOpenSessions(file: string, list: OpenSession[]): Promise<void> {
-  await writeJsonAtomic(file, list);
+/** Replaces what was saved in one step, so a crash mid-write leaves the old file, not half a file. */
+export async function writeOpenSessions(file: string, open: OpenSessions): Promise<void> {
+  await writeJsonAtomic(file, open);
 }
 
 function openSessionOf(item: unknown, file: string): OpenSession {

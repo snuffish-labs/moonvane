@@ -1,0 +1,251 @@
+// The sidebar's workspaces (plan M8, decision 0025): each row a layout of the window's sessions. A layout is a tree
+// of splits whose leaves are panes, each pane a stack of session tabs. Main owns them, the window sends what to move
+// where, and the open-sessions file keeps them across launches. No Electron import, so tests run the real thing.
+
+/** Where a session dropped on a pane goes: beside it on one side, or in it as a tab. */
+export type Zone = "left" | "right" | "top" | "bottom" | "centre";
+
+export type Pane = { kind: "pane"; id: string; tabs: string[]; active: string };
+/** `row` puts `a` left of `b`; `col` puts `a` above `b`. `ratio` is `a`'s share, 0.15 to 0.85. */
+export type Split = { kind: "split"; id: string; dir: "row" | "col"; ratio: number; a: Layout; b: Layout };
+export type Layout = Pane | Split;
+
+/** One sidebar row: its layout and the session focus goes back to when the row is picked. */
+export type Workspace = { id: string; root: Layout; focus: string };
+
+/** Where `move` puts a session: a pane's side or middle, a row (its focused pane, as a tab), or a row of its own. */
+export type Target = { pane: string; zone: Zone } | { row: string } | "own";
+
+/** Makes a fresh id for a row (`w`), a pane (`p`) or a split (`s`). */
+export type NewId = (kind: "w" | "p" | "s") => string;
+
+/** Counts ids up from 1 for this run; nothing outside main keeps them, so a launch starts again. */
+export function counter(): NewId {
+  let n = 0;
+  return (kind) => `${kind}${++n}`;
+}
+
+const MIN = 0.15;
+const MAX = 0.85;
+
+const pane = (id: string, tabs: string[], active: string): Pane => ({ kind: "pane", id, tabs, active });
+const single = (session: string, newId: NewId): Workspace => ({
+  id: newId("w"),
+  root: pane(newId("p"), [session], session),
+  focus: session,
+});
+
+/** Every pane of a layout, left to right and top to bottom. */
+export function panes(layout: Layout): Pane[] {
+  return layout.kind === "pane" ? [layout] : [...panes(layout.a), ...panes(layout.b)];
+}
+
+/** Every session in a layout, pane by pane. */
+export function sessionsOf(layout: Layout): string[] {
+  return panes(layout).flatMap((p) => p.tabs);
+}
+
+/** The layout without `session`; a pane it leaves empty goes, and its split gives way to the other side. */
+function without(layout: Layout, session: string): Layout | null {
+  if (layout.kind === "pane") {
+    const tabs = layout.tabs.filter((t) => t !== session);
+    if (tabs.length === 0) return null;
+    const active = tabs.includes(layout.active) ? layout.active : (tabs[0] as string);
+    return tabs.length === layout.tabs.length ? layout : pane(layout.id, tabs, active);
+  }
+  const a = without(layout.a, session);
+  const b = without(layout.b, session);
+  if (!a) return b;
+  if (!b) return a;
+  return a === layout.a && b === layout.b ? layout : { ...layout, a, b };
+}
+
+/** A row without `session`, or null when that empties it; focus moves to what is active where it was. */
+function rowWithout(row: Workspace, session: string): Workspace | null {
+  const root = without(row.root, session);
+  if (!root) return null;
+  if (root === row.root) return row;
+  const focus = row.focus === session ? (panes(root)[0] as Pane).active : row.focus;
+  return { ...row, root, focus };
+}
+
+/** The layout with `fn` applied to the pane `id`. */
+function mapPane(layout: Layout, id: string, fn: (p: Pane) => Layout): Layout {
+  if (layout.kind === "pane") return layout.id === id ? fn(layout) : layout;
+  return { ...layout, a: mapPane(layout.a, id, fn), b: mapPane(layout.b, id, fn) };
+}
+
+/** `session` put on `zone` of pane `p`: a tab in it, or a new pane beside it in a split. */
+function dropOn(p: Pane, session: string, zone: Zone, newId: NewId): Layout {
+  if (zone === "centre") return pane(p.id, [...p.tabs, session], session);
+  const added = pane(newId("p"), [session], session);
+  const first = zone === "left" || zone === "top";
+  const dir = zone === "left" || zone === "right" ? "row" : "col";
+  return { kind: "split", id: newId("s"), dir, ratio: 0.5, a: first ? added : p, b: first ? p : added };
+}
+
+/**
+ * The rows following main's sessions: a session that left goes from its row, and a new one gets a row of its own at
+ * the end. Rows keep their order.
+ */
+export function sync(rows: readonly Workspace[], sessions: readonly string[], newId: NewId): Workspace[] {
+  const open = new Set(sessions);
+  const kept = rows.flatMap((row) => {
+    let r: Workspace | null = row;
+    for (const s of sessionsOf(row.root)) if (r && !open.has(s)) r = rowWithout(r, s);
+    return r ? [r] : [];
+  });
+  const placed = new Set(kept.flatMap((r) => sessionsOf(r.root)));
+  return [...kept, ...sessions.filter((s) => !placed.has(s)).map((s) => single(s, newId))];
+}
+
+/** The pane holding `session`, with its row. */
+function find(rows: readonly Workspace[], session: string): { row: Workspace; pane: Pane } | undefined {
+  for (const row of rows) {
+    const p = panes(row.root).find((x) => x.tabs.includes(session));
+    if (p) return { row, pane: p };
+  }
+  return undefined;
+}
+
+/** Whether moving `session` to `to` would leave the rows as they are, as dropping a pane's only tab on itself. */
+function stays(rows: readonly Workspace[], session: string, to: Target): boolean {
+  const at = find(rows, session);
+  if (!at) return true;
+  if (to === "own") return sessionsOf(at.row.root).length === 1;
+  if ("row" in to) return to.row === at.row.id;
+  return to.pane === at.pane.id && (to.zone === "centre" || at.pane.tabs.length === 1);
+}
+
+/**
+ * Moves a session: out of where it is, then onto a pane's side or middle, into a row's focused pane as a tab, or into
+ * a row of its own. The session it lands as is focused in its row. A target that is gone is an error.
+ */
+export function move(rows: readonly Workspace[], session: string, to: Target, newId: NewId): Workspace[] {
+  if (!find(rows, session)) throw new Error(`No session ${session} in a workspace`);
+  if (stays(rows, session, to)) return [...rows];
+  if (to !== "own" && "pane" in to && !rows.some((r) => panes(r.root).some((p) => p.id === to.pane))) {
+    throw new Error(`No pane ${to.pane}`);
+  }
+  if (to !== "own" && "row" in to && !rows.some((r) => r.id === to.row)) throw new Error(`No workspace ${to.row}`);
+  const left = rows.flatMap((r) => rowWithout(r, session) ?? []);
+  if (to === "own") return [...left, single(session, newId)];
+  return left.map((row) => {
+    const target =
+      "pane" in to
+        ? to
+        : row.id === to.row
+          ? { pane: (find([row], row.focus) as { pane: Pane }).pane.id, zone: "centre" as const }
+          : null;
+    if (!target || !panes(row.root).some((p) => p.id === target.pane)) return row;
+    return {
+      ...row,
+      root: mapPane(row.root, target.pane, (p) => dropOn(p, session, target.zone, newId)),
+      focus: session,
+    };
+  });
+}
+
+/** Shows `session` in its pane and makes it the one its row focuses. */
+export function activate(rows: readonly Workspace[], session: string): Workspace[] {
+  const at = find(rows, session);
+  if (!at) throw new Error(`No session ${session} in a workspace`);
+  return rows.map((row) =>
+    row === at.row
+      ? { ...row, focus: session, root: mapPane(row.root, at.pane.id, (p) => pane(p.id, p.tabs, session)) }
+      : row,
+  );
+}
+
+function mapSplits(layout: Layout, fn: (s: Split) => Split): Layout {
+  if (layout.kind === "pane") return layout;
+  return fn({ ...layout, a: mapSplits(layout.a, fn), b: mapSplits(layout.b, fn) });
+}
+
+/** Sets a divider: split `id`'s first side takes `ratio` of the space, kept between 0.15 and 0.85. */
+export function resize(rows: readonly Workspace[], id: string, ratio: number): Workspace[] {
+  if (!Number.isFinite(ratio)) throw new Error("A divider's place must be a number");
+  const r = Math.min(MAX, Math.max(MIN, ratio));
+  return rows.map((row) => ({ ...row, root: mapSplits(row.root, (s) => (s.id === id ? { ...s, ratio: r } : s)) }));
+}
+
+/** Gives every split in row `id` an even share. */
+export function even(rows: readonly Workspace[], id: string): Workspace[] {
+  return rows.map((row) =>
+    row.id === id ? { ...row, root: mapSplits(row.root, (s) => ({ ...s, ratio: 0.5 })) } : row,
+  );
+}
+
+/** A layout as the open-sessions file keeps it: sessions by their place in the file's list, ids left out. */
+export type SavedLayout =
+  { tabs: number[]; active: number } | { dir: "row" | "col"; ratio: number; a: SavedLayout; b: SavedLayout };
+export type SavedWorkspace = { root: SavedLayout; focus: number };
+
+/** The rows to save, naming each session by its place in `order`, the file's list; one not in it is left out. */
+export function toSaved(rows: readonly Workspace[], order: readonly string[]): SavedWorkspace[] {
+  const index = new Map(order.map((s, i) => [s, i]));
+  const save = (layout: Layout): SavedLayout =>
+    layout.kind === "pane"
+      ? { tabs: layout.tabs.map((t) => index.get(t) as number), active: index.get(layout.active) as number }
+      : { dir: layout.dir, ratio: layout.ratio, a: save(layout.a), b: save(layout.b) };
+  return sync(rows, order, counter()).flatMap((row) => {
+    const focus = index.get(row.focus);
+    return focus === undefined ? [] : [{ root: save(row.root), focus }];
+  });
+}
+
+/** The saved rows with the sessions launch brought back, `ids[i]` for the file's `i`th session. */
+export function fromSaved(saved: readonly SavedWorkspace[], ids: readonly string[], newId: NewId): Workspace[] {
+  const load = (layout: SavedLayout): Layout =>
+    "tabs" in layout
+      ? pane(
+          newId("p"),
+          layout.tabs.map((i) => ids[i] as string),
+          ids[layout.active] as string,
+        )
+      : { kind: "split", id: newId("s"), dir: layout.dir, ratio: layout.ratio, a: load(layout.a), b: load(layout.b) };
+  return saved.map((w) => ({ id: newId("w"), root: load(w.root), focus: ids[w.focus] as string }));
+}
+
+/** Checks the file's rows against its `count` sessions: each named once, by a place the list has. */
+export function savedWorkspacesOf(value: unknown, count: number, file: string): SavedWorkspace[] {
+  if (!Array.isArray(value)) throw new Error(`${file}: workspaces is not a list`);
+  const seen = new Set<number>();
+  const at = (n: unknown): number => {
+    if (!Number.isInteger(n) || (n as number) < 0 || (n as number) >= count) {
+      throw new Error(`${file}: a workspace names a session that isn't in the list`);
+    }
+    return n as number;
+  };
+  const paneOf = (list: unknown[], shown: unknown): SavedLayout => {
+    const tabs = list.map(at);
+    for (const t of tabs) {
+      if (seen.has(t)) throw new Error(`${file}: a session is in two places in the workspaces`);
+      seen.add(t);
+    }
+    const active = at(shown);
+    if (!tabs.includes(active)) throw new Error(`${file}: a pane shows a session it doesn't hold`);
+    return { tabs, active };
+  };
+  const layout = (v: unknown): SavedLayout => {
+    const o = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+    if (Array.isArray(o.tabs)) return paneOf(o.tabs, o.active);
+    const { dir, ratio } = o;
+    if ((dir !== "row" && dir !== "col") || typeof ratio !== "number" || ratio < MIN || ratio > MAX) {
+      throw new Error(`${file}: a workspace's split is not one`);
+    }
+    return { dir, ratio, a: layout(o.a), b: layout(o.b) };
+  };
+  return value.map((w) => {
+    const o = typeof w === "object" && w !== null ? (w as Record<string, unknown>) : {};
+    const root = layout(o.root);
+    const focus = at(o.focus);
+    if (!sessionsOfSaved(root).includes(focus))
+      throw new Error(`${file}: a workspace focuses a session it doesn't hold`);
+    return { root, focus };
+  });
+}
+
+function sessionsOfSaved(layout: SavedLayout): number[] {
+  return "tabs" in layout ? layout.tabs : [...sessionsOfSaved(layout.a), ...sessionsOfSaved(layout.b)];
+}

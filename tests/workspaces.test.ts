@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import {
+  activate,
+  counter,
+  even,
+  fromSaved,
+  type Layout,
+  move,
+  panes,
+  resize,
+  sessionsOf,
+  sync,
+  toSaved,
+  type Workspace,
+} from "../src/workspaces.js";
+
+/** The rows as text: `[a b]` a pane (active marked `*`), `(x | y)` side by side, `(x / y)` one above the other. */
+function draw(rows: readonly Workspace[]): string[] {
+  const one = (l: Layout): string =>
+    l.kind === "pane"
+      ? `[${l.tabs.map((t) => (t === l.active ? `${t}*` : t)).join(" ")}]`
+      : `(${one(l.a)} ${l.dir === "row" ? "|" : "/"} ${one(l.b)})`;
+  return rows.map((r) => `${one(r.root)} @${r.focus}`);
+}
+
+const paneOf = (rows: readonly Workspace[], session: string) =>
+  rows.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(session))?.id as string;
+
+/** Rows for sessions a–d, each in a row of its own. */
+function start(...ids: string[]) {
+  const newId = counter();
+  return { newId, rows: sync([], ids, newId) };
+}
+
+describe("workspaces", () => {
+  it("gives each new session a row of its own, after the rows there are", () => {
+    const { newId, rows } = start("a", "b");
+    expect(draw(sync(rows, ["a", "b", "c"], newId))).toEqual(["[a*] @a", "[b*] @b", "[c*] @c"]);
+  });
+
+  it("splits a pane when a session is dropped on its side, and stacks a tab when dropped in its middle", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    expect(draw(split)).toEqual(["([a*] | [b*]) @b", "[c*] @c"]);
+    const below = move(split, "c", { pane: paneOf(split, "b"), zone: "bottom" }, newId);
+    expect(draw(below)).toEqual(["([a*] | ([b*] / [c*])) @c"]);
+    const tab = move(rows, "c", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    expect(draw(tab)).toEqual(["[a c*] @c", "[b*] @b"]);
+  });
+
+  it("puts a session dropped on a row in that row's focused pane", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "left" }, newId);
+    const row = split[0]?.id as string;
+    expect(draw(move(split, "c", { row }, newId))).toEqual(["([b c*] | [a*]) @c"]);
+  });
+
+  it("closes the pane a session leaves empty, and the split gives way to the other side", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const both = move(split, "c", { pane: paneOf(split, "b"), zone: "bottom" }, newId);
+    expect(draw(move(both, "b", "own", newId))).toEqual(["([a*] | [c*]) @c", "[b*] @b"]);
+  });
+
+  it("leaves the rows as they are for a drop that changes nothing", () => {
+    const { newId, rows } = start("a", "b");
+    expect(draw(move(rows, "a", { pane: paneOf(rows, "a"), zone: "right" }, newId))).toEqual(draw(rows));
+    expect(draw(move(rows, "a", "own", newId))).toEqual(draw(rows));
+    expect(draw(move(rows, "a", { row: rows[0]?.id as string }, newId))).toEqual(draw(rows));
+  });
+
+  it("splits a tab out of its own pane", () => {
+    const { newId, rows } = start("a", "b");
+    const tab = move(rows, "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    expect(draw(move(tab, "b", { pane: paneOf(tab, "a"), zone: "bottom" }, newId))).toEqual(["([a*] / [b*]) @b"]);
+  });
+
+  it("refuses a pane or workspace that is gone", () => {
+    const { newId, rows } = start("a", "b");
+    expect(() => move(rows, "a", { pane: "p99", zone: "left" }, newId)).toThrow(/No pane p99/);
+    expect(() => move(rows, "a", { row: "w99" }, newId)).toThrow(/No workspace w99/);
+    expect(() => move(rows, "z", "own", newId)).toThrow(/No session z/);
+  });
+
+  it("takes an archived session out, and focus goes to what is left", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const tab = move(rows, "c", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    expect(draw(sync(tab, ["a", "b"], newId))).toEqual(["[a*] @a", "[b*] @b"]);
+  });
+
+  it("shows a tab and focuses it", () => {
+    const { newId, rows } = start("a", "b");
+    const tab = move(rows, "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    expect(draw(activate(tab, "a"))).toEqual(["[a* b] @a"]);
+  });
+
+  it("keeps a divider between 15% and 85%, and evens a row out", () => {
+    const { newId, rows } = start("a", "b");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const root = split[0]?.root;
+    const id = root?.kind === "split" ? root.id : "";
+    const ratio = (r: readonly Workspace[]) => (r[0]?.root.kind === "split" ? r[0].root.ratio : null);
+    expect(ratio(resize(split, id, 0.95))).toBe(0.85);
+    expect(ratio(resize(split, id, 0.3))).toBe(0.3);
+    expect(ratio(even(resize(split, id, 0.3), split[0]?.id as string))).toBe(0.5);
+  });
+
+  it("comes back after a launch with the sessions' new ids, and leaves out a session that didn't", () => {
+    const { newId, rows } = start("1", "2", "3");
+    const split = move(rows, "2", { pane: paneOf(rows, "1"), zone: "right" }, newId);
+    const tabbed = move(split, "3", { pane: paneOf(split, "1"), zone: "centre" }, newId);
+    // Session 2 stopped: it isn't in the file's list, so it leaves its pane.
+    const saved = toSaved(tabbed, ["3", "1"]);
+    const back = fromSaved(saved, ["7", "8"], counter());
+    expect(draw(back)).toEqual(["[8 7*] @7"]);
+    expect(sessionsOf(back[0]?.root as Layout)).toEqual(["8", "7"]);
+  });
+});

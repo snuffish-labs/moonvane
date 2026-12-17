@@ -27,6 +27,18 @@ const bridge: KladlerBridge = {
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id) => ipcRenderer.invoke("session:archive", id),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
+  workspaces: {
+    on(fn) {
+      const listener = (_e: unknown, rows: Parameters<typeof fn>[0]) => fn(rows);
+      ipcRenderer.on("workspaces:changed", listener);
+      void ipcRenderer.invoke("workspaces:list").then(fn);
+      return () => ipcRenderer.off("workspaces:changed", listener);
+    },
+    move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),
+    activate: (session) => ipcRenderer.invoke("workspace:activate", session),
+    resize: (split, ratio) => ipcRenderer.invoke("workspace:resize", { split, ratio }),
+    even: (row) => ipcRenderer.invoke("workspace:even", row),
+  },
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
   setupChecks: () => ipcRenderer.invoke("setup:checks"),
