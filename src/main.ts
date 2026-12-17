@@ -13,26 +13,17 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   AzureDevOps,
-  addedComments,
-  allSeen,
   askOf,
-  authHeader,
-  commentsKey,
   inboxRepos,
   neverReadChange,
-  newComments,
   postOf,
   pullKeyOf,
-  pullThreads,
   rangeOf,
   readReply,
-  readSeenComments,
-  type SeenComments,
   signInFile,
   signInOf,
-  writeSeenComments,
 } from "@kladler/azure-devops";
-import type { Inbox, InboxPull, NewComment } from "@kladler/azure-devops/protocol";
+import type { InboxPull, NewComment } from "@kladler/azure-devops/protocol";
 import {
   askHost,
   buildSdkEnv,
@@ -817,7 +808,7 @@ function showTray(waiting: readonly Waiting[]): void {
   };
   // macOS shows text beside the icon; elsewhere the count is in the tooltip only. New comments on your own pull
   // requests count too (YP10), though the menu lists only the cards it can answer.
-  const count = waiting.length + freshComments.length;
+  const count = waiting.length + devOps.comments().length;
   tray.setTitle(count > 0 ? String(count) : "");
   tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
   const cards = trayEntries(waiting, name).map((e) => ({
@@ -948,7 +939,7 @@ function alert(first: boolean): boolean {
 /** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
 function notify({ sessionId, card }: Waiting, first: boolean): void {
   // A comment already waiting means the queue wasn't empty: no second bounce.
-  if (!alert(first && freshComments.length === 0)) return;
+  if (!alert(first && devOps.comments().length === 0)) return;
   const notice = noticeFor(card);
   const n = new Notification({
     // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
@@ -973,7 +964,7 @@ const needsYou = new NeedsYou(
     },
     left: keepEarlier,
     changed(waiting, sending) {
-      app.setBadgeCount(settings.dockBadge ? waiting.length + freshComments.length : 0);
+      app.setBadgeCount(settings.dockBadge ? waiting.length + devOps.comments().length : 0);
       applyDock();
       // An answered card's notice would offer a second, different answer while the first waits in the outbox.
       for (const { card } of sending) {
@@ -1030,18 +1021,8 @@ function servePulls(): void {
     if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
     return devOps.reReview(key, text);
   });
-  handle(PULLS_COMMENTS, () => freshComments);
-  // Opening your own pull request sees its comments: Needs you stops listing them.
-  handle(PULLS_SEEN, async (value) => {
-    const key = pullKeyOf(value);
-    const pull = devOps.pull(key);
-    if (pull.group !== "yours")
-      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
-    const threads = await devOps.threads(key);
-    const seen = await readSeenComments(commentsFile());
-    await writeSeenComments(commentsFile(), { ...seen, [commentsKey(pull)]: allSeen(pull, threads) });
-    setComments(freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) !== commentsKey(pull)));
-  });
+  handle(PULLS_COMMENTS, () => devOps.comments());
+  handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
@@ -1964,30 +1945,17 @@ async function readModelLabel(): Promise<string | null> {
   }
 }
 
-/** After each good sync: reads your own pull requests' threads for new comments. */
-function afterSync(next: Inbox): void {
-  if (next.state !== "synced") return;
-  findNewComments(next.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
-    log.error("reading new comments on your pull requests", err),
-  );
-}
-
-const commentsFile = () => join(app.getPath("userData"), "pull-comments.json");
-/** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
-let freshComments: NewComment[] = [];
-
 /** Everything Needs you holds: the cards and the new comments on your own pull requests (plan M6, YP10). */
-const waitingCount = () => needsYou.waiting.length + freshComments.length;
+const waitingCount = () => needsYou.waiting.length + devOps.comments().length;
 
 /**
  * New comments after a sync or an open: to the window, into the badge, the Dock icon and the menu bar's count, and an
- * alert for each one a sync just found, by the same settings as a card.
+ * alert for each one a sync just added, by the same settings as a card.
  */
-function setComments(next: NewComment[], found = false): void {
-  const added = found ? addedComments(freshComments, next) : [];
-  const empty = waitingCount() === 0;
-  freshComments = next;
-  win?.webContents.send(PULLS_COMMENTS_CHANGED, freshComments);
+function commentsChanged(added: NewComment[]): void {
+  // Only the first alert into an otherwise empty Needs you bounces, as for a card.
+  const empty = waitingCount() === added.length;
+  win?.webContents.send(PULLS_COMMENTS_CHANGED, devOps.comments());
   app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
   applyDock();
   showTray(needsYou.waiting);
@@ -2007,36 +1975,7 @@ function notifyComment(c: NewComment, first: boolean): void {
   n.show();
 }
 
-/**
- * After a sync: your own pull requests' threads, read for comments you haven't seen. A pull request whose threads
- * can't be read keeps the comments it had; the seen ones of pull requests no longer open are forgotten.
- */
-async function findNewComments(yours: InboxPull[]): Promise<void> {
-  const signIn = await devOpsSignIn().read();
-  if (!signIn) return;
-  const auth = await authHeader(signIn);
-  const seen = await readSeenComments(commentsFile());
-  const next: SeenComments = {};
-  const fresh: NewComment[] = [];
-  for (const pull of yours) {
-    const key = commentsKey(pull);
-    try {
-      const found = newComments(pull, await pullThreads(pull, auth, fetch), seen[key]);
-      next[key] = found.seen;
-      fresh.push(...found.fresh);
-    } catch (err) {
-      log.warn(
-        `azure devops: couldn't read the threads of !${pull.id} for new comments: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      if (seen[key]) next[key] = seen[key];
-      fresh.push(...freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) === key));
-    }
-  }
-  await writeSeenComments(commentsFile(), next);
-  setComments(fresh, true);
-}
-
-/** The Azure DevOps feature: the sign-in, the sync process, the PR inbox and its operations (decision 0027). */
+/** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
 const devOps = new AzureDevOps({
   profile: app.getPath("userData"),
   signIns: devOpsSignIn(),
@@ -2064,9 +2003,10 @@ const devOps = new AzureDevOps({
     error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
   },
 });
-devOps.onChange((inbox, synced) => {
+devOps.onChange((inbox, added) => {
   win?.webContents.send(PULLS_CHANGED, inbox);
-  if (synced) afterSync(inbox);
+  // An empty list still changed the comments: opening a pull request saw some.
+  if (added) commentsChanged(added);
 });
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */

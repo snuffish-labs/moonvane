@@ -1,6 +1,6 @@
 // The Azure DevOps feature as main runs it (decision 0027): the sign-in, the sync process's lifetime, the PR inbox,
-// the operations on one pull request in it and Claude's reads of them. Main holds one and passes in everything that
-// needs Electron, so nothing here imports it and tests pass fakes.
+// the operations on one pull request in it, Claude's reads of them and new reviewer comments on your own. Main holds
+// one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
 
 import { join } from "node:path";
 import {
@@ -19,6 +19,15 @@ import {
   type ThreadSuggestion,
 } from "@kladler/core";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
+import {
+  addedComments,
+  allSeen,
+  commentsKey,
+  newComments,
+  readSeenComments,
+  type SeenComments,
+  writeSeenComments,
+} from "./comments.js";
 import { type PushRange, pullDiff } from "./diff.js";
 import { FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
@@ -33,7 +42,7 @@ import {
   postReReview,
   postReview,
 } from "./post.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, Pull, SyncFailure } from "./protocol.js";
+import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, NewComment, Pull, SyncFailure } from "./protocol.js";
 import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
@@ -48,7 +57,8 @@ type DevOpsLog = { info(text: string): void; warn(text: string): void; error(con
 type Held =
   Exclude<Inbox, { state: "synced" }> | (Omit<Extract<Inbox, { state: "synced" }>, "pulls"> & { pulls: GroupedPull[] });
 
-type Change = (inbox: Inbox, synced: boolean) => void;
+/** The inbox as it is now; `added` is null when the new comments didn't change, else the ones a sync just found. */
+type Change = (inbox: Inbox, added: NewComment[] | null) => void;
 
 /** Claude's read-only hosts: the first read's, and the one that reads a push, answers a question or suggests next steps. */
 type ReadHost = "first-read" | "pull-ask";
@@ -78,10 +88,17 @@ export class AzureDevOps {
   private readonly nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
   /** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
   private readonly pushReads = new Map<string, Promise<PushRead>>();
+  /** The reviewers' comments you have seen on each of your own pull requests. */
+  private readonly commentsFile: string;
+  /** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
+  private fresh: NewComment[] = [];
 
   constructor(
     private readonly deps: {
-      /** The profile folder, where pull-reviews.json, first-reads.json, pull-blobs and pull-clones are kept. */
+      /**
+       * The profile folder, where pull-reviews.json, pull-comments.json, first-reads.json, pull-blobs and pull-clones
+       * are kept.
+       */
       profile: string;
       signIns: SignInStore;
       forkSync: () => SyncChild;
@@ -94,6 +111,7 @@ export class AzureDevOps {
     },
   ) {
     this.seenFile = join(deps.profile, "pull-reviews.json");
+    this.commentsFile = join(deps.profile, "pull-comments.json");
     this.clones = join(deps.profile, "pull-clones");
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
@@ -103,7 +121,7 @@ export class AzureDevOps {
           throw err;
         }),
       () => {
-        if (this.inbox.state === "synced") this.tell(false);
+        if (this.inbox.state === "synced") this.tell(null);
       },
     );
     this.sync = new DevOpsSync(deps.forkSync, () => this.request(), {
@@ -182,25 +200,25 @@ export class AzureDevOps {
     else this.firstReads.stop();
   }
 
-  /** `fn` gets the inbox on each change; `synced` says a sync's answer was just grouped into it. */
+  /** `fn` gets the inbox on each change, and the comments a sync just added when the new comments change. */
   onChange(fn: Change): void {
     this.listeners.push(fn);
   }
 
-  /**
-   * A pull request the window names, found in the inbox: the window can only ask for one Klådler synced. Public for
-   * opening your own pull request until plan step AD6 moves it in.
-   */
-  pull(key: PullKey): InboxPull {
-    const inbox = this.state();
-    const pull =
-      inbox.state === "synced"
-        ? inbox.pulls.find(
-            (p) => p.organization === key.organization && p.repositoryId === key.repositoryId && p.id === key.id,
-          )
-        : undefined;
-    if (!pull) throw new Error("That pull request isn't in the inbox any more");
-    return pull;
+  /** New reviewer comments on your own pull requests, oldest first per pull request. */
+  comments(): NewComment[] {
+    return this.fresh;
+  }
+
+  /** Opening your own pull request sees its comments: Needs you stops listing them. */
+  async seen(key: PullKey): Promise<void> {
+    const { pull, auth } = await this.yours(key);
+    const threads = await pullThreads(pull, auth, this.deps.fetch);
+    const seen = await readSeenComments(this.commentsFile);
+    const at = commentsKey(pull);
+    await writeSeenComments(this.commentsFile, { ...seen, [at]: allSeen(pull, threads) });
+    this.fresh = this.fresh.filter((c) => commentsKey({ ...c, id: c.pull }) !== at);
+    this.tell([]);
   }
 
   /** The pull request's changed files, or those of the pushes in `range`. */
@@ -473,13 +491,63 @@ export class AzureDevOps {
     this.firstReads.want(this.readable(inbox.pulls), unread(inbox.failures));
   }
 
-  /** After each good sync: reads what waits on you, and removes the worktrees of pull requests no longer open. */
+  /**
+   * After each good sync: reads what waits on you and new comments on your own, and removes the worktrees of pull
+   * requests no longer open.
+   */
   private afterSync(): void {
     if (this.inbox.state !== "synced") return;
     this.wantReads(this.inbox);
+    this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
+      this.deps.log.error("reading new comments on your pull requests", err),
+    );
     pruneCheckouts(this.clones, this.inbox.pulls).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),
     );
+  }
+
+  /**
+   * Your own pull requests' threads, read for comments you haven't seen. A pull request whose threads can't be read
+   * keeps the comments it had; the seen ones of pull requests no longer open are forgotten.
+   */
+  private async findNewComments(yours: Pull[]): Promise<void> {
+    const signIn = await this.deps.signIns.read();
+    if (!signIn) return;
+    const auth = await authHeader(signIn);
+    const seen = await readSeenComments(this.commentsFile);
+    const next: SeenComments = {};
+    const fresh: NewComment[] = [];
+    for (const pull of yours) {
+      const key = commentsKey(pull);
+      try {
+        const found = newComments(pull, await pullThreads(pull, auth, this.deps.fetch), seen[key]);
+        next[key] = found.seen;
+        fresh.push(...found.fresh);
+      } catch (err) {
+        this.deps.log.warn(
+          `azure devops: couldn't read the threads of !${pull.id} for new comments: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        if (seen[key]) next[key] = seen[key];
+        fresh.push(...this.fresh.filter((c) => commentsKey({ ...c, id: c.pull }) === key));
+      }
+    }
+    await writeSeenComments(this.commentsFile, next);
+    const added = addedComments(this.fresh, fresh);
+    this.fresh = fresh;
+    this.tell(added);
+  }
+
+  /** A pull request the window names, found in the inbox: the window can only ask for one Klådler synced. */
+  private pull(key: PullKey): InboxPull {
+    const inbox = this.state();
+    const pull =
+      inbox.state === "synced"
+        ? inbox.pulls.find(
+            (p) => p.organization === key.organization && p.repositoryId === key.repositoryId && p.id === key.id,
+          )
+        : undefined;
+    if (!pull) throw new Error("That pull request isn't in the inbox any more");
+    return pull;
   }
 
   /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
@@ -502,15 +570,16 @@ export class AzureDevOps {
     return cacheRepo(join(this.deps.profile, "pull-blobs"));
   }
 
+  /** `synced` says a sync's answer was just grouped into `next`, so what follows a sync runs. */
   private set(next: Held, synced: boolean): void {
     this.inbox = next;
-    this.tell(synced);
+    this.tell(null);
     if (synced) this.afterSync();
   }
 
-  private tell(synced: boolean): void {
+  private tell(added: NewComment[] | null): void {
     const inbox = this.state();
-    for (const fn of this.listeners) fn(inbox, synced);
+    for (const fn of this.listeners) fn(inbox, added);
   }
 
   /** A failed sync keeps the last good pull requests and says why beside them. */
