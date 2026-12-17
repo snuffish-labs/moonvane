@@ -56,6 +56,6 @@ Under the reviewers, *When you are done* lists the commits your fix sessions mad
 
 ## Ask for another review
 
-In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and which your
-replies answered. Edit it, then press **Post** (⌘↵). Klådler posts it as one comment that mentions every reviewer, so
-Azure DevOps tells them.
+In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
+which your replies answered. Edit it, then press **Post** (⌘↵). Klådler posts it as one comment that mentions every
+reviewer, so Azure DevOps tells them.
