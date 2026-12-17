@@ -107,7 +107,7 @@ type Seen = { hellos: number; cards: Set<string>; screens: Set<string>; busy: bo
 /**
  * Tells the user, while the tab is hidden, that Claude needs them: a new card, a new screen,
  * a turn that ended, or an error. The tab title gets a "(n) " count, cleared when the tab is shown again;
- * a notification and a tone follow if the user opted in (see AlertsToggle).
+ * a notification and a tone follow if the user opted in (the ⋯ menu's Alerts, `useAlerts`).
  *
  * Every hello (first connect, reconnect, session switch) reseeds what was seen, so state the server
  * replays never alerts. `ready` stays false until the first hello.

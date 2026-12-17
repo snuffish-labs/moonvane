@@ -14,7 +14,7 @@ do.
 | Divider | The line between two of a workspace's panes: drag it, or focus it and move it with the arrow keys, to share the space between them. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
-| First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in and suggested comments. |
+| First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in, suggested comments, and the scene and props the Overview's picture is drawn from. |
 | Fix session | A session Klådler starts on your own pull request's branch, in a worktree of its own clone, with a reviewer's thread as its first message. It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what Klådler checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |

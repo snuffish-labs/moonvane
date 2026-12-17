@@ -4,13 +4,13 @@ import { loadAlerts, newAudioContext, notificationsSupported, playTone, saveAler
 const permission = (): NotificationPermission | "unsupported" => (notificationsSupported() ? Notification.permission : "unsupported");
 
 /**
- * The alerts settings and their toggles, shared by the top bar's Alerts popover and the phone's ⋯ menu.
+ * The phone ⋯ menu's one alerts toggle, over the alerts settings.
  * Permission is asked on the user's click, never on load.
  */
 export function useAlerts() {
   const [alerts, setAlerts] = useState<AlertSettings>(loadAlerts);
   const [perm, setPerm] = useState(permission);
-  // The browser's permission prompt takes focus from the page: a popover must not close under it.
+  // The browser's permission prompt takes focus from the page: the menu must not close under it.
   const [asking, setAsking] = useState(false);
 
   const update = (next: AlertSettings) => {
@@ -54,14 +54,10 @@ export function useAlerts() {
   };
 
   return {
-    alerts,
-    perm,
     asking,
     on: alerts.notify || alerts.sound,
     /** Reads the browser's permission again (it may have changed in the site settings). */
     refresh: () => setPerm(permission()),
-    toggleNotify,
-    toggleSound,
     toggleAll,
   };
 }
