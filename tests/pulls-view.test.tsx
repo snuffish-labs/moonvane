@@ -902,6 +902,36 @@ describe("the pull request inbox", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
   });
 
+  it("still asks Claude with ⌘L when the changes couldn't be read", async () => {
+    const ask = vi.fn(() => Promise.resolve({ answer: "It blocks closed tickets.", comment: null }));
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.reject(new Error("Azure DevOps sent other content"))}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={ask}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByText(/Couldn't read the changes/);
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    const box = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.change(box, { target: { value: "What does it do?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("It blocks closed tickets.")).toBeTruthy();
+  });
+
   it("asks Claude about the pull request with ⌘L, follows up with what was said, and drafts its comment", async () => {
     const ask = vi.fn((_: unknown, question: string, _history: unknown) =>
       Promise.resolve(
