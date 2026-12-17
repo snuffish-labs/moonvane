@@ -743,6 +743,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <NeedsYou
         comments={[]}
         onOpenComment={() => undefined}
+        earlier={[]}
+        onReopen={() => undefined}
         queue={[
           {
             sessionId: "1",

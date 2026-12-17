@@ -88,7 +88,7 @@ export class Hub {
     });
     this.cards = new CardBroker({
       onCard: (card) => this.broadcast({ type: "card", card }),
-      onClosed: (id) => this.broadcast({ type: "card-closed", id }),
+      onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, outcome }),
     }, AUTO_ALLOWED_TOOLS);
     this.screens = new ScreenBroker(opts.files, {
       onScreen: (screen) => this.broadcast({ type: "screen", screen }),

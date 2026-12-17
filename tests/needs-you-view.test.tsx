@@ -3,16 +3,17 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { summaryOf } from "../src/cards.js";
 import type { NewComment } from "../src/devops-comments.js";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
+import type { PastAsk } from "../src/needs-you-history.js";
 import {
   type Filter,
   fits,
   landingCard,
   nextCard,
   shownCard,
-  summaryOf,
   NeedsYou as View,
 } from "../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../src/renderer/needs-you/outbox.js";
@@ -60,7 +61,11 @@ function NeedsYou(
     | "mac"
     | "comments"
     | "onOpenComment"
+    | "earlier"
+    | "onReopen"
   > & {
+    earlier?: PastAsk[];
+    onReopen?: (claudeSession: string) => void;
     comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
     onShowSession?: (id: string) => void;
@@ -77,6 +82,8 @@ function NeedsYou(
       mac
       comments={[]}
       onOpenComment={() => undefined}
+      earlier={[]}
+      onReopen={() => undefined}
       {...props}
       now={NOW}
       filter={filter}
@@ -278,6 +285,51 @@ describe("Needs you", () => {
     expect(onNewSession).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
     expect(document.querySelector(".kd-needs-legend")).toBeNull();
+  });
+
+  it("lists the asks that left under Earlier, narrowed by the chips, and a row opens its session", () => {
+    const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({
+      id,
+      kind,
+      asked: kind === "approval" ? "Approve Bash?" : "Which layout?",
+      outcome: kind === "approval" ? "denied" : "answered",
+      said: kind === "approval" ? "use a temp dir" : "Rail right",
+      sessionName: "kladler",
+      cwd: "/w/kladler",
+      claudeSession,
+      since: NOW - 120_000,
+      at: NOW - 60_000,
+    });
+    const onReopen = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        earlier={[past("q", "question", "c1"), past("a", "approval", "c2"), past("t", "trust", null)]}
+        onReopen={onReopen}
+      />,
+    );
+    // Nothing waits, so the empty state still says so, with Earlier below it.
+    expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
+    const earlier = screen.getByRole("region", { name: "Earlier" });
+    const rows = () => [...earlier.querySelectorAll("button")].map((b) => b.textContent);
+    expect(rows()).toEqual([
+      "QuestionWhich layout?Answered: Rail rightkladler1m",
+      "ApproveApprove Bash?Denied: use a temp dirkladler1m",
+      "TrustWhich layout?Answered: Rail rightkladler1m",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
+    expect(onReopen).toHaveBeenCalledWith("c2");
+    // A trust prompt answered before its session had a conversation has nothing to open.
+    expect(screen.getByRole("button", { name: /^Trust/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
+    expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {

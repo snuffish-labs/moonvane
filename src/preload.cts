@@ -82,6 +82,13 @@ const bridge: KladlerBridge = {
       return () => ipcRenderer.off("needs-you:chime", listener);
     },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
+    onEarlier(fn) {
+      type Asks = Parameters<typeof fn>[0];
+      const listener = (_e: unknown, asks: Asks) => fn(asks);
+      ipcRenderer.on("needs-you:earlier", listener);
+      void ipcRenderer.invoke("needs-you:earlier-get").then((asks: Asks) => fn(asks));
+      return () => ipcRenderer.off("needs-you:earlier", listener);
+    },
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),

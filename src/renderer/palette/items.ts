@@ -1,9 +1,9 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
+import { summaryOf } from "../../cards.js";
 import type { Waiting } from "../../needs-you.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
-import { summaryOf } from "../needs-you/NeedsYou.js";
 import { SECTIONS } from "../settings/SettingsView.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";

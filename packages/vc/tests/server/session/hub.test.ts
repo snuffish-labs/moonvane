@@ -67,7 +67,7 @@ describe("server/hub.ts lifecycle", () => {
     hub.handle(a, { type: "answer", id, answer: { decision: "allow" } });
     hub.handle(b, { type: "answer", id, answer: { decision: "deny" } });
     expect(await pending).toMatchObject({ behavior: "allow" });
-    for (const t of [a, b]) expect(t.got).toContainEqual({ type: "card-closed", id });
+    for (const t of [a, b]) expect(t.got).toContainEqual({ type: "card-closed", id, outcome: { answer: { decision: "allow" } } });
     expect(b.got.some((m) => m.type === "error")).toBe(false);
   });
 });

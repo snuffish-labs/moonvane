@@ -34,6 +34,13 @@ flowchart LR
 An answer waits a few seconds before it goes, folded with **Undo**. Press U to take the last one back. How long it
 waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds.
 
+## See what you answered before
+
+Below the cards, **Earlier** lists what left the queue, newest first: what it asked, how it left (answered, approved,
+denied, dismissed by its session, or expired when its session ended or a newer screen took its place) and your
+answer, with the session and when. The filter chips narrow it as they narrow the cards. Click a row, or Tab to the
+list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches.
+
 ## Move through the queue
 
 | Key | Does |

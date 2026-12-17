@@ -2,7 +2,7 @@
 // it came. No Electron import here, so Vitest runs it in plain Node.
 
 import type { AnswerMsg, Card } from "@kladler/core/protocol";
-import { type Ask, type CardPort, CardWatcher } from "./card-watcher.js";
+import { type Ask, type CardPort, CardWatcher, type Closing } from "./card-watcher.js";
 
 /**
  * One card or screen waiting on the user, the session it blocks, and since when (ms since the epoch): when a card
@@ -37,6 +37,11 @@ export type NeedsYouEvents = {
   opened(item: Waiting, first: boolean): void;
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
+  /**
+   * A card that counted was done with, and how: its answer, why it was cancelled, "ended" when its session ended
+   * first, or undefined when its session didn't say. Not for a card that only stopped counting (Settings' Screens to review): that one still waits.
+   */
+  left(item: Waiting, how: Closing): void;
   /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
   changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
 };
@@ -75,7 +80,7 @@ export class NeedsYou {
         opened: (card) =>
           this.current(sessionId, watcher) &&
           this.add({ sessionId, card, since: card.kind === "screen" ? card.openedAt : Date.now() }),
-        closed: (id) => this.current(sessionId, watcher) && this.remove(sessionId, id),
+        closed: (id, how) => this.current(sessionId, watcher) && this.remove(sessionId, id, how),
       },
       (data) => this.current(sessionId, watcher) && this.onBadMessage(sessionId, data),
     );
@@ -189,7 +194,7 @@ export class NeedsYou {
   /** A replaced process's cards leave at once: its session no longer waits on them. */
   private drop(sessionId: string): void {
     if (!this.watchers.delete(sessionId)) return;
-    for (const w of this.items.filter((w) => w.sessionId === sessionId)) this.remove(sessionId, w.card.id);
+    for (const w of this.items.filter((w) => w.sessionId === sessionId)) this.remove(sessionId, w.card.id, "ended");
   }
 
   private add(item: Waiting): void {
@@ -200,14 +205,16 @@ export class NeedsYou {
     this.changed();
   }
 
-  private remove(sessionId: string, cardId: string): void {
+  private remove(sessionId: string, cardId: string, how: Closing): void {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId);
     if (!item) return;
+    const counted = this.rules().screens || item.card.kind !== "screen";
     this.items = this.items.filter((w) => w !== item);
     const h = this.held.get(cardId);
     if (h) clearTimeout(h.timer);
     this.held.delete(cardId);
     this.events.closed(item);
+    if (counted) this.events.left(item, how);
     this.changed();
   }
 

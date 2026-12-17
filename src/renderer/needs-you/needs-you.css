@@ -182,3 +182,40 @@
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
+
+/* Earlier (issue 518): asks that left the queue, quieter than those that wait. */
+.kd-needs-earlier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-needs-past {
+  background: none;
+}
+.kd-needs-past .kd-needs-kind {
+  color: var(--fg-2);
+}
+.kd-needs-past:disabled {
+  color: var(--fg-2);
+  cursor: default;
+}
+.kd-needs-past:disabled:hover {
+  background: none;
+}
+/* How it left keeps its own column, so a long question can't push it out of sight. */
+.kd-needs-outcome {
+  flex: 0 1 auto;
+  max-width: 30%;
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long session name gives way too; the question it asked keeps the most room. */
+.kd-needs-past-session {
+  flex: 0 1 auto;
+  max-width: 28%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

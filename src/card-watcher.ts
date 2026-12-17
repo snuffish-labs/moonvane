@@ -1,6 +1,15 @@
 // Klådler: the main process's view of a session's open cards, over the port of the utilityProcess it runs in.
 
-import type { AnswerMsg, Card, HostMsg, MainMsg, WaitingScreen } from "@kladler/core/protocol";
+import type {
+  AnswerMsg,
+  Card,
+  CardAnswer,
+  CardOutcome,
+  HostMsg,
+  MainMsg,
+  ScreenOutcome,
+  WaitingScreen,
+} from "@kladler/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
 export type ScreenAsk = WaitingScreen & { kind: "screen" };
@@ -14,11 +23,17 @@ export type CardPort = {
   on(event: "exit", fn: () => void): unknown;
 };
 
+/**
+ * How an ask left: a card's answer or why it was cancelled, a screen's status and picks, "ended" when its session's
+ * process ended with it still open, or undefined when the session didn't say (a list that no longer has it).
+ */
+export type Closing = CardOutcome | ScreenOutcome | "ended" | undefined;
+
 export type CardEvents = {
   /** A card or screen opened that this watcher had not seen (the first list's count too). */
   opened(ask: Ask): void;
   /** A card was answered here or in the window, or denied by the session; or a screen closed. */
-  closed(id: string): void;
+  closed(id: string, how: Closing): void;
   /** How many cards are open now, after each change. */
   count?(n: number): void;
 };
@@ -57,7 +72,29 @@ function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
     const screen = screenOf(m.screen);
     return screen && { type: "screen", screen };
   }
-  return typeof m.id === "string" ? { type: "screen-closed", id: m.id } : null;
+  if (typeof m.id !== "string") return null;
+  const outcome = screenOutcomeOf(m.outcome);
+  return outcome ? { type: "screen-closed", id: m.id, outcome } : { type: "screen-closed", id: m.id };
+}
+
+const SCREEN_STATUSES: readonly unknown[] = ["sent", "superseded", "cancelled"];
+
+/** A screen's outcome, or null when it isn't a whole one: the screen still closes, as one whose session ended. */
+function screenOutcomeOf(v: unknown): ScreenOutcome | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { status, choices } = v as Record<string, unknown>;
+  if (!SCREEN_STATUSES.includes(status) || !Array.isArray(choices) || !choices.every((c) => typeof c === "string"))
+    return null;
+  return { status: status as ScreenOutcome["status"], choices };
+}
+
+/** A card's outcome, or null when it isn't one. The answer is the session's own, already checked against its card. */
+function cardOutcomeOf(v: unknown): CardOutcome | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.cancelled === "string") return { cancelled: o.cancelled };
+  if (typeof o.answer === "object" && o.answer !== null) return { answer: o.answer as CardAnswer };
+  return null;
 }
 
 /** A card message: all open cards, one opened, or one closed; null when its fields are wrong. */
@@ -65,7 +102,9 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   if (m.type === "cards") return Array.isArray(m.cards) ? { type: "cards", cards: m.cards as Card[] } : null;
   if (m.type === "card")
     return typeof m.card === "object" && m.card !== null ? { type: "card", card: m.card as Card } : null;
-  return typeof m.id === "string" ? { type: "card-closed", id: m.id } : null;
+  if (typeof m.id !== "string") return null;
+  const outcome = cardOutcomeOf(m.outcome);
+  return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
 /** A message from the session host, checked where it enters; null for anything else. */
@@ -110,8 +149,8 @@ export class CardWatcher {
   ) {
     port.on("message", (data) => this.onMessage(data));
     port.on("exit", () => {
-      this.reset([]);
-      this.resetScreens([]);
+      for (const id of [...this.open.keys()]) this.remove(id, "ended");
+      for (const id of [...this.screens.keys()]) this.removeScreen(id, "ended");
     });
   }
 
@@ -135,10 +174,10 @@ export class CardWatcher {
     if (!msg) this.onBadMessage(data);
     else if (msg.type === "cards") this.reset(msg.cards);
     else if (msg.type === "card") this.add(msg.card);
-    else if (msg.type === "card-closed") this.remove(msg.id);
+    else if (msg.type === "card-closed") this.remove(msg.id, msg.outcome);
     else if (msg.type === "screens") this.resetScreens(msg.screens);
     else if (msg.type === "screen") this.addScreen(msg.screen);
-    else if (msg.type === "screen-closed") this.removeScreen(msg.id);
+    else if (msg.type === "screen-closed") this.removeScreen(msg.id, msg.outcome);
   }
 
   /** As for cards: the list is the whole set. */
@@ -156,8 +195,8 @@ export class CardWatcher {
     this.events.opened(ask);
   }
 
-  private removeScreen(id: string): void {
-    if (this.screens.delete(id)) this.events.closed(id);
+  private removeScreen(id: string, how?: ScreenOutcome | "ended"): void {
+    if (this.screens.delete(id)) this.events.closed(id, how);
   }
 
   /** A list is the whole set: cards it lacks closed meanwhile. */
@@ -174,9 +213,9 @@ export class CardWatcher {
     this.events.count?.(this.open.size);
   }
 
-  private remove(id: string): void {
+  private remove(id: string, how?: CardOutcome | "ended"): void {
     if (!this.open.delete(id)) return;
-    this.events.closed(id);
+    this.events.closed(id, how);
     this.events.count?.(this.open.size);
   }
 }

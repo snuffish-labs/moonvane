@@ -64,6 +64,18 @@ export function noticeFor(card: Ask): CardNotice {
   };
 }
 
+/**
+ * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file. An approval's
+ * command stays out, so a token in it never reaches the list or the file that keeps it.
+ */
+export function summaryOf(card: Ask): string {
+  if (card.kind === "screen") return card.file;
+  if (card.kind === "approval") return `Approve ${card.tool}?`;
+  if (card.kind === "trust") return "Load this folder's settings?";
+  if (card.kind === "compact") return "Hand off or compact?";
+  return card.questions[0]?.question ?? "Question";
+}
+
 /** The message that answers `card` with notice button `index`; null when that button does not exist. */
 export function answerFor(card: Ask, index: number): AnswerMsg | null {
   if (!Number.isInteger(index) || index < 0) return null;

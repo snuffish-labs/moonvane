@@ -59,7 +59,8 @@ describe("server/host-port.ts connectHostPort", () => {
     h.notice("hello");
     fromMain({ type: "answer", id, answer: { answers: { "Which layout?": "Rail right" } } });
     expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail right" } } });
-    expect(sent.slice(4)).toEqual([{ type: "card-closed", id }]);
+    // With the answer the session took, so main can keep it in Needs you's Earlier list.
+    expect(sent.slice(4)).toEqual([{ type: "card-closed", id, outcome: { answer: { answers: { "Which layout?": "Rail right" } } } }]);
   });
 
   it("tells main the screens that wait for the user: the set on connect, then each that opens and closes", async () => {
@@ -79,7 +80,7 @@ describe("server/host-port.ts connectHostPort", () => {
     expect(opened?.type === "screen" && typeof opened.screen.openedAt).toBe("number");
     const id = opened?.type === "screen" ? opened.screen.id : "";
     h.screens.cancel("subagent-ended", { only: (a) => a.kind === "subagent" });
-    expect(sent.at(-1)).toEqual({ type: "screen-closed", id });
+    expect(sent.at(-1)).toEqual({ type: "screen-closed", id, outcome: { status: "cancelled", choices: [] } });
   });
 
   it("hears from main when the session runs a plan's phase", () => {

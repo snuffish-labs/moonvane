@@ -171,6 +171,8 @@ function step(key: string, at: number, count: number, afterG: boolean, vim: VimS
  * `lastG` holds when a lone g was pressed, for gg.
  */
 function listKey(e: KeyboardEvent, main: HTMLElement | null, lastG: { at: number }, vim: VimSettings): boolean {
+  // A view that took the key for itself (Needs you's J and K between cards) keeps it.
+  if (e.defaultPrevented) return false;
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !(e.target instanceof HTMLElement)) return false;
   const list = e.target.closest(LIST) ?? (e.target === main ? main.querySelector(LIST) : null);
   if (!list) return false;

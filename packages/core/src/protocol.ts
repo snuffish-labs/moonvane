@@ -43,6 +43,10 @@ export type TrustAnswer = { trusted: boolean; remember?: boolean };
 /** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
 export type CompactAnswer = { compact: boolean };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer;
+/** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
+export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
+/** How a screen closed: sent with the user's picks, replaced by a newer screen, or cancelled. */
+export type ScreenOutcome = { status: "sent" | "superseded" | "cancelled"; choices: string[] };
 
 /**
  * What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change,
@@ -53,7 +57,7 @@ export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | Compact
 export type HostMsg =
   | { type: "cards"; cards: Card[] }
   | { type: "card"; card: Card }
-  | { type: "card-closed"; id: string }
+  | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "ready" }
   | { type: "session"; id: string }
   | { type: "turn" }
@@ -67,7 +71,7 @@ export type HostMsg =
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
   | { type: "screens"; screens: WaitingScreen[] }
   | { type: "screen"; screen: WaitingScreen }
-  | { type: "screen-closed"; id: string };
+  | { type: "screen-closed"; id: string; outcome?: ScreenOutcome };
 
 /**
  * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or

@@ -59,8 +59,8 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { answerMsgOf, hostMsgOf } from "./card-watcher.js";
-import { answerFor, noticeFor, trayEntries } from "./cards.js";
+import { answerMsgOf, type Closing, hostMsgOf } from "./card-watcher.js";
+import { answerFor, noticeFor, summaryOf, trayEntries } from "./cards.js";
 import {
   claudeChangeOf,
   readClaudeDefaults,
@@ -117,6 +117,7 @@ import {
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
+import { needsYouHistory, resolutionOf } from "./needs-you-history.js";
 import { inboxRepos, neverReadChange, readable } from "./never-read.js";
 import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
@@ -330,6 +331,8 @@ const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_OPEN = "needs-you:open";
+const NEEDS_YOU_EARLIER_GET = "needs-you:earlier-get";
+const NEEDS_YOU_EARLIER = "needs-you:earlier";
 /** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
 const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
@@ -366,6 +369,38 @@ async function askProjectDir(): Promise<string | null> {
 const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+/** The asks that left Needs you, for its Earlier list (issue 518). */
+const earlier = needsYouHistory(join(app.getPath("userData"), "needs-you-history.json"));
+
+/** A session's earlier asks from before it had a Claude Code session can open it once it has one. */
+function earlierLearns({ id, claude }: { id: string; claude: string | null }): void {
+  if (!claude) return;
+  void earlier.learned(id, claude).then(
+    (changed) => changed && win?.webContents.send(NEEDS_YOU_EARLIER, earlier.list),
+    (err: unknown) => log.error("saving needs-you-history.json", err),
+  );
+}
+
+/** Tells the window and saves that an ask left Needs you; a failed save is shown in the log, the list stays. */
+function keepEarlier(item: Waiting, how: Closing): void {
+  const info = sessions?.list().find((s) => s.id === item.sessionId);
+  const cwd = info?.cwd ?? "";
+  const now = Date.now();
+  const ask = {
+    id: item.card.id,
+    kind: item.card.kind,
+    asked: summaryOf(item.card),
+    ...resolutionOf(item.card.kind, how),
+    sessionName: info?.title ?? info?.task ?? (cwd ? basename(cwd) : `Session ${item.sessionId}`),
+    cwd,
+    claudeSession: sessions && info ? sessions.claudeSession(item.sessionId) : null,
+    since: item.since,
+    at: now,
+  };
+  const saved = earlier.add(ask, item.sessionId, now);
+  win?.webContents.send(NEEDS_YOU_EARLIER, earlier.list);
+  saved.catch((err: unknown) => log.error("saving needs-you-history.json", err));
+}
 /** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
 const plans = new PlanRuns(
   join(app.getPath("userData"), "plans.json"),
@@ -551,7 +586,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
             workspaceId,
           ),
         );
-        void plans.sync(list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) })));
+        const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
+        void plans.sync(claudeSessions);
+        claudeSessions.forEach(earlierLearns);
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -951,6 +988,7 @@ const needsYou = new NeedsYou(
       notices.get(card.id)?.close();
       notices.delete(card.id);
     },
+    left: keepEarlier,
     changed(waiting, sending) {
       app.setBadgeCount(settings.dockBadge ? waiting.length + freshComments.length : 0);
       applyDock();
@@ -1349,6 +1387,9 @@ function serveNeedsYou(appUrl: string): void {
     const a = answerOf(sessionId, msg);
     return needsYou.hold(a.sessionId, a.answer);
   });
+  ipcMain.handle(NEEDS_YOU_EARLIER_GET, (e) =>
+    fromPage(e, appUrl) ? earlier.list : refuse(e, "Needs you's earlier asks"),
+  );
   ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
     if (!fromPanel(e)) return refuse(e, "opening the window");
     panel?.hide();
@@ -2519,6 +2560,14 @@ app.whenReady().then(async () => {
       dialog.showErrorBox(
         "Klådler can't read its plan runs",
         withErrorId(err instanceof Error ? err.message : String(err), id),
+      );
+    });
+    // Before the sessions start, whose first asks would otherwise be written over by the file's.
+    await earlier.load(Date.now()).catch((err: unknown) => {
+      const id = log.error("reading needs-you-history.json", err);
+      dialog.showErrorBox(
+        "Klådler can't read Needs you's history",
+        withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
       );
     });
     const all = sessionsFor(host, vcPassThrough(argv));
