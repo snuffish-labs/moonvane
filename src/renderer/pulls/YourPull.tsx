@@ -1,10 +1,12 @@
 import type { Reviewer } from "@kladler/azure-devops/protocol";
+import type { ThreadSuggestion } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { PostReply } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { InboxPull } from "../../ipc.js";
 import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { modKey } from "../keys.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -57,10 +59,28 @@ export type YoursActions = {
   fixState: (pull: Ref) => Promise<FixState | null>;
   push: (pull: Ref) => Promise<void>;
   bringIn: (pull: Ref) => Promise<void>;
+  /** Claude's next step for each reviewer's open thread (YP5), read-only; rejects with why there is none. */
+  suggest: (pull: Ref) => Promise<ThreadSuggestion[]>;
   /** Ask for re-review (YP7): a note to every reviewer, posted only from its sheet. */
   askReReview: (pull: Ref, text: string) => Promise<void>;
   onOpenSession: (id: string) => void;
 };
+
+/** What a card's main button does: fix in a session, or open the reply box to answer or to push back. */
+type Act = "fix" | "reply" | "pushBack";
+const ACT_OF: Record<ThreadSuggestion["step"], Act> = {
+  fix: "fix",
+  "one-line": "fix",
+  answer: "reply",
+  "push back": "pushBack",
+};
+/** Cards in the order of what they need from you (board F-Author): fixes, then answers, push-backs, one-liners. */
+const ACT_LABEL: Record<Act, string> = { fix: "Fix in a session", reply: "Reply", pushBack: "Push back" };
+const NO_RANK = 4;
+const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "push back": 2, "one-line": 3 };
+/** Claude's suggestions for the pull request: coming, there (by thread), or why there are none. */
+type Suggesting =
+  { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
 /** A thread's fix session (YP3): starting, running under a session id, or why it couldn't start. */
 type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
@@ -91,6 +111,10 @@ export function YourPull(props: {
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
   const [asking, setAsking] = useState(false);
+  const [suggesting, setSuggesting] = useState<Suggesting>({ state: "reading" });
+  // The window makes `actions` afresh on each render, so the read follows the pull request, not the object.
+  const suggest = useRef(actions.suggest);
+  suggest.current = actions.suggest;
   const root = useRef<HTMLElement>(null);
   const { organization, repositoryId, id, head } = pull;
 
@@ -107,12 +131,38 @@ export function YourPull(props: {
     };
   }, [threads, organization, repositoryId, id, head, replied]);
   useEffect(() => root.current?.focus(), []);
+  // Claude's next steps: asked again with the threads, since a reply or a push can change them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it asks again.
+  useEffect(() => {
+    let current = true;
+    suggest.current({ organization, repositoryId, id }).then(
+      (list) => current && setSuggesting({ state: "ready", by: new Map(list.map((n) => [n.thread, n])) }),
+      (err: unknown) => current && setSuggesting({ state: "none", why: errorText(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [organization, repositoryId, id, head, replied]);
 
   // A thread you started yourself is a note to the reviewers, not something they asked of you.
   const asked =
     loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.author !== pull.author.name) : [];
-  const open = asked.filter(isOpen);
+  const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
+  const rank = (t: PullThread) => {
+    const step = suggestionOf(t)?.step;
+    return step ? ORDER[step] : NO_RANK;
+  };
+  // Oldest first among equals: Array.prototype.sort is stable.
+  const open = asked.filter(isOpen).sort((a, b) => rank(a) - rank(b));
   const current = open.find((t) => t.id === picked) ?? open[0];
+  const act = (t: PullThread, a: Act) => {
+    if (a === "fix") fix(t);
+    else setWriting({ thread: t.id, pushBack: a === "pushBack" });
+  };
+  const actOf = (t: PullThread): Act => {
+    const step = suggestionOf(t)?.step;
+    return step ? ACT_OF[step] : "fix";
+  };
 
   const fixOf = (t: PullThread) => fixesByThread.get(fixKey(pull, t)) ?? null;
   const setFix = (t: PullThread, fix: Fix) => {
@@ -152,11 +202,11 @@ export function YourPull(props: {
       k: () => move(-1),
       r: current && (() => setWriting({ thread: current.id, pushBack: false })),
       // ↵ on a focused button presses that button instead.
-      Enter: current && !onButton ? () => fix(current) : undefined,
+      Enter: current && !onButton ? () => act(current, actOf(current)) : undefined,
     };
-    const act = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    if (!act) return;
-    act();
+    const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!run) return;
+    run();
     e.preventDefault();
     e.stopPropagation();
   };
@@ -219,7 +269,8 @@ export function YourPull(props: {
               </div>
               {open.length > 0 && (
                 <p className="kd-yours-lede">
-                  Oldest first. Fixes run in a session on {pull.source}; nothing is pushed or posted until you say so.
+                  {ledeOf(suggesting)} Fixes run in a session on {pull.source}; nothing is pushed or posted until you
+                  say so.
                 </p>
               )}
               <ul className="kd-yours-list">
@@ -229,11 +280,13 @@ export function YourPull(props: {
                     thread={t}
                     picked={t === current}
                     fix={fixOf(t)}
+                    suggestion={suggestionOf(t) ?? null}
+                    main={actOf(t)}
                     onPick={() => setPicked(t.id)}
-                    onFix={() => fix(t)}
+                    onAct={(a) => act(t, a)}
                     onOpenSession={onOpenSession}
                     writing={writing?.thread === t.id ? writing : null}
-                    onWrite={(pushBack) => setWriting(pushBack === null ? null : { thread: t.id, pushBack })}
+                    onCancel={() => setWriting(null)}
                     onReply={async (text, resolve) => {
                       await actions.reply(pull, { thread: t.id, text, resolve });
                       setWriting(null);
@@ -290,6 +343,13 @@ export function YourPull(props: {
   );
 }
 
+/** How the cards are ordered, and why Claude gave no next steps if it didn't. */
+function ledeOf(suggesting: Suggesting): string {
+  if (suggesting.state === "reading") return "Claude is reading the threads for a next step on each.";
+  if (suggesting.state === "none") return `Oldest first; no next steps from Claude: ${suggesting.why}.`;
+  return suggesting.by.size > 0 ? "Claude sorted them by what they need from you." : "Oldest first.";
+}
+
 function workLine(n: number): string {
   if (n === 0) return "Nothing to work through";
   return n === 1 ? "1 comment to work through" : `${n} comments to work through`;
@@ -303,16 +363,20 @@ function Card(props: {
   thread: PullThread;
   picked: boolean;
   fix: Fix | null;
+  /** Claude's next step for this thread (YP5), if it gave one. */
+  suggestion: ThreadSuggestion | null;
+  /** What the main button does: Claude's step, or Fix in a session without one. */
+  main: Act;
   onPick: () => void;
-  onFix: () => void;
+  onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
   /** The reply box, when open on this card. */
   writing: { pushBack: boolean } | null;
-  /** Opens the reply box (pushing back or not), or closes it with null. */
-  onWrite: (pushBack: boolean | null) => void;
+  onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
-  const { thread, picked, fix, onPick, onFix, onOpenSession, writing, onWrite, onReply } = props;
+  const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, writing, onCancel, onReply } = props;
+  const others = (["fix", "reply", "pushBack"] as const).filter((a) => a !== main);
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -335,43 +399,78 @@ function Card(props: {
         </p>
         <p className="kd-yours-text">{first.text}</p>
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
+        {suggestion && (
+          <p className="kd-yours-claude">
+            <Spark size={12} label="Claude" />
+            <span>
+              <span className="kd-yours-step" data-step={suggestion.step}>
+                suggest: {suggestion.step}
+              </span>{" "}
+              {suggestion.reply ? `Draft: "${suggestion.reply}"` : suggestion.why}
+            </span>
+          </p>
+        )}
         {writing ? (
-          <ReplyBox thread={thread.id} pushBack={writing.pushBack} onCancel={() => onWrite(null)} onReply={onReply} />
+          <ReplyBox
+            thread={thread.id}
+            pushBack={writing.pushBack}
+            draft={suggestion?.reply ?? ""}
+            onCancel={onCancel}
+            onReply={onReply}
+          />
         ) : (
           <span className="kd-yours-answer">
-            <Button variant="quiet" {...(picked ? { kbd: "R" } : {})} onClick={() => onWrite(false)}>
-              Reply
-            </Button>
-            <Button variant="quiet" onClick={() => onWrite(true)}>
-              Push back
-            </Button>
+            {others.map((a) => (
+              <Button
+                key={a}
+                variant="quiet"
+                {...(picked && a === "reply" ? { kbd: "R" } : {})}
+                onClick={() => onAct(a)}
+              >
+                {ACT_LABEL[a]}
+              </Button>
+            ))}
           </span>
         )}
       </div>
-      <div className="kd-yours-act">
-        {fix?.state === "started" ? (
-          <Button variant="secondary" onClick={() => onOpenSession(fix.session)}>
-            Open the fix session
-          </Button>
-        ) : (
-          <Button
-            variant={picked ? "primary" : "secondary"}
-            {...(picked ? { kbd: "↵" } : {})}
-            disabled={fix?.state === "starting"}
-            onClick={onFix}
-          >
-            Fix in a session
-          </Button>
-        )}
-        {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
-        {fix?.state === "started" && <span className="kd-yours-note">fixing in a session</span>}
-        {fix?.state === "failed" && (
-          <span className="kd-yours-note" role="alert">
-            Couldn't start the fix: {fix.error}
-          </span>
-        )}
-      </div>
+      <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} />
     </li>
+  );
+}
+
+/** A card's main button (Claude's step, or Fix in a session), and how its fix session is going. */
+function CardAction(props: {
+  picked: boolean;
+  fix: Fix | null;
+  main: Act;
+  onAct: (act: Act) => void;
+  onOpenSession: (id: string) => void;
+}) {
+  const { picked, fix, main, onAct, onOpenSession } = props;
+  return (
+    <div className="kd-yours-act">
+      {fix?.state === "started" ? (
+        <Button variant="secondary" onClick={() => onOpenSession(fix.session)}>
+          Open the fix session
+        </Button>
+      ) : (
+        <Button
+          variant={picked ? "primary" : "secondary"}
+          {...(picked ? { kbd: "↵" } : {})}
+          disabled={main === "fix" && fix?.state === "starting"}
+          onClick={() => onAct(main)}
+        >
+          {ACT_LABEL[main]}
+        </Button>
+      )}
+      {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
+      {fix?.state === "started" && <span className="kd-yours-note">fixing in a session</span>}
+      {fix?.state === "failed" && (
+        <span className="kd-yours-note" role="alert">
+          Couldn't start the fix: {fix.error}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -382,11 +481,13 @@ function Card(props: {
 function ReplyBox(props: {
   thread: number;
   pushBack: boolean;
+  /** Claude's draft reply (YP5), to edit; empty when there is none. */
+  draft: string;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
-  const { thread, pushBack, onCancel, onReply } = props;
-  const [text, setText] = useState("");
+  const { thread, pushBack, draft, onCancel, onReply } = props;
+  const [text, setText] = useState(draft);
   const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
     state: "writing",
   });

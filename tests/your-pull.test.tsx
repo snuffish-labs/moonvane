@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import type { ThreadSuggestion } from "@kladler/core";
 import type { PostReply } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
@@ -94,6 +95,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
         push: nope,
         bringIn: nope,
         askReReview: nope,
+        suggest: () => Promise.resolve([]),
         onOpenSession: vi.fn(),
         ...actions,
       }}
@@ -353,6 +355,71 @@ describe("the first draft of Ask for re-review", () => {
 
   it("is a plain ask when nothing changed", () => {
     expect(reReviewDraft("Sam K", [THREADS[0] as PullThread])).toBe("Ready for another look.");
+  });
+});
+
+describe("Claude's next step on each thread (plan M6, YP5)", () => {
+  const SUGGESTIONS: ThreadSuggestion[] = [
+    { thread: 5, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
+    { thread: 2, step: "answer", why: "Support needs it.", reply: "Support needs it, that is the point of #9020." },
+    { thread: 1, step: "fix", why: "Pin Amount and let Retry shrink.", reply: "" },
+  ];
+
+  it("tags each card, sorts them by what they need, and gives each the button its step needs", async () => {
+    const suggest = vi.fn(() => Promise.resolve(SUGGESTIONS));
+    open(synced([pull({ id: 1901 })]), undefined, { suggest });
+    const view = await screen.findByRole("region", { name: "Your PR !1901" });
+    await within(view).findByText("Claude sorted them by what they need from you.", { exact: false });
+    const cards = within(view).getAllByRole("listitem", { name: / on / });
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual([
+      "Jonas B on AdminTable.tsx:48",
+      "Anna L on AdminTable.tsx:12",
+      "Anna L on README.md",
+    ]);
+    const [fixCard, answerCard] = cards as [HTMLElement, HTMLElement];
+    expect(fixCard.textContent).toContain("suggest: fix");
+    expect(fixCard.textContent).toContain("Pin Amount and let Retry shrink.");
+    expect(within(answerCard).getByText("suggest: answer")).toBeTruthy();
+    expect(answerCard.textContent).toContain('Draft: "Support needs it, that is the point of #9020."');
+    // The answer's main button is Reply; the other two stay quiet below the comment.
+    expect(
+      within(answerCard)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Fix in a session", "Push back", "Reply"]);
+  });
+
+  it("opens Reply with Claude's draft on ↵ for an answer, and posts only what you send", async () => {
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    const fix = vi.fn(() => Promise.resolve("s-1"));
+    open(synced([pull({ id: 1902 })]), undefined, { suggest: () => Promise.resolve(SUGGESTIONS), reply, fix });
+    const view = await screen.findByRole("region", { name: "Your PR !1902" });
+    await within(view).findByText("suggest: answer");
+    fireEvent.keyDown(view, { key: "n" });
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(fix).not.toHaveBeenCalled();
+    const box = within(view).getByRole("textbox", { name: "Reply in thread 2" }) as HTMLTextAreaElement;
+    expect(box.value).toBe("Support needs it, that is the point of #9020.");
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "Support needs it; finance doesn't." } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(reply).toHaveBeenCalledWith(expect.anything(), {
+      thread: 2,
+      text: "Support needs it; finance doesn't.",
+      resolve: false,
+    });
+  });
+
+  it("says why there are no next steps, and keeps the threads oldest first", async () => {
+    const suggest = vi.fn(() =>
+      Promise.reject(new Error("Settings › Accounts has Claude read no code in this repository")),
+    );
+    open(synced([pull({ id: 1903 })]), undefined, { suggest });
+    const view = await screen.findByRole("region", { name: "Your PR !1903" });
+    expect((await within(view).findByText(/no next steps from Claude/)).textContent).toContain(
+      "has Claude read no code",
+    );
+    expect(within(view).queryByText(/^suggest:/)).toBeNull();
   });
 });
 

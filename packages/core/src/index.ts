@@ -109,7 +109,10 @@ export type {
   PushReadAsk,
   QuestionAsk,
   ThreadNote,
+  ThreadSuggestion,
+  ThreadsAsk,
 } from "./pull-ask.js";
+export { NEXT_STEPS } from "./pull-ask.js";
 export { SubagentTracker } from "./subagents.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";

@@ -66,6 +66,7 @@ const noYours = {
   push: nope,
   bringIn: nope,
   askReReview: nope,
+  suggest: nope,
   onOpenSession: () => undefined,
 };
 

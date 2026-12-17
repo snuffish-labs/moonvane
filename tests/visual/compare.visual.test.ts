@@ -1083,6 +1083,27 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       },
       diffs: [],
       threads: yourThreads,
+      suggestions: [
+        {
+          thread: 1,
+          step: "fix",
+          why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
+          reply: "",
+        },
+        {
+          thread: 2,
+          step: "answer",
+          why: "Support needs the column.",
+          reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
+        },
+        {
+          thread: 3,
+          step: "push back",
+          why: "status matches the API field.",
+          reply: "status matches the API field; renaming means a migration. Keep?",
+        },
+        { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
+      ],
     },
   },
 ];

@@ -158,6 +158,11 @@ describe("Claude's first reads", () => {
     const bad = { summary: "s", threads: [{ thread: 4, answered: "maybe", note: "n", reply: "r" }] };
     expect(() => pullAskReplyOf({ type: "push", read: bad })).toThrow(/not a read/);
     const answer = { answer: "No.", comment: { path: "a.ts", line: 2, text: "Why?" } };
+    const suggestions = [{ thread: 1, step: "fix", why: "Pin it.", reply: "" }];
+    expect(pullAskReplyOf({ type: "suggestions", suggestions })).toEqual({ type: "suggestions", suggestions });
+    expect(() =>
+      pullAskReplyOf({ type: "suggestions", suggestions: [{ thread: 1, step: "ignore", why: "", reply: "" }] }),
+    ).toThrow(/not a list of them/);
     expect(pullAskReplyOf({ type: "answer", answer })).toEqual({ type: "answer", answer });
     expect(pullAskReplyOf({ type: "answer", answer: { answer: "No.", comment: null } })).toMatchObject({
       type: "answer",
