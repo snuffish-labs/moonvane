@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "./Button.js";
+import { Spark } from "./Spark.js";
 
 /** A posted comment in a review thread. */
 export function Comment({ author, when, children }: { author: string; when: string; children: ReactNode }) {
@@ -24,17 +25,20 @@ interface DraftCommentProps {
 export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommentProps) {
   return (
     <article className="kd-comment kd-draft">
-      <header className="kd-comment-head">Suggested comment · draft, only you see it</header>
+      <header className="kd-draft-head">
+        <Spark size={12} />
+        Suggested comment · draft, only you see it
+      </header>
       {children}
-      <footer className="kd-question-foot">
-        <Button variant="quiet" kbd="X" onClick={onDiscard}>
-          Discard
+      <footer className="kd-draft-foot">
+        <Button variant="primary" kbd="A" onClick={onAdd}>
+          Add to my review
         </Button>
         <Button variant="secondary" kbd="E" onClick={onEdit}>
           Edit
         </Button>
-        <Button variant="primary" kbd="A" onClick={onAdd}>
-          Add
+        <Button variant="quiet" kbd="X" onClick={onDiscard}>
+          Discard
         </Button>
       </footer>
     </article>

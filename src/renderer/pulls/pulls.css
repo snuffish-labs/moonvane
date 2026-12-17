@@ -386,10 +386,6 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* With no drafts there is no note to push Post… to the end. */
-.kd-pull-foot {
-  justify-content: flex-end;
-}
 /* Board V-PRs: the policies as a checklist, a mark before each. */
 .kd-pulls-policies {
   display: flex;
@@ -435,4 +431,194 @@
 }
 .kd-pulls-banner-text > span {
   color: var(--fg-2);
+}
+
+/* A teammate's pull request in the review (board V-PR): its id, title and author, then Post and the votes. */
+.kd-pull-head > .kd-button[data-variant="primary"] {
+  margin-left: auto;
+}
+.kd-pull-id {
+  color: var(--fg-3);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-pull-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-pull-author {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+/* The walkthrough: Claude's suggested order, a row per file with why it comes there. */
+.kd-pull-walk {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--review-files);
+  padding: var(--space-3);
+  box-sizing: border-box;
+  border-right: var(--rule) solid var(--line);
+  overflow-y: auto;
+}
+.kd-pull-walk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+.kd-pull-walk-foot > a {
+  text-decoration: none;
+}
+/* Above the first file, in the diffs' own scroll. */
+.kd-review-diffs > .kd-review-conversation {
+  margin-bottom: var(--space-4);
+  padding: 0 0 var(--space-4);
+}
+.kd-pull-walk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 700 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-pull-walk-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+  list-style: none;
+}
+.kd-pull-walk-row {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-pull-walk-row:hover {
+  background: var(--surface-high);
+}
+.kd-pull-walk-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-pull-walk-n {
+  flex: none;
+  width: var(--space-3);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-pull-walk-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-pull-walk-name {
+  overflow: hidden;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-pull-walk-why {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pull-walk-count {
+  margin: 0;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* A file's header: its counts, then Viewed with its key. */
+.kd-pull-counts {
+  display: flex;
+  gap: var(--space-1);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pull-counts > [data-kind="add"] {
+  color: var(--done);
+}
+.kd-pull-counts > [data-kind="del"] {
+  color: var(--error);
+}
+.kd-pull-viewed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Under the diffs: Claude's suggestions left, and what your review holds. */
+.kd-pull-tally {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-high);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pull-tally-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-pull-tally-yours {
+  margin-left: auto;
+  color: var(--fg-2);
+}
+/* The foot: the keys the review answers to. */
+.kd-pull-keys {
+  gap: var(--space-4);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+
+/* A teammate's thread (board V-PR): a card with each comment's avatar, name and age, the thread's state at the end. */
+.kd-pull-thread {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-pull-said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-pull-said-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pull-said-when {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pull-said-head > .kd-pulls-tag {
+  margin-left: auto;
 }

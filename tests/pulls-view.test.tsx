@@ -412,16 +412,16 @@ describe("the pull request inbox", () => {
     expect(order.textContent).toBe("src/pay.tsThe change itself.");
   });
 
-  it("lists the files in Claude's suggested order, the ones it left out after them", async () => {
+  it("walks the files in Claude's suggested order with its reasons, the ones it left out after them", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
-    const diff = () => Promise.resolve([file("a.ts"), file("b.ts"), file("c.ts")]);
+    const diff = () => Promise.resolve([file("a.ts"), file("b.ts"), file("src/c.ts")]);
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
       read: {
         summary: "",
         order: [
-          { path: "c.ts", why: "" },
-          { path: "a.ts", why: "" },
+          { path: "src/c.ts", why: "Start here." },
+          { path: "a.ts", why: "Skim." },
         ],
         comments: [],
         signals: null,
@@ -439,12 +439,63 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
-    const files = await screen.findByRole("navigation", { name: "Changed files" });
+    const walk = await screen.findByRole("navigation", { name: "Changed files" });
+    // Board V-PR: a numbered row per file, its name and why it comes there; the whole path on hover.
     expect(
-      within(files)
-        .getAllByRole("checkbox")
-        .map((c) => c.getAttribute("aria-label")),
-    ).toEqual(["Viewed c.ts", "Viewed a.ts", "Viewed b.ts"]);
+      within(walk)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["1c.tsStart here.", "2a.tsSkim.", "3b.ts"]);
+    expect(within(walk).getByRole("button", { name: /c\.ts/ }).title).toBe("src/c.ts");
+    expect(within(walk).getByText("0 of 3 files viewed")).toBeTruthy();
+    // Viewed sits in each file's header, in the same order.
+    const viewed = screen.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"));
+    expect(viewed).toEqual(["Viewed src/c.ts", "Viewed a.ts", "Viewed b.ts"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed a.ts" }));
+    expect(within(walk).getByText("1 of 3 files viewed")).toBeTruthy();
+  });
+
+  it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [
+          { path: "src/pay.ts", line: 3, text: "Log the retry." },
+          { path: "src/pay.ts", line: 40, text: "Off screen." },
+        ],
+        signals: null,
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    const tally = () => screen.getByText(/^Your review:/).parentElement?.textContent;
+    expect(tally()).toBe("Claude has 2 suggestions in this PR · N next suggestionYour review: 0 comments drafted");
+    fireEvent.click(screen.getAllByRole("button", { name: /^Add to my review/ })[0] as HTMLElement);
+    expect(tally()).toBe("Claude has 1 suggestion in this PR · N next suggestionYour review: 1 comment drafted");
+    expect(screen.getByRole("button", { name: /^Post 1 comment/ })).toBeTruthy();
+    const keys = [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
+    expect(keys).toEqual([
+      "V viewed",
+      "N next suggestion",
+      "A add",
+      "E edit",
+      "X discard",
+      "⌘↵ post",
+      "Esc pull requests",
+    ]);
   });
 
   it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
@@ -519,7 +570,7 @@ describe("the pull request inbox", () => {
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     const onAdded = await within(file).findByRole("region", { name: "Thread 2" });
     expect(onAdded.textContent).toContain("Resolved");
-    expect(onAdded.textContent).toContain("Anna Lind · 2h");
+    expect(onAdded.textContent).toContain("Anna Lindin DevOps · 2h");
     expect(onAdded.textContent).toContain("Retry once?");
     // The removed line 3 and the added line 3 are different lines.
     expect(within(file).getByRole("region", { name: "Thread 3" }).textContent).toContain("Keep the old call");
@@ -634,7 +685,7 @@ describe("the pull request inbox", () => {
     fireEvent.change(box, { target: { value: "Why not retry here?" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(file).getByText("Why not retry here?")).toBeTruthy();
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
     // The box went away; the review keeps the focus, so Esc and V still work.
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
 
@@ -691,7 +742,7 @@ describe("the pull request inbox", () => {
     expect(screen.queryByText(/draft comment ·/)).toBeNull();
     box.remove();
     fireEvent.keyDown(review, { key: "a" });
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
     expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
     expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(1);
 
@@ -699,7 +750,7 @@ describe("the pull request inbox", () => {
     expect(document.activeElement?.textContent).toContain("Log the retry count.");
     fireEvent.keyDown(document.activeElement ?? review, { key: "x" });
     expect(screen.queryByRole("region", { name: "Claude's other suggestions" })).toBeNull();
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
 
     // Back in the inbox and in again: handled suggestions don't come back for this push.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
@@ -733,7 +784,7 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(file).getByText("Should a declined card retry?")).toBeTruthy();
     expect(within(file).queryByText("Retry?")).toBeNull();
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
   });
 
   it("drops the comment being written on Escape, and stays in the review", async () => {
@@ -856,7 +907,7 @@ describe("posting a review", () => {
     expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
       { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
     ]);
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
   });
 
   it("keeps the comments that didn't go out, says why, and sends only those again", async () => {
@@ -872,7 +923,7 @@ describe("posting a review", () => {
     fireEvent.keyDown(sheet, { key: "Enter", ctrlKey: true });
     expect((await within(sheet).findByRole("alert")).textContent).toBe("Azure DevOps refused the second thread");
     expect(sheet.textContent).not.toContain("First");
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
 
     fireEvent.keyDown(sheet, { key: "Enter", metaKey: true });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -894,7 +945,7 @@ describe("posting a review", () => {
     fireEvent.keyDown(sheet, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
-    expect(screen.getByText("1 draft comment · only you see them")).toBeTruthy();
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
   });
 
   it("drafts a reply in a teammate's thread and posts it there", async () => {

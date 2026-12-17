@@ -5,9 +5,8 @@ import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
-import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { STATUS } from "../review/FileList.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
@@ -93,21 +92,26 @@ function Thread({
   replies: Replies;
 }) {
   return (
-    <section className="kd-review-thread" aria-label={`Thread ${thread.id}`}>
-      <p className="kd-review-thread-head">
-        <span className="kd-pulls-tag" data-status={thread.status}>
-          {THREAD_STATUS[thread.status]}
-        </span>
-        {where && <span className="kd-review-thread-where">{where}</span>}
-      </p>
-      {thread.comments.map((c) => (
-        <Comment
-          key={c.id}
-          author={c.author}
-          when={c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
-        >
+    <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`}>
+      {where && <p className="kd-review-thread-where">{where}</p>}
+      {thread.comments.map((c, i) => (
+        <article key={c.id} className="kd-pull-said">
+          <header className="kd-pull-said-head">
+            <span className="kd-pulls-avatar" aria-hidden="true">
+              {initials(c.author)}
+            </span>
+            <b>{c.author}</b>
+            <span className="kd-pull-said-when">
+              in DevOps · {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
+            </span>
+            {i === 0 && (
+              <span className="kd-pulls-tag" data-status={thread.status}>
+                {THREAD_STATUS[thread.status]}
+              </span>
+            )}
+          </header>
           <p className="kd-review-comment">{c.text}</p>
-        </Comment>
+        </article>
       ))}
       {replies.drafts.map((d) => (
         <Comment key={d.text} author="You" when="draft reply">
@@ -352,54 +356,10 @@ export function PullReview({
   };
 
   const seen = files.filter((f) => isViewed(viewed, f)).length;
-  return (
-    <section
-      ref={root}
-      className="kd-review"
-      aria-label={`Review !${pull.id}`}
-      tabIndex={-1}
-      onKeyDown={suggestions.keys(onKeyDown)}
-    >
-      <header className="kd-review-bar">
-        <Button variant="quiet" kbd="Esc" onClick={onBack}>
-          Pull requests
-        </Button>
-        <span className="kd-review-pull">
-          !{pull.id} {pull.title}
-        </span>
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => setSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
-        {files.length > 0 && (
-          <span className="kd-review-count">
-            {seen} of {files.length} viewed <Kbd keys="V" />
-          </span>
-        )}
-        <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps ↗
-        </a>
-      </header>
-      {talk.state === "error" && (
-        <p className="kd-review-error" role="alert">
-          Couldn't read the comments: {talk.message}
-        </p>
-      )}
-      {draftError && (
-        <p className="kd-review-error" role="alert">
-          {draftError}
-        </p>
-      )}
+  // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
+  // at the top of the diffs, so the walkthrough and the files stay where they are.
+  const aboveFiles = (
+    <>
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
@@ -423,6 +383,43 @@ export function PullReview({
           ))}
         </section>
       )}
+    </>
+  );
+  return (
+    <section
+      ref={root}
+      className="kd-review"
+      aria-label={`Review !${pull.id}`}
+      tabIndex={-1}
+      onKeyDown={suggestions.keys(onKeyDown)}
+    >
+      <header className="kd-review-bar kd-pull-head">
+        <Button variant="quiet" kbd="Esc" onClick={onBack}>
+          Pull requests
+        </Button>
+        <span className="kd-pull-id">!{pull.id}</span>
+        <h2 className="kd-pull-title">{pull.title}</h2>
+        <span className="kd-pull-author">
+          <span className="kd-pulls-avatar" aria-hidden="true">
+            {initials(pull.author.name)}
+          </span>
+          {pull.author.name}
+        </span>
+        <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
+          {postLabel(sendable.length)}
+        </Button>
+      </header>
+      {talk.state === "error" && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read the comments: {talk.message}
+        </p>
+      )}
+      {draftError && (
+        <p className="kd-review-error" role="alert">
+          {draftError}
+        </p>
+      )}
+      {files.length === 0 && aboveFiles}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
@@ -434,22 +431,10 @@ export function PullReview({
       )}
       {files.length > 0 && (
         <div className="kd-review-body">
-          <nav className="kd-review-files" aria-label="Changed files">
-            {files.map((f) => (
-              <FileRow
-                key={f.path}
-                status={STATUS[f.status]}
-                name={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-                adds={f.added}
-                dels={f.removed}
-                viewed={isViewed(viewed, f)}
-                changed={isChanged(viewed, f)}
-                onToggleViewed={() => toggle(f)}
-              />
-            ))}
-          </nav>
+          <Walkthrough pull={pull} files={files} seen={seen} split={split} onSplit={setSplit} />
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
           <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+            {aboveFiles}
             {files.map((f) => (
               <FileDiffView
                 key={f.path}
@@ -468,11 +453,20 @@ export function PullReview({
                   onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
                 }}
                 split={split}
+                head={
+                  <FileHead
+                    file={f}
+                    viewed={isViewed(viewed, f)}
+                    changed={isChanged(viewed, f)}
+                    onToggle={() => toggle(f)}
+                  />
+                }
               />
             ))}
           </section>
         </div>
       )}
+      <Tally left={suggestions.left} drafts={drafts.length} />
       <PostFoot
         pull={pull}
         drafts={drafts}
@@ -487,7 +481,136 @@ export function PullReview({
   );
 }
 
-/** The review's foot: how many drafts you have, and Post… with its sheet while open. */
+/** The keys the review answers to, as its foot lists them. */
+const KEYS = [
+  ["V", "viewed"],
+  ["N", "next suggestion"],
+  ["A", "add"],
+  ["E", "edit"],
+  ["X", "discard"],
+  ["⌘↵", "post"],
+  ["Esc", "pull requests"],
+] as const;
+
+/** "AL" for Anna Lind: the first letters of the first two words. */
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+
+/** Post's label in the header: how many comments it sends. */
+function postLabel(n: number): string {
+  if (n === 0) return "Post your review";
+  return n === 1 ? "Post 1 comment" : `Post ${n} comments`;
+}
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * The review's left column (board V-PR): the files in Claude's suggested order, each with why it comes there, and how
+ * many you have viewed. A click goes to the file.
+ */
+function Walkthrough(props: {
+  pull: InboxPull;
+  files: FileDiff[];
+  seen: number;
+  split: boolean;
+  onSplit: (split: boolean) => void;
+}) {
+  const { pull, files, seen, split, onSplit } = props;
+  const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
+  const why = new Map(read?.order.map((o) => [o.path, o.why]));
+  const goTo = (path: string) => {
+    const file = [...document.querySelectorAll<HTMLElement>(".kd-review-file")].find(
+      (el) => el.getAttribute("aria-label") === path,
+    );
+    file?.scrollIntoView({ block: "start" });
+    file?.focus({ preventScroll: true });
+  };
+  return (
+    <nav className="kd-pull-walk" aria-label="Changed files">
+      <h3 className="kd-pull-walk-head">
+        {read && <Spark size={12} />}
+        {read ? "Suggested order" : "Files"}
+      </h3>
+      <ol className="kd-pull-walk-list">
+        {files.map((f, i) => (
+          <li key={f.path}>
+            <button type="button" className="kd-pull-walk-row" title={f.path} onClick={() => goTo(f.path)}>
+              <span className="kd-pull-walk-n">{i + 1}</span>
+              <span className="kd-pull-walk-text">
+                <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
+                {why.get(f.path) && <span className="kd-pull-walk-why">{why.get(f.path)}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="kd-pull-walk-count">
+        {seen} of {files.length} files viewed
+      </p>
+      <span className="kd-pull-walk-foot">
+        <fieldset className="kd-review-scopes">
+          <legend className="kd-sr-only">Layout</legend>
+          {([false, true] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={split === on}
+              className="kd-review-scope"
+              onClick={() => onSplit(on)}
+            >
+              {on ? "Split" : "Unified"}
+            </button>
+          ))}
+        </fieldset>
+        <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
+          Open in Azure DevOps ↗
+        </a>
+      </span>
+    </nav>
+  );
+}
+
+/** A file's header after its name (board V-PR): what it adds and removes, and Viewed (V). */
+function FileHead(props: { file: FileDiff; viewed: boolean; changed: boolean; onToggle: () => void }) {
+  const { file, viewed, changed, onToggle } = props;
+  return (
+    <>
+      {changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
+      <span className="kd-pull-counts">
+        {file.added > 0 && <span data-kind="add">+{file.added}</span>}
+        {file.removed > 0 && <span data-kind="del">−{file.removed}</span>}
+      </span>
+      <label className="kd-pull-viewed">
+        <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed} onChange={onToggle} />
+        Viewed <Kbd keys="V" />
+      </label>
+    </>
+  );
+}
+
+/** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
+function Tally({ left, drafts }: { left: number; drafts: number }) {
+  return (
+    <p className="kd-pull-tally">
+      {left > 0 && (
+        <span className="kd-pull-tally-left">
+          <Spark size={12} />
+          Claude has {left} {left === 1 ? "suggestion" : "suggestions"} in this PR · <b>N</b> next suggestion
+        </span>
+      )}
+      <span className="kd-pull-tally-yours">
+        Your review: {drafts} {drafts === 1 ? "comment" : "comments"} drafted
+      </span>
+    </p>
+  );
+}
+
+/** The review's foot: the keys it answers to, and the Post sheet while open. */
 function PostFoot({
   pull,
   drafts,
@@ -510,15 +633,13 @@ function PostFoot({
 }) {
   return (
     <>
-      <footer className="kd-review-foot kd-pull-foot">
-        {drafts.length > 0 && (
-          <span className="kd-review-drafts">
-            {drafts.length === 1 ? "1 draft comment" : `${drafts.length} draft comments`} · only you see them
+      {/* Board V-PR: the keys this view answers to, at its foot. */}
+      <footer className="kd-review-foot kd-pull-keys">
+        {KEYS.map(([keys, what]) => (
+          <span key={what}>
+            {keys} {what}
           </span>
-        )}
-        <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
-          Post…
-        </Button>
+        ))}
       </footer>
       {posting && (
         <PostSheet
