@@ -12,6 +12,7 @@ import {
   modeOf,
   onWindowClose,
   opensExternally,
+  PAGE_CSP,
   PAGE_URL,
   pageFile,
   projectFolder,
@@ -178,6 +179,12 @@ describe("shell.ts", () => {
     });
     expect(pageFile("/w", "app://kladler/assets/f.woff2?v=1")?.path).toBe("/w/assets/f.woff2");
     expect(pageFile("/w", "app://kladler/assets/highlight/csharp-1.js")?.path).toBe("/w/assets/highlight/csharp-1.js");
+    expect(pageFile("/w", "app://kladler/assets/highlight/onig-1.wasm")).toEqual({
+      path: "/w/assets/highlight/onig-1.wasm",
+      type: "application/wasm",
+    });
+    expect(PAGE_CSP).toContain("'wasm-unsafe-eval'");
+    expect(PAGE_CSP).toContain("worker-src 'self'");
     expect(pageFile("/w", "app://kladler/assets/other/x.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/highlight/../../x.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/../../etc/passwd")).toBeNull();
