@@ -5,7 +5,17 @@ import type { PullThread } from "../../devops-threads.js";
 import type { InboxPull } from "../../ipc.js";
 import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
+import { modKey } from "../keys.js";
+import { ReReviewSheet } from "./ReReviewSheet.js";
+import { reReviewDraft } from "./re-review.js";
 
+const mac = navigator.userAgent.includes("Macintosh");
+/** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
+/** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
+const typingOrChord = (e: KeyboardEvent) =>
+  (e.target as Element).closest("input, textarea") !== null || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
+const isReReviewKey = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "r" && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey;
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 type Loading = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; threads: PullThread[] };
 
@@ -47,6 +57,8 @@ export type YoursActions = {
   fixState: (pull: Ref) => Promise<FixState | null>;
   push: (pull: Ref) => Promise<void>;
   bringIn: (pull: Ref) => Promise<void>;
+  /** Ask for re-review (YP7): a note to every reviewer, posted only from its sheet. */
+  askReReview: (pull: Ref, text: string) => Promise<void>;
   onOpenSession: (id: string) => void;
 };
 
@@ -78,6 +90,7 @@ export function YourPull(props: {
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
+  const [asking, setAsking] = useState(false);
   const root = useRef<HTMLElement>(null);
   const { organization, repositoryId, id, head } = pull;
 
@@ -125,7 +138,12 @@ export function YourPull(props: {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as Element).closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (isReReviewKey(e)) {
+      e.preventDefault();
+      if (loaded.state === "ready") setAsking(true);
+      return;
+    }
+    if (typingOrChord(e)) return;
     const onButton = (e.target as Element).closest("a, button") !== null;
     const keys: Record<string, (() => void) | undefined> = {
       Escape: onBack,
@@ -245,11 +263,29 @@ export function YourPull(props: {
           </ul>
           <h3 className="kd-pulls-caps">When you are done</h3>
           <p className="kd-yours-done">
-            Push the fixes and reply to the rest. Nothing goes to Azure DevOps before you press.
+            Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
+            before you press.
           </p>
           <PushFixes pull={pull} actions={actions} />
+          <Button
+            variant="secondary"
+            kbd={modKey(mac, "R", true)}
+            disabled={loaded.state !== "ready"}
+            onClick={() => setAsking(true)}
+          >
+            Ask for re-review
+          </Button>
         </aside>
       </div>
+      {asking && loaded.state === "ready" && (
+        <ReReviewSheet
+          pull={pull}
+          reviewers={pull.reviewers.map((r) => r.name)}
+          draft={reReviewDraft(pull.author.name, loaded.threads)}
+          post={(text) => actions.askReReview(pull, text)}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </section>
   );
 }

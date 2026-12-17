@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostError, postOf, postReply, postReview, readReply } from "../src/devops-post.js";
+import { PostError, postOf, postReply, postReReview, postReview, readReply } from "../src/devops-post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 
@@ -252,5 +252,31 @@ describe("a reply on your own pull request (plan M6, YP2)", () => {
     expect(() => readReply({ thread: 42, text: "  ", resolve: false })).toThrow("A reply needs its thread and text");
     expect(() => readReply({ thread: 0, text: "Done", resolve: false })).toThrow("A reply needs its thread and text");
     expect(() => readReply({ thread: 42, text: "Done" })).toThrow("whether it resolves");
+  });
+});
+
+describe("asking for re-review (plan M6, YP7)", () => {
+  it("posts one thread on the whole pull request that mentions each reviewer, then your text", async () => {
+    const asked: Asked[] = [];
+    await postReReview(ref, ["id-jonas", "id-anna"], "  Ready for another look.  ", "Bearer t", devOps(asked));
+    expect(asked).toEqual([
+      {
+        url: `${pull}/threads?api-version=7.1`,
+        method: "POST",
+        body: {
+          comments: [{ parentCommentId: 0, content: "@<id-jonas> @<id-anna> Ready for another look.", commentType: 1 }],
+          status: 1,
+        },
+        auth: "Bearer t",
+      },
+    ]);
+  });
+
+  it("says whether the ask went out when it fails", async () => {
+    await expect(postReReview(ref, ["a"], "Look again", "t", devOps([], 0))).rejects.toThrow("the ask wasn't posted");
+    const silent = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await expect(postReReview(ref, ["a"], "Look again", "t", silent)).rejects.toThrow("may have been posted");
   });
 });

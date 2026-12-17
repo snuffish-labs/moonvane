@@ -539,6 +539,7 @@ function WindowSample() {
               fixState: () => Promise.resolve(null),
               push: () => Promise.reject(new Error("no push in the gallery")),
               bringIn: () => Promise.reject(new Error("no push in the gallery")),
+              askReReview: () => Promise.reject(new Error("no re-review in the gallery")),
               onOpenSession: () => undefined,
             }}
             pushRead={() => Promise.reject(new Error("No read"))}

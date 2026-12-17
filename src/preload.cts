@@ -196,6 +196,13 @@ const bridge: KladlerBridge = {
         repositoryId: pull.repositoryId,
         id: pull.id,
       }),
+    askReReview: (pull, text) =>
+      ipcRenderer.invoke("pulls:re-review", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+        text,
+      }),
     reply: (pull, reply) =>
       ipcRenderer.invoke("pulls:reply", {
         organization: pull.organization,
