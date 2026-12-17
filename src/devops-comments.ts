@@ -3,7 +3,7 @@
 // tests use real files.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { PullThread } from "./devops-threads.js";
 
 /** A reviewer's comment you haven't seen, with what Needs you shows and what opens it. */

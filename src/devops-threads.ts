@@ -2,7 +2,7 @@
 // No Electron import: main passes `fetch` in.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { isObject } from "@kladler/core";
+import { isObject } from "@kladler/core/json-file";
 import { getJson, type Json } from "./devops-get.js";
 
 /** Azure DevOps's thread states, in its own words. */

@@ -29,7 +29,9 @@ Three things stood in the way:
 
 - **Core takes the helpers.** `json-file.ts` and `diff.ts` move into `packages/core/src` as public exports of
   `@kladler/core`, with their tests. The git calls still run in the main process; only the module that holds them
-  moves. The window imports only `diff.ts`'s types, so its bundle takes none of core's Node code.
+  moves. The window imports only `diff.ts`'s types. The JSON-file helpers are a subpath of their own,
+  `@kladler/core/json-file`, because the window imports values from main's settings and key map modules, which read
+  JSON files; through core's index they pulled all of core, the Agent SDK included, into the window's bundle.
 - **The packaged app gets both workspace packages.** `@kladler/core` and `@kladler/azure-devops` are root
   `dependencies`, so electron-builder packs them into `app.asar/node_modules`. Core lists `@tanstack/ai-sandbox`, a
   peer of `@tanstack/ai-claude-code` that npm installs but electron-builder doesn't pack. The Agent SDK's own Claude

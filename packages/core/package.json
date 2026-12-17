@@ -12,6 +12,10 @@
     "./protocol": {
       "@kladler/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"
+    },
+    "./json-file": {
+      "@kladler/source": "./src/json-file.ts",
+      "default": "./dist/json-file.js"
     }
   },
   "scripts": {

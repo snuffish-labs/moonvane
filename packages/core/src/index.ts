@@ -1,5 +1,6 @@
 // Klådler's core: the Claude Code session itself, without vc or a window (plan phase 0b). Exports grow as vc's
-// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`.
+// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`. The profile's JSON-file helpers are
+// only in `@kladler/core/json-file`, so a module the window also imports doesn't pull this whole index into its bundle.
 
 export {
   Agent,
@@ -85,7 +86,6 @@ export {
   storedMessages,
   toUIMessages,
 } from "./history.js";
-export { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 export { type Plan, type PlanPhase, readPlan } from "./plan.js";
 export type {
   AnswerMsg,

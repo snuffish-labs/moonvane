@@ -172,13 +172,14 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
-After `npm run package`, it checks the packaged app with its own Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
+After `npm run package`, it checks that `app.asar` holds every icon main loads. Then it runs the packaged app's own
+Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
 
-- `app.asar` holds every icon main loads.
 - vc's session host, the Azure DevOps sync and Claude's first read each load from the resources folder, and stop
   with the line that says they run only inside Klådler.
-- Main loads `@kladler/core` and `@kladler/azure-devops/protocol` from `app.asar/dist`. The step runs from a copy of
-  the app outside the checkout, because from inside it Node would find the workspace's own `node_modules` above
+- Every workspace package entry main imports values from (`@kladler/core`, its `protocol` and `json-file` subpaths,
+  and `@kladler/azure-devops/protocol`) resolves and imports from `app.asar/dist`. The step runs from a copy of the
+  app outside the checkout, because from inside it Node would find the workspace's own `node_modules` above
   `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not

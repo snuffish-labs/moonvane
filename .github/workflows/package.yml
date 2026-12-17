@@ -87,7 +87,7 @@ jobs:
           out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/azure-devops/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as Klådler's utilityProcess" <<< "$out"
-      # Main imports the workspace packages from the asar's node_modules; the 16 Dec package shipped without them.
+      # Main imports the workspace packages from the asar's node_modules, and nothing else checks they're packed.
       # It runs from a copy outside the checkout, where nothing can resolve from the repo's own node_modules.
       - name: Packaged main loads the workspace packages
         shell: bash
@@ -99,16 +99,18 @@ jobs:
           cp -R "release/$(cut -d/ -f2 <<< "$EXE")" "$copy/"
           out=$(DIST="$copy/${RES#release/}/app.asar/dist" ELECTRON_RUN_AS_NODE=1 "$copy/${EXE#release/}" -e '
             const { pathToFileURL } = require("node:url");
+            const names = ["@kladler/core", "@kladler/core/protocol", "@kladler/core/json-file", "@kladler/azure-devops/protocol"];
             (async () => {
-              for (const name of ["@kladler/core", "@kladler/azure-devops/protocol"]) {
+              for (const name of names) {
                 const file = require.resolve(name, { paths: [process.env.DIST] });
                 await import(pathToFileURL(file).href);
                 console.log(`${name} loads from ${file}`);
               }
+              console.log("every workspace package loads");
             })().catch((e) => console.log(e.code ?? e));
-          ' 2>&1)
+          ' 2>&1 || true)
           echo "$out"
-          [ "$(grep -c ' loads from ' <<< "$out")" = 2 ]
+          grep -q "every workspace package loads" <<< "$out"
       # Claude's first read runs from core's build in vc's staged dependencies, with the Agent SDK beside it.
       - name: Packaged first read loads
         shell: bash

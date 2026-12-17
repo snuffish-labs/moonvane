@@ -384,7 +384,8 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 `packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
 subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
 transcripts, plans and handoffs, the read-only hosts, the review's git diffs (`diff.ts`) and the profile's JSON files
-(`json-file.ts`). It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
+(`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
+imports, read them; through the index they would pull all of core into the window's bundle). It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
 typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of `npm run build` and
 `npm run vc:build`). vc's own code moves into core one area at a time.
 

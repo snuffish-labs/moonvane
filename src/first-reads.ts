@@ -7,16 +7,14 @@ import {
   type Chapter,
   type FirstRead,
   type FirstReadReply,
-  isObject,
   NEXT_STEPS,
   type PullAskReply,
-  readJsonFile,
   type SuggestedComment,
   signalsOf,
   type ThreadNote,
   type ThreadSuggestion,
-  writeJsonAtomic,
 } from "@kladler/core";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
 

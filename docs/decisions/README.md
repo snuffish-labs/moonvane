@@ -13,7 +13,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
 | [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
 | [0006. Klådler's own profile folder on Linux](0006-linux-profile-folder.md) | Accepted | 2026-12-15 |
-| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; when the app-area contract is written superseded by 0027 | 2026-12-15 |
+| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; its timing for the app-area contract superseded by 0027 | 2026-12-15 |
 | [0008. Klådler serves vc's page, and how the Live pane trusts it](0008-page-from-kladler.md) | Accepted | 2026-12-15 |
 | [0009. The review diff compares git trees, snapshotted with a spare index](0009-diff-snapshots.md) | Accepted | 2026-12-16 |
 | [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Replaced by 0024 | 2026-12-16 |
