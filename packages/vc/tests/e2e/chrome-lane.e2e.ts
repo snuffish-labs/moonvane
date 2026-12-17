@@ -24,7 +24,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     void hub.screens.show("first.html", PICK("a"));
     await frame(page).getByText("Split").waitFor();
     expect(await page.locator(".rail-strip").count()).toBe(0);
-    expect(await page.getByRole("button", { name: "More" }).count()).toBe(0);
+    expect(await page.getByRole("button", { name: "More", exact: true }).count()).toBe(0);
     expect((await page.locator(".rail").boundingBox())!.x).toBe((await page.locator(".body").boundingBox())!.x);
     await viewMenu(page);
     await page.getByRole("button", { name: /Maximize/ }).click();
@@ -39,7 +39,7 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     app = await openApp();
     const { page } = app;
     await page.setViewportSize({ width: 375, height: 812 });
-    const more = page.getByRole("button", { name: "More" });
+    const more = page.getByRole("button", { name: "More", exact: true });
     const menu = page.getByRole("menu");
     await more.click();
     await expect.poll(() => menu.count()).toBe(1);

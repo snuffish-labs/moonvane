@@ -46,7 +46,8 @@ maximizes the screen.
 | ⌘1–9 | Show workspace 1 to 9 |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
-| ⇥ / ⇧⇥ | Step through the tabs, in the palette and the shortcuts sheet |
+| ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
+| [ / ] | Step through the filters in a pull request's Threads tab |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
