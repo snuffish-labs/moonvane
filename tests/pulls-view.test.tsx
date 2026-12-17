@@ -677,6 +677,10 @@ describe("the pull request inbox", () => {
     let open = screen.getByRole("region", { name: "Thread on pay.ts:3" });
     expect(open.textContent).toContain("retry(() => pay(card))");
     expect(open.textContent).toContain("Twice.");
+    // Its lines are coloured as Files colours them.
+    await waitFor(() =>
+      expect(open.querySelector('.kd-threads-lines .kd-code[data-kind="tag"]')?.textContent).toBe("retry"),
+    );
     const tab = screen.getByRole("region", { name: "Threads tab" });
     fireEvent.keyDown(tab, { key: "j" });
     open = screen.getByRole("region", { name: "Thread on The pull request" });

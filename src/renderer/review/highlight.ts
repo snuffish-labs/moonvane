@@ -88,6 +88,21 @@ const EXTENSIONS: Record<string, string> = {
 
 const NAMES: Record<string, string> = { dockerfile: "docker", containerfile: "docker" };
 
+// Fence languages that are neither a grammar's name nor a file extension.
+const FENCES: Record<string, string> = {
+  "c#": "csharp",
+  shell: "bash",
+  console: "bash",
+  pwsh: "powershell",
+  dockerfile: "docker",
+};
+
+/** The grammar a Markdown fence's language names, such as `ts`, `csharp` or `c#`; null for one shown plain. */
+export function grammarOfFence(lang: string): string | null {
+  const l = lang.toLowerCase();
+  return Object.hasOwn(GRAMMARS, l) ? l : (EXTENSIONS[l] ?? FENCES[l] ?? null);
+}
+
 /** The grammar a file is coloured with, from its name; null for a file shown plain. */
 export function languageOf(path: string): string | null {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
@@ -200,12 +215,12 @@ type Coloured = { old: Token[][]; now: Token[][]; oldAt: Map<number, number>; no
  * A diff's lines as tokens, coloured from the whole file once `whole` is read, from its hunks until then. A line is
  * plain while its grammar loads, and for a file with no grammar; `error` says why colouring failed.
  */
-export function useColours(file: FileDiff, whole: readonly string[] | null) {
-  const lang = file.binary ? null : languageOf(file.path);
+export function useColours(file: FileDiff | null, whole: readonly string[] | null) {
+  const lang = file && !file.binary ? languageOf(file.path) : null;
   const [coloured, setColoured] = useState<Coloured | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (!lang) return;
+    if (!lang || !file) return;
     let live = true;
     const sides = sidesOf(file, whole);
     Promise.all([colourLines(sides.old.join("\n"), lang), colourLines(sides.now.join("\n"), lang)]).then(
@@ -227,4 +242,25 @@ export function useColours(file: FileDiff, whole: readonly string[] | null) {
     return row && row.map((t) => t.text).join("") === l.text ? row : [{ text: l.text }];
   };
   return { tokensOf, error };
+}
+
+const plainLines = (text: string): Token[][] => text.split("\n").map((l) => (l ? [{ text: l }] : []));
+
+/** A block of code's lines as tokens: plain until its grammar loads, and for no grammar; `error` says why it failed. */
+export function useColouredText(text: string, grammar: string | null) {
+  const [coloured, setColoured] = useState<{ text: string; lines: Token[][] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!grammar) return;
+    let live = true;
+    colourLines(text, grammar).then(
+      (lines) => live && setColoured({ text, lines }),
+      (err: unknown) =>
+        live && setError(`Couldn't colour this code: ${err instanceof Error ? err.message : String(err)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [text, grammar]);
+  return { lines: coloured?.text === text ? coloured.lines : plainLines(text), error };
 }

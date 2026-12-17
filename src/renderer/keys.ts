@@ -95,6 +95,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: keyLabel(keys.leader), name: "Show the keys that can follow, at the view's foot" },
         { keys: keyLabel(keys.hints), name: "Label what you can click; type a label to click it" },
         { keys: keyLabel(keys.command), name: "Open the command line at the status bar" },
+        { keys: "W", name: "Wrap the code block the focus is in" },
+        { keys: "↵", name: "Open the code block the focus is in, large" },
       ],
     },
     {
