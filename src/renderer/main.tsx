@@ -51,7 +51,7 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
-import { pullsCount } from "./pulls/count.js";
+import { pullsCount, pullsStatus } from "./pulls/count.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -786,6 +786,7 @@ function App({ views }: { views: SessionViews }) {
       sessions={entries}
       waiting={queue.waiting.length}
       pulls={pullsCount(inbox)}
+      pullsStatus={pullsStatus(inbox)}
       selected={selected}
       onSelect={setPicked}
       onNext={() => next()}

@@ -1,4 +1,5 @@
 import type { SessionPreview } from "@kladler/core/protocol";
+import type { PullThread } from "../../src/devops-threads.js";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
@@ -31,6 +32,10 @@ export type BridgeData = {
   phasesDone?: Record<string, PhaseDone>;
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
+  /** A teammate's pull request's changes, for any one opened; without them, opening one is refused. */
+  pullDiffs?: FileDiff[];
+  /** Teammates' threads on any pull request opened; none without. */
+  threads?: PullThread[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -168,9 +173,9 @@ export function installBridge(data: BridgeData): void {
         fn(inbox);
         return () => {};
       },
-      diff: refused,
-      lines: refused,
-      threads: refused,
+      diff: async () => data.pullDiffs ?? refused(),
+      lines: async () => [],
+      threads: async () => data.threads ?? [],
       post: refused,
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },

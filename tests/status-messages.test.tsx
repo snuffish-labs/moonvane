@@ -30,6 +30,7 @@ function win(messages: readonly StatusMessage[] = said) {
       sessions={[]}
       waiting={0}
       pulls={0}
+      pullsStatus={null}
       review={null}
       onReview={vi.fn()}
       onNext={vi.fn()}

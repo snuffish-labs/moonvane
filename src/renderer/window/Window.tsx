@@ -44,6 +44,8 @@ interface WindowProps {
   waiting: number;
   /** How many pull requests want something from you. */
   pulls: number;
+  /** The status bar's words while Pull requests shows, once the inbox has synced. */
+  pullsStatus: string | null;
   /** A session's id, NEEDS_YOU, PULLS or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
@@ -234,6 +236,9 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
 function StatusWords(p: {
   shown: SessionEntry | undefined;
   count: number;
+  selected: string | null;
+  /** The inbox's words, said instead while Pull requests shows. */
+  pulls: string | null;
   notice: string | null;
   sessionMenu: ReactNode;
   messages: readonly StatusMessage[];
@@ -245,7 +250,7 @@ function StatusWords(p: {
       {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
-        {p.notice ?? statusWords(p.shown, p.count)}
+        {p.notice ?? (p.selected === PULLS ? p.pulls : null) ?? statusWords(p.shown, p.count)}
       </button>
       {p.sessionMenu}
     </>
@@ -309,7 +314,9 @@ function Breadcrumb(props: {
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      <span className="kd-crumb-place">{shown ? shown.path : "all projects"}</span>
+      <span className="kd-crumb-place">
+        {shown ? shown.path : selected === PULLS ? "Azure DevOps" : "all projects"}
+      </span>
       <span aria-hidden="true">/</span>
       {review ? (
         <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
@@ -572,6 +579,8 @@ export function Window(props: WindowProps) {
           <StatusWords
             shown={shown}
             count={all.length}
+            selected={selected}
+            pulls={props.pullsStatus}
             notice={notice}
             sessionMenu={props.sessionMenu}
             messages={props.messages}

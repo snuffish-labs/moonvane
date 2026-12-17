@@ -65,6 +65,7 @@ function win(
       sessions={sessions}
       waiting={2}
       pulls={3}
+      pullsStatus={null}
       review={false}
       onReview={onReview}
       onNext={onNext}
@@ -103,6 +104,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
       waiting={0}
       pulls={0}
+      pullsStatus={null}
       review={null}
       onReview={vi.fn()}
       onNext={vi.fn()}
@@ -287,6 +289,13 @@ describe("the window", () => {
     cleanup();
     win(true, [waiting], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { notice: "Connecting…" });
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALConnecting…");
+  });
+
+  it("names Azure DevOps in the breadcrumb on Pull requests, and says what the inbox holds in the status bar", () => {
+    const over = { selected: PULLS, review: null, pullsStatus: "4 assigned to you · 1 updated since your review" };
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Azure DevOps/Pull requests");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL4 assigned to you · 1 updated since your review");
   });
 
   it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
@@ -535,6 +544,7 @@ describe("the Space leader", () => {
         sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
         waiting={0}
         pulls={0}
+        pullsStatus={null}
         review={false}
         onNext={vi.fn()}
         onNew={vi.fn()}
@@ -755,6 +765,7 @@ describe("hints", () => {
         sessions={[entry("a", "kladler")]}
         waiting={0}
         pulls={0}
+        pullsStatus={null}
         review={false}
         onReview={vi.fn()}
         onNext={vi.fn()}
@@ -890,6 +901,7 @@ describe("the command line", () => {
         sessions={sessions}
         waiting={0}
         pulls={0}
+        pullsStatus={null}
         review={null}
         onReview={vi.fn()}
         onNext={vi.fn()}
