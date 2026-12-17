@@ -29,6 +29,13 @@ const GRAMMARS: Record<string, Grammar> = {
   markdown: () => import("@shikijs/langs/markdown"),
   docker: () => import("@shikijs/langs/docker"),
   bicep: () => import("@shikijs/langs/bicep"),
+  rust: () => import("@shikijs/langs/rust"),
+  go: () => import("@shikijs/langs/go"),
+  java: () => import("@shikijs/langs/java"),
+  kotlin: () => import("@shikijs/langs/kotlin"),
+  swift: () => import("@shikijs/langs/swift"),
+  c: () => import("@shikijs/langs/c"),
+  toml: () => import("@shikijs/langs/toml"),
 };
 
 const EXTENSIONS: Record<string, string> = {
@@ -65,6 +72,18 @@ const EXTENSIONS: Record<string, string> = {
   svg: "xml",
   md: "markdown",
   bicep: "bicep",
+  rs: "rust",
+  go: "go",
+  java: "java",
+  kt: "kotlin",
+  kts: "kotlin",
+  swift: "swift",
+  c: "c",
+  h: "c",
+  cpp: "c",
+  cc: "c",
+  hpp: "c",
+  toml: "toml",
 };
 
 const NAMES: Record<string, string> = { dockerfile: "docker", containerfile: "docker" };

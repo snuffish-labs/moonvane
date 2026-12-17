@@ -2,7 +2,7 @@
   "bundle": {
     "totalJsBytes": 2000000,
     "largestChunkBytes": 410000,
-    "highlightJsBytes": 1350000
+    "highlightJsBytes": 1600000
   },
   "startup": {
     "windowShownMs": 1800,

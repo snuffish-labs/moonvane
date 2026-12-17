@@ -10,6 +10,8 @@ describe("syntax colours", () => {
     expect(languageOf("Views/Login.cshtml")).toBe("razor");
     expect(languageOf("deploy/Dockerfile")).toBe("docker");
     expect(languageOf("scripts/setup.ps1")).toBe("powershell");
+    expect(languageOf("src/main.rs")).toBe("rust");
+    expect(languageOf("cmd/main.go")).toBe("go");
     expect(languageOf("notes.txt")).toBeNull();
     expect(languageOf("Makefile")).toBeNull();
   });
