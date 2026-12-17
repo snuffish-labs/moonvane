@@ -126,14 +126,16 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
   const beforeEdit = cfg.beforeEdit;
   if (onStop) hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
   const beforeCompact = cfg.beforeCompact;
-  if (beforeCompact) hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" ? beforeCompact(input.trigger) : {})] }];
+  // A subagent compacts its own context, not the session's: only the main thread's compacts are held or close the card.
+  if (beforeCompact)
+    hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" && input.agent_id === undefined ? beforeCompact(input.trigger) : {})] }];
   const afterCompact = cfg.afterCompact;
   if (afterCompact)
     hooks.PostCompact = [
       {
         hooks: [
           async (input) => {
-            if (input.hook_event_name === "PostCompact") afterCompact();
+            if (input.hook_event_name === "PostCompact" && input.agent_id === undefined) afterCompact();
             return {};
           },
         ],

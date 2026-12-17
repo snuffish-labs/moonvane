@@ -144,6 +144,9 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
     const input = { hook_event_name: "PostCompact", trigger: "auto", compact_summary: "", session_id: "s", transcript_path: "t", cwd: "/" } as const;
     expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({});
     expect(compacted).toBe(1);
+    // A subagent's own compact leaves the session's question open.
+    await run?.({ ...input, agent_id: "a1" } as never, undefined, { signal: new AbortController().signal });
+    expect(compacted).toBe(1);
   });
 
   it("holds once per Claude Code session: a new one in the window gets its own", () => {
@@ -164,5 +167,7 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
     const run = hooks?.PreCompact?.[0]?.hooks[0];
     const input = { hook_event_name: "PreCompact", trigger: "auto", custom_instructions: null, session_id: "s", transcript_path: "t", cwd: "/" } as const;
     expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({ decision: "block" });
+    // A subagent's own compact is never held.
+    expect(await run?.({ ...input, agent_id: "a1" } as never, undefined, { signal: new AbortController().signal })).toEqual({});
   });
 });
