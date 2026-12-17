@@ -61,6 +61,15 @@ jobs:
           for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
             grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
           done
+      # electron-builder.yml leaves the workspace packages' sources out of the asar by name, so nothing else would notice
+      # a file that pattern misses.
+      - name: Packaged workspace packages hold only their build
+        shell: bash
+        env:
+          RES: ${{ matrix.resources }}
+        run: |
+          left=$(npx asar list "$RES/app.asar" | grep -E '^/node_modules/@kladler/[^/]+/(src|tests|tsconfig[^/]*\.json|vitest\.config\.ts)(/|$)' || true)
+          [ -z "$left" ] || { echo "packed besides the build:"; echo "$left"; exit 1; }
       # The packaged app forks vc's session host from its resources on its own Electron as Node; check that pair starts.
       - name: Packaged vc starts
         shell: bash

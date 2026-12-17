@@ -70,7 +70,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships; critical for `packages/vc` until the `@a2ui/web_core` zod 3 advisory has a fix |
-| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, or misses an icon |
+| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, misses an icon or packs the workspace packages' sources |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs: the docs check, Klådler's checks, vc's unit tests, and vc's end-to-end tests split
@@ -172,7 +172,9 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
-After `npm run package`, it checks that `app.asar` holds every icon main loads. Then it runs the packaged app's own
+After `npm run package`, it checks that `app.asar` holds every icon main loads, and of the workspace packages only
+their `package.json` and `dist`: they are linked folders, which electron-builder packs whole whatever their `files`
+field says, so `electron-builder.yml` leaves the rest out by name. Then it runs the packaged app's own
 Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
 
 - vc's session host, the Azure DevOps sync and Claude's first read each load from the resources folder, and stop

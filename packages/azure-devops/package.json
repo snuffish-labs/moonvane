@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Klådler's Azure DevOps feature: teammates' pull requests, read by a sync process main runs.",
-  "files": [
-    "dist"
-  ],
   "exports": {
     ".": {
       "@kladler/source": "./src/index.ts",
