@@ -13,6 +13,8 @@ describe("editorLink", () => {
 
   it("escapes spaces and other characters a link can't hold", () => {
     expect(editorLink("/Users/me/My Work", "a b.ts", 1)).toBe("antigravity-ide://file/Users/me/My%20Work/a%20b.ts:1");
+    // A # or ? would end the path in a link.
+    expect(editorLink("/r", "docs/C#/a?b.md", 3)).toBe("antigravity-ide://file/r/docs/C%23/a%3Fb.md:3");
   });
 
   it("refuses a path that leads out of the folder", () => {

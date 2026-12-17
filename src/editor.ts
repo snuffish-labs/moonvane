@@ -15,5 +15,10 @@ export function editorLink(folder: string, path: string, line: number | null): s
   // Windows paths take forward slashes and a leading slash, as file URLs do.
   const slashed = file.replaceAll("\\", "/");
   const at = line !== null && line > 0 ? `:${line}` : "";
-  return `antigravity-ide://file${encodeURI(slashed.startsWith("/") ? slashed : `/${slashed}`)}${at}`;
+  // Each segment escaped whole, so a # or ? in a name can't end the path; the slashes and a drive's colon stay.
+  const escaped = slashed
+    .split("/")
+    .map((part) => encodeURIComponent(part).replace(/^([A-Za-z])%3A$/, "$1:"))
+    .join("/");
+  return `antigravity-ide://file${escaped.startsWith("/") ? escaped : `/${escaped}`}${at}`;
 }
