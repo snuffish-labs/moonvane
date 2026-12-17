@@ -21,7 +21,14 @@ async function send(url: string, auth: string, get: typeof fetch, body?: unknown
   });
   // A refused sign-in comes back as a sign-in page with 203, not a 401.
   if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
+  if (!res.ok) {
+    // Azure DevOps says why it refused in the body's message, such as which file the line diff couldn't find.
+    const why = await res.json().then(
+      (b: unknown) => (isObject(b) && typeof b.message === "string" ? `: ${b.message}` : ""),
+      () => "",
+    );
+    throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`);
+  }
   return res.json();
 }
 
