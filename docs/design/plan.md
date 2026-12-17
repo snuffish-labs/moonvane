@@ -594,7 +594,7 @@ layouts of panes, each a stack of session tabs, shaped by dragging or with keys,
 the place of the Ideas list's split view. Each step is one PR.
 
 - ✓ **WS1.** The workspaces in main: moves, tabs and dividers, saved in `open-sessions.json` by place.
-- **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
+- ✓ **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
   a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
 - **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
   and take arrow keys.

@@ -11,13 +11,16 @@ import {
   ageOf,
   folderName,
   nameOf,
+  oneRowEach,
   planRows,
   rowStatus,
   shortPath,
   statusOf,
+  workspaceRows,
 } from "../src/renderer/window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
+import { counter, move, panes, sync, type Workspace } from "../src/workspaces.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -63,7 +66,7 @@ function win(
     <Window
       pullsCrumb={null}
       mac={mac}
-      sessions={sessions}
+      rows={oneRowEach(sessions)}
       waiting={2}
       pulls={3}
       pullsStatus={null}
@@ -103,7 +106,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
     <Window
       pullsCrumb={null}
       mac={true}
-      sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+      rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
       waiting={0}
       pulls={0}
       pullsStatus={null}
@@ -551,7 +554,7 @@ describe("the Space leader", () => {
       <Window
         pullsCrumb={null}
         mac={true}
-        sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
+        rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
         waiting={0}
         pulls={0}
         pullsStatus={null}
@@ -773,7 +776,7 @@ describe("hints", () => {
       <Window
         pullsCrumb={null}
         mac={true}
-        sessions={[entry("a", "kladler")]}
+        rows={oneRowEach([entry("a", "kladler")])}
         waiting={0}
         pulls={0}
         pullsStatus={null}
@@ -910,7 +913,7 @@ describe("the command line", () => {
       <Window
         pullsCrumb={null}
         mac={true}
-        sessions={sessions}
+        rows={oneRowEach(sessions)}
         waiting={0}
         pulls={0}
         pullsStatus={null}
@@ -1431,5 +1434,77 @@ describe("one sidebar row per plan", () => {
     cleanup();
     win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null });
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL2 sessions");
+  });
+});
+
+describe("the sidebar's workspaces", () => {
+  const sessions = [
+    { ...entry("a", "kladler"), ring: "working" as const, status: "Working" },
+    { ...entry("b", "dotfiles"), ring: "waiting" as const, status: "Question" },
+    entry("c", "notes"),
+    entry("d", "shop"),
+  ];
+  /** a and b stacked in one pane, c beside d, as main would hold them after two drops. */
+  function layouts(): Workspace[] {
+    const newId = counter();
+    const rows = sync([], ["a", "b", "c", "d"], newId);
+    const paneOf = (all: readonly Workspace[], s: string) =>
+      all.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(s))?.id as string;
+    const group = move(rows, "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    return move(group, "d", { pane: paneOf(group, "c"), zone: "right" }, newId);
+  }
+  const list = () => within(screen.getByRole("navigation", { name: "Sessions" }));
+
+  it("draws a group and a split as one row each, named for the focused session, with ⌘1–9 per row", () => {
+    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows: workspaceRows(layouts(), sessions),
+      selected: "b",
+    });
+    const group = list().getByRole("button", { name: /dotfiles \+1/ });
+    expect(group.textContent).toBe("dotfiles +1 group · 21 waits · 1 working~/Projects/dotfiles⌘1");
+    expect(group.closest(".kd-workspace-row")?.getAttribute("aria-current")).toBe("true");
+    expect(list().getByRole("button", { name: /shop \+1/ }).textContent).toContain("2 panes");
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith("d");
+  });
+
+  it("picks the session a pane shows from the split's map", () => {
+    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows: workspaceRows(layouts(), sessions),
+    });
+    fireEvent.click(list().getByRole("button", { name: "Show notes" }));
+    expect(onSelect).toHaveBeenLastCalledWith("c");
+  });
+
+  it("lists a row's members beside it, opens one on a click, and l steps into them while focus is on the row, h back", () => {
+    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows: workspaceRows(layouts(), sessions),
+    });
+    const group = list().getByRole("button", { name: /dotfiles \+1/ });
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    const members = within(group.closest(".kd-workspace") as HTMLElement)
+      .getAllByRole("button")
+      .filter((b) => b.classList.contains("kd-workspace-member"));
+    expect(members.map((m) => m.textContent)).toEqual([
+      "kladlerWorking · now~/Projects/kladler",
+      "dotfilesQuestion · now~/Projects/dotfiles",
+    ]);
+    fireEvent.click(members[0] as HTMLElement);
+    expect(onSelect).toHaveBeenLastCalledWith("a");
+    act(() => group.focus());
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(group, { key: "l" });
+    expect(document.activeElement?.textContent).toBe("kladlerWorking · now~/Projects/kladler");
+    fireEvent.keyDown(document.activeElement as Element, { key: "h" });
+    expect(document.activeElement).toBe(group);
+  });
+
+  it("leaves out a session with no row of its own, and a pane or row left with none", () => {
+    const rows = workspaceRows(
+      layouts(),
+      sessions.filter((s) => s.id !== "c" && s.id !== "a"),
+    );
+    expect(rows.map((r) => r.sessions.map((s) => s.id))).toEqual([["b"], ["d"]]);
+    expect(rows[1]?.panes).toHaveLength(1);
   });
 });

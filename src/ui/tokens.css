@@ -152,6 +152,7 @@
   --diff-row: 22px;
   --rail: 44px;
   --sidebar: 240px;
+  --pane-map: 38px; /* a workspace row's map of its panes */
   --sidebar-rail: 52px;
   --drawer: 360px;
   --review-files: 300px;

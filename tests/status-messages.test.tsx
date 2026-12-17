@@ -28,7 +28,7 @@ function win(messages: readonly StatusMessage[] = said) {
     <Window
       pullsCrumb={null}
       mac
-      sessions={[]}
+      rows={[]}
       waiting={0}
       pulls={0}
       pullsStatus={null}

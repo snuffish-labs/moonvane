@@ -2,7 +2,8 @@ import type { SessionState } from "visual-companion/session-view";
 import type { PlanView } from "../../plans.js";
 import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import type { SessionEntry } from "./Window.js";
+import { boxes, type Workspace } from "../../workspaces.js";
+import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What a session row says about its session: the ring and the word beside it. */
 export interface SessionStatus {
@@ -59,6 +60,34 @@ export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: Sess
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
   return info.done && status.status === "Idle" ? { ring: "done", status: "Done" } : status;
+}
+
+/**
+ * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0025). A session with no row of its
+ * own (a plan's earlier phase) leaves its pane; a pane left with none goes from the map, and a row with none goes.
+ */
+export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  return workspaces.flatMap((w) => {
+    const panes = boxes(w.root).flatMap(({ pane, x, y, w: width, h }) => {
+      const tabs = pane.tabs.flatMap((t) => byId.get(t) ?? []);
+      const active = byId.get(pane.active) ?? tabs[0];
+      return active ? [{ id: pane.id, x, y, w: width, h, tabs, active }] : [];
+    });
+    const sessions = panes.flatMap((p) => p.tabs);
+    const focus = byId.get(w.focus) ?? sessions[0];
+    return focus ? [{ id: w.id, sessions, panes, focus }] : [];
+  });
+}
+
+/** Each session in a row of its own, as a launch from a file without workspaces gives; for the gallery and tests. */
+export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
+  return entries.map((e) => ({
+    id: `w${e.id}`,
+    sessions: [e],
+    panes: [{ id: `p${e.id}`, x: 0, y: 0, w: 1, h: 1, tabs: [e], active: e }],
+    focus: e,
+  }));
 }
 
 /**

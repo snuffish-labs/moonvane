@@ -245,6 +245,205 @@ body,
   width: 100%;
 }
 
+/*
+ * A workspace row (DESIGN.md › Workspace row): its members slide out to its right, over the view. The slide-out is
+ * fixed and anchored to its row, because the scrolling list would clip anything placed inside it.
+ */
+.kd-workspace {
+  anchor-scope: --kd-workspace;
+}
+.kd-workspace-row {
+  anchor-name: --kd-workspace;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-workspace-row:hover,
+.kd-workspace-row[aria-current="true"] {
+  background: var(--surface-high);
+}
+.kd-workspace-row[aria-current="true"] .kd-session-path,
+.kd-workspace-row:hover .kd-session-path {
+  color: var(--fg-2);
+}
+.kd-workspace-main {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-workspace-main:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-workspace-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-workspace-tag {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-workspace-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+.kd-workspace-end .kd-kbd {
+  color: var(--fg-2);
+}
+.kd-workspace-chevron {
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-workspace:hover .kd-workspace-chevron,
+.kd-workspace-main[aria-expanded="true"] .kd-workspace-chevron {
+  transform: rotate(90deg);
+}
+/* A group's two stacked rings: a hollow one behind, the most urgent session's in front. */
+.kd-workspace-stack {
+  position: relative;
+  flex: none;
+  width: calc(var(--ring-md) + var(--space-1));
+  height: calc(var(--ring-md) + var(--space-1));
+}
+/* The ring behind sits up and to the right; the front one, down and to the left, covers its lower half. */
+.kd-workspace-stack .kd-ring {
+  position: absolute;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+.kd-workspace-stack .kd-ring:first-child {
+  top: 0;
+  left: var(--space-1);
+}
+.kd-workspace-stack .kd-ring:last-child {
+  top: var(--space-1);
+  left: 0;
+}
+.kd-workspace-map {
+  position: relative;
+  flex: none;
+  width: var(--pane-map);
+  height: var(--pane-map);
+}
+.kd-workspace-cell {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--rule) solid var(--line-frame);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.kd-workspace-cell[data-focus] {
+  border-color: var(--accent);
+}
+.kd-workspace-fly {
+  position: fixed;
+  position-anchor: --kd-workspace;
+  top: anchor(top);
+  left: calc(anchor(right) + var(--space-2));
+  z-index: 5;
+  display: none;
+  flex-direction: column;
+  gap: var(--space-half);
+  box-sizing: border-box;
+  width: var(--sidebar);
+  padding: var(--space-1);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+/* Bridges the gap to the row, so the pointer keeps the row hovered on its way across. */
+.kd-workspace-fly::before {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: var(--space-2);
+  content: "";
+}
+.kd-workspace:hover .kd-workspace-fly,
+.kd-workspace:focus-within .kd-workspace-fly {
+  display: flex;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kd-workspace-fly {
+    animation: kd-workspace-in var(--motion-state) ease-out;
+  }
+}
+@keyframes kd-workspace-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--space-2) * -1));
+  }
+}
+.kd-workspace-fly-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2);
+}
+.kd-workspace-fly-head .kd-sidebar-caps {
+  padding: 0;
+}
+.kd-workspace-member {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-workspace-member:hover,
+.kd-workspace-member[aria-current="true"] {
+  background: var(--surface-high);
+}
+.kd-workspace-member:hover .kd-session-path,
+.kd-workspace-member[aria-current="true"] .kd-session-path {
+  color: var(--fg-2);
+}
+.kd-workspace-member:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-workspace-fly-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+
 .kd-window-main {
   grid-area: main;
   min-width: 0;
