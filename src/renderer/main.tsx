@@ -6,10 +6,12 @@ import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   StrictMode,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -38,7 +40,7 @@ import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
 import { DEFAULT_SETTINGS, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
-import type { Workspace } from "../workspaces.js";
+import { dividers, resize, type Workspace } from "../workspaces.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -60,8 +62,19 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { useStatusMessages } from "./window/messages.js";
-import { ageOf, folderName, nameOf, oneRowEach, pick, planRows, shortPath, workspaceRows } from "./window/sessions.js";
-import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
+import { Panes } from "./window/Panes.js";
+import {
+  ageOf,
+  folderName,
+  nameOf,
+  oneRowEach,
+  pick,
+  planRows,
+  shortPath,
+  stageOf,
+  workspaceRows,
+} from "./window/sessions.js";
+import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
@@ -377,11 +390,32 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
  */
 function useWorkspaceRows(entries: readonly SessionEntry[], onError: (message: string) => void) {
   const [workspaces, setWorkspaces] = useState<readonly Workspace[] | null>(null);
+  // A divider being dragged (WS3): drawn where the pointer is, and told to main once let go, so main saves it once.
+  const [drag, setDrag] = useState<{ split: string; ratio: number } | null>(null);
   useEffect(
     () => bridge().workspaces.on(setWorkspaces, (err) => onError(`Couldn't read the workspaces: ${errorText(err)}`)),
     [onError],
   );
-  return workspaces ? workspaceRows(workspaces, entries) : oneRowEach(entries);
+  const resizeTo = useCallback(
+    (split: string, ratio: number, done: boolean) => {
+      if (!done) return setDrag({ split, ratio });
+      bridge()
+        .workspaces.resize(split, ratio)
+        .then(
+          () => setDrag(null),
+          (err: unknown) => {
+            setDrag(null);
+            onError(`Couldn't move the divider: ${errorText(err)}`);
+          },
+        );
+    },
+    [onError],
+  );
+  if (!workspaces) return { rows: oneRowEach(entries), resizeTo };
+  // A split that went while it was dragged is drawn as main has it; letting go then says main has no such split.
+  const held = drag && workspaces.some((w) => dividers(w.root).some((d) => d.split.id === drag.split));
+  const shaped = drag && held ? resize(workspaces, drag.split, drag.ratio) : workspaces;
+  return { rows: workspaceRows(shaped, entries), resizeTo };
 }
 
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
@@ -678,13 +712,67 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
   );
 }
 
+/**
+ * Shows `session`'s view, or none, and its workspace's other panes beside it when it holds more than the one session
+ * (WS3); returns that workspace, laid out in panes, or null. vc's hotkeys act on the whole page (⇧⌘↵ is also Request
+ * changes), so behind the Review tab no view shows and the session's unmounts.
+ */
+function useStage(views: SessionViews, rows: readonly WorkspaceEntry[], selected: string | null, reviewing: boolean) {
+  const session = reviewing ? null : selected;
+  const stage = stageOf(rows, session);
+  const places = stage?.panes.map(({ active, x, y, w, h }) => ({ session: active.id, x, y, w, h })) ?? [];
+  // Every render: `places` is new each time, and show() does nothing while they are the same. Before the window's
+  // effects, so its focus lands in the view now shown, not the one quiet beside it.
+  useLayoutEffect(() => views.show(session, places));
+  return stage;
+}
+
+/**
+ * Where session views mount, under the frames of the shown session's workspace when it is laid out in panes (WS3). A
+ * click in a quiet pane's view shows its session, as its tab does.
+ */
+function StageArea(p: {
+  host: RefObject<HTMLDivElement | null>;
+  stage: WorkspaceEntry | null;
+  session: string | null;
+  onSelect: (id: string) => void;
+  onResize: (split: string, ratio: number, done: boolean) => void;
+  notice: (text: string) => void;
+}) {
+  const { stage, session } = p;
+  return (
+    <div
+      className="kd-window-area"
+      onPointerDownCapture={(e) => {
+        const at = (e.target as Element).closest<HTMLElement>("[data-session]")?.dataset.session;
+        if (stage && at && at !== session) p.onSelect(at);
+      }}
+    >
+      <div ref={p.host} className="kd-window-stage" />
+      {stage && session && (
+        <Panes
+          row={stage}
+          shown={session}
+          onSelect={p.onSelect}
+          onOwnRow={(id) =>
+            bridge()
+              .workspaces.move(id, "own")
+              .catch((err: unknown) => p.notice(`Couldn't move the session to its own row: ${errorText(err)}`))
+          }
+          onResize={p.onResize}
+        />
+      )}
+    </div>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
   const entries = useRows(sessions, now);
-  const rows = useWorkspaceRows(entries, setNotice);
+  const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
   const known = useRef(sessions);
@@ -796,8 +884,7 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => {
     if (reviewing) setReviewOpened(session);
   }, [reviewing, session]);
-  // vc's hotkeys act on the whole page (⇧⌘↵ is also Request changes), so its view unmounts behind the Review tab.
-  useEffect(() => views.show(reviewing ? null : session), [views, session, reviewing]);
+  const stage = useStage(views, rows, session, reviewing);
   const shown = sessions.find((s) => s.info.id === selected);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
@@ -1064,7 +1151,14 @@ function App({ views }: { views: SessionViews }) {
           onPane={() => setPlanPane(!planPane)}
         />
         <div className="kd-window-body">
-          <div ref={host} className="kd-window-stage" />
+          <StageArea
+            host={host}
+            stage={stage}
+            session={session}
+            onSelect={setPicked}
+            onResize={resizeTo}
+            notice={setNotice}
+          />
           <PlanSide
             plan={plan}
             open={planPane}

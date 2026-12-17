@@ -598,8 +598,8 @@ the place of the Ideas list's split view. Each step is one PR.
 - ✓ **WS1.** The workspaces in main: moves, tabs and dividers, saved in `open-sessions.json` by place.
 - ✓ **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
   a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
-- **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
-  and take arrow keys.
+- ✓ **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
+  and take arrow keys ([#574](https://github.com/snuffish/kladler/issues/574)).
 - **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
   row".
 - **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list.

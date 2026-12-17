@@ -65,6 +65,21 @@ export function boxes(layout: Layout, x = 0, y = 0, w = 1, h = 1): Box[] {
   return [...boxes(layout.a, x, y, w, ah), ...boxes(layout.b, x, y + ah, w, h - ah)];
 }
 
+/** A split's divider: the split, and the space its two sides share, each side a share of 0 to 1 of the whole. */
+export type Divider = { split: Split; x: number; y: number; w: number; h: number };
+
+/** Every divider of a layout, outermost first. */
+export function dividers(layout: Layout, x = 0, y = 0, w = 1, h = 1): Divider[] {
+  if (layout.kind === "pane") return [];
+  const here = { split: layout, x, y, w, h };
+  if (layout.dir === "row") {
+    const aw = w * layout.ratio;
+    return [here, ...dividers(layout.a, x, y, aw, h), ...dividers(layout.b, x + aw, y, w - aw, h)];
+  }
+  const ah = h * layout.ratio;
+  return [here, ...dividers(layout.a, x, y, w, ah), ...dividers(layout.b, x, y + ah, w, h - ah)];
+}
+
 /** Every session in a layout, pane by pane. */
 export function sessionsOf(layout: Layout): string[] {
   return panes(layout).flatMap((p) => p.tabs);

@@ -107,6 +107,42 @@ describe("SessionViews", () => {
     expect([...mounts.visible.values()]).toEqual([false, false]);
   });
 
+  it("draws every pane's view in its place, with keys only for the shown one, and goes back to one alone", () => {
+    const views = new SessionViews();
+    views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
+    const main = document.createElement("main");
+    views.attach(main);
+    views.show("2", [
+      { session: "1", x: 0, y: 0, w: 0.25, h: 1 },
+      { session: "2", x: 0.25, y: 0, w: 0.75, h: 1 },
+    ]);
+    const els = () => [...main.children] as HTMLElement[];
+    const drawn = () =>
+      els().map((el) => [
+        el.dataset.session,
+        el.hidden,
+        el.hasAttribute("data-quiet"),
+        el.style.getPropertyValue("--pane-x"),
+        el.style.getPropertyValue("--pane-w"),
+      ]);
+    expect(main.hasAttribute("data-split")).toBe(true);
+    expect(drawn()).toEqual([
+      ["1", false, true, "0", "0.25"],
+      ["2", false, false, "0.25", "0.75"],
+    ]);
+    expect([...mounts.visible]).toEqual([
+      ["1", false],
+      ["2", true],
+    ]);
+    views.show("3");
+    expect(main.hasAttribute("data-split")).toBe(false);
+    expect(drawn()).toEqual([
+      ["1", true, false, "", ""],
+      ["2", true, false, "", ""],
+      ["3", false, false, "", ""],
+    ]);
+  });
+
   it("unmounts a session's view when the session leaves the list", () => {
     const views = new SessionViews();
     const main = document.createElement("main");

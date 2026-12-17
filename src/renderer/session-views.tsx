@@ -73,10 +73,29 @@ interface View {
   mounted?: { el: HTMLElement; handle: SessionViewHandle };
 }
 
+/** Where a session's view goes in a workspace laid out in panes (WS3): its pane's place, as shares of the stage. */
+export interface ViewPlace {
+  session: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Puts a view's element in its pane's place, or takes the place off a view that shows alone or not at all. */
+function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
+  for (const side of ["x", "y", "w", "h"] as const) {
+    if (p) el.style.setProperty(`--pane-${side}`, String(p[side]));
+    else el.style.removeProperty(`--pane-${side}`);
+  }
+}
+
 /**
  * Every session's vc `Session` (plan 2b2), made the first time main lists the session and closed when it leaves the
  * list. A session's view mounts the first time it is shown and then stays, hidden behind the shown one (plan 3b4), so
- * switching keeps its screens and Live loaded; a hidden view takes no keys and raises no alerts.
+ * switching keeps its screens and Live loaded; a hidden view takes no keys and raises no alerts. In a workspace laid
+ * out in panes (WS3) every pane's view is drawn in its place, and only the shown one takes keys; the others are quiet.
+ * Views never move to another element, since that would reload the screens in them.
  * A session is connected only while main reports its process running, so a restart dials again at once.
  * A store for useSyncExternalStore: a new snapshot array on every change.
  */
@@ -92,6 +111,7 @@ export class SessionViews {
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
+  private places: readonly ViewPlace[] = [];
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
@@ -125,9 +145,16 @@ export class SessionViews {
     this.place();
   }
 
-  /** Shows session `id`, or none. */
-  show(id: string | null): void {
+  /** Shows session `id`, or none; with `places`, every pane's session in its place beside it. */
+  show(id: string | null, places: readonly ViewPlace[] = []): void {
+    const same =
+      id === this.shown &&
+      places.length === this.places.length &&
+      places.every((p, i) => JSON.stringify(p) === JSON.stringify(this.places[i]));
+    // The window calls this on every render, and each place() renders the views it shows again.
+    if (same) return;
     this.shown = id;
+    this.places = places;
     this.place();
   }
 
@@ -193,62 +220,78 @@ export class SessionViews {
     }
   }
 
-  /** A view mounts once its stage is in the page, so its divider measures the space it has. */
+  /**
+   * Draws the shown view, and in a workspace laid out in panes every pane's view at its place (CSS sets the boxes from
+   * `--pane-*`); a view mounts once its stage is in the page, so its divider measures the space it has.
+   */
   private place(): void {
     const host = this.stage;
     if (!host) return;
     const view = this.shown === null ? undefined : this.views.get(this.shown);
-    if (view && !view.mounted) {
-      const el = document.createElement("div");
-      el.className = "kd-window-stage";
-      host.append(el);
-      const id = view.snap.info.id;
-      // One function for the view's life, so the card subscribes once, not on every render of the chat.
-      const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
-      const review = () => {
-        for (const fn of this.reviewers) fn(id);
-      };
-      view.mounted = {
-        el,
-        handle: mountSessionView(
-          el,
-          view.session,
-          // The link as it is now: a session keeps the handoff it started from for its whole life.
-          (props) => (
-            <ChatColumn
-              {...props}
-              onReview={review}
-              handoff={view.snap.info.handoff}
-              onOpenHandoff={() => {
-                const file = view.snap.info.handoff?.file;
-                if (file) for (const fn of this.handoffOpeners) fn(file);
-              }}
-              watchPhases={watchPhases}
-              onItsOwn={this.onItsOwn.has(id)}
-              onStop={(edit) => {
-                for (const fn of this.ownStoppers) fn(id, edit);
-              }}
-              onWriteHandoff={() => {
-                for (const fn of this.handoffWriters) fn(id);
-              }}
-              askPhase={(question) => {
-                const from = view.snap.info.handoff?.from;
-                return from
-                  ? bridge().handoff.ask(from, question)
-                  : Promise.reject(new Error("This session has no handoff"));
-              }}
-            />
-          ),
-          // The name as it is now: a task Claude Code names later changes it.
-          (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
-        ),
-      };
+    const at = new Map(this.places.map((p) => [p.session, p]));
+    host.toggleAttribute("data-split", at.size > 0);
+    const drawn = new Set([...at.keys(), ...(view ? [view.snap.info.id] : [])]);
+    for (const id of drawn) {
+      const v = this.views.get(id);
+      if (v && !v.mounted) this.mount(v, host);
     }
-    for (const v of this.views.values()) {
+    for (const [id, v] of this.views) {
       if (!v.mounted) continue;
-      v.mounted.el.hidden = v !== view;
-      v.mounted.handle.show(v === view);
+      const { el, handle } = v.mounted;
+      el.hidden = !drawn.has(id);
+      el.toggleAttribute("data-quiet", drawn.has(id) && v !== view);
+      placeIn(el, at.get(id));
+      handle.show(v === view);
     }
+  }
+
+  private mount(view: View, host: HTMLElement): void {
+    const el = document.createElement("div");
+    el.className = "kd-window-stage";
+    const id = view.snap.info.id;
+    // Which session a click landed in, so a click in a quiet pane can show it.
+    el.dataset.session = id;
+    host.append(el);
+    // One function for the view's life, so the card subscribes once, not on every render of the chat.
+    const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
+    const review = () => {
+      for (const fn of this.reviewers) fn(id);
+    };
+    view.mounted = {
+      el,
+      handle: mountSessionView(
+        el,
+        view.session,
+        // The link as it is now: a session keeps the handoff it started from for its whole life.
+        (props) => (
+          <ChatColumn
+            {...props}
+            onReview={review}
+            handoff={view.snap.info.handoff}
+            onOpenHandoff={() => {
+              const file = view.snap.info.handoff?.file;
+              if (file) for (const fn of this.handoffOpeners) fn(file);
+            }}
+            watchPhases={watchPhases}
+            onItsOwn={this.onItsOwn.has(id)}
+            onStop={(edit) => {
+              for (const fn of this.ownStoppers) fn(id, edit);
+            }}
+            onWriteHandoff={() => {
+              for (const fn of this.handoffWriters) fn(id);
+            }}
+            askPhase={(question) => {
+              const from = view.snap.info.handoff?.from;
+              return from
+                ? bridge().handoff.ask(from, question)
+                : Promise.reject(new Error("This session has no handoff"));
+            }}
+          />
+        ),
+        // The name as it is now: a task Claude Code names later changes it.
+        (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
+      ),
+    };
   }
 
   subscribe = (fn: () => void): (() => void) => {
