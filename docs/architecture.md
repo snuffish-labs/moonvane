@@ -65,7 +65,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key. [Azure DevOps](#azure-devops) |
+| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
 | Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-reads.ts`); core's `host-ask.ts`, `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
@@ -188,8 +188,8 @@ that counted leaves the queue, main keeps it in `needs-you-history.json` for Nee
 and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before its session
 had a Claude Code session (a trust prompt comes first) gets it once the session learns it, in the same run.
 
-Comments from reviewers on your own pull requests join the queue's counts and alerts too; see
-[Azure DevOps](#azure-devops).
+Comments from reviewers on your own pull requests join the queue's counts and alerts too: main adds the
+`AzureDevOps` class's `comments()` to the cards; see [Azure DevOps](#azure-devops).
 
 ### Alerts
 
@@ -305,13 +305,14 @@ inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps
 Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
-operations on one pull request in it and Claude's reads of them. Each operation takes a pull key (organization,
+operations on one pull request in it, Claude's reads of them and new comments on your own. Each operation takes a pull key (organization,
 repository and id), and the class finds the pull request in the inbox, checks it is yours where only yours may be, and
 makes the Authorization header from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept
 sign-in over `safeStorage`, the sync's fork, the forks of Claude's read-only hosts (`forkHost(kind, cwd)`), the
 settings (`readSettings()`), `fetch` and the log. Main's `servePulls` checks each value from the window with the
 package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`, `askOf`) and makes one call. It reacts to the
-class's changes by pushing the inbox to the window and, after a sync, by reading new comments; when Settings ›
+class's changes (`onChange`) by pushing the inbox to the window and, when the new comments change, by updating the
+window, the badge, the Dock icon and the menu bar and alerting for each comment a sync added; when Settings ›
 Accounts' code reading changes, it calls `readSettingsChanged()`.
 
 **Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
@@ -343,9 +344,12 @@ that order, and stops at the first failure, answering how much went out so the w
 Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class
 asks for a sync, so the inbox shows the new vote or head. A personal access token needs Code (Read & write) for this.
 
-**New comments on your pull requests.** After each good sync, main reads the threads of your own pull requests and
-keeps the reviewers' comments you have seen in `pull-comments.json`. The rest show in Needs you below the cards, count
-in its badges and alert as a card does. Opening the pull request marks them seen.
+**New comments on your pull requests.** After each good sync, the class reads the threads of your own pull requests
+and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull request seen for the first time counts
+all its comments as seen. The rest are its `comments()`, and `onChange` names those a sync just added. A pull request
+whose threads can't be read keeps the comments it had, and those of pull requests no longer open are forgotten. The new
+comments show in Needs you below the cards, count in its badges and alert as a card does: main's count of what waits
+is the cards plus `comments()`. Opening the pull request marks them seen (`seen(key)`).
 
 ### PR clones
 
@@ -412,9 +416,10 @@ Claude Code plugin folder; the core's `Agent` merges it into the `query()` optio
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
-[plan](design/plan.md#azure-devops-out-of-main) build. It holds the sign-in, the sync, the inbox and the operations on
-one pull request, and Claude's reads of them; until the steps are done, new comments are still in `src/main.ts`. No
-general app-area contract exists: the class's interface is the PR inbox's, and a general one waits for a second caller.
+[plan](design/plan.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
+one pull request, Claude's reads of them and new comments on your own; main keeps only the parsing at the edge and its
+reactions. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits for a
+second caller.
 
 ## Tests
 

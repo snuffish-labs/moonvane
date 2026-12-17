@@ -1,6 +1,6 @@
-// New reviewer comments on your own pull requests (plan M6, YP8): what Needs you lists until you open the PR. Main
-// remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No Electron import, so
-// tests use real files.
+// New reviewer comments on your own pull requests (plan M6, YP8): what Needs you lists until you open the PR. The
+// AzureDevOps class remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No
+// Electron import, so tests use real files.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { Pull } from "./protocol.js";

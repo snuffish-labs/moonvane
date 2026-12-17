@@ -610,7 +610,8 @@ the place of the Ideas list's split view. Each step is one PR.
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
 tracking issue [#565](https://github.com/snuffish/kladler/issues/565)). The PR inbox's state and orchestration move
 out of `src/main.ts` into one `AzureDevOps` class in `packages/azure-devops`, which main holds and passes everything
-that needs Electron. One lane, in order; each step is one PR.
+that needs Electron. One lane, in order; each step is one PR. Done on 2026-12-17: main keeps only the parsing at the
+edge and its reactions to the class's changes.
 
 - ✓ **AD1.** Core takes the JSON-file and git-diff helpers, and the packaged app gets the workspace packages
   ([#559](https://github.com/snuffish/kladler/issues/559)).
@@ -618,7 +619,7 @@ that needs Electron. One lane, in order; each step is one PR.
 - ✓ **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish/kladler/issues/561)).
 - ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
 - ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
-- **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
+- ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
 
 ## Docs
 

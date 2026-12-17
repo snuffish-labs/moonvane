@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import type { Inbox, Pull } from "../src/protocol.js";
+import type { Inbox, NewComment, Pull } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
@@ -80,8 +80,8 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
   const children: FakeChild[] = [];
   /** Each read-only host forked: which one, in which folder. */
   const hosts: { kind: string; cwd: string; child: FakeChild }[] = [];
-  /** Each change: the inbox's state, and whether a sync's answer was just grouped into it. */
-  const states: [Inbox["state"], boolean][] = [];
+  /** Each change: the inbox's state, and the comments a sync just added when the new comments changed. */
+  const states: [Inbox["state"], NewComment[] | null][] = [];
   const d = new AzureDevOps({
     profile,
     signIns,
@@ -99,7 +99,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     fetch: fetcher,
     log: { info: () => undefined, warn: () => undefined, error: (_context, err) => `${String(err)} (error id 1)` },
   });
-  d.onChange((inbox, wasSynced) => states.push([inbox.state, wasSynced]));
+  d.onChange((inbox, added) => states.push([inbox.state, added]));
   running.push(d);
   /** The latest sync process, once it has been asked for a sync. */
   const asked = async () => {
@@ -141,6 +141,7 @@ const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   fixState: () => d.fixState(key),
   push: () => d.push(key),
   bringIn: () => d.bringIn(key),
+  seen: () => d.seen(key),
 });
 
 /** Every operation on one pull request, by its key. */
@@ -206,12 +207,14 @@ describe("the Azure DevOps feature", () => {
     const child = await asked();
     expect(child.sent[0]).toEqual({ type: "sync", auth: basic("good"), organizations: ["shop"] });
     child.reply(synced([pull(1)]));
-    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
-    // The last change is the first reads' queue, empty here with Code in PRs and branches off.
+    // Then the first reads' queue, empty here with Code in PRs and branches off, and the new comments: none, since no
+    // pull request is yours.
+    await vi.waitFor(() => expect(states).toHaveLength(4));
     expect(states).toEqual([
-      ["syncing", false],
-      ["synced", true],
-      ["synced", false],
+      ["syncing", null],
+      ["synced", null],
+      ["synced", null],
+      ["synced", []],
     ]);
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => [p.id, p.group, p.firstRead])).toEqual([
@@ -235,14 +238,15 @@ describe("the Azure DevOps feature", () => {
     await d.signIn({ kind: "token", token: "good" });
     const child = await asked();
     child.reply(synced([pull(1)]));
-    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    await vi.waitFor(() => expect(states.at(-1)).toEqual(["synced", []]));
     const before = states.length;
     child.emit("exit", 1);
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => p.id)).toEqual([1]);
     expect(inbox.state === "synced" && inbox.error).toMatch(/sync stopped \(exit code 1\)/);
-    // A failure is no sync's answer: what follows a sync doesn't run for it.
-    expect(states.slice(before)).toEqual([["synced", false]]);
+    // A failure is no sync's answer: what follows a sync, such as reading new comments, doesn't run for it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(states.slice(before)).toEqual([["synced", null]]);
     expect(await d.account()).toMatchObject({ sync: { error: expect.stringMatching(/exit code 1/) } });
   });
 
@@ -254,7 +258,7 @@ describe("the Azure DevOps feature", () => {
     child.reply(synced([pull(1)]));
     await vi.waitFor(() => expect(d.state().state).toBe("failed"));
     expect(d.state()).toEqual({ state: "failed", error: expect.stringMatching(/is not an object \(error id 1\)$/) });
-    expect(states.at(-1)).toEqual(["failed", true]);
+    expect(states.at(-1)).toEqual(["failed", null]);
   });
 
   it("stays signed out after a sign-out while a sync is being grouped", async () => {
@@ -268,8 +272,8 @@ describe("the Azure DevOps feature", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(d.state()).toEqual({ state: "signed-out" });
     expect(states).toEqual([
-      ["syncing", false],
-      ["signed-out", false],
+      ["syncing", null],
+      ["signed-out", null],
     ]);
     expect(await d.account()).toEqual({ state: "signed-out" });
   });
@@ -508,5 +512,79 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(hosts).toHaveLength(2));
     hosts[1]?.child.reply({ type: "push", read: answer });
     expect(await whole).toEqual(answer);
+  });
+});
+
+describe("new reviewer comments on your own pull requests", () => {
+  /** Signed in with your own pull requests `ids`, once the first sync's comments are read. */
+  async function yoursWith(ids: number[], threads: () => unknown[]) {
+    const t = await syncedWith(ids.map(yourPull), readsFetch(threads));
+    await vi.waitFor(() => expect(t.states.some(([, added]) => added !== null)).toBe(true));
+    return t;
+  }
+
+  /** Answers a sync with your own pull requests `ids`; the comments it added, once they are read. */
+  async function syncYours(t: Awaited<ReturnType<typeof yoursWith>>, ids: number[]) {
+    const before = t.states.length;
+    t.child.reply(synced(ids.map(yourPull)));
+    await vi.waitFor(() => expect(t.states.slice(before).some(([, added]) => added !== null)).toBe(true));
+    return t.states.slice(before).find(([, added]) => added !== null)?.[1];
+  }
+
+  const commentOf = (pull: number, comment: number) =>
+    expect.objectContaining({ pull, thread: 5, comment, author: "Ana", text: "Why?" });
+
+  it("reports a sync's new comments as added once, and lists them until you open the pull request", async () => {
+    let comments = 1;
+    const t = await yoursWith([1], () => [thread(comments)]);
+    // The comments a pull request has when it is first read count as seen.
+    expect(t.d.comments()).toEqual([]);
+    comments = 2;
+    expect(await syncYours(t, [1])).toEqual([commentOf(1, 2)]);
+    expect(await syncYours(t, [1])).toEqual([]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+  });
+
+  it("keeps the comments a pull request had while its threads can't be read", async () => {
+    let comments = 1;
+    let down = false;
+    const t = await yoursWith([1], () => {
+      if (down) throw new Error("Azure DevOps is down");
+      return [thread(comments)];
+    });
+    comments = 2;
+    await syncYours(t, [1]);
+    down = true;
+    expect(await syncYours(t, [1])).toEqual([]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+    // What was seen before stays seen, so only the comment since is added.
+    down = false;
+    comments = 3;
+    expect(await syncYours(t, [1])).toEqual([commentOf(1, 3)]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2), commentOf(1, 3)]);
+  });
+
+  it("clears a pull request's comments once you open it, and they stay seen", async () => {
+    let comments = 1;
+    const t = await yoursWith([1, 2], () => [thread(comments)]);
+    comments = 2;
+    await syncYours(t, [1, 2]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2), commentOf(2, 2)]);
+    await t.d.seen(keyOf(1));
+    expect(t.d.comments()).toEqual([commentOf(2, 2)]);
+    expect(t.states.at(-1)).toEqual(["synced", []]);
+    expect(await syncYours(t, [1, 2])).toEqual([]);
+    expect(t.d.comments()).toEqual([commentOf(2, 2)]);
+  });
+
+  it("forgets the comments on pull requests no longer open", async () => {
+    let comments = 1;
+    const t = await yoursWith([1, 2], () => [thread(comments)]);
+    comments = 2;
+    await syncYours(t, [1, 2]);
+    expect(await syncYours(t, [1])).toEqual([]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+    const seen = JSON.parse(readFileSync(join(t.profile, "pull-comments.json"), "utf8"));
+    expect(Object.keys(seen)).toEqual(["shop/r1/1"]);
   });
 });
