@@ -756,6 +756,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
         now={HOME_NOW}
         onShowSession={() => undefined}
+        onHandOff={() => undefined}
         filter={needsFilter}
         onFilter={setNeedsFilter}
       />
