@@ -1,5 +1,7 @@
-import { readdir, readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { createInterface } from "node:readline";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { PROJECTS_ROOT } from "./cwd.js";
@@ -236,18 +238,42 @@ const ifGone =
     throw err;
   };
 
-/** Session id → transcript path, from one walk of the projects folder. */
+type DirCache = { mtimeMs: number; entries: [string, string][] };
+const dirCache = new Map<string, Map<string, DirCache>>();
+const SETTLED_MS = 1000;
+
+/** Session id → transcript path, from one walk of the projects folder, reusing settled subdirs by mtime. */
 async function transcriptIndex(root: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const dirs = await readdir(root, { withFileTypes: true }).catch(ifGone([]));
+  const prev = dirCache.get(root) ?? new Map<string, DirCache>();
+  const next = new Map<string, DirCache>();
+  const now = Date.now();
   await Promise.all(
     dirs
       .filter((d) => d.isDirectory())
       .map(async (d) => {
-        const files = await readdir(join(root, d.name)).catch(ifGone<string[]>([]));
-        for (const f of files) if (f.endsWith(".jsonl")) out.set(f.slice(0, -".jsonl".length), join(root, d.name, f));
+        const dirPath = join(root, d.name);
+        const st = await stat(dirPath).catch(ifGone(null));
+        if (!st) return;
+        const cached = prev.get(d.name);
+        if (cached && cached.mtimeMs === st.mtimeMs && now - st.mtimeMs >= SETTLED_MS) {
+          next.set(d.name, cached);
+          for (const [id, file] of cached.entries) out.set(id, file);
+          return;
+        }
+        const files = await readdir(dirPath).catch(ifGone<string[]>([]));
+        const entries: [string, string][] = [];
+        for (const f of files) {
+          if (!f.endsWith(".jsonl")) continue;
+          const pair: [string, string] = [f.slice(0, -".jsonl".length), join(dirPath, f)];
+          entries.push(pair);
+          out.set(pair[0], pair[1]);
+        }
+        next.set(d.name, { mtimeMs: st.mtimeMs, entries });
       }),
   );
+  dirCache.set(root, next);
   return out;
 }
 
@@ -276,25 +302,72 @@ function lineText(line: string): string {
     .join("\n");
 }
 
+function queryRegexes(query: string): { inJson: RegExp; inText: RegExp } {
+  // Transcripts are JSON lines: quotes, backslashes and newlines in the words are escaped there.
+  return {
+    inJson: new RegExp(escapeRegExp(JSON.stringify(query).slice(1, -1)), "i"),
+    inText: new RegExp(escapeRegExp(query), "i"),
+  };
+}
+
+function matchLine(line: string, inJson: RegExp, inText: RegExp, queryLen: number): string | null {
+  if (!inJson.test(line)) return null;
+  const text = lineText(line);
+  const at = text.search(inText);
+  if (at < 0) return null;
+  const start = Math.max(0, at - SNIPPET_SIDE);
+  const end = Math.min(text.length, at + queryLen + SNIPPET_SIDE);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
+}
+
 /**
  * The first place a transcript's conversation mentions `query` (any case), as a one-line snippet,
  * or null. The raw file is checked first, so a transcript without the words is never parsed.
  */
 export function findInTranscript(raw: string, query: string): string | null {
-  // Transcripts are JSON lines: quotes, backslashes and newlines in the words are escaped there.
-  const inJson = new RegExp(escapeRegExp(JSON.stringify(query).slice(1, -1)), "i");
+  const { inJson, inText } = queryRegexes(query);
   if (!inJson.test(raw)) return null;
-  const inText = new RegExp(escapeRegExp(query), "i");
   for (const line of raw.split("\n")) {
-    if (!inJson.test(line)) continue;
-    const text = lineText(line);
-    const at = text.search(inText);
-    if (at < 0) continue;
-    const start = Math.max(0, at - SNIPPET_SIDE);
-    const end = Math.min(text.length, at + query.length + SNIPPET_SIDE);
-    return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
+    const hit = matchLine(line, inJson, inText, query.length);
+    if (hit !== null) return hit;
   }
   return null;
+}
+
+/** Streams a transcript line by line and closes immediately on the first hit or when `stale` turns true. */
+function findInFile(file: string, query: string, stale?: () => boolean): Promise<string | null> {
+  const { inJson, inText } = queryRegexes(query);
+  return new Promise((resolve, reject) => {
+    const stream = createReadStream(file, { encoding: "utf8", highWaterMark: 64 * 1024 });
+    const rl = createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
+    let done = false;
+    const finish = (value: string | null) => {
+      if (done) return;
+      done = true;
+      rl.close();
+      stream.destroy();
+      resolve(value);
+    };
+    const fail = (err: unknown) => {
+      if (done) return;
+      done = true;
+      rl.close();
+      stream.destroy();
+      if (err instanceof Error && "code" in err && err.code === "ENOENT") resolve(null);
+      else reject(err);
+    };
+    stream.on("error", fail);
+    rl.on("error", fail);
+    rl.on("line", (line) => {
+      if (stale?.()) {
+        finish(null);
+        return;
+      }
+      const hit = matchLine(line, inJson, inText, query.length);
+      if (hit !== null) finish(hit);
+    });
+    rl.on("close", () => finish(null));
+  });
 }
 
 export type SearchOptions = {
@@ -309,7 +382,7 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
   const q = query.trim().slice(0, TITLE_LIMIT);
   if (q.length < SEARCH_MIN) return [];
   const index = await transcriptIndex(opts.root ?? PROJECTS_ROOT);
-  const read = opts.read ?? ((f: string) => readFile(f, "utf8"));
+  const read = opts.read;
   const queue = ids.flatMap((id) => {
     const file = index.get(id);
     return file ? [{ id, file }] : [];
@@ -318,8 +391,13 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined && !opts.stale?.(); next = queue.shift()) {
       const { id, file } = next;
-      const raw = await read(file).catch(ifGone(null));
-      const snippet = raw === null ? null : findInTranscript(raw, q);
+      let snippet: string | null;
+      if (read) {
+        const raw = await read(file).catch(ifGone(null));
+        snippet = raw === null ? null : findInTranscript(raw, q);
+      } else {
+        snippet = await findInFile(file, q, opts.stale);
+      }
       if (snippet !== null) hits.set(id, snippet);
     }
   };
