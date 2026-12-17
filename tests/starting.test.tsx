@@ -61,7 +61,9 @@ describe("a session's starting state", () => {
     );
     expect(checks()[2]).toBe("bad Claude Code didn't start");
     expect(screen.getByText("Claude Code would bill an API key.")).toBeTruthy();
-    expect(container.querySelector(".kd-spark")?.getAttribute("data-spinner")).toBe("none");
+    // The working Spark gives way to the still picture of a session coming round again.
+    expect(container.querySelector(".kd-spark")).toBeNull();
+    expect(container.querySelector(".kd-empty-picture")?.getAttribute("data-scene")).toBe("back");
     expect(container.querySelector(".kd-starting-time")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(retry).toHaveBeenCalledOnce();
