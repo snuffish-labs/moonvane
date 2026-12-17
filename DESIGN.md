@@ -286,7 +286,7 @@ A card for an `AskUserQuestion` or an approval.
 
 ### Workspace row
 
-- The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0025](docs/decisions/0025-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged.
+- The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged.
 - With several sessions the three lines are the focused session's name, then `+n` and a tag in mono `--fg-2` (`group · 2`, `3 panes`), then a summary in mono `--text-xs` `--fg-2` (`1 waits · 2 working`, else `Idle`), then the focused session's path.
 - A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
 - A split leads with its pane map (`--pane-map`, 38px square): a box per pane at its share of the layout, `--radius-1`, `--surface-raised` with a `--line-frame` border (`--accent` for the focused pane), the shown session's 12px ring in the middle.

@@ -63,7 +63,7 @@ export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: Sess
 }
 
 /**
- * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0025). A session with no row of its
+ * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0026). A session with no row of its
  * own (a plan's earlier phase) leaves its pane; a pane left with none goes from the map, and a row with none goes.
  */
 export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
@@ -100,7 +100,7 @@ export interface Picking {
 
 /**
  * Shows what was picked: a session, or one of the window's own views. A session is also shown and focused in its
- * workspace by main (decision 0025); the window's own views have none.
+ * workspace by main (decision 0026); the window's own views have none.
  */
 export function pick(id: string, p: Picking): void {
   p.show(id);

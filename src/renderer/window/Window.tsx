@@ -47,7 +47,7 @@ export interface PaneEntry {
   active: SessionEntry;
 }
 
-/** One row of the sidebar's WORKSPACES (decision 0025): its sessions pane by pane, its panes, and the one it opens. */
+/** One row of the sidebar's WORKSPACES (decision 0026): its sessions pane by pane, its panes, and the one it opens. */
 export interface WorkspaceEntry {
   id: string;
   sessions: readonly SessionEntry[];

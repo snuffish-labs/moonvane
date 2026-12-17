@@ -365,7 +365,7 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
 }
 
 /**
- * The sidebar's rows from main's workspaces (decision 0025), as it sends them after each change. Until the first
+ * The sidebar's rows from main's workspaces (decision 0026), as it sends them after each change. Until the first
  * comes, each session has a row of its own, so the sidebar never shows none while there are sessions.
  */
 function useWorkspaceRows(entries: readonly SessionEntry[], onError: (message: string) => void) {
