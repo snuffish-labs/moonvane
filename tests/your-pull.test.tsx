@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import type { PostReply } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";
@@ -74,6 +75,7 @@ const open = (
   threads = vi.fn(() => Promise.resolve(THREADS)),
   fix: (pull: InboxPull, thread: PullThread) => Promise<string> = () => Promise.reject(new Error("no fix here")),
   onOpenSession = vi.fn(),
+  reply: (pull: InboxPull, reply: PostReply) => Promise<void> = () => Promise.reject(new Error("no reply here")),
 ) => {
   render(
     <PullsView
@@ -88,6 +90,7 @@ const open = (
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
       fix={fix}
+      reply={reply}
       onOpenSession={onOpenSession}
     />,
   );
@@ -183,6 +186,60 @@ describe("Your PR (plan M6, YP1)", () => {
     expect((await within(card).findByRole("alert")).textContent).toContain("not signed in to Azure DevOps");
     fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
     expect(fix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("replying in a reviewer's thread (plan M6, YP2)", () => {
+  it("posts a reply only when you press it, then reads the threads again", async () => {
+    const reply = vi.fn((_p: InboxPull, _r: PostReply) => Promise.resolve());
+    const threads = vi.fn(() => Promise.resolve(THREADS));
+    open(synced([pull({ id: 1601 })]), threads, undefined, undefined, reply);
+    const view = await screen.findByRole("region", { name: "Your PR !1601" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.keyDown(view, { key: "r" });
+    const box = within(view).getByRole("textbox", { name: "Reply in thread 1" });
+    fireEvent.change(box, { target: { value: "Pinned Amount; Retry shrinks now." } });
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 1601 }), {
+      thread: 1,
+      text: "Pinned Amount; Retry shrinks now.",
+      resolve: false,
+    });
+    await waitFor(() => expect(threads).toHaveBeenCalledTimes(2));
+    expect(within(view).queryByRole("textbox")).toBeNull();
+  });
+
+  it("resolves the thread with Reply and resolve, and pushes back without resolving", async () => {
+    const reply = vi.fn((_p: InboxPull, _r: PostReply) => Promise.resolve());
+    open(synced([pull({ id: 1602 })]), undefined, undefined, undefined, reply);
+    const view = await screen.findByRole("region", { name: "Your PR !1602" });
+    const first = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(within(first).getByRole("button", { name: /^Reply/ }));
+    fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
+    fireEvent.click(within(first).getByRole("button", { name: "Reply and resolve" }));
+    expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
+
+    const second = await within(view).findByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
+    fireEvent.click(within(second).getByRole("button", { name: "Push back" }));
+    const box = within(second).getByRole("textbox", { name: "Push back in thread 2" });
+    expect(within(second).queryByRole("button", { name: "Reply and resolve" })).toBeNull();
+    fireEvent.change(box, { target: { value: "Support needs it." } });
+    fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
+    expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
+  });
+
+  it("keeps the text and says why when the reply wasn't posted", async () => {
+    const reply = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in: the reply wasn't posted.")));
+    open(synced([pull({ id: 1603 })]), undefined, undefined, undefined, reply);
+    const view = await screen.findByRole("region", { name: "Your PR !1603" });
+    const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(within(card).getByRole("button", { name: /^Reply/ }));
+    const box = within(card).getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Fixed" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect((await within(card).findByRole("alert")).textContent).toContain("the reply wasn't posted");
+    expect((within(card).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Fixed");
   });
 });
 

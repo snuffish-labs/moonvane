@@ -187,6 +187,7 @@ export function installBridge(data: BridgeData): void {
       ask: refused,
       post: refused,
       fix: refused,
+      reply: refused,
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },
   };

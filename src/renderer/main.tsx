@@ -868,6 +868,7 @@ function App({ views }: { views: SessionViews }) {
               started(id, fixMessage(pull, thread));
               return id;
             }}
+            reply={bridge().pulls.reply}
             onOpenSession={setPicked}
           />
         </Suspense>

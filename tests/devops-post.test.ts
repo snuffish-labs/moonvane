@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostError, postOf, postReview } from "../src/devops-post.js";
+import { PostError, postOf, postReply, postReview, readReply } from "../src/devops-post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 
@@ -196,5 +196,61 @@ describe("a Post from the window", () => {
     expect(() => postOf({ settles: [], comments: [{ ...reply, text: " " }], vote: "approve" })).toThrow(
       "A reply to post needs",
     );
+  });
+});
+
+describe("a reply on your own pull request (plan M6, YP2)", () => {
+  const thread = `${pull}/threads/42`;
+
+  it("posts the reply into its thread, and leaves the thread as it is unless asked to resolve it", async () => {
+    const asked: Asked[] = [];
+    await postReply(
+      ref,
+      { thread: 42, text: "  Fixed in the next push.  ", resolve: false },
+      "Bearer t",
+      devOps(asked),
+    );
+    expect(asked).toEqual([
+      {
+        url: `${thread}/comments?api-version=7.1`,
+        method: "POST",
+        body: { parentCommentId: 0, content: "Fixed in the next push.", commentType: 1 },
+        auth: "Bearer t",
+      },
+    ]);
+  });
+
+  it("marks the thread resolved after the reply when asked", async () => {
+    const asked: Asked[] = [];
+    await postReply(ref, { thread: 42, text: "Done", resolve: true }, "Bearer t", devOps(asked));
+    expect(asked.map((a) => [a.method, a.url, a.body])).toEqual([
+      ["POST", `${thread}/comments?api-version=7.1`, { parentCommentId: 0, content: "Done", commentType: 1 }],
+      ["PATCH", `${thread}?api-version=7.1`, { status: 2 }],
+    ]);
+  });
+
+  it("says whether the reply went out when Azure DevOps refuses", async () => {
+    await expect(postReply(ref, { thread: 42, text: "Done", resolve: true }, "t", devOps([], 0))).rejects.toThrow(
+      "the reply wasn't posted",
+    );
+    await expect(postReply(ref, { thread: 42, text: "Done", resolve: true }, "t", devOps([], 1))).rejects.toThrow(
+      "the reply was posted, but the thread wasn't resolved",
+    );
+  });
+
+  it("says the reply may be there when Azure DevOps doesn't answer", async () => {
+    const silent = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await expect(postReply(ref, { thread: 42, text: "Done", resolve: false }, "t", silent)).rejects.toThrow(
+      "the reply may have been posted",
+    );
+  });
+
+  it("is read from the window as a thread, text and whether to resolve, or refused", () => {
+    expect(readReply({ thread: 42, text: "Done", resolve: true })).toEqual({ thread: 42, text: "Done", resolve: true });
+    expect(() => readReply({ thread: 42, text: "  ", resolve: false })).toThrow("A reply needs its thread and text");
+    expect(() => readReply({ thread: 0, text: "Done", resolve: false })).toThrow("A reply needs its thread and text");
+    expect(() => readReply({ thread: 42, text: "Done" })).toThrow("whether it resolves");
   });
 });

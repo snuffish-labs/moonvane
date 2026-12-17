@@ -15,7 +15,7 @@ import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settin
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
 import type { PushRange } from "./devops-diff.js";
 import type { PullIteration } from "./devops-iterations.js";
-import type { PostComment, PostOutcome, PostSettle, Vote } from "./devops-post.js";
+import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
@@ -392,6 +392,11 @@ export type PullsBridge = {
    * yours.
    */
   fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
+  /**
+   * Your reply in a reviewer's thread on your own pull request (plan M6, YP2), resolving the thread if asked; sent to
+   * Azure DevOps only on your Reply. Rejects with what went out when it fails.
+   */
+  reply(pull: Pick<Pull, "organization" | "repositoryId" | "id">, reply: PostReply): Promise<void>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
   threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
   /** The pushes to a pull request in the inbox, oldest first, with the one you reviewed marked (IT1). */

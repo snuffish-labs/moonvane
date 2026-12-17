@@ -1264,3 +1264,8 @@
   font-size: var(--text-xs);
   text-align: right;
 }
+.kd-yours-answer {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: calc(var(--space-2) * -1);
+}

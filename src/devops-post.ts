@@ -1,6 +1,6 @@
-// Posting a review of a teammate's pull request to Azure DevOps (plan M3, slice 3): each draft comment as a thread on
-// its line, then the vote. The only module that writes to Azure DevOps; nothing calls it but the user's Post. No
-// Electron import: main passes `fetch` in.
+// Posting to Azure DevOps: a review of a teammate's pull request (plan M3, slice 3), each draft comment as a thread on
+// its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). The only module that
+// writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes `fetch` in.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
 
@@ -191,4 +191,46 @@ function commentOf(c: unknown): PostComment {
   if (!(said && where && path !== "" && (line as number) > 0))
     throw new Error("A comment to post needs its file, line, side and text");
   return { path: path as string, line: line as number, removed: removed as boolean, text: text as string };
+}
+
+/** Your reply in a reviewer's thread on your own pull request (plan M6, YP2), and whether it resolves the thread. */
+export type PostReply = { thread: number; text: string; resolve: boolean };
+
+/**
+ * Posts `reply` into its thread, then marks the thread resolved if asked. Throws with what went out when it stops: the
+ * reply is either surely posted, surely not, or unknown because Azure DevOps didn't answer.
+ */
+export async function postReply(ref: PostRef, reply: PostReply, auth: string, fetcher: typeof fetch): Promise<void> {
+  const at = (s: string) => encodeURIComponent(s);
+  const threadUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}/threads/${reply.thread}`;
+  let posted = false;
+  try {
+    const comment = { parentCommentId: 0, content: reply.text.trim(), commentType: 1 };
+    await send(`${threadUrl}/comments?api-version=7.1`, "POST", comment, auth, fetcher);
+    posted = true;
+    if (reply.resolve) await send(`${threadUrl}?api-version=7.1`, "PATCH", { status: SETTLED.fixed }, auth, fetcher);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    const unsure = !(err instanceof Refused);
+    const what = !posted
+      ? unsure
+        ? "Azure DevOps didn't answer, so the reply may have been posted. Check the thread before posting again"
+        : "the reply wasn't posted"
+      : unsure
+        ? "the reply was posted; Azure DevOps didn't answer whether the thread is resolved"
+        : "the reply was posted, but the thread wasn't resolved";
+    throw new Error(`${why}: ${what}.`);
+  }
+}
+
+/** The window's reply, checked where it enters main: a thread, some text, and whether to resolve. */
+export function readReply(value: unknown): PostReply {
+  const { thread, text, resolve } = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  if (!(Number.isInteger(thread) && (thread as number) > 0 && typeof text === "string" && text.trim() !== ""))
+    throw new Error("A reply needs its thread and text");
+  if (typeof resolve !== "boolean") throw new Error("A reply says whether it resolves its thread");
+  return { thread: thread as number, text, resolve };
 }
