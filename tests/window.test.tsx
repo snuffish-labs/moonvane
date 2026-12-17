@@ -38,7 +38,6 @@ import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
 const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
 
