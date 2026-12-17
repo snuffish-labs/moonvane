@@ -111,6 +111,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const [source, setSource] = useState(false);
   // The text last opened stays after close, so the dialog can finish closing and give focus back.
   const [opened, setOpened] = useState("");
+  const [everOpened, setEverOpened] = useState(false);
   const [open, setOpen] = useState(false);
   const lang = fenceLang(props.children);
   const text = fenceText(props.children).replace(/\n$/, "");
@@ -118,6 +119,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const prose = lang !== null && MARKDOWN_LANGS.has(lang);
   const show = () => {
     setOpened(text);
+    setEverOpened(true);
     setOpen(true);
   };
   // W and ↵ act on the block the focus is in; ↵ on one of its buttons is that button's.
@@ -183,7 +185,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
           </pre>
         )}
       </ContextMenu>
-      <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />
+      {everOpened && <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />}
     </>
   );
 }
