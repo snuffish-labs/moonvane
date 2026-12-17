@@ -473,6 +473,7 @@ const pullSample = (
   askedAs: "me",
   group,
   firstRead: null,
+  toWorkThrough: null,
 });
 
 const inboxSample: Inbox = {

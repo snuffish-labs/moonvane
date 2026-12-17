@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:visual": "vitest run --config vitest.visual.config.ts",
-    "docs:screenshots": "npm run build && npm run compare && node --experimental-strip-types --no-warnings scripts/docs-screenshots.ts",
+    "docs:screenshots": "npm run build && npm run compare && vitest run --config vitest.visual.config.ts tests/visual/settings.visual.test.ts && node --experimental-strip-types --no-warnings scripts/docs-screenshots.ts",
     "demo": "npm run build && node --experimental-strip-types --no-warnings scripts/demo.ts",
     "compare": "vitest run --config vitest.visual.config.ts tests/visual/compare.visual.test.ts && npm run test:e2e -w visual-companion -- compare-session",
     "vc:build": "npm run core:build && npm run build -w visual-companion",

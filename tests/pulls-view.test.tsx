@@ -40,6 +40,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   askedAs: "me",
   group,
   firstRead: null,
+  toWorkThrough: null,
   ...over,
 });
 

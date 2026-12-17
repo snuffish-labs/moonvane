@@ -14,6 +14,9 @@ field to find a row in any section; the letters only need to come in order.
 
 Under **Appearance**:
 
+![Settings open on Appearance: the sections down the left, and Theme, Accent, Density, Text size, Code font, Dock icon, Working spinner and Reduce motion on the right, each with its choices](images/settings-appearance.png#gh-dark-mode-only)
+![Settings open on Appearance: the sections down the left, and Theme, Accent, Density, Text size, Code font, Dock icon, Working spinner and Reduce motion on the right, each with its choices](images/settings-appearance-latte.png#gh-light-mode-only)
+
 - **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the main
   window, or Space then T, switches between them too.
 - **Accent** swaps the brand colour, mauve by default, which the Spark and the main buttons wear.
@@ -36,6 +39,9 @@ Under **General**, **Open at launch** picks what the window shows first: home, t
 ## Choose how cards reach you
 
 Under **Needs you & alerts**:
+
+![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts.png#gh-dark-mode-only)
+![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts-latte.png#gh-light-mode-only)
 
 - **What counts.** Whether screens waiting for a pick join the queue, and its order: least sure first, then oldest,
   or oldest first.

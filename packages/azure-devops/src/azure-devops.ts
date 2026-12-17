@@ -26,6 +26,7 @@ import {
   newComments,
   readSeenComments,
   type SeenComments,
+  toWorkThrough,
   writeSeenComments,
 } from "./comments.js";
 import { type PushRange, pullDiff } from "./diff.js";
@@ -94,6 +95,8 @@ export class AzureDevOps {
   private readonly commentsFile: string;
   /** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
   private fresh: NewComment[] = [];
+  /** The threads to work through on each of your own pull requests, by `commentsKey`, as of the last sync's read. */
+  private workThrough = new Map<string, number>();
 
   constructor(
     private readonly deps: {
@@ -193,15 +196,23 @@ export class AzureDevOps {
     this.lastSync = null;
     this.me = null;
     this.fresh = [];
+    this.workThrough = new Map();
     this.set(next, false);
     this.firstReads.stop();
   }
 
-  /** The PR inbox (plan M3, R3), each pull request with its first read as it stands now. */
+  /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
   state(): Inbox {
     const inbox = this.inbox;
     if (inbox.state !== "synced") return inbox;
-    return { ...inbox, pulls: inbox.pulls.map((p) => ({ ...p, firstRead: this.firstReads.stateOf(p) })) };
+    return {
+      ...inbox,
+      pulls: inbox.pulls.map((p) => ({
+        ...p,
+        firstRead: this.firstReads.stateOf(p),
+        toWorkThrough: p.group === "yours" ? (this.workThrough.get(commentsKey(p)) ?? null) : null,
+      })),
+    };
   }
 
   /**
@@ -528,10 +539,14 @@ export class AzureDevOps {
     const seen = await readSeenComments(this.commentsFile);
     const next: SeenComments = {};
     const fresh: NewComment[] = [];
+    // A pull request whose threads can't be read has no count: the preview still offers Work through comments.
+    const workThrough = new Map<string, number>();
     for (const pull of yours) {
       const key = commentsKey(pull);
       try {
-        const found = newComments(pull, await pullThreads(pull, auth, this.deps.fetch), seen[key]);
+        const threads = await pullThreads(pull, auth, this.deps.fetch);
+        workThrough.set(key, toWorkThrough(pull, threads));
+        const found = newComments(pull, threads, seen[key]);
         next[key] = found.seen;
         fresh.push(...found.fresh);
       } catch (err) {
@@ -546,6 +561,7 @@ export class AzureDevOps {
     await writeSeenComments(this.commentsFile, next);
     const added = addedComments(this.fresh, fresh);
     this.fresh = fresh;
+    this.workThrough = workThrough;
     this.tell(added);
   }
 

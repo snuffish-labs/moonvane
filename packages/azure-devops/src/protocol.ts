@@ -117,8 +117,11 @@ export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
 /** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
 export type FirstReadState =
   { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
-/** A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. */
-export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null };
+/**
+ * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is
+ * how many open reviewer threads your own pull request has; null for a teammate's, or before its threads were read.
+ */
+export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null; toWorkThrough: number | null };
 
 /** The PR inbox as main keeps it. */
 export type Inbox =

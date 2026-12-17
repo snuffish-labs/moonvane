@@ -362,6 +362,7 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
     me: "me",
     askedAs: "me",
     firstRead: null,
+    toWorkThrough: null,
     ...over,
   };
 }
