@@ -61,6 +61,7 @@ function win(
   const onSelect = vi.fn();
   render(
     <Window
+      pullsCrumb={null}
       mac={mac}
       sessions={sessions}
       waiting={2}
@@ -100,6 +101,7 @@ function win(
 function shown(selected: string, view: ReactNode, vim = VIM) {
   return (
     <Window
+      pullsCrumb={null}
       mac={true}
       sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
       waiting={0}
@@ -296,6 +298,13 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Azure DevOps/Pull requests");
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL4 assigned to you · 1 updated since your review");
+    cleanup();
+    const open = { ...over, pullsCrumb: "!1482 Checkout retry", pullsStatus: "Reviewing !1482 · 3 comments drafted" };
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), open);
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
+      "Azure DevOps/!1482 Checkout retry",
+    );
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALReviewing !1482 · 3 comments drafted");
   });
 
   it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
@@ -540,6 +549,7 @@ describe("the Space leader", () => {
     };
     render(
       <Window
+        pullsCrumb={null}
         mac={true}
         sessions={[entry("a", "kladler"), entry("b", "dotfiles")]}
         waiting={0}
@@ -761,6 +771,7 @@ describe("hints", () => {
     const onFeedback = vi.fn();
     render(
       <Window
+        pullsCrumb={null}
         mac={true}
         sessions={[entry("a", "kladler")]}
         waiting={0}
@@ -897,6 +908,7 @@ describe("the command line", () => {
     const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
     const win = (sessions: SessionEntry[]) => (
       <Window
+        pullsCrumb={null}
         mac={true}
         sessions={sessions}
         waiting={0}

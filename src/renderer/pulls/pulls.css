@@ -440,6 +440,34 @@
 .kd-pull-head > .kd-button[data-variant="primary"] {
   margin-left: auto;
 }
+.kd-pull-post {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.kd-pull-votes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.kd-pull-votes .kd-segment {
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font-family: var(--font-ui);
+}
+.kd-pull-votes .kd-segment + .kd-segment {
+  border-left: var(--rule) solid var(--line-control);
+}
+.kd-pull-votes .kd-segment:hover {
+  background: var(--surface-high);
+}
+.kd-pull-votes .kd-segment:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .kd-pull-id {
   color: var(--fg-3);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);

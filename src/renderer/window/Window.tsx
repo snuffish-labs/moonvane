@@ -46,6 +46,8 @@ interface WindowProps {
   pulls: number;
   /** The status bar's words while Pull requests shows, once the inbox has synced. */
   pullsStatus: string | null;
+  /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
+  pullsCrumb: string | null;
   /** A session's id, NEEDS_YOU, PULLS or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
@@ -295,6 +297,13 @@ function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) 
 /** The views of the window's own, named in the breadcrumb across all projects. */
 const OWN_VIEWS: Record<string, string> = { [NEEDS_YOU]: "Needs you", [PULLS]: "Pull requests", [HISTORY]: "History" };
 
+/** The breadcrumb's name for one of the window's own views: Pull requests says which pull request is open. */
+function ownView(selected: string | null, pull: string | null): string | undefined {
+  if (selected === null) return undefined;
+  if (selected === PULLS && pull !== null) return pull;
+  return OWN_VIEWS[selected];
+}
+
 /**
  * Where the window is: the shown session's ring, folder and name, then its Review (⇧⌘R) to open, or Review while it
  * shows; or one of the window's own views across all projects. Home, with nothing selected, has none.
@@ -304,11 +313,13 @@ function Breadcrumb(props: {
   selected: string | null;
   shown: SessionEntry | undefined;
   waiting: number;
+  /** The teammate's pull request open in Pull requests, named in its place. */
+  pull: string | null;
   review: boolean | null;
   onReview: (open: boolean) => void;
 }) {
   const { mac, selected, shown, waiting, review, onReview } = props;
-  const own = selected === null ? undefined : OWN_VIEWS[selected];
+  const own = ownView(selected, props.pull);
   if (!shown && !own) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
@@ -461,7 +472,15 @@ export function Window(props: WindowProps) {
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <span className="kd-titlebar-name">Klådler</span>
-        <Breadcrumb mac={mac} selected={selected} shown={shown} waiting={waiting} review={review} onReview={onReview} />
+        <Breadcrumb
+          mac={mac}
+          selected={selected}
+          shown={shown}
+          waiting={waiting}
+          pull={props.pullsCrumb}
+          review={review}
+          onReview={onReview}
+        />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" />
