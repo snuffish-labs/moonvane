@@ -100,7 +100,7 @@ sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one
 failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
-session tabs (`src/workspaces.ts`, [decision 0025](decisions/0025-workspaces.md)). Main owns them: the window asks to
+session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). Main owns them: the window asks to
 move a session, show a tab or set a divider, and main applies it and sends the new list. A new session gets a row of
 its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place

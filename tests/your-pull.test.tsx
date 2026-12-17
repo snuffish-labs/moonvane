@@ -5,6 +5,7 @@ import "./setup-ui-sdk.js";
 import type { ThreadSuggestion } from "@kladler/core";
 import type { PostReply } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
+import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import type { FixState } from "../src/pull-clones.js";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";
@@ -75,7 +76,31 @@ const THREADS = [
   thread(5, "Anna L", "Nit: typo in recieve.", { path: "README.md", line: null }),
 ];
 
-const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), actions: Partial<YoursActions> = {}) => {
+const CHANGED: FileDiff = {
+  path: "src/AdminTable.tsx",
+  status: "modified",
+  binary: false,
+  added: 1,
+  removed: 0,
+  blob: "b1",
+  hunks: [
+    {
+      oldStart: 48,
+      oldLines: 0,
+      newStart: 48,
+      newLines: 1,
+      section: "",
+      lines: [{ kind: "add", text: "<RetryColumn />", new: 48 }],
+    },
+  ],
+};
+
+const open = (
+  inbox: Inbox,
+  threads = vi.fn(() => Promise.resolve(THREADS)),
+  actions: Partial<YoursActions> = {},
+  diff = vi.fn(() => Promise.resolve([CHANGED])),
+) => {
   const nope = () => Promise.reject(new Error("not part of this test"));
   render(
     <PullsView
@@ -83,7 +108,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
       inbox={inbox}
       now={NOW}
       onSignIn={vi.fn()}
-      diff={() => Promise.reject(new Error("the author view reads no diff"))}
+      diff={diff}
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("the author view reads no push"))}
       ask={() => Promise.reject(new Error("the author view asks nothing"))}
@@ -107,7 +132,8 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
       }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /Work through comments|Start review/ }));
+  const yoursFirst = inbox.state === "synced" && inbox.pulls[0]?.group === "yours";
+  fireEvent.click(screen.getByRole("button", { name: yoursFirst ? /^Work through comments/ : /^Start review/ }));
   return threads;
 };
 
@@ -157,6 +183,14 @@ describe("Your PR (plan M6, YP1)", () => {
     expect((await within(view).findByRole("alert")).textContent).toContain("Azure DevOps refused the sign-in");
     fireEvent.keyDown(view, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
+  });
+
+  it("opens your own pull request in the review view too, with Start review beside Work through comments", async () => {
+    open(synced([pull()]));
+    fireEvent.keyDown(await screen.findByRole("region", { name: "Your PR !1507" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
   it("still opens a teammate's pull request in the review view", async () => {
@@ -213,6 +247,45 @@ describe("Your PR (plan M6, YP1)", () => {
     expect((await within(card).findByRole("alert")).textContent).toContain("not signed in to Azure DevOps");
     fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
     expect(fix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("your pull request's files (#537)", () => {
+  it("shows the files in their own tab, read only when it opens", async () => {
+    const diff = vi.fn(() => Promise.resolve([CHANGED]));
+    const fix = vi.fn(() => Promise.resolve("s1"));
+    open(synced([pull()]), undefined, { fix }, diff);
+    await screen.findByRole("tab", { name: "Comments · 3" });
+    expect(diff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 6" }));
+    const file = await screen.findByRole("article", { name: "src/AdminTable.tsx" });
+    expect(file.textContent).toContain("<RetryColumn />");
+    expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1507 });
+    // The card keys don't reach the hidden cards: ↵ starts no fix.
+    fireEvent.keyDown(file, { key: "Enter" });
+    expect(fix).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Comments · 3" }));
+    expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
+  });
+
+  it("opens on the files when every thread is resolved", async () => {
+    open(
+      synced([pull()]),
+      vi.fn(() => Promise.resolve([thread(3, "Jonas B", "Done.", { status: "fixed" })])),
+    );
+    expect(await screen.findByRole("article", { name: "src/AdminTable.tsx" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Files · 6" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("says why when the files can't be read", async () => {
+    open(
+      synced([pull()]),
+      undefined,
+      {},
+      vi.fn(() => Promise.reject(new Error("401 Unauthorized"))),
+    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("401 Unauthorized");
   });
 });
 

@@ -118,6 +118,10 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* A Markdown block shown rendered (board E): the reply's prose inside the frame. */
+.kd-code-prose {
+  padding: var(--space-2) var(--space-3);
+}
 .kd-code-block pre.kd-code-body {
   margin: 0;
   padding: var(--space-2) var(--space-3);

@@ -17,6 +17,7 @@ function view(askTurn: boolean, onTurnShown = vi.fn(), approvalWaiting: string |
       send={() => {}}
       lines={() => Promise.resolve([])}
       revert={() => Promise.resolve()}
+      open={() => Promise.resolve()}
       askTurn={askTurn}
       onTurnShown={onTurnShown}
       approvalWaiting={approvalWaiting}

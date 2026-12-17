@@ -31,7 +31,8 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
 | [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
-| [0025. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place](0025-workspaces.md) | Accepted | 2026-12-17 |
+| [0025. Files open in Antigravity through its link, only inside a folder Klådler knows](0025-open-files-in-antigravity.md) | Accepted | 2026-12-17 |
+| [0026. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place](0026-workspaces.md) | Accepted | 2026-12-17 |
 
 ## Adding a record
 

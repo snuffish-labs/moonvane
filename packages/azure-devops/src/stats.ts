@@ -21,7 +21,14 @@ async function send(url: string, auth: string, get: typeof fetch, body?: unknown
   });
   // A refused sign-in comes back as a sign-in page with 203, not a 401.
   if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
+  if (!res.ok) {
+    // Azure DevOps says why it refused in the body's message, such as which file the line diff couldn't find.
+    const why = await res.json().then(
+      (b: unknown) => (isObject(b) && typeof b.message === "string" ? `: ${b.message}` : ""),
+      () => "",
+    );
+    throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`);
+  }
   return res.json();
 }
 
@@ -40,7 +47,9 @@ type Changed = { path: string; originalPath: string };
 /** A changed file from an iteration's change entry; null for a folder or anything else that isn't a file. */
 function changedOf(entry: Json): Changed | null {
   const item = isObject(entry.item) ? entry.item : {};
-  if (item.gitObjectType !== "blob" || typeof item.path !== "string") return null;
+  // A pull request's change entries carry no gitObjectType on a file. A folder says isFolder, or "tree"; a submodule
+  // says "commit".
+  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true || typeof item.path !== "string") return null;
   return { path: item.path, originalPath: typeof entry.originalPath === "string" ? entry.originalPath : item.path };
 }
 

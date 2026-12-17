@@ -43,5 +43,5 @@ do.
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
 | vc | Visual Companion, in `packages/vc`: a feature of a session that brings screens, compare, Live and decisions. |
-| Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0025](decisions/0025-workspaces.md)). |
+| Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

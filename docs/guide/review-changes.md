@@ -38,6 +38,10 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 2. Press V to mark a file viewed. It folds to its header.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
+5. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
+
+A file with more than 1,000 changed lines, such as a generated migration, starts folded as _Large diff_. Press
+**Show** to read it.
 
 ## Comment and send
 

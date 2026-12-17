@@ -23,8 +23,9 @@ Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups wh
 - **Updated since your review.** New commits came after your vote.
 - **You reviewed.** Your vote still stands on the latest commit.
 
-Move with J and K. The preview on the right shows Claude's first read, the reviewers and the policies. Press
-**Start review** (↵), or **Review next** at the top for the first one that waits.
+Move with J and K. The preview on the right follows, showing Claude's first read, the reviewers and the policies.
+Press **Start review** (↵), or **Review next** at the top for the first one that waits. Esc in a review brings you
+back to its row, where J and K go on.
 
 Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
 read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or

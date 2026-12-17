@@ -47,7 +47,7 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     const dialog = page.getByRole("dialog", { name: "File preview" });
     await expect.poll(() => dialog.count()).toBe(1);
     const preview = dialog.getByRole("tab", { name: "Preview" });
-    const code = dialog.getByRole("tab", { name: "Code" });
+    const code = dialog.getByRole("tab", { name: "Source" });
     expect(await preview.getAttribute("aria-selected")).toBe("true");
     await preview.focus();
     await page.keyboard.press("ArrowRight");

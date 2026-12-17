@@ -310,6 +310,7 @@ const bridge: KladlerBridge = {
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
+    open: (sessionId, path, line) => ipcRenderer.invoke("review:open", sessionId, path, line),
   },
   handoff: {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),

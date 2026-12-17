@@ -583,13 +583,13 @@ coloured by Shiki from the whole file. Each step is one PR, and its issue's *Dep
   ([#524](https://github.com/snuffish/kladler/issues/524)).
 - ✓ **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
   ([#525](https://github.com/snuffish/kladler/issues/525)).
-- **CV4.** Markdown files open rendered, with Preview / Source
+- ✓ **CV4.** Markdown files open rendered, with Preview / Source
   ([#526](https://github.com/snuffish/kladler/issues/526)).
 
 ## M8 · Workspaces
 
 Asked for by Snuffish on 2026-12-17 from the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX),
-artboard *Workspace · A* ([decision 0025](../decisions/0025-workspaces.md)). The sidebar's rows become workspaces:
+artboard *Workspace · A* ([decision 0026](../decisions/0026-workspaces.md)). The sidebar's rows become workspaces:
 layouts of panes, each a stack of session tabs, shaped by dragging or with keys, and kept across launches. It takes
 the place of the Ideas list's split view. Each step is one PR.
 

@@ -81,6 +81,7 @@ const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
 const reviewRevert = bridge().review.revert;
+const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 
 function useNow(): number {
@@ -988,6 +989,7 @@ function App({ views }: { views: SessionViews }) {
               send={(text) => views.send(session, text)}
               lines={reviewLines}
               revert={reviewRevert}
+              open={reviewOpen}
               askTurn={askTurn === session}
               onTurnShown={turnShown}
               approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}

@@ -3,6 +3,7 @@
 // where its branch left main.
 
 import { blobLines, branchBase, diffSince, type FileDiff, type Hunk, revertHunk, snapshot } from "./diff.js";
+import { editorLink } from "./editor.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */
 export type ReviewScope = "turn" | "review" | "session" | "branch";
@@ -55,6 +56,13 @@ export class Reviews {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     return blobLines(session.cwd, blob);
+  }
+
+  /** The link that opens `path` in session `id`'s folder in the editor, at `line`. */
+  editorLink(id: string, path: string, line: number | null): string {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return editorLink(session.cwd, path, line);
   }
 
   /** Takes one hunk of what Claude changed back out of `path` in session `id`'s folder. */
