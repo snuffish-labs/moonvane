@@ -497,6 +497,10 @@ body,
 .kd-window:has(.kd-sidebar-own) .kd-workspace-fly {
   pointer-events: none;
 }
+/* The browser holds the hover where a drag began, so the dragged member would stay lit. */
+.kd-window:has(.kd-sidebar-own) .kd-workspace-member:not([aria-current="true"]):hover {
+  background: transparent;
+}
 
 .kd-window-main {
   grid-area: main;

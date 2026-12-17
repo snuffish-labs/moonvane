@@ -1808,6 +1808,15 @@ describe("the sidebar's workspaces", () => {
       expect(screen.getByText("Drop here for its own row")).toBeTruthy();
       fireEvent.dragEnd(row);
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      // Cancelled before the drop targets showed: they never do.
+      fireEvent.dragStart(row, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+      fireEvent.dragEnd(row);
+      act(() => vi.runAllTimers());
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      // The page's own dragend ends it too, as when the dragged row left mid-drag.
+      grab(row);
+      fireEvent.dragEnd(window);
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
       expect(onMove).not.toHaveBeenCalled();
     });
   });

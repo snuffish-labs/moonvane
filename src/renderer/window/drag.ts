@@ -1,4 +1,4 @@
-import { type DragEvent, useCallback, useMemo, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Target, Zone } from "../../workspaces.js";
 
 /** How near one of a pane's sides a drop must land to split that way, as a share of the pane (board Workspace · A). */
@@ -46,7 +46,23 @@ export interface SessionDrag {
 /** The drag the window shares between the sidebar and the stage; `move` asks main to put the session where it fell. */
 export function useSessionDrag(move: (session: string, to: Target) => void): SessionDrag {
   const [drag, setDrag] = useState<{ session: string; over: string | null } | null>(null);
-  const end = useCallback(() => setDrag(null), []);
+  // The timer that shows the drop targets once a drag has begun: a drag that ends before it runs must not start.
+  const starting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const end = useCallback(() => {
+    clearTimeout(starting.current);
+    setDrag(null);
+  }, []);
+  const dragging = drag !== null;
+  // A dragged tab or row can leave mid-drag (its session ends), and its own dragend then never comes: the page's does.
+  useEffect(() => {
+    if (!dragging) return;
+    window.addEventListener("dragend", end);
+    window.addEventListener("drop", end);
+    return () => {
+      window.removeEventListener("dragend", end);
+      window.removeEventListener("drop", end);
+    };
+  }, [dragging, end]);
   return useMemo(() => {
     const session = drag?.session ?? null;
     return {
@@ -58,7 +74,7 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
           e.dataTransfer.setData("text/plain", id);
           e.dataTransfer.effectAllowed = "move";
           // The drop targets show once the drag has begun: drawn inside dragstart over the source, Chromium drops it.
-          setTimeout(() => setDrag({ session: id, over: null }), 0);
+          starting.current = setTimeout(() => setDrag({ session: id, over: null }), 0);
         },
         onDragEnd: end,
       }),
