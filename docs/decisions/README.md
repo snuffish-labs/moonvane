@@ -30,11 +30,12 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted | 2026-12-16 |
 | [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
-| [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
+| [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted; its JS-engine choice superseded by 0029 | 2026-12-17 |
 | [0025. Files open in Antigravity through its link, only inside a folder Klådler knows](0025-open-files-in-antigravity.md) | Accepted | 2026-12-17 |
 | [0026. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place](0026-workspaces.md) | Accepted | 2026-12-17 |
 | [0027. Azure DevOps's main-side code is one class in its package; core takes the JSON-file and git-diff helpers](0027-azure-devops-class-and-core-helpers.md) | Accepted | 2026-12-17 |
 | [0028. The pane keys follow Vim's window keys, except where a session can be in only one place](0028-pane-keys.md) | Accepted | 2026-12-17 |
+| [0029. Code is coloured in a Web Worker with Shiki's Oniguruma WASM engine](0029-shiki-worker-oniguruma.md) | Accepted | 2026-12-18 |
 | [0029. Right-click menus: the OS's own for text, links and images, a Mocka menu for app things](0029-right-click-menus.md) | Accepted | 2026-12-17 |
 
 ## Adding a record

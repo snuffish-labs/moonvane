@@ -40,6 +40,22 @@ describe("syntax colours", () => {
     expect(lines.map((l) => l.map((t) => t.text).join(""))).toEqual(code.split("\n"));
   });
 
+  it("colours multi-line TypeScript template strings accurately across lines", async () => {
+    const lines = await colourLines("const msg = `hello\n  world`;\nconst n = 42;", "typescript");
+    expect(roles(lines[0] ?? [])).toContain("keyword:const");
+    expect(roles(lines[1] ?? [])).toContain("string:world");
+    expect(roles(lines[2] ?? [])).toContain("number:42");
+  });
+
+  it("returns the cached token array on repeated calls for the same code and language", async () => {
+    const code = "const cachedCheck = 123;";
+    const first = await colourLines(code, "typescript");
+    const second = await colourLines(code, "typescript");
+    expect(second).toBe(first);
+    const otherLang = await colourLines(code, "javascript");
+    expect(otherLang).not.toBe(first);
+  });
+
   it("rebuilds the old file from the file now and the hunks", () => {
     const old = ["a", "b", "c", "d", "e", "f", "g"];
     const now = ["a", "B", "c", "d", "e", "f", "g", "h"];
