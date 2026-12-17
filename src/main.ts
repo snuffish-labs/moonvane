@@ -224,6 +224,7 @@ const HANDOFF_READ = "handoff:read";
 const HANDOFF_ASK = "handoff:ask";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
+const PLAN_STOP = "plan:stop";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_GET = "phase:get";
 const PHASE_DONE = "phase:done";
@@ -1084,6 +1085,7 @@ function servePlans(all: Sessions): void {
     return plans.view(id);
   });
   handle(PHASE_GET, (id) => phasesDone.get(id));
+  handle(PLAN_STOP, (id) => plans.stop(idOf(id), () => all.archive(idOf(id))));
 }
 
 /** A session id the page sent, checked where it enters. */

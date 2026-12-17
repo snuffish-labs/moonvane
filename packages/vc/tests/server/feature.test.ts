@@ -25,6 +25,7 @@ async function feature(live = () => true, cwd = tempDir(), phaseDone = () => {})
     live,
     phaseDone,
     beforeCompact: () => ({}),
+    afterCompact: () => {},
   });
   return { f, cwd, hub };
 }

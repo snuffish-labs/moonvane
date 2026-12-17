@@ -13,18 +13,23 @@ export type HookConfig = {
   beforeEdit?: (input: EditInput) => SyncHookJSONOutput | Promise<SyncHookJSONOutput>;
   /** PreCompact: a `block` decision holds the compact (plan HO4d). */
   beforeCompact?: (trigger: "manual" | "auto") => SyncHookJSONOutput;
+  /** PostCompact: a compact ran, held or not. */
+  afterCompact?: () => void;
 };
 
 /**
  * Holds a plan session's first automatic compact, once per Claude Code session (plan HO4d): `plan()` once Klådler says
  * the window's session runs a plan's phase, `reset()` when another Claude Code session starts in it, and `before` is the
  * PreCompact hook's answer. A held compact asks "Hand off or compact?"; the next automatic one goes through whatever the
- * answer, so work never stops, and closes the question. A manual `/compact` is never held.
+ * answer, so work never stops, and closes the question. A manual `/compact` is never held. Claude Code compacts despite
+ * the block when the conversation can't go out uncompacted, so a held compact never fails a turn; `after`, the
+ * PostCompact hook, closes the question then too.
  */
 export function compactHold(ask: (signal: AbortSignal) => Promise<boolean>): {
   plan: () => void;
   reset: () => void;
   before: (trigger: "manual" | "auto") => SyncHookJSONOutput;
+  after: () => void;
 } {
   let inPlan = false;
   let held = false;
@@ -56,6 +61,7 @@ export function compactHold(ask: (signal: AbortSignal) => Promise<boolean>): {
         reason: "Klådler held this automatic compact once: the user can hand off to a fresh session instead.",
       };
     },
+    after: close,
   };
 }
 
@@ -120,7 +126,21 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
   const beforeEdit = cfg.beforeEdit;
   if (onStop) hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
   const beforeCompact = cfg.beforeCompact;
-  if (beforeCompact) hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" ? beforeCompact(input.trigger) : {})] }];
+  // A subagent compacts its own context, not the session's: only the main thread's compacts are held or close the card.
+  if (beforeCompact)
+    hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" && input.agent_id === undefined ? beforeCompact(input.trigger) : {})] }];
+  const afterCompact = cfg.afterCompact;
+  if (afterCompact)
+    hooks.PostCompact = [
+      {
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name === "PostCompact" && input.agent_id === undefined) afterCompact();
+            return {};
+          },
+        ],
+      },
+    ];
   if (beforeEdit) {
     hooks.PreToolUse = [
       {

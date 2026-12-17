@@ -221,6 +221,7 @@ const bridge: KladlerBridge = {
       void ipcRenderer.invoke("phase:get", id).then(fn);
       return () => ipcRenderer.off("phase:done", listener);
     },
+    stop: (id) => ipcRenderer.invoke("plan:stop", id),
     onPhaseNext(fn) {
       const listener = (_e: unknown, next: Parameters<typeof fn>[0]) => fn(next);
       ipcRenderer.on("phase:next", listener);
