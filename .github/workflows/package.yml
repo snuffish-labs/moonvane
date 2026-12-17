@@ -148,10 +148,31 @@ jobs:
           cat "$profile/out"
           find "$profile" "$HOME/Library/Logs" -name 'main*.log' -newer "$project" -exec cat {} \; 2>/dev/null || true
           if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "The packaged app still runs after 20 s"; exit 0; fi
-          reports="$HOME/Library/Logs/DiagnosticReports"
-          ls -t "$reports" 2>/dev/null | head -2 | while read -r f; do echo "== $f"; head -200 "$reports/$f"; done
+          # macOS writes the crash report a few seconds after the crash, as an .ips file named after the app.
+          sleep 10
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" -exec head -c 20000 {} \; 2>/dev/null || true
           echo "The packaged app quit within 20 s"
           exit 1
+      # Issue 566, diagnosis only: which fuse, turned off on a copy of the app, lets it start. Removed with the fix.
+      - name: Packaged app starts without each fuse
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+        run: |
+          app=$(pwd)/$(cut -d/ -f1-3 <<< "$EXE")
+          node node_modules/@electron/fuses/dist/bin.js read --app "$app"
+          for fuse in EnableCookieEncryption EnableEmbeddedAsarIntegrityValidation OnlyLoadAppFromAsar; do
+            copy=$(mktemp -d); cp -R "$app" "$copy/"
+            app2="$copy/$(basename "$app")"
+            node node_modules/@electron/fuses/dist/bin.js write --app "$app2" "$fuse=off" > /dev/null
+            codesign --force --deep --sign - "$app2"
+            profile=$(mktemp -d); project=$(mktemp -d)
+            "$app2/Contents/MacOS/$(basename "$EXE")" --user-data-dir="$profile" --dir "$project" > "$profile/out" 2>&1 &
+            pid=$!
+            sleep 20
+            if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "$fuse off: still runs after 20 s"; else echo "$fuse off: quit"; tail -3 "$profile/out"; fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
