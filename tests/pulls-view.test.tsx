@@ -733,6 +733,48 @@ describe("the pull request inbox", () => {
     await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
   });
 
+  it("sums the pull request up in the Overview: the first read, where to look, what changed, your review", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "Adds retries to payments.",
+        order: [{ path: "src/pay.ts", why: "The change." }],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
+        signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+        chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const overview = screen.getByRole("region", { name: "Overview tab" });
+    expect(overview.textContent).toContain("Adds retries to payments.");
+    expect(within(overview).getByRole("region", { name: "Where to look" }).textContent).toContain(
+      "pay.ts:3Can this charge twice?",
+    );
+    expect(within(overview).getByRole("region", { name: "What changed" }).textContent).toBe(
+      "What changedPayments retry1 file+1−1",
+    );
+    const yours = within(overview).getByRole("complementary", { name: "Your review" });
+    expect(yours.textContent).toContain("0 of 1 files viewed0 comments draftedNo vote yet");
+    // ↵ starts with the riskiest file: Files, at the first in Claude's order.
+    fireEvent.keyDown(overview, { key: "Enter" });
+    expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",

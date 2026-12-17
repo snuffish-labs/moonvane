@@ -14,6 +14,7 @@ import { ageOf } from "../window/sessions.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
+import { OverviewTab } from "./Overview.js";
 import { PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
@@ -447,6 +448,9 @@ export function PullReview({
           }}
         />
       )}
+      {tab === "overview" && (
+        <OverviewTab pull={pull} files={files} viewed={seen} drafts={drafts.length} onShow={show} />
+      )}
       {tab === "threads" && (
         <ThreadsTab
           threads={all}
@@ -584,6 +588,13 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
   return t ? placeOf(t.path, t.line) : `thread ${s.thread}`;
 }
 
+/** The keys the Overview tab answers to (board PRD-Overview). */
+const OVERVIEW_KEYS: [string, string][] = [
+  ["↵", "riskiest file"],
+  ["⌘↵", "post"],
+  ["Esc", "pull requests"],
+];
+
 /** The keys the Iterations tab answers to (board PRD-Iterations). */
 const ITERATION_KEYS: [string, string][] = [
   ["J K", "move"],
@@ -596,6 +607,7 @@ const ITERATION_KEYS: [string, string][] = [
 
 /** The keys the foot lists for the tab shown. */
 function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters"): [string, string][] {
+  if (tab === "overview") return OVERVIEW_KEYS;
   if (tab === "threads") return THREAD_KEYS;
   return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens);
 }
@@ -656,6 +668,9 @@ function ReviewTabs(props: {
   const { tab, onTab, files, threads, iterations } = props;
   return (
     <div className="kd-pull-tabs" role="tablist" aria-label="Review">
+      <button type="button" role="tab" aria-selected={tab === "overview"} onClick={() => onTab("overview")}>
+        Overview
+      </button>
       <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => onTab("files")}>
         Files · {files}
       </button>

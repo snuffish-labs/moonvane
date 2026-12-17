@@ -274,7 +274,7 @@ export function ThreadsTab(props: {
 }
 
 /** The review's tabs (boards PRD-Threads and PRD-Iterations). */
-export type ReviewTab = "files" | "threads" | "iterations";
+export type ReviewTab = "overview" | "files" | "threads" | "iterations";
 
 /**
  * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
