@@ -82,6 +82,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
   const hosts: { kind: string; cwd: string; child: FakeChild }[] = [];
   /** Each change: the inbox's state, and the comments a sync just added when the new comments changed. */
   const states: [Inbox["state"], NewComment[] | null][] = [];
+  const warnings: string[] = [];
   const d = new AzureDevOps({
     profile,
     signIns,
@@ -97,7 +98,11 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     },
     readSettings: () => reading,
     fetch: fetcher,
-    log: { info: () => undefined, warn: () => undefined, error: (_context, err) => `${String(err)} (error id 1)` },
+    log: {
+      info: () => undefined,
+      warn: (text) => warnings.push(text),
+      error: (_context, err) => `${String(err)} (error id 1)`,
+    },
   });
   d.onChange((inbox, added) => states.push([inbox.state, added]));
   running.push(d);
@@ -108,7 +113,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     await vi.waitFor(() => expect(child.sent).toHaveLength(1));
     return child;
   };
-  return { d, profile, signIns, states, asked, hosts };
+  return { d, profile, signIns, states, warnings, asked, hosts };
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
@@ -557,6 +562,9 @@ describe("new reviewer comments on your own pull requests", () => {
     down = true;
     expect(await syncYours(t, [1])).toEqual([]);
     expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+    expect(t.warnings).toContain(
+      "azure devops: couldn't read the threads of !1 for new comments: Azure DevOps is down",
+    );
     // What was seen before stays seen, so only the comment since is added.
     down = false;
     comments = 3;

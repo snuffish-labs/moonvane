@@ -65,7 +65,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own (`comments.ts`). [Azure DevOps](#azure-devops) |
+| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
 | Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-reads.ts`); core's `host-ask.ts`, `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
@@ -305,9 +305,9 @@ inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps
 Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
-operations on one pull request in it, Claude's reads of them and new comments on your own. Each operation takes a pull key (organization,
-repository and id), and the class finds the pull request in the inbox, checks it is yours where only yours may be, and
-makes the Authorization header from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept
+operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
+operation takes a pull key (organization, repository and id), and the class finds the pull request in the inbox,
+checks it is yours where only yours may be, and makes the Authorization header from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept
 sign-in over `safeStorage`, the sync's fork, the forks of Claude's read-only hosts (`forkHost(kind, cwd)`), the
 settings (`readSettings()`), `fetch` and the log. Main's `servePulls` checks each value from the window with the
 package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`, `askOf`) and makes one call. It reacts to the
@@ -417,9 +417,9 @@ A feature imports only core's public exports. Its main-side code is one class in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
 [plan](design/plan.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
-one pull request, Claude's reads of them and new comments on your own; main keeps only the parsing at the edge and its
-reactions. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits for a
-second caller.
+one pull request, Claude's reads of them and new comments on your own pull requests; main keeps only the parsing at
+the edge and its reactions. No general app-area contract exists: the class's interface is the PR inbox's, and a
+general one waits for a second caller.
 
 ## Tests
 

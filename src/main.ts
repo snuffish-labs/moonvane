@@ -2005,6 +2005,7 @@ const devOps = new AzureDevOps({
 });
 devOps.onChange((inbox, added) => {
   win?.webContents.send(PULLS_CHANGED, inbox);
+  // An empty list still changed the comments: opening a pull request saw some.
   if (added) commentsChanged(added);
 });
 
