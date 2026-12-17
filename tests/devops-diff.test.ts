@@ -26,14 +26,14 @@ function devOps(asked: string[], blobs: Record<string, string> = {}) {
   const entries = [
     {
       changeType: "edit",
-      item: { gitObjectType: "blob", path: "/src/a.txt", objectId: blobId(NEW), originalObjectId: blobId(OLD) },
+      item: { path: "/src/a.txt", objectId: blobId(NEW), originalObjectId: blobId(OLD) },
     },
-    { changeType: "delete", item: { gitObjectType: "blob", path: "/old.txt", originalObjectId: blobId(GONE) } },
-    { changeType: "add", item: { gitObjectType: "blob", path: "/new.txt", objectId: blobId(ADDED) } },
+    { changeType: "delete", item: { path: "/old.txt", originalObjectId: blobId(GONE) } },
+    { changeType: "add", item: { path: "/new.txt", objectId: blobId(ADDED) } },
     {
       changeType: "rename",
       originalPath: "/b.txt",
-      item: { gitObjectType: "blob", path: "/c.txt", objectId: blobId(OLD), originalObjectId: blobId(OLD) },
+      item: { path: "/c.txt", objectId: blobId(OLD), originalObjectId: blobId(OLD) },
     },
     { changeType: "edit", item: { gitObjectType: "tree", path: "/src" } },
   ];

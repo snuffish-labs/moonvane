@@ -31,7 +31,8 @@ type Change = { path: string; oldPath: string; blob: string | null; oldBlob: str
 
 function changeOf(entry: Json): Change | null {
   const item = isObject(entry.item) ? entry.item : {};
-  if (item.gitObjectType !== "blob" || typeof item.path !== "string") return null;
+  // A pull request's change entries carry no gitObjectType; one that has it and isn't "blob" is a folder or a submodule.
+  if ((item.gitObjectType ?? "blob") !== "blob" || typeof item.path !== "string") return null;
   const deleted = String(entry.changeType).includes("delete");
   const added = String(entry.changeType).includes("add");
   // Azure DevOps paths start at the repository's root with a slash; git's don't.

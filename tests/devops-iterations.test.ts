@@ -5,7 +5,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 const REF = { organization: "contoso", projectId: "p 1", repositoryId: "r-1", id: 42 };
-const blob = (path: string) => ({ item: { path, gitObjectType: "blob" } });
+// As Azure DevOps sends a pull request's change entries: no gitObjectType on a file.
+const blob = (path: string) => ({ item: { path } });
 
 /** Azure DevOps with two pushes: Anna opened the pull request, then pushed three commits. */
 function devOps(asked: string[]) {
