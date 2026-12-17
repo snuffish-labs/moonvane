@@ -74,6 +74,8 @@ type ReviewProps = {
   lines: (sessionId: string, blob: string) => Promise<string[]>;
   /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
+  /** The bridge's `kladler.review.open`: opens a file in Antigravity, at a line. */
+  open: (sessionId: string, path: string, line: number | null) => Promise<void>;
   /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
   askTurn?: boolean;
   onTurnShown?: () => void;
@@ -96,7 +98,7 @@ export const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && v
 export const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
 export function ReviewView(props: ReviewProps) {
-  const { sessionId, diff, reviewed, send, lines, revert, askTurn, onTurnShown, approvalWaiting } = props;
+  const { sessionId, diff, reviewed, send, lines, revert, open, askTurn, onTurnShown, approvalWaiting } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
   // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
@@ -278,6 +280,7 @@ export function ReviewView(props: ReviewProps) {
                   }}
                   lines={() => lines(sessionId, f.blob ?? "")}
                   revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
+                  onOpen={(line) => open(sessionId, f.path, line)}
                   split={split}
                 />
               ))}
@@ -321,6 +324,8 @@ type FileDiffProps = {
   split: boolean;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
+  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  onOpen?: (line: number | null) => Promise<void>;
 };
 
 // Past this many rows a file's diff starts folded: a generated file can't stall the review.
@@ -353,17 +358,32 @@ type Whole =
 /** The hunk asked about (Revert, then Revert this change?), being reverted, or that failed to. */
 type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
-/** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
-export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head } = props;
-  const [whole, setWhole] = useState<Whole>({ state: "unread" });
-  const article = useRef<HTMLElement>(null);
+/**
+ * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
+ * stays quick to open and scroll; a very large diff waits for Show.
+ */
+function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
   const near = useNear(article);
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
   const large = size > LARGE && !showLarge && !keepDrawn;
-  // Rows, colours and word marks only for a file near the viewport: a long review stays quick to open and scroll.
-  const drawn = (near || keepDrawn) && !large;
+  return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+}
+
+/** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
+export function FileDiffView(props: FileDiffProps) {
+  const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head, onOpen } = props;
+  const [openError, setOpenError] = useState<string | null>(null);
+  // The file opens where its first change is.
+  const firstLine = file.hunks[0]?.newStart ?? null;
+  const openFile = () =>
+    onOpen?.(firstLine).then(
+      () => setOpenError(null),
+      (err: unknown) => setOpenError(`Couldn't open ${file.path} in Antigravity: ${errorText(err)}`),
+    );
+  const [whole, setWhole] = useState<Whole>({ state: "unread" });
+  const article = useRef<HTMLElement>(null);
+  const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -477,8 +497,19 @@ export function FileDiffView(props: FileDiffProps) {
     <article ref={article} className="kd-review-file" aria-label={file.path} tabIndex={-1}>
       <header className="kd-review-file-head">
         <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+        {onOpen && file.status !== "deleted" && (
+          // The label starts with the words on the button, so voice control finds it by them.
+          <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={openFile}>
+            Open in Antigravity <span aria-hidden="true">↗</span>
+          </Button>
+        )}
         {head}
       </header>
+      {openError && (
+        <p className="kd-review-error" role="alert">
+          {openError}
+        </p>
+      )}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">

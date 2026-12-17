@@ -110,7 +110,13 @@ export function installBridge(data: BridgeData): void {
       continueFrom: refused,
       plans: async () => data.pastPlans ?? [],
     },
-    review: { diff: async () => diffs, reviewed: async () => {}, lines: async () => [], revert: refused },
+    review: {
+      diff: async () => diffs,
+      reviewed: async () => {},
+      lines: async () => [],
+      revert: refused,
+      open: refused,
+    },
     handoff: {
       write: async () => data.handoff ?? refused(),
       save: refused,
