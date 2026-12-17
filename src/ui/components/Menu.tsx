@@ -9,7 +9,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@ui-sdk/react/menu";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { type RingState, StatusRing } from "./StatusRing.js";
 
 /** An item that runs something. */
@@ -35,6 +35,23 @@ export interface MenuHeader {
   folder: string;
 }
 
+/**
+ * What the menu starts with (DESIGN.md *Menu*, decision 0029): a header for something other than what is shown, one
+ * caps title line when the place matters, or nothing when what was clicked is obvious. `label` names a menu that has
+ * no top to name it.
+ */
+export type MenuTop =
+  ({ kind: "header" } & MenuHeader) | { kind: "title"; title: string; at?: string } | { kind: "none"; label: string };
+
+const topName = (top: MenuTop) =>
+  top.kind === "header" ? top.name : top.kind === "title" ? [top.title, top.at].filter(Boolean).join(" · ") : top.label;
+
+/** A right-click on selected text inside `area` is the OS menu's, so its Copy still copies the selection. */
+function onSelection(e: MouseEvent<HTMLElement>): boolean {
+  const selection = window.getSelection();
+  return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
+}
+
 type Area = Omit<ComponentProps<typeof MenuContextTrigger>, "children"> & { children: ReactNode };
 
 function Action({ item }: { item: MenuAction }) {
@@ -55,26 +72,45 @@ function Action({ item }: { item: MenuAction }) {
 /**
  * The Mocka right-click menu (DESIGN.md *Menu*, decision 0029) around `children`, the area it opens on: at the pointer
  * on a right-click, at the focused element on ⇧F10 or the Menu key. Groups are split by a rule. The area is a `div`
- * that takes the usual `div` props and shows `data-open` while its menu is open.
+ * that takes the usual `div` props and shows `data-open` while its menu is open. With text selected inside the area,
+ * a right-click opens no menu of ours.
  */
 export function ContextMenu({
-  header,
+  top,
   groups,
   children,
   ...area
 }: Area & {
-  header: MenuHeader;
+  top: MenuTop;
   groups: readonly (readonly (MenuAction | MenuSubmenu)[])[];
 }) {
   return (
     <Menu>
-      <MenuContextTrigger {...area}>{children}</MenuContextTrigger>
-      <MenuContent className="kd-ctx" aria-label={header.name} sideOffset={0}>
-        <div className="kd-ctx-head" role="presentation">
-          <StatusRing state={header.ring} size={14} />
-          <span className="kd-ctx-name">{header.name}</span>
-          <span className="kd-ctx-folder">{header.folder}</span>
-        </div>
+      <MenuContextTrigger
+        {...area}
+        onContextMenuCapture={(e) => {
+          area.onContextMenuCapture?.(e);
+          if (onSelection(e)) e.stopPropagation();
+        }}
+      >
+        {children}
+      </MenuContextTrigger>
+      <MenuContent className="kd-ctx" aria-label={topName(top)} sideOffset={0}>
+        {top.kind === "header" && (
+          <div className="kd-ctx-head" role="presentation">
+            <StatusRing state={top.ring} size={14} />
+            <span className="kd-ctx-name">{top.name}</span>
+            <span className="kd-ctx-folder">{top.folder}</span>
+          </div>
+        )}
+        {top.kind === "title" && (
+          <div className="kd-ctx-title" role="presentation">
+            <span className="kd-ctx-title-place">
+              <bdi>{top.title}</bdi>
+            </span>
+            {top.at && <span className="kd-ctx-title-at"> · {top.at}</span>}
+          </div>
+        )}
         {groups.map((group, i) => (
           // Groups never reorder, so their place is their key.
           // biome-ignore lint/suspicious/noArrayIndexKey: a menu's groups are fixed in order.

@@ -618,7 +618,8 @@ menu for app things. Each step is one PR.
 - ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
 - ✓ **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish/kladler/issues/603)).
   The component, the session rows, ⌥⌘N, the slide-out's members and the pane tabs.
-- **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
+- ✓ **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
+  The title-line and no-top tops, the review's file rows (B2), its diff lines (B3) and the chat's code blocks (B3).
 - **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)).
 
 ## Azure DevOps out of main

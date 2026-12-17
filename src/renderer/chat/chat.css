@@ -101,6 +101,11 @@
   background: var(--surface);
   overflow: hidden;
 }
+/* A right-click outlines the block its menu is open on, in --pick. */
+.kd-code-block[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-code-head {
   display: flex;
   align-items: center;

@@ -87,6 +87,58 @@ describe("ReplyMarkdown", () => {
     await screen.findByRole("button", { name: "Copied" });
   });
 
+  it("has a right-click menu with the header's Copy, Wrap and Open, titled by the language", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    render(<ReplyMarkdown source={"```ts\nconst a = 1;\n```"} />);
+    const block = screen.getByRole("region", { name: "ts, 1 line" });
+    const body = block.querySelector("pre");
+    const choose = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+    const menu = () => {
+      fireEvent.contextMenu(block, { button: 2, clientX: 1, clientY: 1 });
+      return screen.getByRole("menu", { name: "ts" });
+    };
+    expect(
+      within(menu())
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Copy", "WrapW", "Open↵"]);
+    choose("Copy");
+    expect(writeText).toHaveBeenCalledWith("const a = 1;");
+    await screen.findByRole("button", { name: "Copied" });
+    menu();
+    choose("Wrap");
+    expect(body?.hasAttribute("data-wrap")).toBe(true);
+    menu();
+    choose("Unwrap");
+    expect(body?.hasAttribute("data-wrap")).toBe(false);
+    menu();
+    choose("Open");
+    await screen.findByRole("dialog", { name: "File preview" });
+  });
+
+  it("titles a block with no language 'text', and offers no Wrap on a Markdown block shown rendered", () => {
+    render(<ReplyMarkdown source={"```\nx\n```\n\n```md\n# Hi\n```"} />);
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Code, 1 line" }), { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.getByRole("menu", { name: "text" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.contextMenu(screen.getByRole("region", { name: "md, 1 line" }), { button: 2, clientX: 1, clientY: 1 });
+    const names = within(screen.getByRole("menu", { name: "md" }))
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(names).toEqual(["Copy", "Open↵"]);
+  });
+
+  it("opens no menu of ours on a right-click over selected code", () => {
+    render(<ReplyMarkdown source={"```ts\nconst a = 1;\n```"} />);
+    const code = screen.getByRole("region", { name: "ts, 1 line" }).querySelector("code");
+    if (!code) throw new Error("no code");
+    window.getSelection()?.selectAllChildren(code);
+    fireEvent.contextMenu(code, { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    window.getSelection()?.removeAllRanges();
+  });
+
   it("says when the clipboard refuses", async () => {
     stubClipboard(() => Promise.reject(new Error("denied")));
     render(<ReplyMarkdown source={"```\nx\n```"} />);

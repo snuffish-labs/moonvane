@@ -728,11 +728,6 @@
   color: var(--fg);
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-/* The highlighted row is the mark; the browser's focus outline would be a second one. */
-.kd-ctx:focus-visible,
-.kd-ctx-item:focus-visible {
-  outline: none;
-}
 .kd-ctx[data-nested] {
   width: max-content;
 }
@@ -759,6 +754,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The title top: one caps line, as the other caps labels are, with the header's rule under it. */
+.kd-ctx-title {
+  display: flex;
+  margin-bottom: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  white-space: pre;
+}
+/* A long place gives way at its start, so the file's name and its "line n" stay in view; the bdi keeps its text in order. */
+.kd-ctx-title-place {
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+}
+.kd-ctx-title-at {
+  flex: none;
+}
 .kd-ctx-rule {
   height: 0;
   margin: var(--space-1) 0;
@@ -775,10 +791,19 @@
   cursor: default;
   white-space: nowrap;
 }
+/* The highlighted row is the mark; the browser's focus outline would be a second one. */
+.kd-ctx:focus-visible,
+.kd-ctx-item:focus-visible {
+  outline: none;
+}
 /* The highlighted row is marked as in every list the keys move through: a fill and a two-rule edge. */
 .kd-ctx-item[data-highlighted] {
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+}
+.kd-ctx-keys {
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-ctx-item[data-disabled],
 .kd-ctx-item[data-disabled] .kd-ctx-keys {
@@ -786,10 +811,6 @@
 }
 .kd-ctx-item[data-destructive] {
   color: var(--error);
-}
-.kd-ctx-keys {
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-ctx-chevron {
   color: var(--fg-2);

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContextMenu } from "../src/ui/components/Menu.js";
 import "./setup-ui-sdk.js";
@@ -10,7 +11,7 @@ function menu(run = vi.fn()) {
   render(
     <>
       <ContextMenu
-        header={{ ring: "idle", name: "Docs sweep", folder: "~/code/kladler" }}
+        top={{ kind: "header", ring: "idle", name: "Docs sweep", folder: "~/code/kladler" }}
         groups={[
           [
             { label: "Rename", keys: "⌘R", onSelect: () => run("rename") },
@@ -120,5 +121,46 @@ describe("the right-click menu", () => {
     menu();
     fireEvent.contextMenu(row(), { button: 2, clientX: 1, clientY: 1 });
     expect(row().parentElement?.hasAttribute("data-open")).toBe(true);
+  });
+});
+
+describe("the menu's tops", () => {
+  const open = (top: ComponentProps<typeof ContextMenu>["top"]) => {
+    render(
+      <ContextMenu top={top} groups={[[{ label: "Copy line", onSelect: () => {} }]]}>
+        <button type="button">row</button>
+      </ContextMenu>,
+    );
+    fireEvent.contextMenu(row(), { button: 2, clientX: 1, clientY: 1 });
+    return screen.getByRole("menu");
+  };
+
+  it("starts with one title line, which the caps label style puts in capitals", () => {
+    const menu = open({ kind: "title", title: "src/main.ts · line 1134" });
+    expect(menu.getAttribute("aria-label")).toBe("src/main.ts · line 1134");
+    expect(menu.querySelector(".kd-ctx-title")?.textContent).toBe("src/main.ts · line 1134");
+    expect(menu.querySelector(".kd-ctx-head")).toBeNull();
+  });
+
+  it("starts with nothing, and is named by its label", () => {
+    const menu = open({ kind: "none", label: "src/a.ts" });
+    expect(menu.getAttribute("aria-label")).toBe("src/a.ts");
+    expect(menu.querySelector(".kd-ctx-head, .kd-ctx-title")).toBeNull();
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
+  });
+
+  it("opens no menu of its own on a right-click over selected text, so the OS's Copy works", () => {
+    render(
+      <ContextMenu top={{ kind: "none", label: "x" }} groups={[[{ label: "Copy line", onSelect: () => {} }]]}>
+        <p>some code</p>
+      </ContextMenu>,
+    );
+    const text = screen.getByText("some code");
+    window.getSelection()?.selectAllChildren(text);
+    fireEvent.contextMenu(text, { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    window.getSelection()?.removeAllRanges();
+    fireEvent.contextMenu(text, { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.getByRole("menu")).toBeTruthy();
   });
 });

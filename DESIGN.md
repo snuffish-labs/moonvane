@@ -310,7 +310,7 @@ A card for an `AskUserQuestion` or an approval.
 - Rows `--control-md` tall, inline padding `--space-3`, `--radius-1`, label `--text-sm` in `--fg`. Keys are plain mono text, not key chips: `--text-xs` `--fg-3` at the row's end, `--fg-2` on the highlighted row (never `--fg-3` on `--surface-high`). Destructive items are `--error`. A submenu row ends in a `›` chevron in `--fg-2` and opens beside it.
 - The highlighted row is marked as in every [list the keys move through](#dialog).
 - Groups are split by a `--line` hairline with `--space-1` above and below. A group may have a caps label: mono `--text-xs`, tracking +0.06em, `--fg-3`.
-- Three tops. **Header:** a 14px status ring, the name in `--text-sm` 600 and the folder in mono `--text-xs` `--fg-3`, a `--line` rule under it, for a menu that acts on something other than what is shown. **Title line:** one caps line in mono `--text-xs` `--fg-3`, such as `SRC/MAIN.TS · LINE 1134`, when the place matters. **None** when what you clicked is obvious.
+- Three tops. **Header:** a 14px status ring, the name in `--text-sm` 600 and the folder in mono `--text-xs` `--fg-3`, a `--line` rule under it, for a menu that acts on something other than what is shown. **Title line:** one caps line in mono `--text-xs` `--fg-3`, such as `SRC/MAIN.TS · LINE 1134`, when the place matters, with a rule under it as the header has; a path too long for the menu is cut at its start, so the file name and the line stay in view. **None** when what you clicked is obvious.
 - Text fields, links and images get the OS's own menu, not this one.
 
 ### Diff and review
