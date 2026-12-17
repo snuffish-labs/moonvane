@@ -601,10 +601,12 @@ describe("the built app, launched again", () => {
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(home, ".config", "kladler", "open-sessions.json");
     await app.close();
-    // Quitting stops every session, but the list is the one from before, with the name the session was given.
-    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject([
-      { cwd: join(home, "project"), mode: null, title: "Fix the login" },
-    ]);
+    // Quitting stops every session, but the list is the one from before, with the name the session was given, in
+    // a workspace of its own.
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({
+      sessions: [{ cwd: join(home, "project"), mode: null, title: "Fix the login" }],
+      workspaces: [{ focus: 0, root: { tabs: [0], active: 0 } }],
+    });
     // What this launch applies is written here, so it doesn't hang on the Settings test getting that far.
     const file = join(home, ".config", "kladler", "settings.json");
     const picked = { openAt: "home", textSize: "large", reduceMotion: "on" };
