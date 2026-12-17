@@ -12,11 +12,9 @@ export {
   type SeenComments,
   writeSeenComments,
 } from "./comments.js";
-export { pullDiff, rangeOf } from "./diff.js";
-export { askOf, FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
-export { type GroupedPull, pullKeyOf } from "./inbox.js";
-export { isLatestPush } from "./iterations.js";
-export { inboxRepos, neverReadChange, readable } from "./never-read.js";
+export { rangeOf } from "./diff.js";
+export { askOf } from "./first-reads.js";
+export { pullKeyOf } from "./inbox.js";
+export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
-export { checkoutPull, pruneCheckouts } from "./pull-clones.js";
 export { pullThreads } from "./threads.js";

@@ -2,7 +2,6 @@
 // Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
 import { createInterface } from "node:readline";
-import type { Log } from "./log.js";
 
 /** The part of Electron's `UtilityProcess` an ask uses. */
 export type HostProcess = {
@@ -20,7 +19,8 @@ export type Host = {
   name: string;
   /** Forks its process in `cwd`. */
   fork(cwd: string): HostProcess;
-  log: Log;
+  /** Where the host's start and its stdout and stderr lines go. */
+  log: { info(text: string): void; warn(text: string): void };
   /** How long main waits before it stops the process; absent, the host stops itself. */
   timeoutMs?: number;
 };

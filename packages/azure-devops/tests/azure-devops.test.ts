@@ -1,19 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { HostProcess } from "@kladler/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import type { Inbox, Pull, SyncRequest } from "../src/protocol.js";
+import type { Inbox, Pull } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
-/** Stands in for the sync's utilityProcess: records what is asked, and lets a test answer or end it. */
+/** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {
-  sent: SyncRequest[] = [];
-  postMessage(msg: SyncRequest) {
+  sent: unknown[] = [];
+  postMessage(msg: unknown) {
     this.sent.push(msg);
   }
   kill() {
@@ -67,12 +68,18 @@ const pull = (id: number): Pull => ({
 const running: AzureDevOps[] = [];
 afterEach(() => {
   for (const d of running.splice(0)) d.stop();
+  vi.unstubAllEnvs();
 });
 
-function devOps(fetcher: typeof fetch = devOpsFetch) {
+/** Settings › Accounts as the class reads it; a test may change it and then call `readSettingsChanged`. */
+type Reading = { readCode: boolean; neverRead: Record<string, string> };
+
+function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCode: false, neverRead: {} }) {
   const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
+  /** Each read-only host forked: which one, in which folder. */
+  const hosts: { kind: string; cwd: string; child: FakeChild }[] = [];
   /** Each change: the inbox's state, and whether a sync's answer was just grouped into it. */
   const states: [Inbox["state"], boolean][] = [];
   const d = new AzureDevOps({
@@ -83,9 +90,14 @@ function devOps(fetcher: typeof fetch = devOpsFetch) {
       children.push(c);
       return c as unknown as SyncChild;
     },
+    forkHost: (kind, cwd) => {
+      const child = new FakeChild();
+      hosts.push({ kind, cwd, child });
+      return child as unknown as HostProcess;
+    },
+    readSettings: () => reading,
     fetch: fetcher,
     log: { info: () => undefined, warn: () => undefined, error: (_context, err) => `${String(err)} (error id 1)` },
-    firstRead: () => null,
   });
   d.onChange((inbox, wasSynced) => states.push([inbox.state, wasSynced]));
   running.push(d);
@@ -96,7 +108,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch) {
     await vi.waitFor(() => expect(child.sent).toHaveLength(1));
     return child;
   };
-  return { d, profile, signIns, states, asked };
+  return { d, profile, signIns, states, asked, hosts };
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
@@ -112,8 +124,8 @@ const yourPull = (id: number): Pull => ({
 const keyOf = (id: number): PullKey => ({ organization: "shop", repositoryId: "r1", id });
 
 /** Signed in, with a sync's answer of `pulls` in the inbox. */
-async function syncedWith(pulls: Pull[], fetcher?: typeof fetch) {
-  const t = devOps(fetcher);
+async function syncedWith(pulls: Pull[], fetcher?: typeof fetch, reading?: Reading) {
+  const t = devOps(fetcher, reading);
   await t.d.signIn({ kind: "token", token: "good" });
   const child = await t.asked();
   child.reply(synced(pulls));
@@ -143,6 +155,49 @@ const operations = (d: AzureDevOps, key: PullKey) => ({
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
 
+/** A real repository stands in for the pull request's in Azure DevOps; returns it and its feature branch's head. */
+function origin() {
+  const dir = mkdtempSync(join(tmpdir(), "kd-origin-"));
+  git(dir, "init", "--quiet", "-b", "main");
+  writeFileSync(join(dir, "a.txt"), "one\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "--quiet", "-m", "first");
+  git(dir, "branch", "feature");
+  const config = join(mkdtempSync(join(tmpdir(), "kd-gitconfig-")), "config");
+  writeFileSync(config, `[url "${dir}"]\n\tinsteadOf = https://dev.azure.com/shop/Payments/_git/web\n`);
+  vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+  return { dir, head: git(dir, "rev-parse", "feature") };
+}
+
+/** Azure DevOps for Claude's reads: two pushes, no changed files, and the threads `threads` gives each time. */
+const readsFetch = (threads: () => unknown[]) =>
+  (async (url: string | URL | Request, init?: RequestInit) => {
+    const at = String(url);
+    if (at.includes("/iterations/")) return Response.json({ changeEntries: [] });
+    if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }, { id: 2 }] });
+    if (at.includes("/threads?")) return Response.json({ value: threads() });
+    return devOpsFetch(url, init);
+  }) as typeof fetch;
+
+/** Ana's open thread, with `comments` of her comments. */
+const thread = (comments: number) => ({
+  id: 5,
+  status: "active",
+  comments: Array.from({ length: comments }, (_, i) => ({
+    id: i + 1,
+    commentType: "text",
+    content: "Why?",
+    author: { displayName: "Ana" },
+  })),
+});
+
+const firstReadsOf = (d: AzureDevOps) => {
+  const inbox = d.state();
+  return inbox.state === "synced" ? Object.fromEntries(inbox.pulls.map((p) => [p.id, p.firstRead?.state ?? null])) : {};
+};
+
+const aRead = { summary: "Adds a.", order: [] };
+
 describe("the Azure DevOps feature", () => {
   it("goes from signed out to syncing to synced", async () => {
     const { d, states, asked } = devOps();
@@ -152,9 +207,11 @@ describe("the Azure DevOps feature", () => {
     expect(child.sent[0]).toEqual({ type: "sync", auth: basic("good"), organizations: ["shop"] });
     child.reply(synced([pull(1)]));
     await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    // The last change is the first reads' queue, empty here with Code in PRs and branches off.
     expect(states).toEqual([
       ["syncing", false],
       ["synced", true],
+      ["synced", false],
     ]);
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => [p.id, p.group, p.firstRead])).toEqual([
@@ -179,12 +236,13 @@ describe("the Azure DevOps feature", () => {
     const child = await asked();
     child.reply(synced([pull(1)]));
     await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    const before = states.length;
     child.emit("exit", 1);
     const inbox = d.state();
     expect(inbox.state === "synced" && inbox.pulls.map((p) => p.id)).toEqual([1]);
     expect(inbox.state === "synced" && inbox.error).toMatch(/sync stopped \(exit code 1\)/);
     // A failure is no sync's answer: what follows a sync doesn't run for it.
-    expect(states.at(-1)).toEqual(["synced", false]);
+    expect(states.slice(before)).toEqual([["synced", false]]);
     expect(await d.account()).toMatchObject({ sync: { error: expect.stringMatching(/exit code 1/) } });
   });
 
@@ -236,6 +294,9 @@ describe("operations on one pull request", () => {
     const { d } = await syncedWith([pull(1)]);
     for (const [name, op] of Object.entries(yoursOnly(d, keyOf(1))))
       await expect(op(), name).rejects.toThrow("!1 isn't yours: only your own pull requests are worked on here");
+    await expect(d.suggest(keyOf(1))).rejects.toThrow(
+      "!1 isn't yours: Claude suggests next steps on your own pull requests",
+    );
   });
 
   it("refuses each one without a sign-in", async () => {
@@ -287,26 +348,165 @@ describe("operations on one pull request", () => {
   });
 
   it("pushes a fix and syncs after it", async () => {
-    const origin = mkdtempSync(join(tmpdir(), "kd-origin-"));
-    git(origin, "init", "--quiet", "-b", "main");
-    writeFileSync(join(origin, "a.txt"), "one\n");
-    git(origin, "add", ".");
-    git(origin, "commit", "--quiet", "-m", "first");
-    git(origin, "branch", "feature");
-    // The pull request's repository in Azure DevOps is the folder above.
-    const config = join(mkdtempSync(join(tmpdir(), "kd-gitconfig-")), "config");
-    writeFileSync(config, `[url "${origin}"]\n\tinsteadOf = https://dev.azure.com/shop/Payments/_git/web\n`);
-    vi.stubEnv("GIT_CONFIG_GLOBAL", config);
-    try {
-      const { d, child } = await syncedWith([yourPull(1)]);
-      const tree = await d.fix(keyOf(1));
-      writeFileSync(join(tree, "a.txt"), "two\n");
-      git(tree, "commit", "--quiet", "-am", "fix");
-      await d.push(keyOf(1));
-      expect(git(origin, "log", "-1", "--format=%s", "feature")).toBe("fix");
-      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const { dir } = origin();
+    const { d, child } = await syncedWith([yourPull(1)]);
+    const tree = await d.fix(keyOf(1));
+    writeFileSync(join(tree, "a.txt"), "two\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    await d.push(keyOf(1));
+    expect(git(dir, "log", "-1", "--format=%s", "feature")).toBe("fix");
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+  });
+});
+
+describe("Claude's reads of a pull request", () => {
+  it("starts a first read after a sync for a pull request waiting on you, and keeps it", async () => {
+    const { head } = origin();
+    const { d, hosts, profile } = await syncedWith(
+      [
+        { ...pull(1), head },
+        { ...yourPull(2), head },
+      ],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]).toMatchObject({ kind: "first-read", cwd: join(profile, "pull-clones", "shop", "r1-pr-1") });
+    expect(hosts[0]?.child.sent[0]).toMatchObject({ ask: { title: "PR 1", author: "Ana", files: [] } });
+    expect(firstReadsOf(d)).toEqual({ 1: "reading", 2: null });
+    hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
+    const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
+    expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
+  });
+
+  it("keeps the first reads it has from before a restart", async () => {
+    const { head } = origin();
+    const t = devOps(
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    writeFileSync(join(t.profile, "first-reads.json"), JSON.stringify({ "shop/r1/1": { head, read: aRead } }));
+    await t.signIns.write({ kind: "token", token: "good" });
+    await t.d.start();
+    const child = await t.asked();
+    child.reply(synced([{ ...pull(1), head }]));
+    await vi.waitFor(() => expect(firstReadsOf(t.d)).toEqual({ 1: "read" }));
+    expect(t.hosts).toHaveLength(0);
+  });
+
+  it("starts no more first reads after a sign-out, so the next sign-in reads what was queued", async () => {
+    const { head } = origin();
+    const t = await syncedWith(
+      [
+        { ...pull(2), head },
+        { ...pull(3), head },
+      ],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(1));
+    await t.d.signOut();
+    // The read running at the sign-out still ends and is kept.
+    t.hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(existsSync(join(t.profile, "first-reads.json"))).toBe(true));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    child.reply(
+      synced([
+        { ...pull(2), head },
+        { ...pull(3), head },
+      ]),
+    );
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(2));
+    expect(firstReadsOf(t.d)).toEqual({ 2: "read", 3: "reading" });
+  });
+
+  it("refuses every read with code reading off or the repository opted out, and stops the first reads", async () => {
+    const { head } = origin();
+    const reading = { readCode: true, neverRead: {} };
+    const { d, hosts } = await syncedWith(
+      [
+        { ...yourPull(1), head },
+        { ...pull(2), head },
+        { ...pull(3), head },
+      ],
+      readsFetch(() => [thread(1)]),
+      reading,
+    );
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(firstReadsOf(d)).toEqual({ 1: null, 2: "reading", 3: "queued" });
+    const reads = {
+      suggest: () => d.suggest(keyOf(1)),
+      readPush: () => d.readPush(keyOf(2), { from: 1, to: 2 }),
+      ask: () => d.ask(keyOf(2), "Why?", []),
+    };
+    reading.readCode = false;
+    d.readSettingsChanged();
+    expect(firstReadsOf(d)).toEqual({ 1: null, 2: "reading", 3: null });
+    // The read running now ends, and isn't kept.
+    hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: null, 2: null, 3: null }));
+    for (const [name, read] of Object.entries(reads))
+      await expect(read(), name).rejects.toThrow("Settings › Accounts has Claude read no code in this repository");
+    Object.assign(reading, { readCode: true, neverRead: { "shop/r1": "shop / Payments / web" } });
+    d.readSettingsChanged();
+    for (const [name, read] of Object.entries(reads))
+      await expect(read(), name).rejects.toThrow("Settings › Accounts has Claude read no code in this repository");
+    expect(hosts).toHaveLength(1);
+  });
+
+  it("asks for next steps once per head and comment count, and again after a failure", async () => {
+    const { head } = origin();
+    let comments = 1;
+    const { d, hosts } = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => [thread(comments)]),
+      { readCode: true, neverRead: {} },
+    );
+    const step = { thread: 5, step: "answer", why: "A question.", reply: "Because." };
+    const first = d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]).toMatchObject({ kind: "pull-ask" });
+    expect(hosts[0]?.child.sent[0]).toMatchObject({
+      kind: "threads",
+      ask: { threads: [{ id: 5, said: ["Ana: Why?"] }] },
+    });
+    hosts[0]?.child.reply({ type: "suggestions", suggestions: [step] });
+    expect(await first).toEqual([step]);
+    expect(await d.suggest(keyOf(1))).toEqual([step]);
+    expect(hosts).toHaveLength(1);
+    comments = 2;
+    const second = d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+    hosts[1]?.child.emit("exit", 1);
+    await expect(second).rejects.toThrow("Claude's next steps ended (code 1) before it answered");
+    const third = d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(3));
+    hosts[2]?.child.reply({ type: "suggestions", suggestions: [] });
+    expect(await third).toEqual([]);
+  });
+
+  it("reads a push once per range, and refuses one that isn't the latest", async () => {
+    const { head } = origin();
+    const { d, hosts } = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => [thread(1)]),
+      { readCode: true, neverRead: {} },
+    );
+    await expect(d.readPush(keyOf(1), { from: 0, to: 1 })).rejects.toThrow("Claude reads only the latest push");
+    expect(hosts).toHaveLength(0);
+    const read = d.readPush(keyOf(1), { from: 1, to: 2 });
+    const same = d.readPush(keyOf(1), { from: 1, to: 2 });
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]?.child.sent[0]).toMatchObject({ kind: "push", ask: { from: 1, to: 2 } });
+    const answer = { summary: "Answers Ana.", threads: [] };
+    hosts[0]?.child.reply({ type: "push", read: answer });
+    expect(await read).toEqual(answer);
+    expect(await same).toEqual(answer);
+    const whole = d.readPush(keyOf(1), { from: 0, to: 2 });
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+    hosts[1]?.child.reply({ type: "push", read: answer });
+    expect(await whole).toEqual(answer);
   });
 });

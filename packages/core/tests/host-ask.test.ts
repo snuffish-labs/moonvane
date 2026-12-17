@@ -1,11 +1,7 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { askHost, type HostProcess } from "../src/host-ask.js";
-import { openLog } from "../src/log.js";
 
 /** A host's utilityProcess: what crosses the process boundary is faked, nothing else. */
 class FakeHost extends EventEmitter implements HostProcess {
@@ -26,7 +22,8 @@ class FakeHost extends EventEmitter implements HostProcess {
 function setup(timeoutMs?: number) {
   const child = new FakeHost();
   const forkedIn: string[] = [];
-  const log = openLog(mkdtempSync(join(tmpdir(), "kladler-host-ask-")), "main", 100_000);
+  const lines: string[] = [];
+  const log = { info: (t: string) => lines.push(`info ${t}`), warn: (t: string) => lines.push(`warn ${t}`) };
   const host = {
     name: "Claude's handoff",
     fork: (cwd: string) => {
@@ -36,7 +33,7 @@ function setup(timeoutMs?: number) {
     log,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
   };
-  return { child, forkedIn, log, host };
+  return { child, forkedIn, lines, host };
 }
 
 const text = (value: unknown) => {
@@ -46,7 +43,7 @@ const text = (value: unknown) => {
 
 describe("askHost", () => {
   it("forks the host in the request's folder, sends the request and resolves with its parsed answer", async () => {
-    const { child, forkedIn, host, log } = setup();
+    const { child, forkedIn, host, lines } = setup();
     const answer = askHost(host, { cwd: "/work/a", sessionId: "s1" }, text);
     expect(forkedIn).toEqual(["/work/a"]);
     expect(child.sent).toEqual([{ cwd: "/work/a", sessionId: "s1" }]);
@@ -54,7 +51,6 @@ describe("askHost", () => {
     await new Promise((r) => setImmediate(r));
     child.emit("message", "the outline");
     expect(await answer).toBe("the outline");
-    const lines = readFileSync(log.path, "utf8");
     expect(lines).toContain("info Claude's handoff started in /work/a (pid 4242)");
     expect(lines).toContain("warn Claude's handoff: thinking");
   });
