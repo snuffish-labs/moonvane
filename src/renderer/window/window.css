@@ -734,6 +734,7 @@ body,
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  font-family: var(--font-ui);
   white-space: nowrap;
 }
 .kd-window-hint-list {
