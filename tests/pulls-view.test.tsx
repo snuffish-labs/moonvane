@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 
+import type { Inbox, InboxPull, PostOutcome, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PostOutcome } from "../src/devops-post.js";
-import type { PullThread } from "../src/devops-threads.js";
-import type { Inbox, InboxPull } from "../src/ipc.js";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 import { windowOf } from "./setup-ui-sdk.js";

@@ -1,9 +1,9 @@
 // A teammate's pull request's pushes (plan M3 IT1): each iteration Azure DevOps keeps, with who pushed it and when,
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
 import { isObject } from "@kladler/core/json-file";
-import { getJson, type Json } from "./devops-get.js";
+import { getJson, type Json } from "./get.js";
+import type { Pull } from "./protocol.js";
 
 /** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
 export type PullIteration = {
@@ -66,7 +66,7 @@ export async function pullIterations(
       fetcher,
     );
     const paths = list(changes, "changeEntries").flatMap((e) =>
-      // As in devops-diff.ts: no gitObjectType is a file; "tree" and "commit" aren't.
+      // As in diff.ts: no gitObjectType is a file; "tree" and "commit" aren't.
       isObject(e.item) &&
       (e.item.gitObjectType ?? "blob") === "blob" &&
       e.item.isFolder !== true &&

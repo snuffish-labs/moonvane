@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */
 export type PullCheckout = Pick<

@@ -1,6 +1,6 @@
+import type { InboxPull } from "@kladler/azure-devops/protocol";
 import type { SuggestedComment } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import type { InboxPull } from "../../ipc.js";
 import { DraftComment } from "../../ui/components/Comment.js";
 import type { Spot } from "../review/ReviewView.js";
 import { readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";

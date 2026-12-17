@@ -1,10 +1,10 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { addedComments, allSeen, newComments, readSeenComments, writeSeenComments } from "../src/devops-comments.js";
-import type { PullThread } from "../src/devops-threads.js";
+import { addedComments, allSeen, newComments, readSeenComments, writeSeenComments } from "../src/comments.js";
+import type { Pull } from "../src/protocol.js";
+import type { PullThread } from "../src/threads.js";
 
 const pull = {
   organization: "contoso",

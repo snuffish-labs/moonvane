@@ -1,8 +1,24 @@
 // Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
-import type { Pull, SyncFailure } from "@kladler/azure-devops/protocol";
-import type { Answer, FileDiff, FirstRead, HandoffOutline, Hunk, PushRead, ThreadSuggestion } from "@kladler/core";
+import type {
+  DevOpsSignIn,
+  DevOpsState,
+  FixState,
+  Inbox,
+  InboxRepo,
+  NewComment,
+  PostComment,
+  PostOutcome,
+  PostReply,
+  PostSettle,
+  PostVote,
+  Pull,
+  PullIteration,
+  PullThread,
+  PushRange,
+} from "@kladler/azure-devops/protocol";
+import type { Answer, FileDiff, HandoffOutline, Hunk, PushRead, ThreadSuggestion } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -12,21 +28,13 @@ import type {
   StoredSession,
 } from "@kladler/core/protocol";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
-import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
-import type { NewComment } from "./devops-comments.js";
-import type { PushRange } from "./devops-diff.js";
-import type { PullIteration } from "./devops-iterations.js";
-import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "./devops-post.js";
-import type { PullThread } from "./devops-threads.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Waiting } from "./needs-you.js";
 import type { PastAsk } from "./needs-you-history.js";
-import type { InboxRepo } from "./never-read.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
-import type { FixState } from "./pull-clones.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
@@ -226,17 +234,6 @@ export type SettingsBridge = {
   devOps: DevOpsBridge;
 };
 
-/** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
-export type DevOpsState =
-  | { state: "signed-out" }
-  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount; sync: DevOpsSyncNote | null }
-  /** `via` is null when the kept sign-in itself can't be read. */
-  | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
-
-/** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
- * couldn't run at all. */
-export type DevOpsSyncNote = { at: string; pulls: number; failures: SyncFailure[] } | { error: string };
-
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
 export type DevOpsBridge = {
   /** Who the kept sign-in is now, asked of Azure DevOps. */
@@ -372,35 +369,6 @@ export type KladlerBridge = {
   feedback: FeedbackBridge;
 };
 
-/**
- * Where a pull request sits in the inbox (plan M3, R3). waiting: you review and haven't voted. updated: you voted and
- * its source branch moved since. reviewed: you voted, nothing new. yours: you are the author.
- */
-export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
-/** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
-export type FirstReadState =
-  { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
-/** A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. */
-export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null };
-
-/** The PR inbox as main keeps it. */
-export type Inbox =
-  | { state: "signed-out" }
-  /** Signed in, and no sync has answered yet. */
-  | { state: "syncing" }
-  /** No sync has worked yet, and why the last one didn't. */
-  | { state: "failed"; error: string }
-  | {
-      state: "synced";
-      /** When the last good sync answered, ISO. */
-      at: string;
-      pulls: InboxPull[];
-      /** Organizations that failed in it; their pull requests are missing, or some of them if `partial`. */
-      failures: SyncFailure[];
-      /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
-      error: string | null;
-    };
-
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only Klådler's page. */
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
@@ -476,6 +444,6 @@ export type PullsBridge = {
     pull: Pick<Pull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
-    vote: Vote,
+    vote: PostVote,
   ): Promise<PostOutcome>;
 };

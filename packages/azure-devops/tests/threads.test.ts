@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pullThreads } from "../src/devops-threads.js";
+import { pullThreads } from "../src/threads.js";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

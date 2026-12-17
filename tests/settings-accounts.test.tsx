@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+
+import type { DevOpsState } from "@kladler/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DevOpsBridge, DevOpsState } from "../src/ipc.js";
+import type { DevOpsBridge } from "../src/ipc.js";
 import { Accounts } from "../src/renderer/settings/Accounts.js";
 
 afterEach(cleanup);

@@ -1,4 +1,4 @@
-import type { Inbox } from "../../ipc.js";
+import type { Inbox } from "@kladler/azure-devops/protocol";
 
 /** What the sidebar counts: the pull requests that want something from you. */
 export function pullsCount(inbox: Inbox): number {

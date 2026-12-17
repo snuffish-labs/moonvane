@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostError, postOf, postReply, postReReview, postReview, readReply } from "../src/devops-post.js";
+import { PostError, postOf, postReply, postReReview, postReview, readReply } from "../src/post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 

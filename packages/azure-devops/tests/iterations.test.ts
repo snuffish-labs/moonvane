@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLatestPush, pullIterations } from "../src/devops-iterations.js";
+import { isLatestPush, pullIterations } from "../src/iterations.js";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

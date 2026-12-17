@@ -1,6 +1,6 @@
 // Settings › Accounts' Per-repo opt out: Azure DevOps repositories Claude must never read. No Electron import.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "./protocol.js";
 
 /** A repository as the opt out names it: "organization/repository id" and the name the inbox shows for it. */
 export type InboxRepo = { key: string; name: string };

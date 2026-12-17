@@ -13,6 +13,8 @@ files:
   - assets/icons/dock-*.png
   # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; vc ships its copy.
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
+  # The workspace packages are linked folders, which electron-builder packs whole; main needs only their build.
+  - "!node_modules/@kladler/*/{src,tests,tsconfig*.json,vitest.config.ts}{,/**}"
 asar: true
 # vc runs from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:
@@ -23,7 +25,8 @@ extraResources:
       # vc reads its prompt and bundled plugin from src/ at run time.
       - src/**
       - package.json
-  # The Azure DevOps sync, another utilityProcess (plan M3, R2); it has no dependencies.
+  # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import nothing outside the package's dist,
+  # since this copy has no node_modules.
   - from: packages/azure-devops
     to: azure-devops
     filter:

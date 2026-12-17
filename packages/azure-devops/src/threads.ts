@@ -1,9 +1,9 @@
 // Teammates' comment threads on a pull request (plan M3 slice 3, T1), read from Azure DevOps for the review view.
 // No Electron import: main passes `fetch` in.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
 import { isObject } from "@kladler/core/json-file";
-import { getJson, type Json } from "./devops-get.js";
+import { getJson, type Json } from "./get.js";
+import type { Pull } from "./protocol.js";
 
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";

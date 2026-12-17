@@ -2,9 +2,9 @@
 // remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No Electron import, so
 // tests use real files.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
-import type { PullThread } from "./devops-threads.js";
+import type { Pull } from "./protocol.js";
+import type { PullThread } from "./threads.js";
 
 /** A reviewer's comment you haven't seen, with what Needs you shows and what opens it. */
 export type NewComment = {

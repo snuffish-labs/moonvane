@@ -1,5 +1,17 @@
-// What main and the Azure DevOps sync process say to each other (plan M3, R2). Plain data only, so either side can
-// import it without loading the other's code.
+// What main and the Azure DevOps sync process say to each other (plan M3, R2), and the PR inbox as the window gets it.
+// Types only, so the sync process, main and the window can each import it without loading the others' code.
+
+import type { FirstRead } from "@kladler/core";
+import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
+
+export type { NewComment } from "./comments.js";
+export type { PushRange } from "./diff.js";
+export type { PullIteration } from "./iterations.js";
+export type { InboxRepo } from "./never-read.js";
+export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
+export type { FixState } from "./pull-clones.js";
+export type { PullThread, ThreadStatus } from "./threads.js";
+export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one sync: who you are, how to sign in, and where to look. */
 export type SyncRequest = {
@@ -84,4 +96,44 @@ export type SyncReply =
       failures: SyncFailure[];
       /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
       trace: string[];
+    };
+
+/** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
+export type DevOpsState =
+  | { state: "signed-out" }
+  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount; sync: DevOpsSyncNote | null }
+  /** `via` is null when the kept sign-in itself can't be read. */
+  | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
+
+/** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
+ * couldn't run at all. */
+export type DevOpsSyncNote = { at: string; pulls: number; failures: SyncFailure[] } | { error: string };
+
+/**
+ * Where a pull request sits in the inbox (plan M3, R3). waiting: you review and haven't voted. updated: you voted and
+ * its source branch moved since. reviewed: you voted, nothing new. yours: you are the author.
+ */
+export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
+/** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
+export type FirstReadState =
+  { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
+/** A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. */
+export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null };
+
+/** The PR inbox as main keeps it. */
+export type Inbox =
+  | { state: "signed-out" }
+  /** Signed in, and no sync has answered yet. */
+  | { state: "syncing" }
+  /** No sync has worked yet, and why the last one didn't. */
+  | { state: "failed"; error: string }
+  | {
+      state: "synced";
+      /** When the last good sync answered, ISO. */
+      at: string;
+      pulls: InboxPull[];
+      /** Organizations that failed in it; their pull requests are missing, or some of them if `partial`. */
+      failures: SyncFailure[];
+      /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
+      error: string | null;
     };

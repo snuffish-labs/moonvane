@@ -2,7 +2,6 @@
 // a time, once per push, and the reads are kept in first-reads.json in the profile. A read that failed is not tried
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
-import type { Pull } from "@kladler/azure-devops/protocol";
 import {
   type Chapter,
   type FirstRead,
@@ -15,8 +14,8 @@ import {
   type ThreadSuggestion,
 } from "@kladler/core";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
-import type { GroupedPull as Grouped } from "./devops-inbox.js";
-import type { FirstReadState } from "./ipc.js";
+import type { GroupedPull as Grouped } from "./inbox.js";
+import type { FirstReadState, Pull } from "./protocol.js";
 
 /** The reads kept, by pull request, with the head each one read. */
 type Kept = Record<string, { head: string; read: FirstRead }>;

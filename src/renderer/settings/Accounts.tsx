@@ -1,9 +1,9 @@
 // Settings › Accounts (plan M3, R1): the Azure DevOps sign-in. Main checks and keeps it; this page sees who it is,
 // never the token once it is sent.
 
+import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@kladler/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
-import type { DevOpsBridge, DevOpsState, DevOpsSyncNote, SettingsBridge } from "../../ipc.js";
-import type { InboxRepo } from "../../never-read.js";
+import type { DevOpsBridge, SettingsBridge } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;

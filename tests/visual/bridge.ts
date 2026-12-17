@@ -1,9 +1,8 @@
+import type { Inbox, PullIteration, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff, PushRead, ThreadSuggestion } from "@kladler/core";
 import type { SessionPreview } from "@kladler/core/protocol";
-import type { PullIteration } from "../../src/devops-iterations.js";
-import type { PullThread } from "../../src/devops-threads.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
-import type { Inbox, KladlerBridge, PastSession } from "../../src/ipc.js";
+import type { KladlerBridge, PastSession } from "../../src/ipc.js";
 import type { Waiting } from "../../src/needs-you.js";
 import type { PastAsk } from "../../src/needs-you-history.js";
 import type { PhaseDone } from "../../src/phase-checks.js";

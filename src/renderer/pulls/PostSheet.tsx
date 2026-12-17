@@ -1,16 +1,16 @@
 // Post (plan M3 slice 3, T3): your draft comments on a teammate's pull request and your vote, sent to Azure DevOps in
 // one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
 
+import type { PostComment, PostOutcome, PostSettle, PostVote } from "@kladler/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
-import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import { Button } from "../../ui/components/Button.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The votes, in Azure DevOps' words, from the kindest. */
-export const VOTES: { vote: Vote; label: string; note: string }[] = [
+export const VOTES: { vote: PostVote; label: string; note: string }[] = [
   { vote: "approve", label: "Approve", note: "The changes can go in as they are." },
   { vote: "suggestions", label: "Approve with suggestions", note: "They can go in; your comments are worth a look." },
   { vote: "wait", label: "Wait for author", note: "The author should answer your comments first." },
@@ -53,16 +53,16 @@ export type SheetSettle = PostSettle & { where: string };
  */
 export function PostSheet<C extends PostComment>(props: {
   pull: { id: number; title: string };
-  picked: Vote | null;
+  picked: PostVote | null;
   comments: C[];
   settles: SheetSettle[];
   older: number;
-  post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   onPosted: (posted: C[], settled: SheetSettle[]) => void;
   onClose: () => void;
 }) {
   const { pull, picked, comments, settles, older, post, onPosted, onClose } = props;
-  const [vote, setVote] = useState<Vote | null>(picked);
+  const [vote, setVote] = useState<PostVote | null>(picked);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a partial post, only the comments that didn't go out are left to send.

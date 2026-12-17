@@ -1,6 +1,6 @@
-import type { Pull } from "@kladler/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
 import { inboxRepos, neverReadChange, readable } from "../src/never-read.js";
+import type { Pull } from "../src/protocol.js";
 
 const pull = (id: number, repositoryId: string, repository: string) =>
   ({ id, organization: "shop", project: "Payments", repositoryId, repository }) as Pull;

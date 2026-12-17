@@ -1,10 +1,6 @@
-import type { Reviewer } from "@kladler/azure-devops/protocol";
+import type { FixState, InboxPull, PostReply, PullThread, Reviewer } from "@kladler/azure-devops/protocol";
 import type { FileDiff, ThreadSuggestion } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import type { PostReply } from "../../devops-post.js";
-import type { PullThread } from "../../devops-threads.js";
-import type { InboxPull } from "../../ipc.js";
-import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
