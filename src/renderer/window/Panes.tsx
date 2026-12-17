@@ -2,6 +2,7 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } fro
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { Zone } from "../../workspaces.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
+import { type RowActions, RowMenu } from "./row-menu.js";
 import type { DividerEntry, PaneEntry, WorkspaceEntry } from "./Window.js";
 
 /** How far an arrow key moves a divider: a twentieth of the space its split shares. */
@@ -23,10 +24,28 @@ interface PanesProps {
   onResize: (split: string, ratio: number, done: boolean) => void;
   /** A session being dragged (WS4): each tab is one to drag. */
   drag: SessionDrag;
+  /** macOS: the menu's keys are ⌘'s, Ctrl's elsewhere. */
+  mac: boolean;
+  /** Settings › Vim's Vim keys: V, S and T place a session only with them on. */
+  vimKeys: boolean;
+  /** What a tab's right-click menu does to the tab's session, shown or not. */
+  actions: RowActions;
+  /** Place in this workspace, on a tab: the tab's session beside, below or as a tab of the shown session's pane. */
+  onPlace: (session: string, key: "v" | "s" | "t") => void;
 }
 
 /** One pane's frame: its tab strip, a tab per session, and the button that gives its shown session a row of its own. */
-function Pane({ pane, focused, onSelect, onOwnRow, drag }: { pane: PaneEntry; focused: boolean } & PanesProps) {
+function Pane({
+  pane,
+  focused,
+  onSelect,
+  onOwnRow,
+  drag,
+  mac,
+  vimKeys,
+  actions,
+  onPlace,
+}: { pane: PaneEntry; focused: boolean } & PanesProps) {
   return (
     <section
       className="kd-workspace-pane"
@@ -37,9 +56,15 @@ function Pane({ pane, focused, onSelect, onOwnRow, drag }: { pane: PaneEntry; fo
       <div className="kd-workspace-tabs">
         <div className="kd-workspace-tablist" role="tablist" aria-label="Sessions in this pane">
           {pane.tabs.map((t) => (
-            <button
+            <RowMenu
               key={t.id}
-              type="button"
+              session={t}
+              mac={mac}
+              vimKeys={vimKeys}
+              actions={actions}
+              onPlace={onPlace}
+              // The tab itself is the area, so the tab strip holds only tabs.
+              render={<button type="button" />}
               role="tab"
               className="kd-workspace-tab"
               aria-selected={t.id === pane.active.id}
@@ -48,7 +73,7 @@ function Pane({ pane, focused, onSelect, onOwnRow, drag }: { pane: PaneEntry; fo
             >
               <StatusRing state={t.ring} size={12} />
               <span className="kd-workspace-tab-name">{t.name}</span>
-            </button>
+            </RowMenu>
           ))}
         </div>
         <button

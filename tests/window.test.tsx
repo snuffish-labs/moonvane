@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
@@ -37,6 +39,8 @@ import { rowActions } from "./row-actions.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
+
+const css = readFileSync(join(process.cwd(), "src/renderer/window/window.css"), "utf8");
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
 const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
@@ -1715,6 +1719,46 @@ describe("the sidebar's workspaces", () => {
     expect(document.activeElement).toBe(group);
   });
 
+  describe("a slide-out member's right-click menu", () => {
+    function groupWin() {
+      const actions = rowActions();
+      const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(layouts(), sessions),
+        selected: "b",
+        rowActions: actions,
+      });
+      const group = list().getByRole("button", { name: /dotfiles \+1/ });
+      const member = within(group.closest(".kd-workspace") as HTMLElement)
+        .getByText("kladler", {
+          selector: ".kd-session-name",
+        })
+        .closest("button") as HTMLElement;
+      return { actions, onSelect, group, member };
+    }
+
+    it("acts on that member's session, not the row's or the shown one, and shows nothing", () => {
+      const { actions, onSelect, member } = groupWin();
+      fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
+      expect(screen.getByRole("menu", { name: "kladler" })).toBeTruthy();
+      expect(member.hasAttribute("data-open")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Mark done/ }));
+      expect(actions.markDone).toHaveBeenCalledExactlyOnceWith("a");
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("leaves the slide-out out while its menu is open, and Esc closes the menu and returns focus to the member", async () => {
+      const { member } = groupWin();
+      fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
+      // The slide-out shows on hover or focus, which jsdom has no CSS for; its rule also takes an open member.
+      expect(css).toMatch(/\.kd-workspace:has\(\[data-open\]\) \.kd-workspace-fly/);
+      await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(document.activeElement).toBe(member);
+      expect(member.hasAttribute("data-open")).toBe(false);
+    });
+  });
+
   it("steps in and out with → and ← alone while Settings' Vim keys are off", () => {
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
@@ -1760,7 +1804,8 @@ describe("the sidebar's workspaces", () => {
   });
 
   function stage(shown: string) {
-    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn() };
+    const menu = { mac: true, vimKeys: true, actions: rowActions(), onPlace: vi.fn() };
+    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn(), ...menu };
     const onMove = vi.fn();
     const row = stageOf(workspaceRows(layouts(), sessions), shown);
     if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
@@ -1769,6 +1814,23 @@ describe("the sidebar's workspaces", () => {
   }
 
   describe("the panes", () => {
+    it("opens a tab's session menu on a right-click, acting on that tab's session and leaving the shown one and the focused pane", () => {
+      const { onSelect, actions, onPlace } = stage("d");
+      const notes = screen.getByRole("tab", { name: "notes" });
+      fireEvent.contextMenu(notes, { button: 2, clientX: 20, clientY: 30 });
+      expect(screen.getByRole("menu", { name: "notes" })).toBeTruthy();
+      expect(notes.hasAttribute("data-open")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));
+      expect(actions.rename).toHaveBeenCalledExactlyOnceWith("c");
+      fireEvent.contextMenu(notes, { button: 2, clientX: 20, clientY: 30 });
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Place in this workspace/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Beside/ }));
+      expect(onPlace).toHaveBeenCalledExactlyOnceWith("c", "v");
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(screen.getAllByRole("region").map((p) => p.hasAttribute("data-focused"))).toEqual([false, true]);
+      expect(screen.getByRole("tab", { name: "shop" }).getAttribute("aria-selected")).toBe("true");
+    });
+
     it("draws a tab strip per pane, outlines the shown session's pane, and shows a session from its tab", () => {
       const { onSelect, onOwnRow, container } = stage("d");
       const panes = screen.getAllByRole("region");
