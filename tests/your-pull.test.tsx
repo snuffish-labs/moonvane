@@ -79,6 +79,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
   const nope = () => Promise.reject(new Error("not part of this test"));
   render(
     <PullsView
+      onReviewing={() => undefined}
       inbox={inbox}
       now={NOW}
       onSignIn={vi.fn()}

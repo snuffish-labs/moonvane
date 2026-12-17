@@ -6,7 +6,7 @@ import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
-import { pullsCount, pullsStatus } from "../src/renderer/pulls/count.js";
+import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 
 afterEach(() => {
@@ -91,6 +91,7 @@ const thread = (
 const view = (inbox: Inbox, onSignIn = vi.fn()) => {
   render(
     <PullsView
+      onReviewing={() => undefined}
       inbox={inbox}
       now={NOW}
       onSignIn={onSignIn}
@@ -322,6 +323,7 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(1, "waiting"), pull(2, "waiting")]);
     const { rerender } = render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
         onSignIn={vi.fn()}
@@ -342,9 +344,8 @@ describe("the pull request inbox", () => {
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
     const file = await within(review).findByRole("article", { name: "src/pay.ts" });
     expect(file.textContent).toContain("retry(() => pay(card))");
-    // Read-only: nothing to revert or vote with; Azure DevOps is a link away.
+    // Read-only: nothing to revert; Azure DevOps is a link away.
     expect(within(review).queryByRole("button", { name: "Revert" })).toBeNull();
-    expect(within(review).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(review).getByRole("link", { name: "Open in Azure DevOps ↗" }).getAttribute("href")).toBe(
       pull(2, "waiting").url,
     );
@@ -356,6 +357,7 @@ describe("the pull request inbox", () => {
     // A sync hands over new copies of the same pull request: the review stays, and reads again only after a push.
     rerender(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -372,6 +374,7 @@ describe("the pull request inbox", () => {
     expect(diff).toHaveBeenCalledTimes(1);
     rerender(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -404,6 +407,7 @@ describe("the pull request inbox", () => {
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={inbox(null)}
         now={NOW}
         onSignIn={vi.fn()}
@@ -423,6 +427,7 @@ describe("the pull request inbox", () => {
     const show = (firstRead: InboxPull["firstRead"]) =>
       rerender(
         <PullsView
+          onReviewing={() => undefined}
           inbox={inbox(firstRead)}
           now={NOW}
           onSignIn={vi.fn()}
@@ -469,6 +474,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -525,6 +531,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -576,6 +583,7 @@ describe("the pull request inbox", () => {
     const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
     const view = (firstRead: InboxPull["firstRead"]) => (
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -619,6 +627,7 @@ describe("the pull request inbox", () => {
     ];
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -680,6 +689,7 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -745,6 +755,7 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -827,6 +838,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -872,6 +884,7 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -923,6 +936,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -956,10 +970,102 @@ describe("the pull request inbox", () => {
     ]);
   });
 
+  it("tells the window which pull request is open and how many drafts it has, until you go back", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Log the retry." }],
+        signals: null,
+        chapters: null,
+      },
+    };
+    const onReviewing = vi.fn();
+    render(
+      <PullsView
+        onReviewing={onReviewing}
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    expect(onReviewing).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0 });
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1 });
+    fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
+    expect(onReviewing).toHaveBeenLastCalledWith(null);
+    expect(pullsWords(null, synced([pull(1, "waiting")]))).toEqual({ status: "1 assigned to you", crumb: null });
+    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3 }, synced([]))).toEqual({
+      status: "Reviewing !1482 · 3 comments drafted",
+      crumb: "!1482 Checkout retry",
+    });
+    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 1 }, synced([])).status).toBe(
+      "Reviewing !1482 · 1 comment drafted",
+    );
+  });
+
+  it("votes from the header only open Post with that vote picked; nothing goes before Post", async () => {
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 0, settled: 0, error: null, unsure: false }),
+    );
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={post}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    const votes = screen.getByRole("group", { name: "Your vote" });
+    expect(
+      within(votes)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Approve", "Approve with suggestions", "Wait for author", "Reject"]);
+    fireEvent.click(within(votes).getByRole("button", { name: "Wait for author" }));
+    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    expect(
+      within(sheet)
+        .getByRole("radio", { name: /^Wait for author/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait");
+    // Post itself still picks no vote for you.
+    fireEvent.click(screen.getByRole("button", { name: /^Post your review/ }));
+    const again = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    expect(within(again).getByRole("button", { name: /^Post/ }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
     const diff = () => Promise.reject(new Error("TF401019: no access to web-shop"));
     const { rerender } = render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -979,6 +1085,7 @@ describe("the pull request inbox", () => {
     );
     rerender(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -996,6 +1103,7 @@ describe("the pull request inbox", () => {
     // Picking another row only previews it, and the dropped one coming back doesn't reopen its review.
     rerender(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting"), pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1025,6 +1133,7 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1088,7 +1197,7 @@ describe("the pull request inbox", () => {
       post: noPost,
       yours: noYours,
     };
-    render(<PullsView inbox={synced([pull(1, "waiting")])} {...props} />);
+    render(<PullsView onReviewing={() => undefined} inbox={synced([pull(1, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // Old line 3 is the unchanged "pay(card)", new line 4.
@@ -1104,6 +1213,7 @@ describe("the pull request inbox", () => {
     const threads = vi.fn((_: unknown) => Promise.resolve([thread(1, null, null, "First")]));
     const view = (at: string) => (
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")], { at })}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1132,6 +1242,7 @@ describe("the pull request inbox", () => {
   it("still shows the changes when the comments can't be read, and says why", async () => {
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1155,6 +1266,7 @@ describe("the pull request inbox", () => {
   it("keeps your draft comments on a pull request's lines, only for you, until you discard them", async () => {
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1209,6 +1321,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1263,6 +1376,7 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1290,6 +1404,7 @@ describe("the pull request inbox", () => {
   it("drops the comment being written on Escape, and stays in the review", async () => {
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(5, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1324,7 +1439,7 @@ describe("the pull request inbox", () => {
       post: noPost,
       yours: noYours,
     };
-    const first = render(<PullsView inbox={synced([pull(7, "waiting")])} {...props} />);
+    const first = render(<PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(within(file).getByRole("button", { name: "Comment on line 3" }));
@@ -1333,7 +1448,9 @@ describe("the pull request inbox", () => {
     first.unmount();
 
     // A reload, after the author pushed: the draft's line may hold other code now, so it waits above the files.
-    render(<PullsView inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />);
+    render(
+      <PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
@@ -1348,6 +1465,7 @@ describe("the pull request inbox", () => {
     localStorage.setItem("kladler.pullDrafts", "not json");
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1376,6 +1494,7 @@ describe("posting a review", () => {
   const open = async (post: (...args: unknown[]) => Promise<PostOutcome>) => {
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1474,6 +1593,7 @@ describe("posting a review", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -1526,6 +1646,7 @@ describe("posting a review", () => {
     );
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}

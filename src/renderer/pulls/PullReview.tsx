@@ -14,10 +14,11 @@ import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../re
 import { ageOf } from "../window/sessions.js";
 import { AskClaude } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
 import { OverviewTab } from "./Overview.js";
-import { PostSheet, type SheetSettle } from "./PostSheet.js";
+import { PostSheet, type SheetSettle, VOTES } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { placeOf, type ReviewTab, ThreadsTab, useSettles, useTabs } from "./Threads.js";
@@ -227,6 +228,7 @@ export function PullReview({
   lines,
   threads,
   post,
+  onReviewing,
   onBack,
 }: {
   pull: InboxPull;
@@ -247,6 +249,8 @@ export function PullReview({
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
   post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
+  onReviewing: (r: Reviewing | null) => void;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -261,7 +265,8 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
-  const [posting, setPosting] = useState(false);
+  // The Post sheet while open, with the vote picked in the header, if any.
+  const [posting, setPosting] = useState<Posting | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
@@ -273,6 +278,11 @@ export function PullReview({
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
   }, [key]);
+  useEffect(
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length }),
+    [onReviewing, id, pull.title, drafts.length],
+  );
+  useEffect(() => () => onReviewing(null), [onReviewing]);
   // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
   const refocus = () => root.current?.focus({ preventScroll: true });
   const setDrafts = (next: PullDraft[]) => {
@@ -373,7 +383,7 @@ export function PullReview({
   const onKeyDown = (e: KeyboardEvent) => {
     if (isPostKey(e) || isAskKey(e)) {
       e.preventDefault();
-      if (isPostKey(e)) setPosting(true);
+      if (isPostKey(e)) setPosting({ vote: null });
       else askClaude();
       return;
     }
@@ -442,9 +452,12 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
-          {postLabel(sendable.length)}
-        </Button>
+        <div className="kd-pull-post">
+          <Button variant="secondary" kbd="⌘↵" onClick={() => setPosting({ vote: null })}>
+            {postLabel(sendable.length)}
+          </Button>
+          <HeadVotes onVote={(vote) => setPosting({ vote })} />
+        </div>
       </header>
       <ReviewTabs tab={tab} onTab={setTab} files={files.length} threads={countOf(talk)} iterations={countOf(pushes)} />
       {tab === "iterations" && (
@@ -868,6 +881,25 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 }
 
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
+type Posting = { vote: Vote | null };
+
+/**
+ * The votes in the header (board V-PR), as one segmented control. None is ever picked here: a vote opens the Post sheet
+ * with it chosen, and only the sheet sends it.
+ */
+function HeadVotes({ onVote }: { onVote: (vote: Vote) => void }) {
+  return (
+    <fieldset className="kd-segmented kd-pull-votes">
+      <legend className="kd-sr-only">Your vote</legend>
+      {VOTES.map((v) => (
+        <button key={v.vote} type="button" className="kd-segment" onClick={() => onVote(v.vote)}>
+          {v.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 function PostFoot({
   keys,
   settles,
@@ -885,8 +917,8 @@ function PostFoot({
   drafts: PullDraft[];
   /** The drafts Post sends; the rest wait in Your other drafts. */
   sendable: PullDraft[];
-  posting: boolean;
-  setPosting: (open: boolean) => void;
+  posting: Posting | null;
+  setPosting: (open: Posting | null) => void;
   post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
@@ -908,6 +940,7 @@ function PostFoot({
       {posting && (
         <PostSheet
           pull={pull}
+          picked={posting.vote}
           comments={sendable}
           settles={settles}
           older={drafts.length - sendable.length}
@@ -917,7 +950,7 @@ function PostFoot({
             if (settled.length > 0) onSettled(settled);
           }}
           onClose={() => {
-            setPosting(false);
+            setPosting(null);
             refocus();
           }}
         />
