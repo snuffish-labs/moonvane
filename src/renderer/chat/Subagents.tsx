@@ -333,7 +333,8 @@ export function Subagents({ slot, cards }: { slot: SubagentSlot; cards: readonly
         }
       : undefined;
   useEffect(() => {
-    const shown = () => root.current?.closest("[hidden]") === null;
+    // A pane beside the shown session (WS3) is quiet, not hidden: its keys are the shown session's.
+    const shown = () => root.current?.closest("[hidden], [data-quiet]") === null;
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) !== "⇧a" || !shown()) return;
       e.preventDefault();

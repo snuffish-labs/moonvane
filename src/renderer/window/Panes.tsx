@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { DividerEntry, PaneEntry, WorkspaceEntry } from "./Window.js";
 
@@ -62,11 +62,14 @@ function Pane({ pane, focused, onSelect, onOwnRow }: { pane: PaneEntry; focused:
   );
 }
 
-/** Where the pointer is along a divider's split, as the share of its first side. */
-function ratioAt(e: PointerEvent<HTMLElement>, d: DividerEntry): number {
+/** Where the pointer is along a divider's split, as the share of its first side; null while the stage has no size. */
+function ratioAt(e: PointerEvent<HTMLElement>, d: DividerEntry): number | null {
   const stage = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-  if (d.dir === "row") return ((e.clientX - stage.left) / stage.width - d.x) / d.w;
-  return ((e.clientY - stage.top) / stage.height - d.y) / d.h;
+  const r =
+    d.dir === "row"
+      ? ((e.clientX - stage.left) / stage.width - d.x) / d.w
+      : ((e.clientY - stage.top) / stage.height - d.y) / d.h;
+  return Number.isFinite(r) ? r : null;
 }
 
 /** A divider between a split's sides: dragged, or moved with the arrow keys along its split. */
@@ -79,6 +82,12 @@ function Divider({ d, onResize }: { d: DividerEntry; onResize: PanesProps["onRes
     onResize(d.split, d.ratio + (e.key === on ? STEP : -STEP), true);
   };
   const at = d.dir === "row" ? d.x + d.w * d.ratio : d.y + d.h * d.ratio;
+  // Where the drag last drew it, so a drag the browser cancels (no pointerup) still ends there.
+  const last = useRef<number | null>(null);
+  const end = () => {
+    if (last.current !== null) onResize(d.split, last.current, true);
+    last.current = null;
+  };
   return (
     // biome-ignore lint/a11y/useSemanticElements: an <hr> takes no focus or keys; a focusable separator is ARIA's splitter.
     <div
@@ -98,13 +107,18 @@ function Divider({ d, onResize }: { d: DividerEntry; onResize: PanesProps["onRes
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) onResize(d.split, ratioAt(e, d), false);
+        const r = e.currentTarget.hasPointerCapture(e.pointerId) ? ratioAt(e, d) : null;
+        if (r === null) return;
+        last.current = r;
+        onResize(d.split, r, false);
       }}
       onPointerUp={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        last.current = ratioAt(e, d) ?? last.current;
+        end();
         e.currentTarget.releasePointerCapture(e.pointerId);
-        onResize(d.split, ratioAt(e, d), true);
       }}
+      onLostPointerCapture={end}
     >
       <span />
     </div>

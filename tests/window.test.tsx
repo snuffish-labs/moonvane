@@ -1647,7 +1647,7 @@ describe("the sidebar's workspaces", () => {
       expect(onResize).toHaveBeenCalledTimes(2);
     });
 
-    it("follows a dragged divider, and says where it was let go", () => {
+    it("follows a dragged divider, and says where it was let go or the drag was cancelled", () => {
       const { onResize, container } = stage("d");
       const layer = container.querySelector(".kd-workspace-panes") as HTMLElement;
       layer.getBoundingClientRect = () => ({ left: 100, top: 0, width: 1000, height: 600 }) as DOMRect;
@@ -1668,6 +1668,19 @@ describe("the sidebar's workspaces", () => {
       expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.3, false);
       fireEvent.pointerUp(divider, { clientX: 350, pointerId: 1 });
       expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.25, true);
+      // The browser takes the pointer back (the window lost focus): the drag ends where it was last drawn.
+      fireEvent.pointerDown(divider, { clientX: 350, pointerId: 2 });
+      fireEvent.pointerMove(divider, { clientX: 500, pointerId: 2 });
+      held = false;
+      fireEvent(divider, new Event("lostpointercapture", { bubbles: true }));
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.4, true);
+      // A stage with no size has no place along it, so nothing moves.
+      const calls = onResize.mock.calls.length;
+      layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+      fireEvent.pointerDown(divider, { clientX: 500, pointerId: 3 });
+      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 3 });
+      fireEvent.pointerUp(divider, { clientX: 400, pointerId: 3 });
+      expect(onResize).toHaveBeenCalledTimes(calls);
     });
   });
 
