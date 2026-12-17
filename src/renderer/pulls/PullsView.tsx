@@ -1,11 +1,12 @@
 import type { ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../window/sessions.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
@@ -31,7 +32,8 @@ const FILTERS = [
     counts: (p: InboxPull) => p.group === "yours",
     fits: (p: InboxPull) => p.group === "yours",
   },
-  { value: "all", label: "All active", counts: () => true, fits: () => true },
+  // The board counts only the narrower tabs.
+  { value: "all", label: "All active", counts: null, fits: () => true },
 ] as const;
 type PullFilter = (typeof FILTERS)[number]["value"];
 
@@ -67,33 +69,25 @@ function BuildTag({ checks }: { checks: InboxPull["checks"] }) {
   );
 }
 
-/** A policy's mark in the preview's checklist, as on the board. */
-const POLICY_MARKS = { passed: "✓", running: "◌", failed: "○" } as const;
+/** A policy's mark in the preview's checklist, as on the board: a ticked ring once it passes, an empty one until. */
+const POLICY_RINGS = { passed: "done", running: "idle", failed: "idle" } as const;
 
 /** The preview's policies: each one that applies and where it stands, or why Azure DevOps wouldn't say. */
 function Checks({ checks }: { checks: InboxPull["checks"] }) {
   if ("error" in checks) return <p className="kd-pulls-error">Couldn't read the checks: {checks.error}</p>;
   if (checks.list.length === 0) return <p className="kd-pulls-note">No branch policies apply.</p>;
-  const { passed, required } = checks.policies;
   return (
-    <>
-      <ul className="kd-pulls-policies">
-        {checks.list.map((p, i) => (
-          // One evaluation per policy; two policies may share a name, so the order keeps them apart.
-          // biome-ignore lint/suspicious/noArrayIndexKey: the list is one sync's answer and is never reordered.
-          <li key={i} data-state={p.state}>
-            <span aria-hidden="true">{POLICY_MARKS[p.state]}</span>
-            {p.name}
-            {!p.blocking && <span className="kd-pulls-note"> · optional</span>}
-          </li>
-        ))}
-      </ul>
-      {required > 0 && (
-        <p className="kd-pulls-note">
-          {passed} of {required} required policies pass
-        </p>
-      )}
-    </>
+    <ul className="kd-pulls-policies">
+      {checks.list.map((p, i) => (
+        // One evaluation per policy; two policies may share a name, so the order keeps them apart.
+        // biome-ignore lint/suspicious/noArrayIndexKey: the list is one sync's answer and is never reordered.
+        <li key={i} data-state={p.state}>
+          <StatusRing state={POLICY_RINGS[p.state]} size={12} />
+          {p.name}
+          {!p.blocking && <span className="kd-pulls-note"> · optional</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -166,8 +160,9 @@ function Row(props: {
             <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
           </span>
           <span className="kd-pulls-line">
+            <span className="kd-pulls-author">{pull.group === "yours" ? "You" : pull.author.name}</span>
             <span className="kd-pulls-meta">
-              {pull.group === "yours" ? "You" : pull.author.name} · {pull.repository} · {pull.target} ← {pull.source}
+              {pull.repository} · {pull.target} ← {pull.source}
             </span>
             {!("error" in pull.stats) && (
               <span className="kd-pulls-size">
@@ -190,7 +185,7 @@ function ReadTags({ signals }: { signals: ReadSignals }) {
     <p className="kd-pulls-read-tags">
       <span className="kd-pulls-tag">~{minutes} min review</span>
       {likelyBugs > 0 && (
-        <span className="kd-pulls-tag" data-tone="error">
+        <span className="kd-pulls-tag" data-tone="warning">
           {likelyBugs} likely {likelyBugs === 1 ? "bug" : "bugs"}
         </span>
       )}
@@ -236,14 +231,14 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
       <p className="kd-pulls-meta">
-        !{pull.id} · {pull.project} · {pull.repository}
+        !{pull.id} · {pull.repository}
       </p>
       <h2 className="kd-pulls-preview-title">{pull.title}</h2>
       <p className="kd-pulls-by">
         <span className="kd-pulls-avatar" aria-hidden="true">
           {initials(pull.author.name)}
         </span>
-        {pull.author.name} wants to merge {pull.source} into {pull.target} · {ageSince(pull.created, now)}
+        {pull.author.name} wants to merge into {pull.target} · {ageSince(pull.created, now)}
         {pull.draft && " · draft"}
       </p>
       <FirstReadPart firstRead={pull.firstRead} />
@@ -302,19 +297,32 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
   );
 }
 
+/** An error as a banner at the top of the view (board F-States): what broke, then what still works and why. */
+function Banner({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="kd-pulls-banner" role="alert">
+      <span className="kd-pulls-banner-dot" aria-hidden="true" />
+      <p className="kd-pulls-banner-text">
+        <strong>{title}</strong>
+        <span>{children}</span>
+      </p>
+    </div>
+  );
+}
+
 /** Why the latest sync failed while the list is the last good one, and organizations it couldn't read. */
 function SyncErrors({ inbox }: { inbox: Extract<Inbox, { state: "synced" }> }) {
   return (
     <>
       {inbox.error && (
-        <p className="kd-pulls-error" role="alert">
-          The latest sync failed, so this is the list from before: {inbox.error}
-        </p>
+        <Banner title="The latest sync failed">
+          This is the list from the sync before, and your drafts are kept. Azure DevOps said: {inbox.error}
+        </Banner>
       )}
       {inbox.failures.map((f) => (
-        <p key={f.organization} className="kd-pulls-error" role="alert">
-          Couldn't read {f.organization}: {f.error}
-        </p>
+        <Banner key={f.organization} title={`Couldn't read ${f.organization}`}>
+          Pull requests from your other organizations still show. Azure DevOps said: {f.error}
+        </Banner>
       ))}
     </>
   );
@@ -345,7 +353,7 @@ function Head(props: {
             // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
             <label key={f.value} className="kd-segment">
               <Radio value={f.value} className="kd-sr-only" />
-              {f.label} · {all.filter(f.counts).length}
+              {f.counts ? `${f.label} · ${all.filter(f.counts).length}` : f.label}
             </label>
           ))}
         </RadioGroup>
@@ -444,9 +452,9 @@ export function PullsView({
         )}
         {inbox.state === "syncing" && <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>}
         {inbox.state === "failed" && (
-          <p className="kd-pulls-error" role="alert">
-            Couldn't read your pull requests from Azure DevOps: {inbox.error}
-          </p>
+          <Banner title="Couldn't read your pull requests from Azure DevOps">
+            Your sessions still work, and the inbox tries again at the next sync. The error: {inbox.error}
+          </Banner>
         )}
         {inbox.state === "synced" && <SyncErrors inbox={inbox} />}
         {inbox.state === "synced" && all.length === 0 && (
@@ -458,9 +466,7 @@ export function PullsView({
           if (rows.length === 0) return null;
           return (
             <section key={group} className="kd-pulls-group" aria-label={title}>
-              <h2 className="kd-pulls-caps">
-                {title} · {rows.length}
-              </h2>
+              <h2 className="kd-pulls-caps">{title}</h2>
               <ul className="kd-pulls-list">
                 {rows.map((p) => (
                   <Row

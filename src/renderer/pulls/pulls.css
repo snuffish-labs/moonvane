@@ -36,7 +36,7 @@
 }
 .kd-pulls-title {
   margin: 0;
-  font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
+  font: 700 var(--text-lg) / var(--leading-lg) var(--font-ui);
 }
 .kd-pulls-note,
 .kd-pulls-error {
@@ -152,6 +152,10 @@
   background: var(--error-surface);
   color: var(--error);
 }
+.kd-pulls-tag[data-tone="warning"] {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
 .kd-pulls-tag[data-tone="success"] {
   background: var(--success-surface);
   color: var(--success);
@@ -173,6 +177,13 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* The size, then the build, sit at the end of the row's second line. */
+/* The author in the UI font, then where the branch goes in mono, as on the board. */
+.kd-pulls-author {
+  flex: none;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
 .kd-pulls-meta + .kd-pulls-size,
 .kd-pulls-meta + .kd-pulls-tag {
   margin-left: auto;
@@ -197,7 +208,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: 0;
   padding: var(--space-4);
   box-sizing: border-box;
@@ -210,7 +221,7 @@
 }
 .kd-pulls-preview-title {
   margin: 0;
-  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+  font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
 .kd-pulls-preview-head {
   margin: var(--space-2) 0 0;
@@ -218,9 +229,6 @@
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
   font-weight: 600;
-}
-.kd-pulls-preview > .kd-pulls-caps {
-  margin-top: var(--space-3);
 }
 .kd-pulls-by {
   display: flex;
@@ -237,10 +245,10 @@
   flex-direction: column;
   align-self: stretch;
   gap: var(--space-2);
-  margin-top: var(--space-2);
   padding: var(--space-3);
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-2);
+  background: var(--surface);
 }
 .kd-pulls-read-head {
   margin: 0;
@@ -393,14 +401,38 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
-.kd-pulls-policies > li > span[aria-hidden] {
-  display: inline-block;
-  width: var(--space-4);
+.kd-pulls-policies > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* An error is a banner at the top of the view (board F-States): a dot, what broke, then what still works. */
+.kd-pulls-banner {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--error-surface);
+}
+.kd-pulls-banner-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--error);
+}
+.kd-pulls-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pulls-banner-text > span {
   color: var(--fg-2);
-}
-.kd-pulls-policies > li[data-state="passed"] > span[aria-hidden] {
-  color: var(--success);
-}
-.kd-pulls-policies > li[data-state="failed"] > span[aria-hidden] {
-  color: var(--warning);
 }
