@@ -39,6 +39,10 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 3. Switch between **Unified** and **Split** to read the diff one way or side by side.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
 5. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
+6. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
+   viewed** (V). Right-click a diff line for **Comment on this line**, **Open in editor at this line**, **Copy line**
+   and, where its hunk can be reverted, **Revert this change…**, which asks as **Revert hunk** does. With text selected
+   in the diff, a right-click gives the system's menu, so its Copy copies the selection.
 
 A file with more than 1,000 changed lines, such as a generated migration, starts folded as _Large diff_. Press
 **Show** to read it.

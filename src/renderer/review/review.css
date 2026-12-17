@@ -270,6 +270,11 @@
   box-sizing: border-box;
   width: 100%;
 }
+/* A right-click outlines the file row its menu is open on, in --pick; it doesn't change the file shown. */
+.kd-file-menu[data-open] > .kd-file {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 
 /* Long lines scroll the diffs sideways; every file and row is as wide as the longest line, so the backgrounds line up. */
 .kd-review-diffs {
@@ -304,6 +309,12 @@
 .kd-review-row:hover .kd-review-add,
 :root[data-pointer="coarse"] .kd-review-add {
   opacity: 1;
+}
+
+/* A right-click outlines the line its menu is open on, in --pick, as CM2's rows are; it selects nothing. */
+.kd-review-lines[data-open] .kd-review-row[data-target] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
 }
 
 .kd-review-comment {

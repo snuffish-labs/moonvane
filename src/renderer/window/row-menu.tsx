@@ -71,10 +71,10 @@ export function RowMenu({
   actions,
   onPlace,
   ...area
-}: MenuContext & { session: SessionEntry } & Omit<ComponentProps<typeof ContextMenu>, "header" | "groups">) {
+}: MenuContext & { session: SessionEntry } & Omit<ComponentProps<typeof ContextMenu>, "top" | "groups">) {
   return (
     <ContextMenu
-      header={{ ring: session.ring, name: session.name, folder: session.path }}
+      top={{ kind: "header", ring: session.ring, name: session.name, folder: session.path }}
       groups={sessionMenu(session, { mac, vimKeys, actions, onPlace })}
       {...area}
     />

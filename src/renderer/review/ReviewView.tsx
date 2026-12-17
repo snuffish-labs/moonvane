@@ -22,6 +22,7 @@ import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { useColours } from "./highlight.js";
+import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
@@ -87,7 +88,6 @@ type ReviewProps = {
 export type Spot = { path: string; line: number; removed: boolean };
 
 const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.removed === b.removed;
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Each file marked viewed, with its blob then: a file Claude edits again gets a new blob and comes back. */
 export type Viewed = ReadonlyMap<string, string | null>;
@@ -258,6 +258,7 @@ export function ReviewView(props: ReviewProps) {
             isViewed={(f) => isViewed(viewed, f)}
             isChanged={(f) => isChanged(viewed, f)}
             onToggleViewed={toggle}
+            onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
             filter={filter}
           />
           <div className="kd-review-main">
@@ -373,14 +374,11 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head, onOpen } = props;
-  const [openError, setOpenError] = useState<string | null>(null);
+  const { note, copy, open: opening } = useNote();
   // The file opens where its first change is.
   const firstLine = file.hunks[0]?.newStart ?? null;
-  const openFile = () =>
-    onOpen?.(firstLine).then(
-      () => setOpenError(null),
-      (err: unknown) => setOpenError(`Couldn't open ${file.path} in Antigravity: ${errorText(err)}`),
-    );
+  const openAt = opener(file, onOpen, opening);
+  const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
   const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
@@ -394,6 +392,7 @@ export function FileDiffView(props: FileDiffProps) {
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
   const revertable = revert && (file.status === "modified" || file.status === "renamed");
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
+  const lineTarget = useLineTarget();
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
@@ -406,10 +405,14 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   /** One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows. */
-  const cell = (l: Line, side: "both" | "old" | "new", commentable = true) => {
+  const cell = (l: Line, side: "both" | "old" | "new", hunk: Hunk | undefined, commentable = true) => {
     const spot = spotOf(l);
     return (
-      <div className="kd-review-row">
+      <div
+        className="kd-review-row"
+        ref={lineTarget.track({ line: l, side, hunk, commentable })}
+        data-target={lineTarget.isTarget(l, side) || undefined}
+      >
         {comments && commentable ? (
           <button
             type="button"
@@ -451,13 +454,13 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   // Lines only change when the whole list is replaced, so a line's place is its identity.
-  const rows = (ls: readonly Line[], key: string) =>
+  const rows = (ls: readonly Line[], key: string, hunk?: Hunk) =>
     split
       ? splitRows(ls).map((r, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <Fragment key={`${key} ${i}`}>
-            {r.left ? cell(r.left, "old", r.left !== r.right) : <div className="kd-review-empty" />}
-            {r.right ? cell(r.right, "new") : <div className="kd-review-empty" />}
+            {r.left ? cell(r.left, "old", hunk, r.left !== r.right) : <div className="kd-review-empty" />}
+            {r.right ? cell(r.right, "new", hunk) : <div className="kd-review-empty" />}
             <div className="kd-review-span">
               {r.left && r.left !== r.right && notes(r.left)}
               {r.right && notes(r.right)}
@@ -467,7 +470,7 @@ export function FileDiffView(props: FileDiffProps) {
       : ls.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
-            {cell(l, "both")}
+            {cell(l, "both", hunk)}
             {notes(l)}
           </div>
         ));
@@ -497,7 +500,7 @@ export function FileDiffView(props: FileDiffProps) {
     <article ref={article} className="kd-review-file" aria-label={file.path} tabIndex={-1}>
       <header className="kd-review-file-head">
         <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
-        {onOpen && file.status !== "deleted" && (
+        {openAt && (
           // The label starts with the words on the button, so voice control finds it by them.
           <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={openFile}>
             Open in Antigravity <span aria-hidden="true">↗</span>
@@ -505,11 +508,7 @@ export function FileDiffView(props: FileDiffProps) {
         )}
         {head}
       </header>
-      {openError && (
-        <p className="kd-review-error" role="alert">
-          {openError}
-        </p>
-      )}
+      {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">
@@ -529,36 +528,50 @@ export function FileDiffView(props: FileDiffProps) {
           {whole.message}
         </p>
       )}
-      {!folded &&
-        file.hunks.map((h, i) => (
-          <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
-            {gapView(i)}
-            <div className="kd-review-hunk-head" tabIndex={-1}>
-              <span className="kd-review-hunk-range">
-                @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
-              </span>
-              {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
-              <span className="kd-review-hunk-count">
-                hunk {i + 1} of {file.hunks.length}
-              </span>
-            </div>
-            {reverting?.hunk === h && reverting.state === "error" && (
-              <p className="kd-review-error" role="alert">
-                {reverting.message}
-              </p>
-            )}
-            {drawn ? (
-              rows(h.lines, "line")
-            ) : (
-              // Holds the rows' height until they are drawn, so the scrollbar and jumps stay where they will be.
-              <div className="kd-review-rows-later" style={{ "--rows": large ? 0 : h.lines.length } as CSSProperties} />
-            )}
-          </div>
-        ))}
       {!folded && (
-        <div className="kd-review-hunk" data-split={split || undefined}>
-          {gapView(file.hunks.length)}
-        </div>
+        <LinesMenu
+          path={file.path}
+          lines={lineTarget}
+          spotOf={spotOf}
+          actions={{
+            comment: comments?.onWrite,
+            open: openAt,
+            copy: (text) => void copy(text, "the line"),
+            revert: revertable ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
+          }}
+        >
+          {file.hunks.map((h, i) => (
+            <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
+              {gapView(i)}
+              <div className="kd-review-hunk-head" tabIndex={-1}>
+                <span className="kd-review-hunk-range">
+                  @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
+                </span>
+                {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
+                <span className="kd-review-hunk-count">
+                  hunk {i + 1} of {file.hunks.length}
+                </span>
+              </div>
+              {reverting?.hunk === h && reverting.state === "error" && (
+                <p className="kd-review-error" role="alert">
+                  {reverting.message}
+                </p>
+              )}
+              {drawn ? (
+                rows(h.lines, "line", h)
+              ) : (
+                // Holds the rows' height until they are drawn, so the scrollbar and jumps stay where they will be.
+                <div
+                  className="kd-review-rows-later"
+                  style={{ "--rows": large ? 0 : h.lines.length } as CSSProperties}
+                />
+              )}
+            </div>
+          ))}
+          <div className="kd-review-hunk" data-split={split || undefined}>
+            {gapView(file.hunks.length)}
+          </div>
+        </LinesMenu>
       )}
     </article>
   );
