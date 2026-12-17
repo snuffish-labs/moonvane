@@ -530,9 +530,10 @@ function WindowSample() {
             now={HOME_NOW}
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
+            iterations={() => Promise.resolve([])}
             lines={() => Promise.resolve([])}
             threads={() => Promise.resolve([])}
-            post={() => Promise.resolve({ posted: 0, error: null, unsure: false })}
+            post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}
           />
         ) : (
           <p className="gallery-window-stage">The selected session's view</p>
@@ -902,11 +903,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             },
           }}
           diff={() => Promise.resolve(changes)}
+          iterations={() => Promise.resolve([])}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           now={HOME_NOW}
           syncedAt="2026-12-16T11:58:00Z"
           threads={() => Promise.resolve(threadsSample)}
-          post={() => Promise.resolve({ posted: 0, error: null, unsure: false })}
+          post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}
           onBack={() => undefined}
         />
       </div>

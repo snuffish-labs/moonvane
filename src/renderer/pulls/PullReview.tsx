@@ -1,5 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
+import type { PushRange } from "../../devops-diff.js";
+import type { PullIteration } from "../../devops-iterations.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread, ThreadStatus } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
@@ -11,10 +13,11 @@ import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../re
 import { ageOf } from "../window/sessions.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
-import { PostSheet } from "./PostSheet.js";
+import { IterationsTab } from "./Iterations.js";
+import { PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
-import { ThreadsTab, useTabs } from "./Threads.js";
+import { placeOf, type ReviewTab, ThreadsTab, useSettles, useTabs } from "./Threads.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -212,6 +215,7 @@ export function PullReview({
   now,
   syncedAt,
   diff,
+  iterations,
   lines,
   threads,
   post,
@@ -222,13 +226,15 @@ export function PullReview({
   /** When the inbox last synced, ISO: each sync reads the threads again. */
   syncedAt: string;
   /** The bridge's `kladler.pulls.diff`. */
-  diff: (pull: Ref) => Promise<FileDiff[]>;
+  diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
+  /** The bridge's `kladler.pulls.iterations`: the pull request's pushes. */
+  iterations: (pull: Ref) => Promise<PullIteration[]>;
   /** The bridge's `kladler.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
-  post: (pull: Ref, comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
+  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -246,6 +252,8 @@ export function PullReview({
   const [posting, setPosting] = useState(false);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show } = useTabs(goToFile);
+  // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
+  const settling = useSettles(key, setDraftError);
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
@@ -271,7 +279,13 @@ export function PullReview({
   };
 
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
-  const loaded = useLoad(() => diff({ organization, repositoryId, id }), `${key}@${head}`);
+  // The pushes compared in Files (plan M3 IT3), from the Iterations tab's Open in Files; null: every change.
+  const [range, setRange] = useState<PushRange | null>(null);
+  const loaded = useLoad(
+    () => diff({ organization, repositoryId, id }, ...rangeArgs(range)),
+    `${key}@${head} ${rangeKey(range)}`,
+  );
+  const pushes = useLoad(() => iterations({ organization, repositoryId, id }), `${key}@${head}`);
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
@@ -419,12 +433,20 @@ export function PullReview({
           {postLabel(sendable.length)}
         </Button>
       </header>
-      <ReviewTabs
-        tab={tab}
-        onTab={setTab}
-        files={files.length}
-        threads={talk.state === "ready" ? talk.value.length : null}
-      />
+      <ReviewTabs tab={tab} onTab={setTab} files={files.length} threads={countOf(talk)} iterations={countOf(pushes)} />
+      {tab === "iterations" && (
+        <PushesTab
+          pushes={pushes}
+          target={pull.target}
+          now={now}
+          threads={all}
+          changes={(r) => diff({ organization, repositoryId, id }, r)}
+          onOpen={(r) => {
+            setRange(r);
+            setTab("files");
+          }}
+        />
+      )}
       {tab === "threads" && (
         <ThreadsTab
           threads={all}
@@ -434,6 +456,8 @@ export function PullReview({
           me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
           thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
           onReply={(t) => repliesOf(t).onWrite(true)}
+          settles={settling.settles}
+          onSettle={settling.settle}
           onShow={show}
         />
       )}
@@ -465,7 +489,7 @@ export function PullReview({
               seen={seen}
               split={split}
               onSplit={setSplit}
-              chapter={lensOf.chapter}
+              narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
             />
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
             <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
@@ -509,10 +533,12 @@ export function PullReview({
         sendable={sendable}
         posting={posting}
         setPosting={setPosting}
-        post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
+        post={(comments, settles, vote) => post({ organization, repositoryId, id }, comments, settles, vote)}
         setDrafts={setDrafts}
+        settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
+        onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
         refocus={refocus}
-        keys={tab === "threads" ? THREAD_KEYS : keysFor(chapters !== null, lens)}
+        keys={keysOf(tab, chapters !== null, lens)}
       />
     </section>
   );
@@ -551,23 +577,80 @@ function Notices(props: {
   );
 }
 
+/** Where a thread Post settles is, for the sheet: as the Threads tab names it, or its id when it isn't shown. */
+function whereSettled(threads: PullThread[], s: PostSettle): string {
+  const t = threads.find((x) => x.id === s.thread);
+  return t ? placeOf(t.path, t.line) : `thread ${s.thread}`;
+}
+
+/** The keys the Iterations tab answers to (board PRD-Iterations). */
+const ITERATION_KEYS: [string, string][] = [
+  ["J K", "move"],
+  ["F", "from"],
+  ["T", "to"],
+  ["↵", "Files"],
+  ["A", "all changes"],
+  ["Esc", "pull requests"],
+];
+
+/** The keys the foot lists for the tab shown. */
+function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters"): [string, string][] {
+  if (tab === "threads") return THREAD_KEYS;
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens);
+}
+
 /** The keys the Threads tab answers to (board PRD-Threads). */
 const THREAD_KEYS: [string, string][] = [
   ["J K", "move"],
   ["↵", "Files"],
   ["R", "reply"],
+  ["X", "resolve"],
   ["⌘↵", "post"],
   ["Esc", "pull requests"],
 ];
 
-/** The review's tabs (board PRD-Threads), each with how many it holds; Threads' count once they are read. */
+/** How many a read holds, once it is read. */
+const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
+/** The diff's range argument: none for every change. */
+const rangeArgs = (range: PushRange | null): [] | [PushRange] => (range ? [range] : []);
+const rangeKey = (range: PushRange | null) => (range ? `${range.from}-${range.to}` : "all");
+
+/**
+ * What narrowed the files in the walkthrough: the chapter being read, else "Iteration 1 → 2" while Files shows two
+ * pushes compared, with the way back to every change.
+ */
+function narrowedBy(
+  chapter: { label: string; onAll: () => void } | null,
+  range: PushRange | null,
+  target: string,
+  onAll: () => void,
+) {
+  if (chapter || !range) return chapter;
+  return { label: `Iteration ${range.from === 0 ? target : range.from} → ${range.to}`, onAll };
+}
+
+/** The Iterations tab once the pushes are read; until then, or when they can't be, it says so. */
+function PushesTab(props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & { pushes: Loading<PullIteration[]> }) {
+  const { pushes, ...rest } = props;
+  if (pushes.state === "loading") return <p className="kd-review-note">Reading the pushes from Azure DevOps…</p>;
+  if (pushes.state === "error")
+    return (
+      <p className="kd-review-error" role="alert">
+        Couldn't read the pushes: {pushes.message}
+      </p>
+    );
+  return <IterationsTab pushes={pushes.value} {...rest} />;
+}
+
+/** The review's tabs (boards PRD-Threads and PRD-Iterations), each with how many it holds once they are read. */
 function ReviewTabs(props: {
-  tab: "files" | "threads";
-  onTab: (tab: "files" | "threads") => void;
+  tab: ReviewTab;
+  onTab: (tab: ReviewTab) => void;
   files: number;
   threads: number | null;
+  iterations: number | null;
 }) {
-  const { tab, onTab, files, threads } = props;
+  const { tab, onTab, files, threads, iterations } = props;
   return (
     <div className="kd-pull-tabs" role="tablist" aria-label="Review">
       <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => onTab("files")}>
@@ -575,6 +658,9 @@ function ReviewTabs(props: {
       </button>
       <button type="button" role="tab" aria-selected={tab === "threads"} onClick={() => onTab("threads")}>
         Threads{threads === null ? "" : ` · ${threads}`}
+      </button>
+      <button type="button" role="tab" aria-selected={tab === "iterations"} onClick={() => onTab("iterations")}>
+        Iterations{iterations === null ? "" : ` · ${iterations}`}
       </button>
     </div>
   );
@@ -642,10 +728,10 @@ function Walkthrough(props: {
   seen: number;
   split: boolean;
   onSplit: (split: boolean) => void;
-  /** The chapter Read this chapter narrowed the files to, and the way back to all of them. */
-  chapter: { n: number; title: string; onAll: () => void } | null;
+  /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
+  narrowed: { label: string; onAll: () => void } | null;
 }) {
-  const { pull, files, seen, split, onSplit, chapter } = props;
+  const { pull, files, seen, split, onSplit, narrowed } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
   return (
@@ -654,10 +740,10 @@ function Walkthrough(props: {
         {read && <Spark size={12} />}
         {read ? "Suggested order" : "Files"}
       </h3>
-      {chapter && (
+      {narrowed && (
         <p className="kd-pull-walk-chapter">
-          Chapter {chapter.n}: {chapter.title}
-          <Button variant="quiet" onClick={chapter.onAll}>
+          {narrowed.label}
+          <Button variant="quiet" onClick={narrowed.onAll}>
             All files
           </Button>
         </p>
@@ -739,6 +825,8 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
 function PostFoot({
   keys,
+  settles,
+  onSettled,
   pull,
   drafts,
   sendable,
@@ -754,10 +842,13 @@ function PostFoot({
   sendable: PullDraft[];
   posting: boolean;
   setPosting: (open: boolean) => void;
-  post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
+  post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
   keys: [string, string][];
+  /** The thread states Post sends, and what to do with the ones that went. */
+  settles: SheetSettle[];
+  onSettled: (gone: SheetSettle[]) => void;
 }) {
   return (
     <>
@@ -773,9 +864,13 @@ function PostFoot({
         <PostSheet
           pull={pull}
           comments={sendable}
+          settles={settles}
           older={drafts.length - sendable.length}
           post={post}
-          onPosted={(gone) => setDrafts(drafts.filter((d) => !gone.includes(d)))}
+          onPosted={(gone, settled) => {
+            setDrafts(drafts.filter((d) => !gone.includes(d)));
+            if (settled.length > 0) onSettled(settled);
+          }}
           onClose={() => {
             setPosting(false);
             refocus();

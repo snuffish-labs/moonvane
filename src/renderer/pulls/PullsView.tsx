@@ -1,7 +1,9 @@
 import type { ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
+import type { PushRange } from "../../devops-diff.js";
+import type { PullIteration } from "../../devops-iterations.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
@@ -381,6 +383,7 @@ export function PullsView({
   now,
   onSignIn,
   diff,
+  iterations,
   lines,
   threads,
   post,
@@ -390,12 +393,14 @@ export function PullsView({
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
   /** The bridge's `kladler.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
-  diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<FileDiff[]>;
+  diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
+  iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
+    settles: PostSettle[],
     vote: Vote,
   ) => Promise<PostOutcome>;
 }) {
@@ -434,6 +439,7 @@ export function PullsView({
         now={now}
         syncedAt={inbox.state === "synced" ? inbox.at : ""}
         diff={diff}
+        iterations={iterations}
         lines={lines}
         threads={threads}
         post={post}

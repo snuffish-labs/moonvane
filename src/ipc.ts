@@ -13,7 +13,9 @@ import type {
 } from "@kladler/core/protocol";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
-import type { PostComment, PostOutcome, Vote } from "./devops-post.js";
+import type { PushRange } from "./devops-diff.js";
+import type { PullIteration } from "./devops-iterations.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
 import type { FileDiff, Hunk } from "./diff.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
@@ -377,19 +379,26 @@ export type Inbox =
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
-  /** A pull request in the inbox as the review view's files, read from Azure DevOps (R4); rejects with why. */
-  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FileDiff[]>;
+  /**
+   * A pull request in the inbox as the review view's files, read from Azure DevOps (R4): all its changes, or with
+   * `range` what changed from one push to another (IT3); rejects with why.
+   */
+  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range?: PushRange): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
   threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
+  /** The pushes to a pull request in the inbox, oldest first, with the one you reviewed marked (IT1). */
+  iterations(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullIteration[]>;
   /**
    * Posts your review of a pull request in the inbox (slice 3, T3): each comment as a thread on its line, then the
-   * vote. Resolves with how many comments went out and why it stopped if it did; rejects when nothing was tried.
+   * threads you resolved or marked won't fix (TT2), then the vote. Resolves with how many comments and states went out
+   * and why it stopped if it did; rejects when nothing was tried.
    */
   post(
     pull: Pick<Pull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
+    settles: PostSettle[],
     vote: Vote,
   ): Promise<PostOutcome>;
 };

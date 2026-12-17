@@ -829,6 +829,53 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "PRD-Iterations",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("tab", { name: /^Iterations · / }).click();
+      await p.getByRole("region", { name: "Files changed" }).getByText("src/payments/retryPolicy.ts").waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [reviewedPull, ...pulls.slice(1)],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      pullDiffs,
+      iterations: [
+        {
+          id: 1,
+          author: "Anna L.",
+          created: new Date(now - 3 * HOUR).toISOString(),
+          head: "1f0c2b9d4e",
+          commits: [{ id: "6c1d9a07ee", message: "Retry failed card payments" }],
+          files: 9,
+          reviewed: true,
+        },
+        {
+          id: 2,
+          author: "Anna L.",
+          created: new Date(now - 25 * 60_000).toISOString(),
+          head: "a3f9c21c4e",
+          commits: [
+            { id: "a3f9c21aa0", message: "Make the retry base configurable" },
+            { id: "7be0d14bb1", message: "Log the Stripe event id on webhooks" },
+            { id: "19c4e88cc2", message: "Test that code 51 is retried" },
+          ],
+          files: 4,
+          reviewed: false,
+        },
+      ],
+    },
+  },
+  {
     board: "V-History",
     keys: ["Meta+y"],
     open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),

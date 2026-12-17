@@ -1,10 +1,42 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { PostSettle } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
 import { ageOf } from "../window/sessions.js";
-import type { PullDraft } from "./drafts.js";
+import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
+
+/** A thread state waiting for Post, as its row's tag says it. */
+const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
+
+/** Resolve (X) and Won't fix on an open thread, or what Post will do with it and Undo. */
+function Settle(props: {
+  status: PostSettle["status"] | undefined;
+  onSettle: (s: PostSettle["status"] | null) => void;
+}) {
+  const { status, onSettle } = props;
+  if (status)
+    return (
+      <p className="kd-threads-settle">
+        {status === "fixed" ? "Resolved when you post." : "Marked won't fix when you post."}
+        <Button variant="quiet" onClick={() => onSettle(null)}>
+          Undo
+        </Button>
+      </p>
+    );
+  return (
+    <p className="kd-threads-settle">
+      <Button variant="quiet" kbd="X" onClick={() => onSettle("fixed")}>
+        Resolve
+      </Button>
+      <Button variant="quiet" onClick={() => onSettle("wontFix")}>
+        Won't fix
+      </Button>
+      <span className="kd-threads-meta">syncs to DevOps when you post</span>
+    </p>
+  );
+}
 
 /** The threads still waiting on someone; the rest (resolved, won't fix, closed, by design) are settled. */
 const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending";
@@ -12,7 +44,7 @@ const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending
 type Filter = "open" | "resolved" | "all";
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
-const placeOf = (path: string | null, line: number | null) =>
+export const placeOf = (path: string | null, line: number | null) =>
   path === null ? "The pull request" : line ? `${path.slice(path.lastIndexOf("/") + 1)}:${line}` : path;
 
 /** The lines of the diff around the one a thread is on, as the pull request has them now. */
@@ -44,10 +76,15 @@ export function ThreadsTab(props: {
   /** The thread as the review draws it: its comments, your draft replies and the reply box. */
   thread: (t: PullThread) => ReactNode;
   onReply: (t: PullThread) => void;
+  /** The threads you resolved or marked won't fix, sent with Post. */
+  settles: PostSettle[];
+  /** Resolves or marks won't fix on Post, or takes that back (null). */
+  onSettle: (t: PullThread, status: PostSettle["status"] | null) => void;
   /** Files, at this file. */
   onShow: (path: string) => void;
 }) {
-  const { threads, drafts, files, now, me, thread, onReply, onShow } = props;
+  const { threads, drafts, files, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -63,14 +100,23 @@ export function ThreadsTab(props: {
   const current = order.find((t) => t.id === picked) ?? order[0];
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as Element).closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  const move = (step: number) => {
     const i = current ? order.indexOf(current) : -1;
-    const move = { j: 1, k: -1 }[e.key.toLowerCase()];
-    if (move !== undefined) setPicked(order[Math.min(order.length - 1, Math.max(0, i + move))]?.id ?? null);
-    else if (e.key === "Enter" && current?.path && !(e.target as Element).closest("button")) onShow(current.path);
-    else if (e.key.toLowerCase() === "r" && current) onReply(current);
-    else return;
+    setPicked(order[Math.min(order.length - 1, Math.max(0, i + step))]?.id ?? null);
+  };
+  // What each key does to the picked thread; ↵ on a button is that button's.
+  const keys: Record<string, (target: Element) => void> = {
+    j: () => move(1),
+    k: () => move(-1),
+    enter: (target) => current?.path && !target.closest("button") && onShow(current.path),
+    r: () => current && onReply(current),
+    x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as Element;
+    const act = keys[e.key.toLowerCase()];
+    if (!act || target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    act(target);
     e.preventDefault();
     e.stopPropagation();
   };
@@ -88,8 +134,8 @@ export function ThreadsTab(props: {
         >
           <span className="kd-threads-row-head">
             <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
-            <span className="kd-pulls-tag" data-status={t.status}>
-              {isOpen(t) ? "active" : "resolved"}
+            <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
+              {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
             </span>
           </span>
           {first && (
@@ -199,18 +245,22 @@ export function ThreadsTab(props: {
             </div>
           )}
           {thread(current)}
+          {isOpen(current) && <Settle status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
         </section>
       )}
     </section>
   );
 }
 
+/** The review's tabs (boards PRD-Threads and PRD-Iterations). */
+export type ReviewTab = "files" | "threads" | "iterations";
+
 /**
  * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
  * `goTo` is how a file is brought into view.
  */
 export function useTabs(goTo: (path: string) => void) {
-  const [tab, setTab] = useState<"files" | "threads">("files");
+  const [tab, setTab] = useState<ReviewTab>("files");
   const [showing, setShowing] = useState<string | null>(null);
   useEffect(() => {
     if (tab !== "files" || showing === null) return;
@@ -222,4 +272,28 @@ export function useTabs(goTo: (path: string) => void) {
     setShowing(path);
   };
   return { tab, setTab, show };
+}
+
+/** The thread states waiting for Post on one pull request, kept like your drafts; `onError` says when they can't be. */
+export function useSettles(key: string, onError: (message: string) => void) {
+  const [settles, setNow] = useState<PostSettle[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request.
+  useEffect(() => {
+    try {
+      setNow(readSettles(key));
+    } catch (err) {
+      onError(`Couldn't read your thread states: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [key]);
+  const set = (next: PostSettle[]) => {
+    try {
+      writeSettles(key, next);
+    } catch (err) {
+      onError(`Couldn't keep your thread states: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    setNow(next);
+  };
+  const settle = (t: PullThread, status: PostSettle["status"] | null) =>
+    set([...settles.filter((s) => s.thread !== t.id), ...(status ? [{ thread: t.id, status }] : [])]);
+  return { settles, set, settle };
 }

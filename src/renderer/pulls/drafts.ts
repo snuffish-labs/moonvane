@@ -1,6 +1,7 @@
 // Your draft comments on teammates' pull requests (plan M3 T2), kept in the page's own storage so a reload or a quit
 // loses none (docs/design/README.md: drafts are never lost). Only you see them until Post sends them.
 
+import type { PostSettle } from "../../devops-post.js";
 import type { DraftComment } from "../review/comments.js";
 
 /**
@@ -24,25 +25,48 @@ const isDraft = (v: unknown): v is PullDraft => {
   );
 };
 
-function readAll(): Record<string, PullDraft[]> {
-  const text = localStorage.getItem(STORE);
+/** The threads you resolved or marked won't fix (TT2), kept until Post sends them like your comments. */
+const SETTLES = "kladler.pullSettles";
+
+const isSettle = (v: unknown): v is PostSettle => {
+  if (typeof v !== "object" || v === null) return false;
+  const s = v as Record<string, unknown>;
+  return typeof s.thread === "number" && (s.status === "fixed" || s.status === "wontFix");
+};
+
+function readAll<T>(store: string, is: (v: unknown) => v is T): Record<string, T[]> {
+  const text = localStorage.getItem(store);
   if (text === null) return {};
   const data: unknown = JSON.parse(text);
   if (typeof data !== "object" || data === null) throw new Error("The saved drafts aren't a list by pull request");
-  const all: Record<string, PullDraft[]> = {};
-  for (const [key, list] of Object.entries(data)) if (Array.isArray(list)) all[key] = list.filter(isDraft);
+  const all: Record<string, T[]> = {};
+  for (const [key, list] of Object.entries(data)) if (Array.isArray(list)) all[key] = list.filter(is);
   return all;
+}
+
+function writeAll<T>(store: string, is: (v: unknown) => v is T, key: string, list: T[]): void {
+  const all = readAll(store, is);
+  if (list.length === 0) delete all[key];
+  else all[key] = list;
+  localStorage.setItem(store, JSON.stringify(all));
 }
 
 /** The drafts on one pull request, by its key; throws when the saved drafts can't be read. */
 export function readDrafts(key: string): PullDraft[] {
-  return readAll()[key] ?? [];
+  return readAll(STORE, isDraft)[key] ?? [];
 }
 
 /** Keeps the drafts on one pull request; none forgets it. Throws when the page's storage refuses them. */
 export function writeDrafts(key: string, drafts: PullDraft[]): void {
-  const all = readAll();
-  if (drafts.length === 0) delete all[key];
-  else all[key] = drafts;
-  localStorage.setItem(STORE, JSON.stringify(all));
+  writeAll(STORE, isDraft, key, drafts);
+}
+
+/** The thread states waiting for Post on one pull request; throws when they can't be read. */
+export function readSettles(key: string): PostSettle[] {
+  return readAll(SETTLES, isSettle)[key] ?? [];
+}
+
+/** Keeps the thread states waiting for Post on one pull request. Throws when the page's storage refuses them. */
+export function writeSettles(key: string, settles: PostSettle[]): void {
+  writeAll(SETTLES, isSettle, key, settles);
 }
