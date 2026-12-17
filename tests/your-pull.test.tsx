@@ -79,6 +79,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
   const nope = () => Promise.reject(new Error("not part of this test"));
   render(
     <PullsView
+      onReviewing={() => undefined}
       inbox={inbox}
       now={NOW}
       onSignIn={vi.fn()}
@@ -495,6 +496,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
   it("opens on the thread Needs you asked for", async () => {
     render(
       <PullsView
+        onReviewing={() => undefined}
         inbox={synced([pull({ id: 2102 })])}
         now={NOW}
         onSignIn={vi.fn()}

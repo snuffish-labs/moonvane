@@ -12,12 +12,14 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
-import { AskClaude } from "./AskClaude.js";
+import { AskClaude, useAskTurns } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
+import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
-import { PostSheet, type SheetSettle } from "./PostSheet.js";
+import { PostSheet, type SheetSettle, VOTES } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { placeOf, type ReviewTab, ThreadsTab, useSettles, useTabs } from "./Threads.js";
@@ -90,6 +92,59 @@ type Replies = {
   onAdd: (text: string) => void;
   onDiscard: (draft: PullDraft) => void;
 };
+
+/**
+ * Below 960px (board F-Narrow-pr), the threads under lines sit in a sheet at the bottom, one at a time: who, where and
+ * what they said, then the whole thread with its replies once opened.
+ */
+function ThreadSheet(props: {
+  narrow: boolean;
+  threads: PullThread[];
+  thread: (t: PullThread) => ReactNode;
+  /** The thread shown, by id; null, or one no longer here, is the first. */
+  at: number | null;
+  onAt: (thread: number) => void;
+}) {
+  const { threads, thread, onAt } = props;
+  const [open, setOpen] = useState(false);
+  const t = threads.find((x) => x.id === props.at) ?? threads[0];
+  if (!props.narrow || !t) return null;
+  const first = t.comments[0];
+  const n = threads.indexOf(t) + 1;
+  // Round the ends, so the buttons never turn off under the focus.
+  const step = (by: number) => onAt((threads[(n - 1 + by + threads.length) % threads.length] ?? t).id);
+  return (
+    <section className="kd-pull-sheet kd-pull-thread-sheet" aria-label="Threads on lines">
+      <header className="kd-pull-sheet-head">
+        {first && (
+          <span className="kd-pulls-avatar" aria-hidden="true">
+            {initials(first.author)}
+          </span>
+        )}
+        {first && <b>{first.author}</b>}
+        <span className="kd-pull-said-when">{t.line ? `line ${t.line}` : nameOf(t.path ?? "")}</span>
+        <button type="button" className="kd-pull-sheet-count" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {n} of {threads.length} threads {open ? "▾" : "▴"}
+        </button>
+      </header>
+      {open ? (
+        <>
+          {thread(t)}
+          <span className="kd-pull-sheet-steps">
+            <Button variant="quiet" onClick={() => step(-1)}>
+              Previous thread
+            </Button>
+            <Button variant="quiet" onClick={() => step(1)}>
+              Next thread
+            </Button>
+          </span>
+        </>
+      ) : (
+        first && <p className="kd-review-comment">{first.text}</p>
+      )}
+    </section>
+  );
+}
 
 function Thread({
   thread,
@@ -227,6 +282,7 @@ export function PullReview({
   lines,
   threads,
   post,
+  onReviewing,
   onBack,
 }: {
   pull: InboxPull;
@@ -247,6 +303,8 @@ export function PullReview({
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
   post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
+  onReviewing: (r: Reviewing | null) => void;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -261,9 +319,18 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
-  const [posting, setPosting] = useState(false);
+  // The Post sheet while open, with the vote picked in the header, if any.
+  const [posting, setPosting] = useState<Posting | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
+  // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
+  const narrow = useNarrowReview(askClaude);
+  const asked = useAskTurns();
+  // Show in Files: below 960px, the thread comes forward in the sheet too.
+  const showThread = (path: string, thread?: number) => {
+    narrow.setSheet(thread ?? null);
+    show(path);
+  };
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
   const settling = useSettles(key, setDraftError);
   useEffect(() => {
@@ -273,6 +340,11 @@ export function PullReview({
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
   }, [key]);
+  useEffect(
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length }),
+    [onReviewing, id, pull.title, drafts.length],
+  );
+  useEffect(() => () => onReviewing(null), [onReviewing]);
   // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
   const refocus = () => root.current?.focus({ preventScroll: true });
   const setDrafts = (next: PullDraft[]) => {
@@ -353,7 +425,8 @@ export function PullReview({
   });
   const notesAt = (spot: Spot) => (
     <>
-      {all
+      {narrow
+        .inline(all)
         .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
         .map((t) => (
           <Thread key={t.id} thread={t} now={now} replies={repliesOf(t)} />
@@ -373,8 +446,8 @@ export function PullReview({
   const onKeyDown = (e: KeyboardEvent) => {
     if (isPostKey(e) || isAskKey(e)) {
       e.preventDefault();
-      if (isPostKey(e)) setPosting(true);
-      else askClaude();
+      if (isPostKey(e)) setPosting({ vote: null });
+      else narrow.ask();
       return;
     }
     if (lensOf.onKey(e)) return;
@@ -421,10 +494,29 @@ export function PullReview({
       )}
     </>
   );
+  const askBox = (
+    <AskClaude
+      ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
+      onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
+      conversation={asked}
+    />
+  );
+  const walk = (
+    <Walkthrough
+      pull={pull}
+      files={listed}
+      seen={seen}
+      split={split}
+      onSplit={setSplit}
+      narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
+      onPicked={() => narrow.setWalkOpen(false)}
+      ask={narrow.wide(askBox)}
+    />
+  );
   return (
     <section
       ref={root}
-      className="kd-review"
+      className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
       onKeyDown={suggestions.keys(onKeyDown)}
@@ -442,9 +534,12 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        <Button variant="primary" kbd="⌘↵" onClick={() => setPosting(true)}>
-          {postLabel(sendable.length)}
-        </Button>
+        <div className="kd-pull-post">
+          <Button variant="secondary" kbd="⌘↵" onClick={() => setPosting({ vote: null })}>
+            {postLabel(sendable.length)}
+          </Button>
+          <HeadVotes onVote={(vote) => setPosting({ vote })} />
+        </div>
       </header>
       <ReviewTabs tab={tab} onTab={setTab} files={files.length} threads={countOf(talk)} iterations={countOf(pushes)} />
       {tab === "iterations" && (
@@ -478,7 +573,7 @@ export function PullReview({
           onReply={(t) => repliesOf(t).onWrite(true)}
           settles={settling.settles}
           onSettle={settling.settle}
-          onShow={show}
+          onShow={showThread}
         />
       )}
       <Notices
@@ -503,21 +598,23 @@ export function PullReview({
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
-            <Walkthrough
-              pull={pull}
-              files={listed}
+            <WalkSlot
+              narrow={narrow.narrow}
+              open={narrow.walkOpen}
+              onClose={() => {
+                narrow.setWalkOpen(false);
+                refocus();
+              }}
+              onLeave={() => narrow.setWalkOpen(false)}
+            >
+              {walk}
+            </WalkSlot>
+            <NarrowBar
+              narrow={narrow.narrow}
               seen={seen}
-              split={split}
-              onSplit={setSplit}
-              narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
-              ask={
-                <AskClaude
-                  ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
-                  onDraft={(c) =>
-                    setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])
-                  }
-                />
-              }
+              files={listed.length}
+              onFiles={() => narrow.setWalkOpen(true)}
+              onAsk={narrow.ask}
             />
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
             <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
@@ -551,6 +648,23 @@ export function PullReview({
                 />
               ))}
             </section>
+            <ThreadSheet
+              narrow={narrow.narrow}
+              threads={all.filter((t) => underOf(t) !== undefined)}
+              thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
+              at={narrow.sheet}
+              onAt={narrow.setSheet}
+            />
+            <AskSheet
+              narrow={narrow.narrow}
+              open={narrow.askOpen}
+              onClose={() => {
+                narrow.setAskOpen(false);
+                refocus();
+              }}
+            >
+              {askBox}
+            </AskSheet>
           </div>
           <Tally left={suggestions.left} drafts={drafts.length} />
         </>
@@ -772,10 +886,12 @@ function Walkthrough(props: {
   onSplit: (split: boolean) => void;
   /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
   narrowed: { label: string; onAll: () => void } | null;
-  /** Ask Claude about this PR, at the column's foot. */
+  /** After a click on a file, once it has gone there: below 960px the walkthrough closes. */
+  onPicked: () => void;
+  /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
 }) {
-  const { pull, files, seen, split, onSplit, narrowed, ask } = props;
+  const { pull, files, seen, split, onSplit, narrowed, onPicked, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
   return (
@@ -795,7 +911,15 @@ function Walkthrough(props: {
       <ol className="kd-pull-walk-list">
         {files.map((f, i) => (
           <li key={f.path}>
-            <button type="button" className="kd-pull-walk-row" title={f.path} onClick={() => goToFile(f.path)}>
+            <button
+              type="button"
+              className="kd-pull-walk-row"
+              title={f.path}
+              onClick={() => {
+                goToFile(f.path);
+                onPicked();
+              }}
+            >
               <span className="kd-pull-walk-n">{i + 1}</span>
               <span className="kd-pull-walk-text">
                 <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
@@ -868,6 +992,25 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 }
 
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
+type Posting = { vote: Vote | null };
+
+/**
+ * The votes in the header (board V-PR), as one segmented control. None is ever picked here: a vote opens the Post sheet
+ * with it chosen, and only the sheet sends it.
+ */
+function HeadVotes({ onVote }: { onVote: (vote: Vote) => void }) {
+  return (
+    <fieldset className="kd-segmented kd-pull-votes">
+      <legend className="kd-sr-only">Your vote</legend>
+      {VOTES.map((v) => (
+        <button key={v.vote} type="button" className="kd-segment" onClick={() => onVote(v.vote)}>
+          {v.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 function PostFoot({
   keys,
   settles,
@@ -885,8 +1028,8 @@ function PostFoot({
   drafts: PullDraft[];
   /** The drafts Post sends; the rest wait in Your other drafts. */
   sendable: PullDraft[];
-  posting: boolean;
-  setPosting: (open: boolean) => void;
+  posting: Posting | null;
+  setPosting: (open: Posting | null) => void;
   post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
@@ -908,6 +1051,7 @@ function PostFoot({
       {posting && (
         <PostSheet
           pull={pull}
+          picked={posting.vote}
           comments={sendable}
           settles={settles}
           older={drafts.length - sendable.length}
@@ -917,7 +1061,7 @@ function PostFoot({
             if (settled.length > 0) onSettled(settled);
           }}
           onClose={() => {
-            setPosting(false);
+            setPosting(null);
             refocus();
           }}
         />

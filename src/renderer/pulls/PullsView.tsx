@@ -12,6 +12,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+import type { Reviewing } from "./count.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
@@ -393,6 +394,7 @@ export function PullsView({
   yours,
   open: request,
   onOpened,
+  onReviewing,
 }: {
   inbox: Inbox;
   now: number;
@@ -415,6 +417,8 @@ export function PullsView({
   open: { key: string; thread: number } | null;
   /** The asked pull request is open (or gone), so the request can be dropped. */
   onOpened: () => void;
+  /** The teammate's pull request open in the review, for the window's breadcrumb and status bar. */
+  onReviewing: (r: Reviewing | null) => void;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
@@ -484,6 +488,7 @@ export function PullsView({
         lines={lines}
         threads={threads}
         post={post}
+        onReviewing={onReviewing}
         onBack={() => setReviewing(null)}
       />
     );
