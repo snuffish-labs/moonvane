@@ -44,6 +44,8 @@ describe.each([
       viewport: { width: 1120, height: 800 },
       colorScheme,
       reducedMotion: "reduce",
+      // A Mac's keys (⌘F) in the shots, as the guide that shows them names them.
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
     await page.addInitScript(stub);
     await page.goto(url);

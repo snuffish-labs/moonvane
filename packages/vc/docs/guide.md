@@ -26,7 +26,7 @@ A message you send before Claude Code starts goes to Claude as soon as it starts
 
 Claude shows a screen with the `show_screen` tool: an HTML fragment with options, form fields, ranked lists and sliders. The tool usually blocks until you press **Send to Claude**; see [Screens that do not wait](#screens-that-do-not-wait) for the other kind.
 
-![A screen with three header options, a recommendation, a slider and a note field](images/screen.png)
+![A screen in Klådler's pane beside the chat: three header options with B recommended and picked, a header-height slider and a note field; the This screen panel on the right says Picked: B · Split header](images/screen.png)
 
 The screen's header holds its tools: **Comment**, **Draw**, **Edit** when Claude marked text, **◆ Tokens** when the screen has tokens, and **View**. **View** opens the layout, width, zoom and **☾ Dark** controls, and **⇆ Compare**, **● Live**, **⤢ Maximize** and **⇩ Export**. The **This screen** panel beside the screen sums up your answer and holds **Send to Claude**.
 
@@ -48,7 +48,7 @@ Claude can mark the parts of each option: header, sidebar, footer and so on. Hov
 
 The part gets a dashed outline, the **This screen** panel says "header from Tabbed", and Claude gets `mix: {header: "c"}`. Click again to undo. A part taken from the option you picked anyway is dropped.
 
-![Three page layouts: B is picked and its header is taken from C, outlined and marked header from here; the footer reads Picked: Two columns · header from Tabbed](images/mix.png)
+![Three page layouts: B is picked and its header is taken from C, outlined and marked header from here; the This screen panel reads Picked: B · Two columns, with header from C · Tabbed under it](images/mix.png)
 
 ### Show combined
 
@@ -56,7 +56,7 @@ Once you have picked one option and taken a part from another, the picked option
 
 Send while it is on and Claude knows you have seen the combination (`mixSeen`). Claude can then build it without showing you a combined version first. **Show as written** puts the option back. Picking another option turns it off.
 
-![The same layouts with Show combined on: option B now shows C's tabbed header in place, outlined and tagged from Tabbed, with Show as written and Combined: header from Tabbed under it; the footer adds shown combined](images/mix-combined.png)
+![The same layouts with Show combined on: option B now shows C's tabbed header in place, outlined and tagged from Tabbed, with Show as written and Combined: header from Tabbed under it; the This screen panel adds shown combined](images/mix-combined.png)
 
 ### Edit
 
@@ -64,7 +64,7 @@ Key: <kbd>E</kbd>. When Claude marks text as editable (headings, button labels, 
 
 Changed text is highlighted, and the **This screen** panel counts the edits. Claude gets each one as exact before → after, to use word for word. Only text Claude marked can change, and clicks in Edit mode pick nothing.
 
-![Edit mode: the header titles and the Save label are outlined as editable; B's title reads Account & security and its button Save changes, both highlighted; the footer counts 2 edits](images/edit.png)
+![Edit mode: the header titles and the Save label are outlined as editable; B's title reads Account & security and its button Save changes, both highlighted; the This screen panel counts 2 edits](images/edit.png)
 
 ### Comment
 
@@ -76,7 +76,7 @@ When Claude adds criteria to a set of options, each option gets a row of rating 
 
 Claude gets every score, and `decisions.md` shows them as a table, best total first.
 
-![Three header options scored on Effort, Clarity and Fit with totals; the answer is set to Ask someone else, with a message naming who](images/score.png)
+![Three header options scored on Effort, Clarity and Fit with their totals; in the This screen panel the answer is set to Ask, with a note naming who decides](images/score.png)
 
 ### Accept recommended
 
@@ -105,7 +105,7 @@ Claude gets the note, the elements the box covers, and a cropped image of the ar
 
 Crops need Chrome, as Compare does. Without Chrome, Claude still gets the note and the elements. Up to 10 drawings per screen; × removes one, and <kbd>Esc</kbd> leaves draw mode.
 
-![Draw mode with the Box, Pen and Arrow tools: a purple box over option C's tabbed header with the note "Tabs feel cramped next to the title", and a pen loop around option A's header with an arrow to option B, noted "Use this header's spacing on B"; the footer counts 2 drawings](images/draw.png)
+![Draw mode with the Box, Pen and Arrow tools: a purple box over option C's tabbed header with the note "Tabs feel cramped next to the title", and a pen loop around option A's header with an arrow to option B, noted "Use this header's spacing on B"; the This screen panel counts 2 drawings](images/draw.png)
 
 ### Pen and Arrow
 
@@ -141,7 +141,7 @@ Claude may write a screen's colours, sizes and fonts as design tokens. **◆ Tok
 
 The screen restyles as you change them. **↺** puts one back and **Reset all** puts all of them back. Claude gets the values you changed and builds with them; they carry over to the next version of the screen.
 
-![The Tokens panel over a 768 px wide screen: accent, surface, radius, pad and font tokens, three of them changed; the view row shows Rows, Columns, Scaled, Fit, 360, 768, 1280, Dark and Tokens · 3](images/tokens.png)
+![The Tokens panel over a 768 px wide screen: accent, surface, radius, pad and font tokens, three of them changed and shown in the screen; the button in the screen's header reads Tokens · 3](images/tokens.png)
 
 ### What you send
 
@@ -203,7 +203,7 @@ Screens group into topics: a screen and its later versions (`layout.html`, `layo
 
 Keys work while the pane has focus. <kbd>G</kbd> <kbd>S</kbd> does not fire while the screen itself has focus; <kbd>S</kbd> does.
 
-![The screen strip open under the pane header: five topic frames, header-styles as a stack of three versions with its waiting dot](images/screen-strip.png)
+![The screen strip open under the pane header: five topic frames, header-styles at v3 and waiting, the others with their picks](images/screen-strip.png)
 
 ![The header-styles stack fanned out: v1 and v2 sent with their picks, v3 waiting](images/screen-fan.png)
 
@@ -265,7 +265,7 @@ Each element you **Pick** also gets a card under it with the decision records th
 
 The card says what was picked and whether it followed the recommendation. Click the record to open it in vc's History panel, on its Decisions tab, with its mockup. When no record is found, or the source is outside the repository, the card says so; it never holds up the pick.
 
-![The Live pane: the account page of a local app with a comment pinned to its subtitle and the Save changes button picked; the list under it holds both notes, the second with SaveButton.tsx as its source hint, and the footer a message and Send to Claude](images/live.png)
+![The Live pane: the account page of a local app with a comment pinned to its subtitle and the Save changes button picked; the list under it holds both notes, the second with SaveButton.tsx as its source hint, and the bar under them a message and Send to Claude](images/live.png)
 
 ## Build contract
 
@@ -307,7 +307,7 @@ vc never commits the record: commit it with the build. After saving, the chip sh
 
 A decision record keeps an approved build's decision true after the session: what you picked and why, the mockup it was built against, and the files it produced. vc reads records back when Claude works on those files, when you ask why code is the way it is, and in CI.
 
-![History, Decisions tab: the records of the repository, the active one open with its mockup copy and Markdown; the chip says Save to repo supersedes 0003](images/decisions.png)
+![History, Decisions tab: the records of the repository and the session's skill record, the active one open with its mockup copy and Markdown, and a Replaces 0002 chip](images/decisions.png)
 
 ### What Save to repo writes
 
@@ -401,15 +401,15 @@ The screen stays in the pane like any other. Claude can update it in place (`upd
 
 ## Questions
 
-When Claude asks a question with `AskUserQuestion`, the options and their HTML previews appear side by side in the pane. Pick one, or type your own answer under **Other**.
+When Claude asks a question with `AskUserQuestion`, the options and their HTML previews appear in a card in the chat. Pick one, or type your own answer under **Other**.
 
-![A question with two layout previews side by side](images/question.png)
+![A question card in the chat: which side the navigation rail should sit on, with a preview of each layout and a field for your own answer](images/question.png)
 
 ## Approvals
 
 Tools your permission rules don't already allow show up as a card in the chat:
 
-![An approval card for a Bash command with Allow, Always and Deny buttons](images/approval.png)
+![An approval card in the chat for a Bash command, saying what Always saves, with Review this turn, Deny, Always and Allow](images/approval.png)
 
 - **Allow:** run it once.
 - **Always:** run it and add the suggested rule for this session only.
@@ -421,7 +421,7 @@ The same card also waits in Klådler's Needs you. The first answer wins.
 
 While Claude's subagents (the Agent tool) run, Klådler shows a bar above the message box. It says how many run and how many wait on you, names the newest with its latest tool call, and shows how long it has run. **Stop** beside it stops that newest subagent; Claude's turn goes on.
 
-![The chat with two Agent lines and the bar above the message box: 1 agent running, Explore · Map the account settings page, reading Toolbar.tsx](images/subagent-bar.png)
+![Klådler's chat with an Agent line for each subagent, one done and one running, and the bar above the message box: 1 agent running, Explore · Map the account settings page, Read · web/src/components/Toolbar.tsx, 49s and Stop](images/subagent-bar.png)
 
 Click the bar, or press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd>, to open the **Subagents** panel. It lists every subagent of the session, newest first, with its status, time, tool calls and tokens. For the one you pick it shows the prompt, what the subagent wrote and each tool call as it runs. When the subagent ends you get its result (a foreground subagent) or its summary (a background one).
 
@@ -433,7 +433,7 @@ The note reaches Claude as a chat message naming the subagent, even mid-turn. Yo
 
 The session keeps the last 300 steps of each subagent, and the list starts empty when you switch sessions.
 
-![The subagent viewer: a running Explore agent selected, with its notes and tool calls, and a finished general-purpose agent in the list](images/subagents.png)
+![The Subagents panel over Klådler's window: a running Explore agent selected, with its notes and tool calls, a finished general-purpose agent in the list, and a box for a note to Claude](images/subagents.png)
 
 ## Model, effort and mode
 
@@ -470,7 +470,7 @@ The file needs nothing else: images are inlined, and it opens offline in any bro
 
 A copy is also saved as `export.html` in the session's artifact folder; the button's tooltip gives the path.
 
-![An exported session: the header screen with option B marked as picked, and the pick, the recommendation and the message under it](images/export.png)
+![An exported session: the header screen with option B marked as picked, and the pick, the recommendation, the note and the scores under it](images/export.png)
 
 ## Resuming
 
