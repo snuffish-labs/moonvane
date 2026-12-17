@@ -77,6 +77,7 @@ sending to the page, which listens with `on`.
 | `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. Only in a folder main handed out. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
+| `plan:stop` | ask | `plan.stop(id)` | Stop on the banner of a phase started on its own: drops that session's phase from its plan run, putting back the record it took over, then archives the session. |
 | `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with Klådler's checks, once, as `fn` subscribes; null before any. |
 | `phase:done` | push | `plan.onPhaseDone(id, fn)` | A session's phase ended (its plan file ticks it), with Klådler's checks. |
 | `phase:next` | push | `plan.onPhaseNext(fn)` | What follows a phase's end, by Settings' At the end of a phase: open the handoff sheet, the next phase started on its own with its first message, or why that failed. |

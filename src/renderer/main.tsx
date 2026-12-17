@@ -585,7 +585,7 @@ function stopOwn(
     return;
   }
   bridge()
-    .archive(id)
+    .plan.stop(id)
     .then(
       () => {
         if (edit && file) handOff.edit(file);
