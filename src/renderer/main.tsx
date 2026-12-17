@@ -40,7 +40,7 @@ import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
 import { DEFAULT_SETTINGS, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
-import { dividers, resize, type Workspace } from "../workspaces.js";
+import { dividers, resize, type Target, type Workspace } from "../workspaces.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -61,8 +61,9 @@ import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
+import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { useStatusMessages } from "./window/messages.js";
-import { Panes } from "./window/Panes.js";
+import { Drops, Panes } from "./window/Panes.js";
 import {
   ageOf,
   folderName,
@@ -734,7 +735,10 @@ function useStage(views: SessionViews, rows: readonly WorkspaceEntry[], selected
 function StageArea(p: {
   host: RefObject<HTMLDivElement | null>;
   stage: WorkspaceEntry | null;
+  /** The shown session's workspace, which a dragged session can drop into even while the session shows alone. */
+  row: WorkspaceEntry | undefined;
   session: string | null;
+  drag: SessionDrag;
   onSelect: (id: string) => void;
   onResize: (split: string, ratio: number, done: boolean) => void;
   notice: (text: string) => void;
@@ -760,8 +764,10 @@ function StageArea(p: {
               .catch((err: unknown) => p.notice(`Couldn't move the session to its own row: ${errorText(err)}`))
           }
           onResize={p.onResize}
+          drag={p.drag}
         />
       )}
+      {session && p.row && <Drops panes={(stage ?? p.row).panes} drag={p.drag} />}
     </div>
   );
 }
@@ -885,6 +891,18 @@ function App({ views }: { views: SessionViews }) {
     if (reviewing) setReviewOpened(session);
   }, [reviewing, session]);
   const stage = useStage(views, rows, session, reviewing);
+  // A session dropped on a pane, a row or its own row (WS4) is then the one shown, where it landed.
+  const moveTo = useCallback(
+    (id: string, to: Target) =>
+      bridge()
+        .workspaces.move(id, to)
+        .then(
+          () => setPicked(id),
+          (err: unknown) => setNotice(`Couldn't move the session: ${errorText(err)}`),
+        ),
+    [setPicked, setNotice],
+  );
+  const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
@@ -947,6 +965,7 @@ function App({ views }: { views: SessionViews }) {
         setStarting(true);
       }}
       onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
+      drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
       review={session === null ? null : reviewing}
@@ -1154,7 +1173,9 @@ function App({ views }: { views: SessionViews }) {
           <StageArea
             host={host}
             stage={stage}
+            row={rows.find((r) => r.sessions.some((s) => s.id === session))}
             session={session}
+            drag={drag}
             onSelect={setPicked}
             onResize={resizeTo}
             notice={setNotice}

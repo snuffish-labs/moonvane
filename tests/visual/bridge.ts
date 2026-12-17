@@ -57,6 +57,7 @@ export function installBridge(data: BridgeData): void {
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
+  (window as unknown as { moves: unknown[] }).moves = [];
   const bridge: KladlerBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
@@ -87,7 +88,10 @@ export function installBridge(data: BridgeData): void {
         fn(data.workspaces ?? rows);
         return () => {};
       },
-      move: refused,
+      // Each move the window asks for, for a check to read; the rows stay as they are.
+      move: async (session, to) => {
+        (window as unknown as { moves: unknown[] }).moves.push([session, to]);
+      },
       activate: async () => {},
       resize: refused,
       even: refused,

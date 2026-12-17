@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { EMPTY_USAGE } from "@kladler/core/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
-import { Panes } from "../src/renderer/window/Panes.js";
+import { useSessionDrag, zoneAt } from "../src/renderer/window/drag.js";
+import { Drops, Panes } from "../src/renderer/window/Panes.js";
 import {
   ageOf,
   folderName,
@@ -21,15 +22,47 @@ import {
   statusOf,
   workspaceRows,
 } from "../src/renderer/window/sessions.js";
-import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "../src/renderer/window/Window.js";
+import {
+  Window as Bare,
+  HISTORY,
+  HOME,
+  NEEDS_YOU,
+  PULLS,
+  type SessionEntry,
+  type WorkspaceEntry,
+} from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
-import { counter, move, panes, sync, type Workspace } from "../src/workspaces.js";
+import { counter, move, panes, sync, type Target, type Workspace } from "../src/workspaces.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
 const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
+
+/** The stage as main.tsx draws it: the frames, and over them the drop layers while a session is dragged. */
+function Stage(p: {
+  row: WorkspaceEntry;
+  shown: string;
+  on: Omit<Parameters<typeof Panes>[0], "row" | "shown" | "drag">;
+  onMove: (s: string, to: Target) => void;
+}) {
+  const drag = useSessionDrag(p.onMove);
+  return (
+    <>
+      <Panes row={p.row} shown={p.shown} {...p.on} drag={drag} />
+      <Drops panes={p.row.panes} drag={drag} />
+    </>
+  );
+}
+
+/** The window with the real drag of sessions, as main.tsx gives it: a drop asks `onMove` to move the session. */
+function Window({
+  onMove,
+  ...props
+}: Omit<Parameters<typeof Bare>[0], "drag"> & { onMove?: (s: string, to: Target) => void }) {
+  return <Bare {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
+}
 
 const idle: SessionState = {
   connected: true,
@@ -1603,15 +1636,16 @@ describe("the sidebar's workspaces", () => {
     expect(stageOf(rows, NEEDS_YOU)).toBeNull();
   });
 
-  describe("the panes", () => {
-    function stage(shown: string) {
-      const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn() };
-      const row = stageOf(workspaceRows(layouts(), sessions), shown);
-      if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
-      const { container } = render(<Panes row={row} shown={shown} {...on} />);
-      return { ...on, container };
-    }
+  function stage(shown: string) {
+    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn() };
+    const onMove = vi.fn();
+    const row = stageOf(workspaceRows(layouts(), sessions), shown);
+    if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
+    const { container } = render(<Stage row={row} shown={shown} on={on} onMove={onMove} />);
+    return { ...on, onMove, container };
+  }
 
+  describe("the panes", () => {
     it("draws a tab strip per pane, outlines the shown session's pane, and shows a session from its tab", () => {
       const { onSelect, onOwnRow, container } = stage("d");
       const panes = screen.getAllByRole("region");
@@ -1681,6 +1715,109 @@ describe("the sidebar's workspaces", () => {
       fireEvent.pointerMove(divider, { clientX: 400, pointerId: 3 });
       fireEvent.pointerUp(divider, { clientX: 400, pointerId: 3 });
       expect(onResize).toHaveBeenCalledTimes(calls);
+    });
+  });
+
+  describe("dragging a session", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Starts dragging `from`; the drop targets show once the browser has begun the drag. */
+    function grab(from: Element) {
+      fireEvent.dragStart(from, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+      act(() => vi.runAllTimers());
+    }
+    /** A drag event at a point; jsdom's events have no pointer place of their own. */
+    function at(type: "dragOver" | "drop", el: Element, x = 0, y = 0) {
+      const e = createEvent[type](el, { dataTransfer: { dropEffect: "" } });
+      Object.defineProperties(e, { clientX: { value: x }, clientY: { value: y } });
+      return fireEvent(el, e);
+    }
+
+    it("takes the pane's side its nearest edge is, within 28% of it, else its middle", () => {
+      expect([zoneAt(0.1, 0.5), zoneAt(0.9, 0.4), zoneAt(0.5, 0.2), zoneAt(0.6, 0.75), zoneAt(0.5, 0.5)]).toEqual([
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "centre",
+      ]);
+      expect(zoneAt(0.29, 0.5)).toBe("centre");
+    });
+
+    it("drops a tab on a pane's side or middle, showing what a drop there does", () => {
+      const { onMove, container } = stage("d");
+      const shopPane = workspaceRows(layouts(), sessions).find((r) => r.panes.length > 1)?.panes[1]?.id;
+      expect(container.querySelector(".kd-workspace-drop")).toBeNull();
+      grab(screen.getByRole("tab", { name: "notes" }));
+      const layers = container.querySelectorAll<HTMLElement>(".kd-workspace-drop");
+      expect(layers).toHaveLength(2);
+      const shop = layers[1] as HTMLElement;
+      shop.getBoundingClientRect = () => ({ left: 500, top: 0, width: 500, height: 600 }) as DOMRect;
+      expect(at("dragOver", shop, 980, 300)).toBe(false);
+      expect(shop.textContent).toBe("Split right");
+      at("dragOver", shop, 750, 300);
+      expect(shop.textContent).toBe("Add as a tab");
+      at("dragOver", shop, 750, 20);
+      expect(shop.textContent).toBe("Split up");
+      at("drop", shop, 750, 20);
+      expect(onMove).toHaveBeenCalledWith("c", { pane: shopPane, zone: "top" });
+      expect(container.querySelector(".kd-workspace-drop")).toBeNull();
+    });
+
+    it("drops a slide-out member on a row, and a plain row on 'Drop here for its own row'", () => {
+      const onMove = vi.fn();
+      const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "notes2")])];
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, selected: "d", onMove });
+      const split = list()
+        .getByRole("button", { name: /shop \+1/ })
+        .closest(".kd-workspace") as HTMLElement;
+      // A folder dragged in is not a session: the rows let it pass.
+      expect(at("dragOver", split)).toBe(true);
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      grab(list().getAllByRole("button", { name: /^kladler/ })[0] as HTMLElement);
+      expect(screen.getByText("Drop on a pane's edge to split it, or in its middle to add a tab")).toBeTruthy();
+      expect(at("dragOver", split)).toBe(false);
+      expect(split.hasAttribute("data-drop")).toBe(true);
+      at("drop", split);
+      expect(onMove).toHaveBeenLastCalledWith("a", { row: rows[1]?.id });
+      grab(
+        list()
+          .getByRole("button", { name: /^notes2/ })
+          .closest(".kd-workspace") as HTMLElement,
+      );
+      const own = screen.getByText("Drop here for its own row");
+      at("dragOver", own);
+      expect(own.hasAttribute("data-over")).toBe(true);
+      at("drop", own);
+      expect(onMove).toHaveBeenLastCalledWith("e", "own");
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+    });
+
+    it("ends a drag let go anywhere else, as the browser's Esc does", () => {
+      const onMove = vi.fn();
+      win(true, [entry("x", "one"), entry("y", "two")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        onMove,
+      });
+      const row = list().getByRole("button", { name: /^one/ }).closest(".kd-workspace") as HTMLElement;
+      grab(row);
+      expect(screen.getByText("Drop here for its own row")).toBeTruthy();
+      fireEvent.dragEnd(row);
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      // Cancelled before the drop targets showed: they never do.
+      fireEvent.dragStart(row, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+      fireEvent.dragEnd(row);
+      act(() => vi.runAllTimers());
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      // The page's own dragend ends it too, as when the dragged row left mid-drag.
+      grab(row);
+      fireEvent.dragEnd(window);
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      expect(onMove).not.toHaveBeenCalled();
     });
   });
 
