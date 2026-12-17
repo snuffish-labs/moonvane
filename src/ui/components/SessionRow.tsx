@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { Kbd } from "./Kbd.js";
 import { type RingState, StatusRing } from "./StatusRing.js";
 
@@ -14,12 +15,21 @@ interface SessionRowProps {
   /** The row's shortcut for the first nine rows: "⌘1" on a Mac, "Ctrl1" elsewhere, packed as vc's key chips are. */
   kbd?: string;
   onSelect: () => void;
+  /** A key on the row, before the window hears it: the sidebar's v, s and t. */
+  onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /** Three lines in the sidebar: name, status and age, project path. */
-export function SessionRow({ name, state, status, age, path, plan, selected, kbd, onSelect }: SessionRowProps) {
+export function SessionRow(props: SessionRowProps) {
+  const { name, state, status, age, path, plan, selected, kbd, onSelect, onKeyDown } = props;
   return (
-    <button type="button" className="kd-session" aria-current={selected || undefined} onClick={onSelect}>
+    <button
+      type="button"
+      className="kd-session"
+      aria-current={selected || undefined}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+    >
       <StatusRing state={state} size={14} />
       <span className="kd-session-name">
         {plan && (

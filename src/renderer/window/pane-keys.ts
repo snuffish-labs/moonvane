@@ -53,13 +53,17 @@ const NO_WAY = { say: "No pane that way" };
 export function paneKeys(keys: string, rows: readonly WorkspaceEntry[], shown: string): PaneIntent | null {
   const at = placeOf(rows, shown);
   if (!at) return { say: "This session has no panes to work with" };
-  const { row, pane } = at;
   const way = WAYS[keys.length === 2 && keys[0] === "m" ? keys.slice(1) : keys];
   if (way) {
-    const next = neighbour(row.panes, pane, way);
+    const next = neighbour(at.row.panes, at.pane, way);
     if (!next) return NO_WAY;
     return keys.length === 2 ? { move: shown, to: { pane: next.id, zone: "centre" } } : { show: next.active.id };
   }
+  return layoutKey(keys, at.row, at.pane, shown);
+}
+
+/** The keys after Space w that reshape the layout around the shown session: H/J/K/L, v, s, x and =. */
+function layoutKey(keys: string, row: WorkspaceEntry, pane: PaneEntry, shown: string): PaneIntent | null {
   const side = SIDES[keys];
   const alone = row.sessions.length === 1;
   if (side)

@@ -72,16 +72,19 @@ export function useLeader(
   useEffect(() => {
     const active = state !== "closed";
     const start: LeaderState = pause > 0 ? "waiting" : "open";
+    // A key after Space: it acts and closes the panel, unless it leads on to another key.
+    const follow = (key: string) => {
+      const keys = typed + key;
+      if (key !== "Escape" && acts.current(keys)) setTyped(keys);
+      else close();
+    };
     const onKey = (e: KeyboardEvent) => {
       const key = active || opensLeader(e, main.current, on, leader) ? nextKey(e, leader) : undefined;
       if (key === undefined) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!active) return setState(start);
-      if (key === null) return;
-      const keys = typed + key;
-      if (key !== "Escape" && acts.current(keys)) return setTyped(keys);
-      close();
+      if (!active) setState(start);
+      else if (key !== null) follow(key);
     };
     const onDown = (e: PointerEvent) => {
       if (active && !(e.target instanceof Element && e.target.closest(".kd-leader"))) close();

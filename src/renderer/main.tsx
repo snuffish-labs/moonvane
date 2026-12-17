@@ -785,13 +785,18 @@ interface PaneActs {
  * the last one said.
  */
 function runPanes(intent: PaneIntent, p: PaneActs): void {
-  if ("say" in intent) return p.notice(intent.say);
+  if ("say" in intent) {
+    p.notice(intent.say);
+    return;
+  }
   p.notice(null);
-  if ("show" in intent) return p.select(intent.show);
-  if ("move" in intent) return p.moveTo(intent.move, intent.to);
-  bridge()
-    .workspaces.even(intent.even)
-    .catch((err: unknown) => p.notice(`Couldn't even out the panes: ${errorText(err)}`));
+  if ("show" in intent) p.select(intent.show);
+  else if ("move" in intent) p.moveTo(intent.move, intent.to);
+  else {
+    bridge()
+      .workspaces.even(intent.even)
+      .catch((err: unknown) => p.notice(`Couldn't even out the panes: ${errorText(err)}`));
+  }
 }
 
 function App({ views }: { views: SessionViews }) {

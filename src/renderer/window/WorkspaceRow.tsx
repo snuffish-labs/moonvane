@@ -110,7 +110,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPl
   };
   if (only) {
     return (
-      <div className="kd-workspace" {...takes} {...drag.source(only.id)} onKeyDown={(e) => place(only.id, e)}>
+      <div className="kd-workspace" {...takes} {...drag.source(only.id)}>
         <SessionRow
           name={only.name}
           state={only.ring}
@@ -121,6 +121,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPl
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}
+          onKeyDown={(e) => place(only.id, e)}
         />
       </div>
     );
