@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { blobLines, cacheRepo } from "@kladler/core";
 import { describe, expect, it } from "vitest";
 import { pullDiff, rangeOf } from "../src/devops-diff.js";
-import { blobLines, cacheRepo } from "../src/diff.js";
 
 const blobId = (text: string) =>
   createHash("sha1")

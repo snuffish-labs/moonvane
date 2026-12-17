@@ -60,7 +60,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts` | Isolation, navigation and permission rules for every window. [The window](#the-window) |
 | Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
-| Review | `src/diff.ts`, `src/review.ts` | What Claude changed, from git snapshots. [Review](#review) |
+| Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
@@ -223,8 +223,9 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
-longer matches. A folder outside git fails only the diff, with git's own message. Main runs the git calls, not core,
-since the packaged main has only `dist` and no `node_modules`.
+longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
+(`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
+([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
 
 ## Plans and handoffs
 
@@ -382,13 +383,22 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 
 `packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
 subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
-transcripts, plans and handoffs, and the read-only hosts. It is held to Klådler's Biome, Knip and tsconfig rules. vc
-imports it. Tests and typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of
+transcripts, plans and handoffs, the read-only hosts, the review's git diffs (`diff.ts`) and the profile's JSON files
+(`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
+imports, read them; through the index they would pull all of core into the window's bundle). It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
+typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of `npm run build` and
 `npm run vc:build`). vc's own code moves into core one area at a time.
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. vc is the only feature: its
 `show_screen` tools, its hooks, `prompt.md` with the repository's decision records, and the `/vc:*` skills.
+
+A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
+everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
+Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
+[plan](design/plan.md#azure-devops-out-of-main) build; until they are done, the PR inbox's state is still in
+`src/main.ts`. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits
+for a second caller.
 
 ## Tests
 
@@ -402,7 +412,10 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged vc. Klådler's code goes in `app.asar`. vc goes beside it in the resources folder
+packaged app starts the packaged vc. Klådler's code goes in `app.asar`, with its production dependencies in
+`app.asar/node_modules`. Those include the workspace packages main imports, `@kladler/core` and
+`@kladler/azure-devops`, which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
+checks that the packaged main loads both. vc goes beside it in the resources folder
 (`vc/`, with the production `node_modules` that `npm run vc:deps` stages from the workspace lockfile), and the Azure
 DevOps sync in `resources/azure-devops`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the
 app only from an asar with its integrity checked, and cookies encrypted. `runAsNode` is still on, though its comment in

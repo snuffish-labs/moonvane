@@ -14,9 +14,9 @@ import {
   type ThreadNote,
   type ThreadSuggestion,
 } from "@kladler/core";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** The reads kept, by pull request, with the head each one read. */
 type Kept = Record<string, { head: string; read: FirstRead }>;

@@ -4,8 +4,8 @@
 
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** The model aliases Claude Code resolves to the newest of each family. */
 export const MODELS = ["opus", "sonnet", "haiku"] as const;

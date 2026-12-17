@@ -2,9 +2,9 @@
 // left and in which session, kept in needs-you-history.json in the profile so it outlives the app. No Electron import,
 // so tests use real files.
 
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { CardAnswer, ScreenOutcome } from "@kladler/core/protocol";
 import type { Ask, Closing } from "./card-watcher.js";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
 export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expired";

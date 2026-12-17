@@ -412,8 +412,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 Six slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
-1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
-   for the inbox ([decision 0007](../decisions/0007-features-are-packages.md)). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
+1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess`
+   ([decision 0007](../decisions/0007-features-are-packages.md); the app-area contract waits, as R3 says). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
    PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
    in the same review view as step 6.
    - ✓ **R1.** Settings › Accounts signs in to Azure DevOps with a personal access token (kept by main, encrypted
@@ -424,7 +424,9 @@ Post.
      minutes, and Accounts says how the last sync went. Picking organizations and repos waits until the inbox shows
      them.
    - ✓ **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
-     review, yours, with build and policy status; the app-area contract is written here, for it.
+     review, yours, with build and policy status. The app-area contract planned here was never built; the PR
+     inbox's main-side contract is the `AzureDevOps` class instead, from
+     [Azure DevOps out of main](#azure-devops-out-of-main) ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md)).
      - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
      - ✓ **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
@@ -602,6 +604,21 @@ the place of the Ideas list's split view. Each step is one PR.
   row".
 - **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list.
 - **WS6.** The guide's page and pictures.
+
+## Azure DevOps out of main
+
+From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
+tracking issue [#565](https://github.com/snuffish/kladler/issues/565)). The PR inbox's state and orchestration move
+out of `src/main.ts` into one `AzureDevOps` class in `packages/azure-devops`, which main holds and passes everything
+that needs Electron. One lane, in order; each step is one PR.
+
+- ✓ **AD1.** Core takes the JSON-file and git-diff helpers, and the packaged app gets the workspace packages
+  ([#559](https://github.com/snuffish/kladler/issues/559)).
+- **AD2.** Move the Azure DevOps files into their package ([#560](https://github.com/snuffish/kladler/issues/560)).
+- **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish/kladler/issues/561)).
+- **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
+- **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
+- **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
 
 ## Docs
 

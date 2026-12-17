@@ -11,6 +11,8 @@ files:
   - assets/icons/trayTemplate*.png
   - assets/icons/icon.png
   - assets/icons/dock-*.png
+  # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; vc ships its copy.
+  - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
 asar: true
 # vc runs from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:

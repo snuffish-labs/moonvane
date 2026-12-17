@@ -10,6 +10,10 @@ export default defineConfig({
         find: /^@kladler\/core\/protocol$/,
         replacement: fileURLToPath(new URL("packages/core/src/protocol.ts", import.meta.url)),
       },
+      {
+        find: /^@kladler\/core\/json-file$/,
+        replacement: fileURLToPath(new URL("packages/core/src/json-file.ts", import.meta.url)),
+      },
     ],
   },
   test: {

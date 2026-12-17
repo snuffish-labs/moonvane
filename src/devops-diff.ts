@@ -3,9 +3,9 @@
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@kladler/core";
+import { isObject } from "@kladler/core/json-file";
 import { get, getJson, type Json } from "./devops-get.js";
-import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "./diff.js";
-import { isObject } from "./json-file.js";
 
 /**
  * Two pushes to compare (plan M3 IT3): what changed from iteration `from` (0: the target branch) to iteration `to`.

@@ -1,4 +1,4 @@
-import type { FileDiff, DiffLine as Line } from "../../diff.js";
+import type { FileDiff, DiffLine as Line } from "@kladler/core";
 
 /**
  * Unchanged lines a diff leaves out: before hunk `before` (or after the last hunk, when `before` is the hunk count),

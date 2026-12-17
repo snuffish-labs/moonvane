@@ -1,5 +1,5 @@
+import type { FileDiff, Hunk } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import type { FileDiff, Hunk } from "../src/diff.js";
 import { gapLines, gapsOf } from "../src/renderer/review/gaps.js";
 
 const hunk = (oldStart: number, oldLines: number, newStart: number, newLines: number): Hunk => ({

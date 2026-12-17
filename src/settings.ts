@@ -1,7 +1,7 @@
 // Klådler's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import { QUIET_HOURS, type QuietHours } from "./quiet-hours.js";
 import { SWITCHES, type Switch } from "./switches.js";
 

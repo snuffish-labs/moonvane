@@ -1,5 +1,5 @@
+import type { DiffLine } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import type { DiffLine } from "../src/diff.js";
 import { splitRows } from "../src/renderer/review/split.js";
 
 const ctx = (n: number): DiffLine => ({ kind: "context", text: `c${n}`, old: n, new: n });

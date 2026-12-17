@@ -1,5 +1,6 @@
 // Klådler's core: the Claude Code session itself, without vc or a window (plan phase 0b). Exports grow as vc's
-// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`.
+// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`. The profile's JSON-file helpers are
+// only in `@kladler/core/json-file`, so a module the window also imports doesn't pull this whole index into its bundle.
 
 export {
   Agent,
@@ -19,6 +20,22 @@ export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
 export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
 export { claudeSources, type DefaultModelSources, defaultModel, modelName } from "./default-model.js";
+export {
+  blobLines,
+  branchBase,
+  cacheRepo,
+  type DiffLine,
+  diffSince,
+  diffTrees,
+  type FileDiff,
+  type Hunk,
+  hasBlob,
+  hunkOf,
+  revertHunk,
+  snapshot,
+  storeBlob,
+  treeOf,
+} from "./diff.js";
 export {
   AuthError,
   assertAccount,

@@ -1,5 +1,5 @@
-// What main and the Azure DevOps sync process say to each other (plan M3, R2). Plain data only: main imports these
-// types, never this package's code, since the packaged main ships without node_modules.
+// What main and the Azure DevOps sync process say to each other (plan M3, R2). Plain data only, so either side can
+// import it without loading the other's code.
 
 /** Main asks for one sync: who you are, how to sign in, and where to look. */
 export type SyncRequest = {

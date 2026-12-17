@@ -3,8 +3,8 @@
 // pull-reviews.json in the profile. No Electron import, so tests use real files.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { InboxGroup } from "./ipc.js";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 /** A pull request with its inbox group, before main adds its first read. */
 export type GroupedPull = Pull & { group: InboxGroup };

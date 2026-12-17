@@ -2,10 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import type { ThreadSuggestion } from "@kladler/core";
+import type { FileDiff, ThreadSuggestion } from "@kladler/core";
 import type { PostReply } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
-import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import type { FixState } from "../src/pull-clones.js";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";

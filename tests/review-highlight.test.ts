@@ -1,5 +1,5 @@
+import type { FileDiff } from "@kladler/core";
 import { describe, expect, it } from "vitest";
-import type { FileDiff } from "../src/diff.js";
 import { colourLines, languageOf, oldFileOf, type Token } from "../src/renderer/review/highlight.js";
 
 const roles = (tokens: Token[]) => tokens.filter((t) => t.role).map((t) => `${t.role}:${t.text.trim()}`);

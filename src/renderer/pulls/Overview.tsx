@@ -1,6 +1,5 @@
-import type { Chapter } from "@kladler/core";
+import type { Chapter, FileDiff } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
-import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";

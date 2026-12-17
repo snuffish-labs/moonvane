@@ -1,6 +1,7 @@
 // Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
+import type { FileDiff, Hunk, DiffLine as Line } from "@kladler/core";
 import {
   type CSSProperties,
   Fragment,
@@ -12,7 +13,6 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FileDiff, Hunk, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";

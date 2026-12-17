@@ -3,7 +3,7 @@
 
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
-import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { VimSettings } from "./settings.js";
 
 /** The keys a key map rebinds: each is `Space` or one character, as `KeyboardEvent.key` gives it. */

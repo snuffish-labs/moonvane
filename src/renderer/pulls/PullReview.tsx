@@ -1,10 +1,9 @@
-import type { Answer, PushRead } from "@kladler/core";
+import type { Answer, FileDiff, PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
 import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread, ThreadStatus } from "../../devops-threads.js";
-import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
