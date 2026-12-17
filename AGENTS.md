@@ -18,6 +18,7 @@ for the full life cycle of a change.
   Run it before you push. CI also builds vc and runs its end-to-end tests.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
+  Edits made through Bash skip the format hook; run `npm run format` before you push.
 - `npm run test:smoke` launches the built app (`npm run build`, `npm run vc:build`) and checks the window. On Linux
   without a display, run it under `xvfb-run -a`.
 - Klådler and vc are one npm workspace: `npm ci` at the root installs both, and `npm test` also runs Klådler's
