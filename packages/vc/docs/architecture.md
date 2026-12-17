@@ -350,7 +350,7 @@ An error in the check lets the edit through and warns on stderr.
 
 ## The view
 
-`src/web` is what Klådler's renderer mounts with `mountSessionView` (`session-view.tsx`), one per session. `App.tsx` holds the panes (`panes/`), the cards, the state (`state/`) and vc's chrome (`chrome/`).
+`src/web` is what Klådler's renderer mounts with `mountSessionView` (`session-view.tsx`), one per session. Its handle shows or hides the view, and `backToCli()` opens Back to CLI's dialog for Klådler's session menu, as ⇧⌘E does. `App.tsx` holds the panes (`panes/`), the cards, the state (`state/`) and vc's chrome (`chrome/`).
 
 Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state on `useChat` (`state/session.ts`, `state/chat-connection.ts`).
 

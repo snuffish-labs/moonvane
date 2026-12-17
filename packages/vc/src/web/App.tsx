@@ -199,16 +199,19 @@ export function App({
   chat,
   starting,
   visible = true,
+  backAsked = 0,
 }: {
   session: Session;
   chat: ChatSlot;
   /** Klådler's starting state, over the chat and the pane until Claude Code is ready. */
   starting: StartingSlot;
   visible?: boolean;
+  /** How many times Klådler's session menu asked for Back to CLI; each new ask opens its confirmation. */
+  backAsked?: number;
 }) {
   return (
     <AppHotkeysRoot>
-      <AppBody session={session} chat={chat} starting={starting} visible={visible} />
+      <AppBody session={session} chat={chat} starting={starting} visible={visible} backAsked={backAsked} />
     </AppHotkeysRoot>
   );
 }
@@ -241,11 +244,13 @@ function AppBody({
   chat,
   starting,
   visible,
+  backAsked,
 }: {
   session: Session;
   chat: ChatSlot;
   starting: StartingSlot;
   visible: boolean;
+  backAsked: number;
 }) {
   const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
@@ -564,6 +569,9 @@ function AppBody({
     { enabled: inApp && (maximized || (sheetOpen && screenView)), preventDefault: false },
   );
   useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: visible && !state.handover && !state.stopped });
+  useEffect(() => {
+    if (backAsked > 0) setConfirming(true);
+  }, [backAsked]);
   useHotkey(
     hotkeys["field.leave"],
     () => {

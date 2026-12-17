@@ -15,6 +15,8 @@ const mounts = vi.hoisted(() => ({
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
+  /** Each view's Back to CLI asks, by session. */
+  back: [] as string[],
 }));
 
 vi.mock("visual-companion/session-view", () => ({
@@ -62,6 +64,7 @@ vi.mock("visual-companion/session-view", () => ({
     mounts.visible.set(session.id, true);
     return {
       show: (visible: boolean) => mounts.visible.set(session.id, visible),
+      backToCli: () => mounts.back.push(session.id),
       unmount: () => {
         mounts.live = mounts.live.filter((id) => id !== session.id);
         mounts.log.push(`unmount ${session.id}`);
@@ -85,6 +88,7 @@ beforeEach(() => {
   mounts.live = [];
   mounts.log = [];
   mounts.visible.clear();
+  mounts.back = [];
 });
 
 describe("SessionViews", () => {
@@ -194,6 +198,18 @@ describe("SessionViews", () => {
     expect(sent).toHaveLength(1);
     reply.settings = () => null;
     await expect(views.configureInTurn("1", reset, 10)).rejects.toThrow("didn't answer");
+  });
+
+  it("asks a shown, running session's view for Back to CLI, and refuses one that isn't running or shown", () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    views.sync([info("1", "running"), info("2", "running"), info("3", "stopped")]);
+    views.show("1");
+    views.backToCli("1");
+    expect(mounts.back).toEqual(["1"]);
+    expect(() => views.backToCli("2")).toThrow("isn't shown");
+    expect(() => views.backToCli("3")).toThrow("isn't running");
+    expect(mounts.back).toEqual(["1"]);
   });
 
   it("changes a running session's settings, and refuses one that isn't running", () => {

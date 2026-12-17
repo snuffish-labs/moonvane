@@ -54,6 +54,8 @@ export type YoursActions = {
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
   /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
   seen: (pull: Ref) => Promise<void>;
+  /** You opened its review, as a teammate's (issue 584): Claude's first read of it, with chapters, comes next. */
+  read: (pull: Ref) => Promise<void>;
   /** A session's ring now (YP6), so a card can say its fix is done; null for one that is gone. */
   ringOf: (session: string) => RingState | null;
   /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */

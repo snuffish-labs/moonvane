@@ -473,6 +473,7 @@ const pullSample = (
   askedAs: "me",
   group,
   firstRead: null,
+  toWorkThrough: null,
 });
 
 const inboxSample: Inbox = {
@@ -575,6 +576,7 @@ function WindowSample() {
               suggest: () => Promise.resolve([]),
               ringOf: () => null,
               seen: () => Promise.resolve(),
+              read: () => Promise.resolve(),
               onOpenSession: () => undefined,
             }}
             pushRead={() => Promise.reject(new Error("No read"))}
@@ -717,6 +719,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           done={false}
           onMarkDone={() => undefined}
           onArchive={() => undefined}
+          onBackToCli={() => undefined}
+          backKey="⇧⌘E"
           onHandOff={() => undefined}
           onRunPlan={() => undefined}
         />
@@ -936,6 +940,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-review">
         <PullReview
           onReviewing={() => undefined}
+          readYours={undefined}
           pull={{
             ...pullSample(1482, "waiting", "Checkout: retry failed card payments", "Anna Lind", 0),
             firstRead: {

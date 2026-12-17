@@ -42,6 +42,7 @@ const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
   askedAs: null,
   group: "yours",
   firstRead: null,
+  toWorkThrough: 3,
   ...over,
 });
 
@@ -123,13 +124,14 @@ const open = (
         suggest: () => Promise.resolve([]),
         ringOf: () => null,
         seen: () => Promise.resolve(),
+        read: () => Promise.resolve(),
         onOpenSession: vi.fn(),
         ...actions,
       }}
     />,
   );
-  const yoursFirst = inbox.state === "synced" && inbox.pulls[0]?.group === "yours";
-  fireEvent.click(screen.getByRole("button", { name: yoursFirst ? /^Work through comments/ : /^Start review/ }));
+  // The preview's primary button, ↵: Work through comments or Start review, whichever the pull request gets.
+  fireEvent.click(screen.getAllByRole("button", { name: /^(Work through comments|Start review)/ })[0] as HTMLElement);
   return threads;
 };
 
@@ -189,9 +191,42 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
-  it("still opens a teammate's pull request in the review view", async () => {
-    open(synced([pull({ group: "waiting", author: { id: "anna", name: "Anna L" }, askedAs: "me" })]));
+  it("offers only Start review ↵ when nothing is left to work through, and ↵ on the row opens the review (#586)", async () => {
+    open(synced([pull({ toWorkThrough: 0 })]));
+    const review = await screen.findByRole("region", { name: "Review !1507" });
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: /^Work through comments/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Start review/ })).toHaveLength(1);
+    const row = screen.getByRole("button", { name: /Show retry status/ });
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "Enter" });
     expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
+  });
+
+  it("asks for Claude's first read when its review opens, and says why when that fails (issue 584)", async () => {
+    const read = vi.fn(() => Promise.reject(new Error("That pull request isn't in the inbox any more")));
+    open(synced([pull({ toWorkThrough: 0 })]), undefined, { read });
+    const review = await screen.findByRole("region", { name: "Review !1507" });
+    expect(read).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1507 });
+    expect((await within(review).findByRole("alert")).textContent).toContain(
+      "Claude couldn't start reading this pull request: That pull request isn't in the inbox any more",
+    );
+  });
+
+  it("keeps Work through comments while the threads haven't been read", async () => {
+    open(synced([pull({ toWorkThrough: null })]));
+    expect(await screen.findByRole("region", { name: "Your PR !1507" })).toBeTruthy();
+  });
+
+  it("still opens a teammate's pull request in the review view", async () => {
+    const read = vi.fn(() => Promise.resolve());
+    open(synced([pull({ group: "waiting", author: { id: "anna", name: "Anna L" }, askedAs: "me" })]), undefined, {
+      read,
+    });
+    expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
+    // A sync reads a teammate's pull request already.
+    expect(read).not.toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
@@ -588,6 +623,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           suggest: () => Promise.resolve([]),
           ringOf: () => null,
           seen: () => Promise.resolve(),
+          read: () => Promise.resolve(),
           onOpenSession: () => undefined,
         }}
       />,
