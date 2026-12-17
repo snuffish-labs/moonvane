@@ -87,6 +87,10 @@ Review with the same stub bridge and example data, and encodes the frames with f
 `assets/readme/demo.webp` (Mocha) and `assets/readme/demo-latte.webp` (Latte), lossless animated WebP at 1200 wide.
 Its frames stay in `dist/demo` to look at. Run it after a change that shows in the loop, and commit the two files.
 
+`assets/readme/social-preview.png` (1280×640, Mocha) is the card GitHub shows when the repository's link is pasted in
+chat or a post. GitHub doesn't read it from the repository: after changing it, upload it again in the repository's
+Settings › General › Social preview.
+
 When the docs check is wrong about a line, skip it on purpose and say why. For a markdownlint rule, put
 `<!-- markdownlint-disable-next-line MD033 -- why -->` on the line above, naming the one rule. The link and script
 check reads no comments: it ignores anything in backticks or a code block, so write a path or command that is meant
