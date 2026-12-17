@@ -2231,7 +2231,7 @@ function setComments(next: NewComment[], found = false): void {
   app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
   applyDock();
   showTray(needsYou.waiting);
-  added.forEach((c, i) => notifyComment(c, empty && i === 0));
+  for (const [i, c] of added.entries()) notifyComment(c, empty && i === 0);
 }
 
 /** A reviewer's new comment as a notification while the window is out of sight; a click opens Needs you. */
