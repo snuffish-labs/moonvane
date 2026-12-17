@@ -109,6 +109,9 @@ describe("shell.ts", () => {
     expect(opensExternally("https://example.com/")).toBe(true);
     expect(opensExternally("file:///etc/passwd")).toBe(false);
     expect(opensExternally("javascript:alert(1)")).toBe(false);
+    // The Claude app's links, which vc's hand-over page offers (issue 590); no other app's scheme.
+    expect(opensExternally("claude://resume?session=abc")).toBe(true);
+    expect(opensExternally("vscode://file/etc/passwd")).toBe(false);
   });
 
   it("accepts only folders main handed the page or its sessions run in, and refuses any other with a clear error", () => {

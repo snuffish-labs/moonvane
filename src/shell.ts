@@ -194,11 +194,14 @@ export function staysInWindow(target: string, pageUrl: string): boolean {
   }
 }
 
-/** Links the shell hands to the system browser; never file:, javascript: or a custom scheme. */
+/**
+ * Links the shell hands to the system: web pages, and the Claude app's `claude:` links (vc's hand-over page, issue
+ * 590). Never file:, javascript: or any other scheme.
+ */
 export function opensExternally(target: string): boolean {
   try {
     const { protocol } = new URL(target);
-    return protocol === "http:" || protocol === "https:";
+    return protocol === "http:" || protocol === "https:" || protocol === "claude:";
   } catch {
     return false;
   }

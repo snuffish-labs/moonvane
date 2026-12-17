@@ -154,8 +154,9 @@ page in. The proxy makes the app's cookies `SameSite=None; Secure` so a login st
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
-the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and only within 5 s of a
-click, Enter or Space, one link per press, so a screen can't open tabs by itself. Every web permission is denied
+the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and the Claude app's `claude:`
+links to that app, only within 5 s of a click, Enter or Space, one link per press, so a screen can't open tabs by
+itself. A link of any other scheme isn't opened, and main logs it. Every web permission is denied
 except copying text from Klådler's own pages: screens and Live get no camera, microphone, location, notifications or
 clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). `backgroundThrottling` is off, so the
 page's timers and ports keep full speed while hidden.
