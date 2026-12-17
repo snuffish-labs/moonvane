@@ -183,12 +183,19 @@ const bridge: KladlerBridge = {
         repositoryId: pull.repositoryId,
         id: pull.id,
       }),
-    post: (pull, comments, vote) =>
+    iterations: (pull) =>
+      ipcRenderer.invoke("pulls:iterations", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
+    post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", {
         organization: pull.organization,
         repositoryId: pull.repositoryId,
         id: pull.id,
         comments,
+        settles,
         vote,
       }),
   },

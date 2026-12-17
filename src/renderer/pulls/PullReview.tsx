@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread, ThreadStatus } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
@@ -11,10 +11,10 @@ import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../re
 import { ageOf } from "../window/sessions.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
-import { PostSheet } from "./PostSheet.js";
+import { PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
-import { ThreadsTab, useTabs } from "./Threads.js";
+import { placeOf, ThreadsTab, useSettles, useTabs } from "./Threads.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -228,7 +228,7 @@ export function PullReview({
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
-  post: (pull: Ref, comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
+  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   /** Back to the inbox. */
   onBack: () => void;
 }) {
@@ -246,6 +246,8 @@ export function PullReview({
   const [posting, setPosting] = useState(false);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show } = useTabs(goToFile);
+  // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
+  const settling = useSettles(key, setDraftError);
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
@@ -434,6 +436,8 @@ export function PullReview({
           me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
           thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
           onReply={(t) => repliesOf(t).onWrite(true)}
+          settles={settling.settles}
+          onSettle={settling.settle}
           onShow={show}
         />
       )}
@@ -509,8 +513,10 @@ export function PullReview({
         sendable={sendable}
         posting={posting}
         setPosting={setPosting}
-        post={(comments, vote) => post({ organization, repositoryId, id }, comments, vote)}
+        post={(comments, settles, vote) => post({ organization, repositoryId, id }, comments, settles, vote)}
         setDrafts={setDrafts}
+        settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
+        onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
         refocus={refocus}
         keys={tab === "threads" ? THREAD_KEYS : keysFor(chapters !== null, lens)}
       />
@@ -551,11 +557,18 @@ function Notices(props: {
   );
 }
 
+/** Where a thread Post settles is, for the sheet: as the Threads tab names it, or its id when it isn't shown. */
+function whereSettled(threads: PullThread[], s: PostSettle): string {
+  const t = threads.find((x) => x.id === s.thread);
+  return t ? placeOf(t.path, t.line) : `thread ${s.thread}`;
+}
+
 /** The keys the Threads tab answers to (board PRD-Threads). */
 const THREAD_KEYS: [string, string][] = [
   ["J K", "move"],
   ["↵", "Files"],
   ["R", "reply"],
+  ["X", "resolve"],
   ["⌘↵", "post"],
   ["Esc", "pull requests"],
 ];
@@ -739,6 +752,8 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 /** The review's foot: the keys it answers to, and the Post sheet while open. */
 function PostFoot({
   keys,
+  settles,
+  onSettled,
   pull,
   drafts,
   sendable,
@@ -754,10 +769,13 @@ function PostFoot({
   sendable: PullDraft[];
   posting: boolean;
   setPosting: (open: boolean) => void;
-  post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
+  post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   refocus: () => void;
   keys: [string, string][];
+  /** The thread states Post sends, and what to do with the ones that went. */
+  settles: SheetSettle[];
+  onSettled: (gone: SheetSettle[]) => void;
 }) {
   return (
     <>
@@ -773,9 +791,13 @@ function PostFoot({
         <PostSheet
           pull={pull}
           comments={sendable}
+          settles={settles}
           older={drafts.length - sendable.length}
           post={post}
-          onPosted={(gone) => setDrafts(drafts.filter((d) => !gone.includes(d)))}
+          onPosted={(gone, settled) => {
+            setDrafts(drafts.filter((d) => !gone.includes(d)));
+            if (settled.length > 0) onSettled(settled);
+          }}
           onClose={() => {
             setPosting(false);
             refocus();

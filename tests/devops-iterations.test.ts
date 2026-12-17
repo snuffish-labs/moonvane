@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { pullIterations } from "../src/devops-iterations.js";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const REF = { organization: "contoso", projectId: "p 1", repositoryId: "r-1", id: 42 };
+const blob = (path: string) => ({ item: { path, gitObjectType: "blob" } });
+
+/** Azure DevOps with two pushes: Anna opened the pull request, then pushed three commits. */
+function devOps(asked: string[]) {
+  return (async (url: string | URL | Request) => {
+    const at = String(url);
+    asked.push(at.replace("https://dev.azure.com/contoso/p%201/_apis/git/repositories/r-1/pullRequests/42", ""));
+    if (at.includes("/iterations?"))
+      return json({
+        value: [
+          {
+            id: 1,
+            author: { displayName: "Anna L." },
+            createdDate: "2026-12-17T00:00:00Z",
+            sourceRefCommit: { commitId: "c1" },
+          },
+          {
+            id: 2,
+            author: { displayName: "Anna L." },
+            createdDate: "2026-12-17T02:00:00Z",
+            sourceRefCommit: { commitId: "c2" },
+          },
+        ],
+      });
+    if (at.includes("/iterations/1/commits"))
+      return json({ value: [{ commitId: "a1", comment: "Retry payments\n\nWhy" }] });
+    if (at.includes("/iterations/2/commits"))
+      return json({
+        value: [
+          { commitId: "b1", comment: "Make the base configurable" },
+          { commitId: "b2", comment: "Log ids" },
+        ],
+      });
+    if (at.includes("/iterations/1/changes"))
+      return json({ changeEntries: [blob("/a.ts"), blob("/b.ts"), { item: { gitObjectType: "tree" } }] });
+    return json({ changeEntries: [blob("/a.ts")] });
+  }) as typeof fetch;
+}
+
+describe("a pull request's pushes", () => {
+  it("lists each push with its author, time, commits, files since the one before, and the one you reviewed", async () => {
+    const asked: string[] = [];
+    const pushes = await pullIterations(REF, "c1", "Basic x", devOps(asked));
+    expect(pushes).toEqual([
+      {
+        id: 1,
+        author: "Anna L.",
+        created: "2026-12-17T00:00:00Z",
+        head: "c1",
+        commits: [{ id: "a1", message: "Retry payments" }],
+        files: 2,
+        reviewed: true,
+      },
+      {
+        id: 2,
+        author: "Anna L.",
+        created: "2026-12-17T02:00:00Z",
+        head: "c2",
+        commits: [
+          { id: "b1", message: "Make the base configurable" },
+          { id: "b2", message: "Log ids" },
+        ],
+        files: 1,
+        reviewed: false,
+      },
+    ]);
+    // Each push's files are counted against the push before it; the first against the target branch.
+    expect(asked).toContain("/iterations/2/changes?$compareTo=1&$top=2000&api-version=7.1");
+    expect(asked).toContain("/iterations/1/changes?$compareTo=0&$top=2000&api-version=7.1");
+    expect((await pullIterations(REF, null, "Basic x", devOps([]))).some((p) => p.reviewed)).toBe(false);
+  });
+
+  it("says when Azure DevOps refuses the sign-in", async () => {
+    const refused = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
+    await expect(pullIterations(REF, null, "Basic x", refused)).rejects.toThrow("Azure DevOps refused the sign-in");
+  });
+});

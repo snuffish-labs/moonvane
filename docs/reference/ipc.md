@@ -63,7 +63,8 @@ sending to the page, which listens with `on`.
 | `pulls:diff` | ask | `pulls.diff(pull)` | A pull request's files, from Azure DevOps. |
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
-| `pulls:post` | ask | `pulls.post(pull, comments, vote)` | Posts your comments and vote. |
+| `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
+| `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote. |
 
 ## Handoffs
 

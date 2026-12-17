@@ -4,7 +4,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
-import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import { Button } from "../../ui/components/Button.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -32,30 +32,41 @@ function asWhat(comments: PostComment[]): string {
   return "as threads on their lines and replies in theirs";
 }
 
+// Settled before the vote, after the comments.
+const settling = (n: number) =>
+  n === 1
+    ? "1 thread is resolved or marked won't fix before it"
+    : `${n} threads are resolved or marked won't fix before it`;
 const going = (n: number) => (n === 1 ? "1 comment goes" : `${n} comments go`);
 // Drafts from an earlier push, and replies whose thread isn't shown, wait above the files.
 const staying = (n: number) =>
   n === 1 ? "1 other draft stays, above the files" : `${n} other drafts stay, above the files`;
 
+/** A thread state to post, with where its thread is, as the sheet lists it. */
+export type SheetSettle = PostSettle & { where: string };
+
 /**
- * Mounted while open. `comments` are the drafts Post sends, as they were when it opened; `older` counts the other
- * drafts (from an earlier push, or replies in a thread not shown), which stay. `onPosted` gets the comments that went
- * out, whether or not the post finished, so they stop being drafts.
+ * Mounted while open. `comments` are the drafts Post sends, as they were when it opened, and `settles` the threads you
+ * resolved or marked won't fix; `older` counts the other drafts (from an earlier push, or replies in a thread not
+ * shown), which stay. `onPosted` gets the comments and states that went out, whether or not the post finished, so
+ * they stop being drafts.
  */
 export function PostSheet<C extends PostComment>(props: {
   pull: { id: number; title: string };
   comments: C[];
+  settles: SheetSettle[];
   older: number;
-  post: (comments: PostComment[], vote: Vote) => Promise<PostOutcome>;
-  onPosted: (posted: C[]) => void;
+  post: (comments: PostComment[], settles: PostSettle[], vote: Vote) => Promise<PostOutcome>;
+  onPosted: (posted: C[], settled: SheetSettle[]) => void;
   onClose: () => void;
 }) {
-  const { pull, comments, older, post, onPosted, onClose } = props;
+  const { pull, comments, settles, older, post, onPosted, onClose } = props;
   const [vote, setVote] = useState<Vote | null>(null);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a partial post, only the comments that didn't go out are left to send.
   const [left, setLeft] = useState(comments);
+  const [leftSettles, setLeftSettles] = useState(settles);
 
   const send = () => {
     if (vote === null || posting) return;
@@ -69,12 +80,15 @@ export function PostSheet<C extends PostComment>(props: {
         text,
         ...(thread === undefined ? {} : { thread }),
       })),
+      leftSettles.map(({ thread, status }) => ({ thread, status })),
       vote,
     ).then(
       (outcome) => {
         setPosting(false);
-        if (outcome.posted > 0) onPosted(left.slice(0, outcome.posted));
+        if (outcome.posted > 0 || outcome.settled > 0)
+          onPosted(left.slice(0, outcome.posted), leftSettles.slice(0, outcome.settled));
         setLeft(left.slice(outcome.posted));
+        setLeftSettles(leftSettles.slice(outcome.settled));
         if (outcome.error === null) onClose();
         else setError(outcome.error);
       },
@@ -116,13 +130,20 @@ export function PostSheet<C extends PostComment>(props: {
               {left.length === 0
                 ? "Your vote goes to Azure DevOps, with no comments."
                 : `${going(left.length)} to Azure DevOps ${asWhat(left)}, then your vote.`}
+              {leftSettles.length > 0 && ` ${settling(leftSettles.length)}.`}
               {older > 0 && ` ${staying(older)}.`}
             </p>
-            {left.length > 0 && (
+            {left.length + leftSettles.length > 0 && (
               <ul className="kd-post-comments">
                 {left.map((c) => (
                   <li key={`${c.thread}:${c.path}:${c.line}:${c.removed}:${c.text}`}>
                     <code className="kd-post-where">{whereOf(c)}</code> {c.text}
+                  </li>
+                ))}
+                {leftSettles.map((s) => (
+                  <li key={s.thread}>
+                    <code className="kd-post-where">{s.where}</code>{" "}
+                    {s.status === "fixed" ? "Resolve this thread" : "Mark this thread won't fix"}
                   </li>
                 ))}
               </ul>

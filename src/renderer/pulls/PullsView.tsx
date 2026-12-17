@@ -1,7 +1,7 @@
 import type { ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import type { PostComment, PostOutcome, Vote } from "../../devops-post.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
@@ -396,6 +396,7 @@ export function PullsView({
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
+    settles: PostSettle[],
     vote: Vote,
   ) => Promise<PostOutcome>;
 }) {

@@ -12,7 +12,12 @@ export type GroupedPull = Pull & { group: InboxGroup };
 /** Your vote on a pull request, and its head when you cast it, by `pullKey`. */
 export type Seen = Record<string, { vote: number; head: string | null }>;
 
-const pullKey = (p: Pull) => `${p.organization}/${p.project}/${p.repository}/${p.id}`;
+const pullKey = (p: Pick<Pull, "organization" | "project" | "repository" | "id">) =>
+  `${p.organization}/${p.project}/${p.repository}/${p.id}`;
+
+/** The head your vote on a pull request was on (plan M3 IT1), or null when you haven't voted. */
+export const reviewedHead = (seen: Seen, p: Pick<Pull, "organization" | "project" | "repository" | "id">) =>
+  seen[pullKey(p)]?.head ?? null;
 
 /**
  * Each pull's group, and what to remember next. A new or changed vote takes the head as it is now; a reset vote, or
