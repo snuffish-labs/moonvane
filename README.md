@@ -5,6 +5,9 @@ and everything that waits on you, from every session, lands in one queue that yo
 what Claude changed in a review page like a pull request's, and you review your team's Azure DevOps pull requests in
 the same window, with Claude's help.
 
+It uses the Claude Code you already have, signed in to your subscription. Klådler adds what a terminal can't give
+you: many sessions in view at once, one place to answer them all, and a diff to review before you accept a change.
+
 ![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
 
 ## What it does
@@ -12,8 +15,8 @@ the same window, with Claude's help.
 - **Many sessions, one window.** Start a session from home with a task and a folder. Each runs in a process of its
   own, keeps working while you look at another, and comes back where it was after a restart.
 - **Needs you.** Questions, approvals and screens from every session wait in one queue (⌘0). Answer with a number
-  key, take an answer back with U, and jump to the next with ⌘J. With the window hidden, the Dock badge, a
-  notification and the menu-bar ring tell you something waits.
+  key, take an answer back with U within a few seconds, and jump to the next with ⌘J. With the window hidden, the
+  Dock badge, the menu-bar ring and, in a packaged build, a notification tell you something waits.
 - **Review Claude's changes.** Each session has a Review tab: this turn, since your last review, the whole session or
   the branch against `main`. Mark files viewed, comment on a line, and send the comments back to Claude as one message.
 - **Screens and Live.** Visual Companion shows pages Claude makes for you to decide on, and your running app, beside
@@ -33,16 +36,17 @@ the same window, with Claude's help.
 You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
 signed in to a Claude subscription. There is no Windows build.
 
-1. Make a token for your subscription with `claude setup-token`, and save it in `~/.claude/settings.api-key.json` as
+1. Clone this repository.
+2. Make a token for your subscription with `claude setup-token`, and save it in `~/.claude/settings.api-key.json` as
    `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`. Run `chmod 600` on the file.
-2. Install and start Klådler from the repository root:
+3. Install and start Klådler from the repository root:
 
    ```sh
    npm ci
    npm start
    ```
 
-3. Type a task on home, press **Choose folder…** (⌘O), and press **Start** (⌘↵).
+4. Type a task on home, press **Choose folder…** (⌘O), and press **Start** (⌘↵).
 
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
 answered, a file changed and the change reviewed.
