@@ -105,7 +105,10 @@ export declare interface StartingSlotProps {
 export declare interface SessionViewHandle {
   /** A hidden view stays mounted, its screens and Live loaded, but takes no keys and raises no alerts. */
   show(visible: boolean): void;
-  /** Opens Back to CLI's confirmation, as the view's ⇧⌘E does (the session menu's Back to CLI). */
+  /**
+   * Opens Back to CLI's confirmation, as the view's ⇧⌘E does (the session menu's Back to CLI); throws why when the
+   * session has stopped or was handed over, where ⇧⌘E is off.
+   */
   backToCli(): void;
   unmount(): void;
 }

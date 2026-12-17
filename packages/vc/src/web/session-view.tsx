@@ -55,6 +55,10 @@ export function mountSessionView(
       render();
     },
     backToCli: () => {
+      // As ⇧⌘E, which is off for these: the caller shows why rather than a menu item that does nothing.
+      const { state } = session.getSnapshot();
+      if (state.handover) throw new Error("The session was already handed over");
+      if (state.stopped) throw new Error("The session has stopped");
       backAsked += 1;
       render();
     },
