@@ -59,7 +59,15 @@ const noIterations = () => Promise.resolve([]);
 const noThreads = () => Promise.resolve([]);
 const noPost = () => Promise.reject(new Error("Post isn't part of this test"));
 const nope = () => Promise.reject(new Error("Your own PR's actions aren't part of this test"));
-const noYours = { fix: nope, reply: nope, fixState: nope, push: nope, bringIn: nope, onOpenSession: () => undefined };
+const noYours = {
+  fix: nope,
+  reply: nope,
+  fixState: nope,
+  push: nope,
+  bringIn: nope,
+  askReReview: nope,
+  onOpenSession: () => undefined,
+};
 
 const thread = (
   id: number,

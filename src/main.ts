@@ -71,7 +71,7 @@ import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
 import { isLatestPush, pullIterations } from "./devops-iterations.js";
-import { PostError, type PostOutcome, postOf, postReply, postReview, readReply } from "./devops-post.js";
+import { PostError, type PostOutcome, postOf, postReply, postReReview, postReview, readReply } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
@@ -254,6 +254,7 @@ const PULLS_REPLY = "pulls:reply";
 const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
+const PULLS_RE_REVIEW = "pulls:re-review";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_ASK = "pulls:ask";
@@ -961,6 +962,22 @@ function servePulls(): void {
     await pushFix(clonesRoot(), pull, auth);
     log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void devOpsSync.sync();
+  });
+  // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
+  handle(PULLS_RE_REVIEW, async (value) => {
+    const { pull, auth } = await yours(value);
+    const { text } = value as Record<string, unknown>;
+    if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
+    await postReReview(
+      pull,
+      pull.reviewers.map((r) => r.id),
+      text,
+      auth,
+      fetch,
+    );
+    log.info(
+      `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
+    );
   });
   handle(PULLS_BRING_IN, async (value) => {
     const { pull, auth } = await yours(value);

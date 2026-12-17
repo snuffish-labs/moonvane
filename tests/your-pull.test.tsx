@@ -8,6 +8,7 @@ import type { Inbox, InboxPull } from "../src/ipc.js";
 import type { FixState } from "../src/pull-clones.js";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";
 import { PullsView } from "../src/renderer/pulls/PullsView.js";
+import { reReviewDraft } from "../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../src/renderer/pulls/YourPull.js";
 
 afterEach(() => {
@@ -92,6 +93,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
         fixState: () => Promise.resolve(null),
         push: nope,
         bringIn: nope,
+        askReReview: nope,
         onOpenSession: vi.fn(),
         ...actions,
       }}
@@ -297,6 +299,60 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     const empty = await screen.findByRole("region", { name: "Push" });
     await waitFor(() => expect(within(empty).queryByText("Reading the fix branch…")).toBeNull());
     expect(within(empty).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("asking for re-review (plan M6, YP7)", () => {
+  it("opens the sheet with ⇧⌘R, names the reviewers, and posts the note only on Post", async () => {
+    const askReReview = vi.fn((_p: unknown, _t: string) => Promise.resolve());
+    open(synced([pull({ id: 1801 })]), undefined, { askReReview });
+    const view = await screen.findByRole("region", { name: "Your PR !1801" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.keyDown(view, { key: "R", shiftKey: true, metaKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of !1801" });
+    expect(sheet.textContent).toContain("Azure DevOps tells Jonas B, Anna L");
+    const note = within(sheet).getByRole("textbox", { name: "The note to the reviewers" }) as HTMLTextAreaElement;
+    expect(note.value).toBe("Ready for another look. Where your threads stand:\n- Resolved: AdminTable.tsx:48");
+    fireEvent.change(note, { target: { value: "Fixed the clipping; see the new push." } });
+    expect(askReReview).not.toHaveBeenCalled();
+    fireEvent.keyDown(note, { key: "Enter", metaKey: true });
+    expect(askReReview).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1801 }),
+      "Fixed the clipping; see the new push.",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the sheet and the note open, and says why, when the ask wasn't posted", async () => {
+    const askReReview = vi.fn(() =>
+      Promise.reject(new Error("Azure DevOps refused the sign-in: the ask wasn't posted.")),
+    );
+    open(synced([pull({ id: 1802 })]), undefined, { askReReview });
+    const view = await screen.findByRole("region", { name: "Your PR !1802" });
+    fireEvent.click(await within(view).findByRole("button", { name: /Ask for re-review/ }));
+    const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    expect((await within(sheet).findByRole("alert")).textContent).toContain("the ask wasn't posted");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("the first draft of Ask for re-review", () => {
+  it("lists resolved threads and threads your reply answered, and leaves out your own notes", () => {
+    const answered = thread(2, "Anna L", "Hide it?", {
+      line: 12,
+      comments: [
+        { id: 1, author: "Anna L", text: "Hide it?", published: "" },
+        { id: 2, author: "Sam K", text: "Support needs it.", published: "" },
+      ],
+    });
+    expect(reReviewDraft("Sam K", [...THREADS, answered])).toBe(
+      "Ready for another look. Where your threads stand:\n- Resolved: AdminTable.tsx:48\n- Answered, still open for you: AdminTable.tsx:12",
+    );
+  });
+
+  it("is a plain ask when nothing changed", () => {
+    expect(reReviewDraft("Sam K", [THREADS[0] as PullThread])).toBe("Ready for another look.");
   });
 });
 

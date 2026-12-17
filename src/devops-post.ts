@@ -234,3 +234,36 @@ export function readReply(value: unknown): PostReply {
   if (typeof resolve !== "boolean") throw new Error("A reply says whether it resolves its thread");
   return { thread: thread as number, text, resolve };
 }
+
+/**
+ * Ask for re-review (plan M6, YP7): one new thread on the whole pull request that mentions each reviewer by id, so Azure
+ * DevOps tells them, followed by your text. Throws with whether it went out when it fails.
+ */
+export async function postReReview(
+  ref: PostRef,
+  reviewers: readonly string[],
+  text: string,
+  auth: string,
+  fetcher: typeof fetch,
+): Promise<void> {
+  const at = (s: string) => encodeURIComponent(s);
+  const url = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}/threads?api-version=7.1`;
+  const mentions = reviewers.map((id) => `@<${id}>`).join(" ");
+  const content = mentions ? `${mentions} ${text.trim()}` : text.trim();
+  try {
+    await send(
+      url,
+      "POST",
+      { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: ACTIVE },
+      auth,
+      fetcher,
+    );
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      err instanceof Refused
+        ? `${why}: the ask wasn't posted.`
+        : `${why}: Azure DevOps didn't answer, so the ask may have been posted. Check the pull request before asking again.`,
+    );
+  }
+}
