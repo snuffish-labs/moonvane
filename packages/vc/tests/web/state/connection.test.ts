@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Connection, OUTBOX_MAX, type Dropped } from "../../../src/web/state/connection";
-import { reduce, initialState, UNREACHABLE_AFTER } from "../../../src/web/state/state";
+import type { SessionSettings } from "../../../src/shared/protocol";
+import { reduce, initialState, UNREACHABLE_AFTER, type Action } from "../../../src/web/state/state";
 
 class FakeWS {
   static OPEN = 1;
@@ -124,5 +125,18 @@ describe("src/web/state/connection.ts", () => {
     again.close();
     vi.advanceTimersByTime(1_000);
     expect(FakeWS.all).toHaveLength(3);
+  });
+});
+
+// Moved from the session menu's tests when vc's own session menu went: the phone's ⋯ menu shows these settings.
+describe("session settings in the reducer", () => {
+  const settings = (model: string | null): SessionSettings => ({ model, effort: null, mode: "default", models: [] });
+
+  it("takes settings from hello and from session-settings", () => {
+    const hello = { type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false, settings: settings(null) } as unknown as Action;
+    let s = reduce(initialState, hello);
+    expect(s.settings?.mode).toBe("default");
+    s = reduce(s, { type: "session-settings", settings: settings("sonnet") });
+    expect(s.settings?.model).toBe("sonnet");
   });
 });

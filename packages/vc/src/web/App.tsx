@@ -13,7 +13,8 @@ import type { ContentPart } from "@tanstack/ai";
 import { partText } from "./chat/ChatItem";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
-import { badgeOf, TopBar } from "./chrome/TopBar";
+import { modelLabel, usageLine } from "./chrome/OverflowMenu";
+import { badgeOf, TopBar, UNREACHABLE } from "./chrome/TopBar";
 import { PhoneBar, type PhoneTab } from "./chrome/PhoneBar";
 import { BodyLayout } from "./panes/BodyLayout";
 import { PHONE_QUERY, useMediaQuery } from "./state/useMediaQuery";
@@ -35,10 +36,7 @@ import { askerTag, InboxButton, INBOX_KEY } from "./panes/Inbox";
 import { connectingState, contextLine, diffKey, inboxOrder, type State } from "./state/state";
 import { paneShown, type PaneEvent } from "./state/pane-view";
 import { useAttention } from "./state/attention";
-import { AlertsToggle } from "./chrome/AlertsToggle";
 import { ContractChip, contractLine } from "./chrome/ContractChip";
-import { modelLabel, SessionMenu } from "./chrome/SessionMenu";
-import { usageLine } from "./chrome/UsageMeter";
 
 /** What the app keeps of the chat: the last reply, for the latest line. */
 export type ChatInfo = { latest: string };
@@ -626,7 +624,7 @@ function AppBody({
       ? badge.text
       : !state.connected
         ? state.unreachable
-          ? "Reconnecting… Can't reach vc. If it stopped, run vc again and open the link it prints."
+          ? `Reconnecting… ${UNREACHABLE}`
           : "Reconnecting…"
         : state.auth === "failed"
           ? badge.text
@@ -676,31 +674,18 @@ function AppBody({
           returnTo={state.context?.returnTo}
         />
       ) : state.handover ? (
-      <TopBar
-        context={contextLine(state.context, state.handover)}
-        auth={state.auth}
-        stopped={state.stopped}
-        handedOver={Boolean(state.handover)}
-        starting={Boolean(connecting)}
-        connected={state.connected}
-        unreachable={state.unreachable}
-        backPressed={confirming}
-        returnTo={state.context?.returnTo}
-        onBack={() => setConfirming(true)}
-        onShortcuts={() => setShowShortcuts(true)}
-        onHistory={state.threadId ? openHistory : undefined}
-        onExport={exportSession}
-        exporting={state.exported?.pending}
-        exportNote={state.exported?.error ? `Export failed: ${state.exported.error}` : state.exported?.path ? `Downloaded; also saved at ${state.exported.path}` : undefined}
-        usage={state.threadId ? state.usage : undefined}
-        alerts={<AlertsToggle />}
-        contract={state.contract ? <ContractChip contract={state.contract} onSave={(screen) => send({ type: "save-decision", screen })} /> : undefined}
-        sessionMenu={
-          state.settings && state.threadId ? (
-            <SessionMenu settings={state.settings} currentModel={state.usage.model} disabled={!live || !state.connected} send={send} />
-          ) : undefined
-        }
-      />
+        <TopBar
+          context={contextLine(state.context, state.handover)}
+          auth={state.auth}
+          stopped={state.stopped}
+          starting={Boolean(connecting)}
+          connected={state.connected}
+          unreachable={state.unreachable}
+          onShortcuts={() => setShowShortcuts(true)}
+          onExport={exportSession}
+          exporting={state.exported?.pending}
+          exportNote={exportNote}
+        />
       ) : null}
       {state.handover ? (
         <HandoverPage handover={state.handover} />

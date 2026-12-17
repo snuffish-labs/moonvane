@@ -37,6 +37,12 @@ const openMenu = () => {
 };
 
 describe("PhoneBar", () => {
+  it("says Klådler keeps trying when the session can't be reached, not to run vc again", () => {
+    bar({ connected: false, unreachable: true });
+    expect(screen.getByText("Can't reach the session. Klådler keeps trying.")).toBeTruthy();
+    expect(screen.queryByText(/run vc again/i)).toBeNull();
+  });
+
   it("shows the Chat and Screen tabs, with the screen's place, and the context %", () => {
     const { onTab } = bar();
     const tabs = screen.getAllByRole("tab");

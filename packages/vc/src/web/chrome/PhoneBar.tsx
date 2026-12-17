@@ -1,5 +1,6 @@
 import { pad } from "../state/screen-topics";
 import { OverflowMenu, type OverflowProps } from "./OverflowMenu";
+import { UNREACHABLE } from "./TopBar";
 
 export type PhoneTab = "chat" | "screen";
 
@@ -43,7 +44,7 @@ export function PhoneBar(
           </button>
         </span>
       )}
-      {!connected && !stopped && <span className="conn">{unreachable ? "Can't reach vc. Run vc again and open the link it prints." : "Reconnecting…"}</span>}
+      {!connected && !stopped && <span className="conn">{unreachable ? UNREACHABLE : "Reconnecting…"}</span>}
       <span className="spacer" />
       {props.full && contextPercent != null && (
         <span className="meter-btn bar-usage" title="Context used">

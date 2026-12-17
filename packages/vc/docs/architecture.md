@@ -294,7 +294,7 @@ Klådler's session menu (`src/renderer/session-menu/SessionMenu.tsx` at the repo
 
 vc's `main.ts` starts every later session of the host with them (`launchSettings`): a rewind, a fork, a new session or a resume.
 
-vc's own menu, `src/web/chrome/SessionMenu.tsx`, renders only inside vc's top bar. Klådler's window shows that bar only on the hand-over page, where the menu is hidden.
+vc has no session menu of its own: on a phone the ⋯ menu shows the model and effort, read-only.
 
 ## Agent
 
@@ -354,7 +354,7 @@ An error in the check lets the edit through and warns on stderr.
 
 Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state on `useChat` (`state/session.ts`, `state/chat-connection.ts`).
 
-vc's top bar (`chrome/TopBar.tsx`) shows only on the hand-over page, after Back. Below 768 px the view draws a phone bar instead (`chrome/PhoneBar.tsx`), whose ⋯ menu (`OverflowMenu.tsx`) holds Alerts, Export, History and Back.
+vc's top bar (`chrome/TopBar.tsx`) shows only on the hand-over page, after Back: the session's name, its status, Export and the shortcuts. Below 768 px the view draws a phone bar instead (`chrome/PhoneBar.tsx`), whose ⋯ menu (`OverflowMenu.tsx`) holds the status, contract, model and usage, then Alerts, Export, History and Back.
 
 ## Screen runtime
 
