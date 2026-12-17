@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { CommentMarkdown, ReplyMarkdown } from "../src/renderer/chat/Markdown.js";
@@ -50,6 +50,13 @@ describe("ReplyMarkdown", () => {
     expect(body.hasAttribute("data-wrap")).toBe(false);
     fireEvent.keyDown(body, { key: "Enter" });
     await screen.findByRole("dialog", { name: "File preview" });
+  });
+
+  it("shows the code blocks in a previewed Markdown file in the code view too", async () => {
+    render(<ReplyMarkdown source={"````md\n# Title\n\n```ts\nconst a = 1;\n```\n````"} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+    const dialog = await screen.findByRole("dialog", { name: "File preview" });
+    expect(within(dialog).getByRole("region", { name: "ts, 1 line" })).toBeTruthy();
   });
 
   it("copies a code block and says so", async () => {

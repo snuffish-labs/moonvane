@@ -190,7 +190,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
             <div className="kd-preview-body">
               <TabsPanel value="preview" className="kd-md">
                 {parsed.frontmatter && <pre className="kd-preview-front">{parsed.frontmatter}</pre>}
-                <Markdown {...FILE} components={{ a: ExternalLink }}>
+                <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
                   {parsed}
                 </Markdown>
               </TabsPanel>

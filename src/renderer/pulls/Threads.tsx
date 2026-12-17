@@ -304,6 +304,11 @@ export function ThreadsTab(props: {
           {around.length > 0 && (
             <div className="kd-threads-lines">
               <p className="kd-threads-meta">As it is now</p>
+              {colours.error && (
+                <p className="kd-review-error" role="alert">
+                  {colours.error}
+                </p>
+              )}
               {around.map((l) => (
                 <div
                   key={`${l.old} ${l.new}`}
