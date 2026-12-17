@@ -378,6 +378,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     pull: 1507,
     title: "Retry status",
     thread: 4,
+    comment: 1,
     author: "Jonas B.",
     text: "Chrome, at 1280px.",
     path: "src/AdminTable.tsx",

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { allSeen, newComments, readSeenComments, writeSeenComments } from "../src/devops-comments.js";
+import { addedComments, allSeen, newComments, readSeenComments, writeSeenComments } from "../src/devops-comments.js";
 import type { PullThread } from "../src/devops-threads.js";
 
 const pull = {
@@ -63,5 +63,24 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     expect(await readSeenComments(file)).toEqual({ "contoso/r1/1507": ["1.1", "2.1"] });
     writeFileSync(file, JSON.stringify({ "contoso/r1/1507": "1.1" }));
     await expect(readSeenComments(file)).rejects.toThrow("is not a list of comments");
+  });
+});
+
+describe("which new comments alert you (plan M6, YP10)", () => {
+  it("is the ones a sync found that weren't there before, by pull request, thread and comment", () => {
+    const later = [
+      thread(1, [
+        [1, "Jonas B", "Clipped at 1280px.", "2026-12-17T10:00:00Z"],
+        [3, "Jonas B", "Chrome.", "2026-12-17T11:00:00Z"],
+      ]),
+      thread(2, [[1, "Anna L", "Hide it for support?", "2026-12-17T10:30:00Z"]]),
+    ];
+    const before = newComments(pull, later.slice(1), []).fresh;
+    const after = newComments(pull, later, []).fresh;
+    expect(addedComments(before, after).map((c) => [c.thread, c.comment])).toEqual([
+      [1, 1],
+      [1, 3],
+    ]);
+    expect(addedComments(after, after)).toEqual([]);
   });
 });

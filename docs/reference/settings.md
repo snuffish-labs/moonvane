@@ -49,7 +49,7 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `notifications` | `true`, `false` | `true` | A card that opens while the window is out of sight shows as a notification. |
-| `dockBadge` | `true`, `false` | `true` | The waiting count on the app icon. |
+| `dockBadge` | `true`, `false` | `true` | The waiting count on the app icon: the cards, and new reviewer comments on your own pull requests. |
 | `statusRing` | `true`, `false` | `true` | The Spark in the menu bar; main makes or removes it as this changes. |
 | `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
 | `countScreens` | `true`, `false` | `true` | A screen that waits for the user's pick counts in Needs you, its badge and its alerts. |

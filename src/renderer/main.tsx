@@ -720,7 +720,11 @@ function App({ views }: { views: SessionViews }) {
     const to = fromElsewhere
       ? (named ?? landingCard(queue.waiting, filter, openCard))
       : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
-    if (!to) return;
+    // A comment's notification jumps here too (YP10): with no card to open, Needs you still shows it.
+    if (!to) {
+      if (fromElsewhere && comments.length > 0) setPicked(NEEDS_YOU);
+      return;
+    }
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
@@ -799,7 +803,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       sessions={entries}
-      waiting={queue.waiting.length}
+      waiting={queue.waiting.length + comments.length}
       pulls={pullsCount(inbox)}
       pullsStatus={pullsStatus(inbox)}
       selected={selected}
