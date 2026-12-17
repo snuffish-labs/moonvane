@@ -101,6 +101,11 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-offset) * -1);
 }
+/* A right-click outlines the row its menu is open on, in --pick; it doesn't pick the row. */
+.kd-pulls-menu[data-open] > .kd-pulls-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-pulls-avatar {
   display: grid;
   flex: none;

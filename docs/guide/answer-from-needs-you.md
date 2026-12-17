@@ -29,10 +29,15 @@ flowchart LR
 4. Press ⌘↵ to answer: allow, send your pick, or trust and load.
 5. A screen opens in its session with ↵, since you pick on it there.
 
+Right-click a card, or focus it and press ⇧F10, for its menu. The open card offers **Open** (↵) and, with more than
+one card, **Skip** (S). A folded card offers **Open**, which opens the card here, and **Show session**. A right-click
+does not open the card.
+
 ## Take an answer back
 
 An answer waits a few seconds before it goes, folded with **Undo**. Press U to take the last one back. How long it
-waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds.
+waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click the folded row for
+**Undo** (U on the newest) or **Show session**.
 
 ## See what you answered before
 

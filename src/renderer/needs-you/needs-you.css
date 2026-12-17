@@ -119,6 +119,15 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* The menu area is the card's width; a right-click outlines the card its menu is open on, in --pick. */
+.kd-needs-menu > .kd-needs-row {
+  width: 100%;
+}
+.kd-needs-menu[data-open] > .kd-needs-row,
+.kd-needs-menu[data-open] > .kd-needs-open {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
 .kd-needs-row-text {
   flex: 1;
   min-width: 0;

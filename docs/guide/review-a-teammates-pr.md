@@ -25,7 +25,9 @@ Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups wh
 
 Tab and ⇧Tab step through **Assigned to me**, **Mine** and **All active**. Move with J and K. The preview on the
 right follows, showing Claude's first read, the reviewers and the policies. Press **Start review** (↵), or
-**Review next** at the top for the first one that waits. Esc in a review brings you back to its row, where J and K go
+**Review next** at the top for the first one that waits. Right-click a row, or focus it and press ⇧F10, for **Start
+review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). A
+right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.
 
 Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the

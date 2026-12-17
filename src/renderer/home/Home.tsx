@@ -1,6 +1,7 @@
 import type { PermissionMode, RecentFolder } from "@kladler/core/protocol";
 import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { modKey } from "../keys.js";
 import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
@@ -94,6 +95,12 @@ export function Home(props: HomeProps) {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
     if (ready) void start();
+  };
+
+  // Start here: the folder becomes the composer's, and the message box is next.
+  const startHere = (path: string) => {
+    setFolder(path);
+    box.current?.focus();
   };
 
   // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
@@ -194,24 +201,27 @@ export function Home(props: HomeProps) {
               </Button>
             </div>
             {recent.map((f) => (
-              <button
+              <ContextMenu
                 key={f.path}
-                type="button"
-                className="kd-home-folder"
-                title={f.path}
-                aria-pressed={folder === f.path}
-                onClick={() => {
-                  setFolder(f.path);
-                  box.current?.focus();
-                }}
+                className="kd-home-folder-menu"
+                top={{ kind: "none", label: f.path }}
+                groups={[[{ label: "Start here", onSelect: () => startHere(f.path) }]]}
               >
-                <FolderIcon />
-                <span className="kd-home-folder-name">{f.name}</span>
-                <span className="kd-home-folder-path">{shortPath(f.path)}</span>
-                <span className="kd-home-gap" />
-                <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
-                <span className="kd-home-folder-start">Start here</span>
-              </button>
+                <button
+                  type="button"
+                  className="kd-home-folder"
+                  title={f.path}
+                  aria-pressed={folder === f.path}
+                  onClick={() => startHere(f.path)}
+                >
+                  <FolderIcon />
+                  <span className="kd-home-folder-name">{f.name}</span>
+                  <span className="kd-home-folder-path">{shortPath(f.path)}</span>
+                  <span className="kd-home-gap" />
+                  <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
+                  <span className="kd-home-folder-start">Start here</span>
+                </button>
+              </ContextMenu>
             ))}
           </section>
         )}

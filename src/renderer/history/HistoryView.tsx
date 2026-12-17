@@ -3,6 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -122,14 +123,20 @@ const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 export const cliCommand = (session: StoredSession) =>
   `cd ${shellWord(session.cwd)} && claude --resume ${session.sessionId}`;
 
+/** What Back to CLI says once it has tried to copy the command: where to paste it, or why it didn't copy. */
+type CopySaid = { text: string; failed: boolean };
+
+/** Copies the command that resumes the session in a terminal, and says whether it worked. */
+const copyCliCommand = (session: StoredSession): Promise<CopySaid> =>
+  navigator.clipboard.writeText(cliCommand(session)).then(
+    () => ({ text: "Copied. Paste it in a terminal to go on there.", failed: false }),
+    (err: unknown) => ({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
+  );
+
 /** Back to CLI: copies the command that resumes the session in a terminal, and says whether it worked. */
 function BackToCli({ session }: { session: StoredSession }) {
-  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
-  const copy = () =>
-    navigator.clipboard.writeText(cliCommand(session)).then(
-      () => setSaid({ text: "Copied. Paste it in a terminal to go on there.", failed: false }),
-      (err: unknown) => setSaid({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
-    );
+  const [said, setSaid] = useState<CopySaid | null>(null);
+  const copy = () => copyCliCommand(session).then(setSaid);
   return (
     <>
       <Button variant="quiet" onClick={() => void copy()}>
@@ -446,6 +453,23 @@ function handoffFile({ plan }: HistoryRow): string | null {
 /** All's rows: sessions, screens and records together, newest first. */
 const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));
 
+/** The groups of board B1 for a row's session: what the preview's buttons do, here to the row's own session. */
+function rowMenu(act: PreviewActions & { copy: () => void }): MenuAction[][] {
+  return [
+    [
+      { label: "Reopen", keys: "↵", disabled: act.busy, onSelect: () => act.open("reopen") },
+      {
+        label: "Continue in a new session",
+        keys: modKey(act.mac, "↵"),
+        disabled: act.busy,
+        onSelect: () => act.open("continueFrom"),
+      },
+      { label: "Back to CLI", onSelect: act.copy },
+    ],
+    [{ label: act.archived ? "Restore" : "Archive", destructive: !act.archived, onSelect: act.archive }],
+  ];
+}
+
 /** A record's own line: the screen's name, or the decision's number and topic (and why it no longer holds). */
 function RecordName({ row }: { row: HistoryRow }) {
   const { screen, decision } = row;
@@ -524,6 +548,13 @@ export function HistoryView({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
+  // What a row menu's Back to CLI says: the preview's button says it beside itself, but the row may not be the shown one.
+  const [copied, setCopied] = useState<CopySaid | null>(null);
+  useEffect(() => {
+    if (!copied || copied.failed) return;
+    const timer = setTimeout(() => setCopied(null), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   // The row the preview shows: the one last pointed at or focused, else the first.
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
@@ -598,6 +629,14 @@ export function HistoryView({
             {error}
           </p>
         )}
+        {copied && (
+          <p
+            className={copied.failed ? "kd-history-error" : "kd-history-note"}
+            role={copied.failed ? "alert" : "status"}
+          >
+            {copied.text}
+          </p>
+        )}
         {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
         {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
         {sessions && sessions.length > 0 && rows.length === 0 && (
@@ -606,20 +645,8 @@ export function HistoryView({
           </p>
         )}
         <ul className="kd-history-list" data-nav-list=".kd-history-row">
-          {rows.map((row, i) => (
-            <li
-              key={rowKey(row)}
-              className="kd-history-item"
-              data-picked={row === shown || undefined}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
-                e.preventDefault();
-                const file = handoffFile(row);
-                if (file) void startAgain(file);
-                // A handoff that can't be read has nothing to start again from, and its row's session is another phase's.
-                else if (!row.plan?.handoff) void open(row.session.sessionId, "continueFrom");
-              }}
-            >
+          {rows.map((row, i) => {
+            const button = (
               <button
                 type="button"
                 className="kd-history-row"
@@ -632,8 +659,42 @@ export function HistoryView({
                 <RowText row={row} now={now} />
                 {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}
               </button>
-            </li>
-          ))}
+            );
+            return (
+              <li
+                key={rowKey(row)}
+                className="kd-history-item"
+                data-picked={row === shown || undefined}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
+                  e.preventDefault();
+                  const file = handoffFile(row);
+                  if (file) void startAgain(file);
+                  // A handoff that can't be read has nothing to start again from, and its row's session is another phase's.
+                  else if (!row.plan?.handoff) void open(row.session.sessionId, "continueFrom");
+                }}
+              >
+                {row.plan ? (
+                  button
+                ) : (
+                  <ContextMenu
+                    className="kd-history-menu"
+                    top={{ kind: "header", ring: "idle", name: row.session.title, folder: shortPath(row.session.cwd) }}
+                    groups={rowMenu({
+                      mac,
+                      busy: reopening !== null,
+                      archived: scope === "archived",
+                      open: (how) => void open(row.session.sessionId, how),
+                      archive: () => archive(row.session.sessionId, scope !== "archived"),
+                      copy: () => void copyCliCommand(row.session).then(setCopied),
+                    })}
+                  >
+                    {button}
+                  </ContextMenu>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
       {shown?.plan && !shown.plan.phase && (

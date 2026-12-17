@@ -163,4 +163,21 @@ describe("the menu's tops", () => {
     fireEvent.contextMenu(text, { button: 2, clientX: 1, clientY: 1 });
     expect(screen.getByRole("menu")).toBeTruthy();
   });
+
+  it("opens no menu of its own on a text field or a link inside it, so the OS's Paste and spelling fixes work", () => {
+    render(
+      <ContextMenu top={{ kind: "none", label: "x" }} groups={[[{ label: "Open", onSelect: () => {} }]]}>
+        <div>
+          <p>a card</p>
+          <input aria-label="answer" />
+          <a href="https://example.com">the pull request</a>
+        </div>
+      </ContextMenu>,
+    );
+    fireEvent.contextMenu(screen.getByLabelText("answer"), { button: 2, clientX: 1, clientY: 1 });
+    fireEvent.contextMenu(screen.getByText("the pull request"), { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(screen.getByText("a card"), { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
 });
