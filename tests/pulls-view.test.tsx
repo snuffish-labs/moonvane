@@ -555,6 +555,62 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Only" }).textContent).toContain("Chapter 1 of 1");
   });
 
+  it("lists every thread in the Threads tab: filters, J/K, R replies, ↵ shows it in Files", async () => {
+    const said = (author: string, text: string) => ({ id: 1, author, text, published: "2026-12-16T11:20:00Z" });
+    const thread = (
+      id: number,
+      status: PullThread["status"],
+      line: number | null,
+      ...comments: ReturnType<typeof said>[]
+    ) => ({ id, status, path: line === null ? null : "src/pay.ts", line, removed: false, comments }) as PullThread;
+    const threads = [
+      thread(1, "fixed", null, said("Mira K.", "Link the work item.")),
+      thread(2, "active", 3, said("Jonas B.", "Retry once?"), said("Sam K", "Twice.")),
+    ];
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        lines={noLines}
+        threads={() => Promise.resolve(threads)}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    // Open first, then resolved, each its own group.
+    expect(
+      within(list)
+        .getAllByRole("region")
+        .map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Open", "Resolved"]);
+    expect(within(list).getByRole("button", { name: "Open · 1" })).toBeTruthy();
+    // The picked one shows its lines as they are now, and its comments.
+    let open = screen.getByRole("region", { name: "Thread on pay.ts:3" });
+    expect(open.textContent).toContain("retry(() => pay(card))");
+    expect(open.textContent).toContain("Twice.");
+    const tab = screen.getByRole("region", { name: "Threads tab" });
+    fireEvent.keyDown(tab, { key: "j" });
+    open = screen.getByRole("region", { name: "Thread on The pull request" });
+    expect(open.textContent).toContain("Link the work item.");
+    // Mine: the threads you wrote in (Sam K is "me" in these pull requests).
+    fireEvent.click(within(list).getByRole("button", { name: "Mine" }));
+    expect(within(list).queryByRole("region", { name: "Resolved" })).toBeNull();
+    fireEvent.keyDown(tab, { key: "r" });
+    expect(screen.getByRole("textbox", { name: "Reply in thread 2" })).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Thread on pay.ts:3" })).getByRole("button", {
+        name: /^Show in Files/,
+      }),
+    );
+    expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts");
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",

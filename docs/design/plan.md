@@ -409,7 +409,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
-Four slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
+Five slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
 1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
@@ -462,6 +462,12 @@ Post.
 4. **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish/kladler/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
    - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish/kladler/issues/456)).
    - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish/kladler/issues/457)).
+5. **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish/kladler/issues/460)): the review gets tabs Files, Threads and Iterations.
+   - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
+   - [ ] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post.
+   - [ ] **IT1.** The pull request's pushes for the window.
+   - [ ] **IT2.** The Iterations tab.
+   - [ ] **IT3.** Open FROM → TO in Files.
 
 ## M4 · Handoffs between phases
 

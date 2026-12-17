@@ -738,6 +738,97 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "PRD-Threads",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("tab", { name: /^Threads · / }).click();
+      await p.getByText("Backoff of 1, 2, 4 minutes feels short").first().waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [reviewedPull, ...pulls.slice(1)],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      pullDiffs,
+      threads: [
+        {
+          id: 3,
+          status: "active",
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 42,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Jonas B.",
+              text: 'Backoff of 1, 2, 4 minutes feels short for "issuer unavailable".',
+              published: new Date(now - 40 * 60_000).toISOString(),
+            },
+            {
+              id: 2,
+              author: "Anna L.",
+              text: "Agreed, will make it configurable.",
+              published: new Date(now - 20 * 60_000).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 4,
+          status: "active",
+          path: "src/payments/PaymentRetryWorker.ts",
+          line: 41,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Mira K.",
+              text: "Does this run twice if the worker restarts mid-retry?",
+              published: new Date(now - HOUR).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 5,
+          status: "fixed",
+          path: "src/webhooks/stripe.ts",
+          line: 41,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Jonas B.",
+              text: "Log the event id so we can trace replays.",
+              published: new Date(now - 2 * HOUR).toISOString(),
+            },
+          ],
+        },
+        {
+          id: 6,
+          status: "fixed",
+          path: null,
+          line: null,
+          removed: false,
+          comments: [
+            {
+              id: 1,
+              author: "Mira K.",
+              text: "Link the work item in the description.",
+              published: new Date(now - 3 * HOUR).toISOString(),
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     board: "V-History",
     keys: ["Meta+y"],
     open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),

@@ -782,3 +782,153 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
 }
+
+/* The review's tabs (board PRD-Threads): the picked one underlined in the accent. */
+.kd-pull-tabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-pull-tabs > button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: calc(var(--rule) * 2) solid transparent;
+  background: none;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-pull-tabs > button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+}
+.kd-pull-tabs > button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* The Threads tab: the list beside the open thread. */
+.kd-threads {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-threads:focus {
+  outline: none;
+}
+.kd-threads-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: calc(var(--review-files) + var(--space-8) * 2);
+  padding: var(--space-3);
+  box-sizing: border-box;
+  border-right: var(--rule) solid var(--line);
+  overflow-y: auto;
+}
+.kd-threads-filters {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.kd-threads-group > .kd-pulls-caps {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--space-1);
+}
+.kd-threads-group > ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-threads-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-threads-row:hover,
+.kd-threads-row[aria-current] {
+  background: var(--surface-high);
+}
+.kd-threads-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-threads-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.kd-threads-place {
+  overflow: hidden;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-threads-said {
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-threads-said > b {
+  color: var(--fg);
+}
+.kd-threads-meta {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pulls-tag[data-draft] {
+  background: var(--pick-surface);
+  color: var(--pick);
+}
+.kd-threads-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.kd-threads-open-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-threads-open-head > .kd-button {
+  margin-left: auto;
+}
+.kd-threads-open-place {
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-threads-lines {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  overflow-x: auto;
+}
+.kd-threads-lines > .kd-threads-meta {
+  padding: 0 var(--space-3) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-threads-lines > [data-here] {
+  background: var(--pick-surface);
+}
