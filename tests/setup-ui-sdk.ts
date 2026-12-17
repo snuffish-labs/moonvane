@@ -18,7 +18,23 @@ beforeAll(() => {
     unobserve = () => undefined;
     disconnect = () => undefined;
   };
+  // A wide window unless a test says otherwise (the review's layout below 960px, src/renderer/pulls/Narrow.tsx).
+  window.matchMedia ??= wideWindow;
   document.head.append(
     Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
   );
 });
+
+/** What `matchMedia` answers in a window `matches` says: wide (false) or below 960px (true), never changing. */
+export const windowOf = (matches: boolean) => (media: string) =>
+  ({
+    matches,
+    media,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
+const wideWindow = windowOf(false);

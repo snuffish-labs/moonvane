@@ -144,7 +144,8 @@ export function ThreadsTab(props: {
   /** Resolves or marks won't fix on Post, or takes that back (null). */
   onSettle: (t: PullThread, status: PostSettle["status"] | null) => void;
   /** Files, at this file. */
-  onShow: (path: string) => void;
+  /** Show in Files: the file, and the thread to bring forward where the threads sit in a sheet (below 960px). */
+  onShow: (path: string, thread?: number) => void;
 }) {
   const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow } = props;
   // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
@@ -173,7 +174,7 @@ export function ThreadsTab(props: {
   const keys: Record<string, (target: Element) => void> = {
     j: () => move(1),
     k: () => move(-1),
-    enter: (target) => current?.path && !target.closest("button") && onShow(current.path),
+    enter: (target) => current?.path && !target.closest("button") && onShow(current.path, current.id),
     r: () => current && onReply(current),
     x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
   };
@@ -291,7 +292,7 @@ export function ThreadsTab(props: {
             {current.line !== null && <span className="kd-threads-meta">line {current.line}</span>}
             {changedSince(current, pushes) && <ChangedSince />}
             {current.path && (
-              <Button variant="secondary" kbd="↵" onClick={() => current.path && onShow(current.path)}>
+              <Button variant="secondary" kbd="↵" onClick={() => current.path && onShow(current.path, current.id)}>
                 Show in Files
               </Button>
             )}
