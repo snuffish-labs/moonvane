@@ -40,7 +40,7 @@ flowchart LR
 | Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a vc session view per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards while the main window is hidden. |
-| Session host | From start until stop, archive or quit | Runs one Claude Code session through the Agent SDK, with vc as its feature. |
+| Session host | From start until stop, archive or quit | Runs one Claude Code session through the Agent SDK, with vc as its feature. Claude Code runs as its child. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
 | Read-only hosts | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
@@ -117,7 +117,8 @@ the tab leaves when the page's end closes. vc's end-to-end tests connect the sam
 
 ### Why main is a tab
 
-vc counts each connected port as a tab. When the last tab has been gone for 30 s, vc settles `tab-lost`: open
+vc's Hub is the part of a session host that the window talks to, and it calls each connected port a tab, as each
+browser tab was when vc ran on its own. vc counts the tabs. When the last tab has been gone for 30 s, vc settles `tab-lost`: open
 approvals and questions are denied and a waiting screen is cancelled (`src/server/session/pending-work.ts` in vc).
 Main holds a port to every host for as long as the host lives, so a hidden window, a minimised one or a page reload
 never ends the user's open cards. The integration test `keeps a card open while only the main process is connected`
@@ -389,9 +390,8 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 packaged app starts the packaged vc. Klådler's code goes in `app.asar`. vc goes beside it in the resources folder
 (`vc/`, with the production `node_modules` that `npm run vc:deps` stages from the workspace lockfile), and the Azure
 DevOps sync in `resources/azure-devops`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. `runAsNode` is still on; its comment in
-`electron-builder.yml` predates sessions moving to `utilityProcess`, and whether anything still needs it is not yet
-checked. Nothing is published and there is no auto-update yet.
+app only from an asar with its integrity checked, and cookies encrypted. `runAsNode` is still on, though its comment in
+`electron-builder.yml` dates from before sessions ran in `utilityProcess`. Nothing is published and there is no auto-update yet.
 
 ## Not yet
 
