@@ -294,6 +294,9 @@ describe("operations on one pull request", () => {
     const { d } = await syncedWith([pull(1)]);
     for (const [name, op] of Object.entries(yoursOnly(d, keyOf(1))))
       await expect(op(), name).rejects.toThrow("!1 isn't yours: only your own pull requests are worked on here");
+    await expect(d.suggest(keyOf(1))).rejects.toThrow(
+      "!1 isn't yours: Claude suggests next steps on your own pull requests",
+    );
   });
 
   it("refuses each one without a sign-in", async () => {
@@ -375,6 +378,48 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
     const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
     expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
+  });
+
+  it("keeps the first reads it has from before a restart", async () => {
+    const { head } = origin();
+    const t = devOps(
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    writeFileSync(join(t.profile, "first-reads.json"), JSON.stringify({ "shop/r1/1": { head, read: aRead } }));
+    await t.signIns.write({ kind: "token", token: "good" });
+    await t.d.start();
+    const child = await t.asked();
+    child.reply(synced([{ ...pull(1), head }]));
+    await vi.waitFor(() => expect(firstReadsOf(t.d)).toEqual({ 1: "read" }));
+    expect(t.hosts).toHaveLength(0);
+  });
+
+  it("starts no more first reads after a sign-out, so the next sign-in reads what was queued", async () => {
+    const { head } = origin();
+    const t = await syncedWith(
+      [
+        { ...pull(2), head },
+        { ...pull(3), head },
+      ],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(1));
+    await t.d.signOut();
+    // The read running at the sign-out still ends and is kept.
+    t.hosts[0]?.child.reply({ type: "read", read: aRead });
+    await vi.waitFor(() => expect(existsSync(join(t.profile, "first-reads.json"))).toBe(true));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    child.reply(
+      synced([
+        { ...pull(2), head },
+        { ...pull(3), head },
+      ]),
+    );
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(2));
+    expect(firstReadsOf(t.d)).toEqual({ 2: "read", 3: "reading" });
   });
 
   it("refuses every read with code reading off or the repository opted out, and stops the first reads", async () => {

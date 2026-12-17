@@ -349,10 +349,10 @@ export class AzureDevOps {
    * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
    * thread. Like the first read, it reads only in Klådler's worktree.
    */
-  // Nothing is awaited before the read is kept, so two asks at once share one read.
   async readPush(key: PullKey, range: PushRange): Promise<PushRead> {
     const pull = this.pull(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
+    // Nothing is awaited before the read is kept, so two asks at once share one read.
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
     const known = this.pushReads.get(at);
     if (known !== undefined) return known;

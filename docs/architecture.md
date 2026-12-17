@@ -369,9 +369,9 @@ reading off, or opt out a repository (`neverRead`), and then none of these run; 
 through `readSettings()` at each read, and drops the queued first reads when they change.
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
-  at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every changed file once, the order to
-  read the files in, and suggested comments. Reads are kept per pull request and head in `first-reads.json`; a failed
-  one isn't tried again for that head until a restart.
+  at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
+  changed file once, the order to read the files in, and suggested comments. Reads are kept per pull request and head
+  in `first-reads.json`; a failed one isn't tried again for that head until a restart.
 - **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
   shows the suggestion as a draft only you see.
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
@@ -413,8 +413,8 @@ A feature imports only core's public exports. Its main-side code is one class in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
 [plan](design/plan.md#azure-devops-out-of-main) build. It holds the sign-in, the sync, the inbox and the operations on
-one pull request, and Claude's reads of them; until the steps are done, new comments are still in `src/main.ts`. No general app-area contract exists: the class's interface is the PR inbox's, and a general one waits
-for a second caller.
+one pull request, and Claude's reads of them; until the steps are done, new comments are still in `src/main.ts`. No
+general app-area contract exists: the class's interface is the PR inbox's, and a general one waits for a second caller.
 
 ## Tests
 
