@@ -26,6 +26,7 @@ describe("a pull request's comment threads", () => {
           {
             id: 2,
             status: "fixed",
+            pullRequestThreadContext: { iterationContext: { firstComparingIteration: 1, secondComparingIteration: 2 } },
             threadContext: { filePath: "/src/pay.ts", rightFileStart: { line: 3 }, rightFileEnd: { line: 4 } },
             comments: [person(1, "Retry once?"), person(2, "old", { isDeleted: true }), person(3, "Done.")],
           },
@@ -57,6 +58,8 @@ describe("a pull request's comment threads", () => {
       { id: 4, status: "byDesign", path: "README.md", line: null, removed: false },
       { id: 7, status: "unknown", path: null, line: null, removed: false },
     ]);
+    // The push a thread was written on; none when Azure DevOps doesn't say.
+    expect(threads.map((t) => t.iteration)).toEqual([null, 2, null, null, null]);
     expect(threads[1]?.comments).toEqual([
       { id: 1, author: "Anna Lind", text: "Retry once?", published: "2026-12-16T10:00:00Z" },
       { id: 3, author: "Anna Lind", text: "Done.", published: "2026-12-16T10:00:00Z" },

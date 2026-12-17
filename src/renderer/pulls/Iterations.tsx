@@ -5,6 +5,7 @@ import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { ageOf } from "../window/sessions.js";
+import { ChangedSince, changedSince } from "./Threads.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -220,6 +221,7 @@ export function IterationsTab(props: {
                       {t.path}
                       {t.line !== null && `:${t.line}`} · {t.comments[0]?.author}
                     </span>
+                    {changedSince(t, pushes) && <ChangedSince />}
                     <span className="kd-pulls-tag" data-status={t.status}>
                       {t.status === "active" || t.status === "pending" ? "active" : "resolved"}
                     </span>

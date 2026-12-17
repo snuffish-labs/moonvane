@@ -375,6 +375,7 @@ const threadsSample: PullThread[] = [
     path: null,
     line: null,
     removed: false,
+    iteration: null,
     comments: [
       {
         id: 1,
@@ -390,6 +391,7 @@ const threadsSample: PullThread[] = [
     path: "src/ui/components/Spark.tsx",
     line: 13,
     removed: false,
+    iteration: null,
     comments: [
       {
         id: 1,

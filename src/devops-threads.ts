@@ -20,6 +20,8 @@ export type PullThread = {
   line: number | null;
   removed: boolean;
   comments: ThreadComment[];
+  /** The push the thread was written on (plan M3 PC1), or null when Azure DevOps doesn't say. */
+  iteration: number | null;
 };
 
 const STATUSES = new Set<string>(["active", "pending", "fixed", "wontFix", "closed", "byDesign"]);
@@ -35,6 +37,13 @@ function commentOf(c: Json): ThreadComment | null {
   return { id: c.id, author, text: c.content, published };
 }
 
+/** The push a thread was written on: the later of the two its context compares. */
+function iterationOf(t: Json): number | null {
+  const pr = isObject(t.pullRequestThreadContext) ? t.pullRequestThreadContext : null;
+  const at = pr && isObject(pr.iterationContext) ? pr.iterationContext.secondComparingIteration : null;
+  return typeof at === "number" && at > 0 ? at : null;
+}
+
 function threadOf(t: Json): PullThread | null {
   if (t.isDeleted === true || typeof t.id !== "number") return null;
   const comments = (Array.isArray(t.comments) ? t.comments.filter(isObject) : [])
@@ -47,7 +56,8 @@ function threadOf(t: Json): PullThread | null {
   // Azure DevOps shows a thread under the last line it covers; a thread on removed lines has only the left side.
   const right = context ? lineOf(context.rightFileEnd) : null;
   const left = context ? lineOf(context.leftFileEnd) : null;
-  return { id: t.id, status, path, line: right ?? left, removed: right === null && left !== null, comments };
+  const iteration = iterationOf(t);
+  return { id: t.id, status, path, line: right ?? left, removed: right === null && left !== null, comments, iteration };
 }
 
 /** The pull request's threads that people wrote, oldest first, as Azure DevOps lists them. */
