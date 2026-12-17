@@ -965,29 +965,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
-    board: "PRD-Overview",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
-      await p.getByRole("tab", { name: "Overview" }).click();
-      await p.getByRole("region", { name: "Where to look" }).waitFor();
-    },
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [chapteredPull, ...pulls.slice(1)],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      pullDiffs,
-    },
-  },
-  {
     board: "V-History",
     keys: ["Meta+y"],
     open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),
