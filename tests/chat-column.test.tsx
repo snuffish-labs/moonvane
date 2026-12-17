@@ -30,7 +30,9 @@ const agent: SubagentInfo = {
 };
 
 function column(
-  props: Partial<ChatSlotProps & { handoff: HandoffLink; askPhase: (question: string) => Promise<string> }> = {},
+  props: Partial<
+    ChatSlotProps & { handoff: HandoffLink; askPhase: (question: string) => Promise<string>; onItsOwn: boolean }
+  > = {},
 ) {
   const handlers = {
     setDraft: vi.fn(),
@@ -44,6 +46,8 @@ function column(
     onOpenHandoff: vi.fn(),
     askPhase: vi.fn(),
     onWriteHandoff: vi.fn(),
+    onItsOwn: false,
+    onStop: vi.fn(),
     watchPhases: vi.fn(() => () => {}),
   };
   render(
@@ -170,6 +174,19 @@ describe("ChatColumn", () => {
       await waitFor(() => expect(screen.getByText("Yes.")).toBeTruthy());
       expect(askPhase).toHaveBeenLastCalledWith("Done?");
     });
+  });
+
+  it("offers Stop and Edit only on a phase started on its own", () => {
+    const handoff = { file: "/w/docs/handoffs/c/2-to-3.md", phase: 2, tokens: 2100, from: "s2", at: Date.now() };
+    const { onStop } = column({ handoff, onItsOwn: true });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(onStop).toHaveBeenLastCalledWith(true);
+    cleanup();
+    column({ handoff });
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
   it("shows no banner for a session that didn't start from a handoff", () => {

@@ -79,6 +79,7 @@ sending to the page, which listens with `on`.
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
 | `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with Klådler's checks, once, as `fn` subscribes; null before any. |
 | `phase:done` | push | `plan.onPhaseDone(id, fn)` | A session's phase ended (its plan file ticks it), with Klådler's checks. |
+| `phase:next` | push | `plan.onPhaseNext(fn)` | What follows a phase's end, by Settings' At the end of a phase: open the handoff sheet, the next phase started on its own with its first message, or why that failed. |
 
 ## History, usage and feedback
 
