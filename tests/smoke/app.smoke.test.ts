@@ -623,10 +623,14 @@ describe("the built app, launched again", () => {
       .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
     const sessionsReady = performance.now() - launched;
+    const startup = { windowShownMs: Math.round(windowShown), sessionsReadyMs: Math.round(sessionsReady) };
     // Straight to stdout: Vitest hides a passing test's console, and CI's log should show these.
     process.stdout.write(
-      `Startup: window shown in ${Math.round(windowShown)} ms, resumed sessions ready in ${Math.round(sessionsReady)} ms\n`,
+      `Startup: window shown in ${startup.windowShownMs} ms, resumed sessions ready in ${startup.sessionsReadyMs} ms\n`,
     );
+    // CI checks these against perf-budgets.json (scripts/startup-budget.ts) and keeps them as the perf artifact.
+    mkdirSync(join(root, "dist", "perf"), { recursive: true });
+    writeFileSync(join(root, "dist", "perf", "startup.json"), `${JSON.stringify(startup, null, 2)}\n`);
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
       "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
@@ -639,10 +643,34 @@ describe("the built app, launched again", () => {
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
       .toBe(1.15);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
-    // About 8 times what a launch takes, locally and on CI (#360), so only a real slowdown fails it.
-    expect(windowShown).toBeLessThan(5_000);
-    expect(sessionsReady).toBeLessThan(8_000);
   }, 90_000);
+
+  it("measures the memory of main, the window and each session once the sessions are back and idle", async () => {
+    // vc's host is a utilityProcess, so Electron's metrics cover it too; a working set is in KiB, resident on Linux.
+    const kib = await app.evaluate(({ app, BrowserWindow }) => {
+      const metrics = app.getAppMetrics();
+      const of = (pid: number | undefined) => metrics.find((m) => m.pid === pid)?.memory.workingSetSize ?? 0;
+      const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+      return {
+        main: of(process.pid),
+        renderer: of(window?.webContents.getOSProcessId()),
+        sessions: metrics.filter((m) => m.name === "vc session").map((m) => m.memory.workingSetSize),
+      };
+    });
+    expect(kib.sessions).toHaveLength(1);
+    const memory = {
+      mainBytes: kib.main * 1024,
+      rendererBytes: kib.renderer * 1024,
+      perSessionBytes: Math.max(...kib.sessions) * 1024,
+    };
+    expect(Object.values(memory).every((bytes) => bytes > 0)).toBe(true);
+    const mb = (bytes: number) => Math.round(bytes / 1_000_000);
+    process.stdout.write(
+      `Memory: main ${mb(memory.mainBytes)} MB, window ${mb(memory.rendererBytes)} MB, session ${mb(memory.perSessionBytes)} MB\n`,
+    );
+    // CI checks these against perf-budgets.json (scripts/memory-budget.ts) and keeps them as the perf artifact.
+    writeFileSync(join(root, "dist", "perf", "memory.json"), `${JSON.stringify(memory, null, 2)}\n`);
+  });
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
     await app.evaluate(({ Menu }) => {
