@@ -657,6 +657,16 @@
   stroke: var(--line-frame);
   stroke-width: 1.5;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-empty-stroke[data-dashed] {
+  stroke-dasharray: 3 4;
+}
+.kd-empty-stroke[data-bars] {
+  stroke-width: 3;
+}
+.kd-empty-dot {
+  fill: var(--line-frame);
 }
 .kd-empty-text {
   margin: 0;

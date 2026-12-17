@@ -6,6 +6,13 @@ Visual Companion (`vc`, in [`packages/vc`](packages/vc)) is a feature of a sessi
 decisions beside the chat. Cards that wait on you reach you as notifications while the window is hidden or minimised.
 See [docs/architecture.md](docs/architecture.md), and [docs/README.md](docs/README.md) for every other page.
 
+## How it works
+
+You describe a task and pick a folder. The session works in the chat, a question it asks waits in Needs you until you
+answer it with a key, and the Review tab shows what Claude changed. `npm run demo` makes this loop again from the build.
+
+![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
+
 ## Run it
 
 New here? [Getting started](docs/guide/getting-started.md) walks you from a fresh clone to a reviewed change.
@@ -39,6 +46,7 @@ as for `npm start`.
 ```sh
 npm run check                                  # typecheck, lint (Biome, Knip) and tests, Klådler's and vc's
 npm run format                                 # fix formatting and import order
+npm run demo                                   # remake the README's demo loop (needs ffmpeg)
 ```
 
 How a change gets from the plan to `main`, the definition of done and what CI checks are in

@@ -459,9 +459,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
-      killed(id, pid) {
-        // SIGKILL skips vc's own shutdown, which closes Claude Code: say so, in case that one outlives it.
-        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid}); its Claude Code may still be running`;
+      killed(id, pid, also) {
+        const started = Array.isArray(also)
+          ? also.length > 0
+            ? `, and the processes it started (${also.join(", ")})`
+            : ""
+          : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
+        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid})${started}`;
         log.warn(`session ${id} ${said}`);
         sessionLogOf(id).warn(said);
       },

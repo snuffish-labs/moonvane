@@ -266,7 +266,16 @@ describe("ReviewView", () => {
         diff={() => Promise.resolve([])}
       />,
     );
-    expect(await screen.findByText("No changes in this scope.")).toBeTruthy();
+    expect(await screen.findByText(/^No changes in this scope\./)).toBeTruthy();
+  });
+
+  it("offers Whole session when a narrower scope has no changes", async () => {
+    const diff = vi.fn((_id: string, scope: string) => Promise.resolve(scope === "session" ? [changed] : []));
+    render(<ReviewView lines={noLines} revert={noRevert} sessionId={sid} reviewed={done} send={noSend} diff={diff} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Whole session" }));
+    expect(await screen.findByText("src/a.ts")).toBeTruthy();
+    expect(diff).toHaveBeenLastCalledWith(sid, "session");
+    expect(screen.queryByText(/^No changes in this scope/)).toBeNull();
   });
 
   it("drafts line comments and sends them as one message with Request changes, then reviews from there", async () => {
@@ -369,7 +378,7 @@ describe("ReviewView", () => {
     expect(screen.getByText("Revert this change?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
     expect(revert).toHaveBeenCalledWith(sid, "src/a.ts", changed.hunks[0]);
-    expect(await screen.findByText("No changes in this scope.")).toBeTruthy();
+    expect(await screen.findByText(/^No changes in this scope\./)).toBeTruthy();
   });
 
   it("says why a hunk wasn't reverted, and offers no Revert on an added file", async () => {
