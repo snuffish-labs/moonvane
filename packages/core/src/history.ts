@@ -1,7 +1,6 @@
 import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { createInterface } from "node:readline";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { PROJECTS_ROOT } from "./cwd.js";
@@ -320,53 +319,75 @@ function matchLine(line: string, inJson: RegExp, inText: RegExp, queryLen: numbe
   return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
 }
 
+function matchChunk(text: string, inJson: RegExp, inText: RegExp, queryLen: number): string | null {
+  if (!inJson.test(text)) return null;
+  for (const line of text.split("\n")) {
+    const hit = matchLine(line, inJson, inText, queryLen);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
 /**
  * The first place a transcript's conversation mentions `query` (any case), as a one-line snippet,
  * or null. The raw file is checked first, so a transcript without the words is never parsed.
  */
 export function findInTranscript(raw: string, query: string): string | null {
   const { inJson, inText } = queryRegexes(query);
-  if (!inJson.test(raw)) return null;
-  for (const line of raw.split("\n")) {
-    const hit = matchLine(line, inJson, inText, query.length);
-    if (hit !== null) return hit;
-  }
-  return null;
+  return matchChunk(raw, inJson, inText, query.length);
 }
 
-/** Streams a transcript line by line and closes immediately on the first hit or when `stale` turns true. */
-function findInFile(file: string, query: string, stale?: () => boolean): Promise<string | null> {
-  const { inJson, inText } = queryRegexes(query);
+/** Scans 64 KB chunks with `inJson` before splitting lines, closing early on hit or when `stale` turns true. */
+function findInFile(
+  file: string,
+  inJson: RegExp,
+  inText: RegExp,
+  queryLen: number,
+  stale?: () => boolean,
+): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const stream = createReadStream(file, { encoding: "utf8", highWaterMark: 64 * 1024 });
-    const rl = createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
+    let carry = "";
     let done = false;
     const finish = (value: string | null) => {
       if (done) return;
       done = true;
-      rl.close();
       stream.destroy();
       resolve(value);
     };
     const fail = (err: unknown) => {
       if (done) return;
       done = true;
-      rl.close();
       stream.destroy();
       if (err instanceof Error && "code" in err && err.code === "ENOENT") resolve(null);
       else reject(err);
     };
     stream.on("error", fail);
-    rl.on("error", fail);
-    rl.on("line", (line) => {
+    stream.on("data", (chunk: string | Buffer) => {
+      if (done) return;
       if (stale?.()) {
         finish(null);
         return;
       }
-      const hit = matchLine(line, inJson, inText, query.length);
+      const buf = carry + (typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+      const lastNl = buf.lastIndexOf("\n");
+      if (lastNl < 0) {
+        carry = buf;
+        return;
+      }
+      const complete = buf.slice(0, lastNl);
+      carry = buf.slice(lastNl + 1);
+      const hit = matchChunk(complete, inJson, inText, queryLen);
       if (hit !== null) finish(hit);
     });
-    rl.on("close", () => finish(null));
+    stream.on("end", () => {
+      if (done) return;
+      if (carry && !stale?.()) {
+        finish(matchLine(carry, inJson, inText, queryLen));
+      } else {
+        finish(null);
+      }
+    });
   });
 }
 
@@ -383,6 +404,7 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
   if (q.length < SEARCH_MIN) return [];
   const index = await transcriptIndex(opts.root ?? PROJECTS_ROOT);
   const read = opts.read;
+  const { inJson, inText } = queryRegexes(q);
   const queue = ids.flatMap((id) => {
     const file = index.get(id);
     return file ? [{ id, file }] : [];
@@ -396,7 +418,7 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
         const raw = await read(file).catch(ifGone(null));
         snippet = raw === null ? null : findInTranscript(raw, q);
       } else {
-        snippet = await findInFile(file, q, opts.stale);
+        snippet = await findInFile(file, inJson, inText, q.length, opts.stale);
       }
       if (snippet !== null) hits.set(id, snippet);
     }
