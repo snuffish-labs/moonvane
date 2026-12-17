@@ -1168,6 +1168,13 @@ describe.each([
       await page.evaluate("document.fonts.ready");
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
+      // Each pane scrolls on its own: the page itself never scrolls past the window's bottom edge.
+      const scrolled = await page.evaluate(() => {
+        const root = document.documentElement;
+        root.scrollTop = root.scrollHeight;
+        return root.scrollTop;
+      });
+      expect(scrolled).toBe(0);
       // The build alone too: `npm run docs:screenshots` takes the guide's pictures from here.
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
