@@ -541,7 +541,7 @@ first message, Claude drafts the replies, and you ask for a new look. It builds 
 sign-in, the threads and posting, and Klådler's clones. Nothing is pushed, posted or sent to Azure DevOps until you
 press for it. Each step is one PR, and its issue's *Depends on* says what comes first.
 
-- **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish/kladler/issues/466)).
+- ✓ **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish/kladler/issues/466)).
 - ✓ **YP1.** The author view: a pull request from Yours opens it, with the reviewers' open threads as cards, Next
   comment (N), and the reviewers with their votes ([#467](https://github.com/snuffish/kladler/issues/467)).
   Read-only: each card opens its thread in Azure DevOps (↵) until YP2 and YP3 give it Reply and Fix.
