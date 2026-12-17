@@ -466,8 +466,8 @@ Post.
    - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
    - [x] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post, then sent after the comments and before the vote.
    - [x] **IT1.** The pull request's pushes for the window: who and when, the commits, files changed since the push before, and the one your vote was on.
-   - [ ] **IT2.** The Iterations tab.
-   - [ ] **IT3.** Open FROM → TO in Files.
+   - [x] **IT2.** The Iterations tab: pushes newest first with FROM and TO (F, T), the picked push's commits, the files changed from FROM to TO and the threads on them.
+   - [x] **IT3.** Open FROM → TO in Files (↵), or every change (A).
 
 ## M4 · Handoffs between phases
 

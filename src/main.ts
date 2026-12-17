@@ -60,7 +60,7 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import { pullDiff } from "./devops-diff.js";
+import { pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
 import { pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
@@ -913,7 +913,8 @@ function servePulls(): void {
     const pull = inboxPull(value);
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
-    return pullDiff(pull, await authHeader(signIn), fetch, await pullCache());
+    const range = rangeOf((value as Record<string, unknown>).range);
+    return pullDiff(pull, range, await authHeader(signIn), fetch, await pullCache());
   });
   handle(PULLS_LINES, async (blob) => {
     if (typeof blob !== "string") throw new Error("A blob id is text");
@@ -1909,7 +1910,7 @@ async function readPull(pull: GroupedPull): Promise<FirstRead> {
   if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
   const auth = await authHeader(signIn);
   const cwd = await checkoutPull(clonesRoot(), pull, auth);
-  const files = await pullDiff(pull, auth, fetch, await pullCache());
+  const files = await pullDiff(pull, null, auth, fetch, await pullCache());
   const ask = {
     title: pull.title,
     author: pull.author.name,

@@ -1,0 +1,235 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { PushRange } from "../../devops-diff.js";
+import type { PullIteration } from "../../devops-iterations.js";
+import type { PullThread } from "../../devops-threads.js";
+import type { FileDiff } from "../../diff.js";
+import { Button } from "../../ui/components/Button.js";
+import { ageOf } from "../window/sessions.js";
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The range the tab opens on: from the push you reviewed when a newer one came, else from the target branch. */
+export function startRange(pushes: PullIteration[]): PushRange | null {
+  const last = pushes.at(-1)?.id;
+  if (last === undefined) return null;
+  const reviewed = pushes.find((p) => p.reviewed)?.id;
+  return { from: reviewed !== undefined && reviewed < last ? reviewed : 0, to: last };
+}
+
+/** "Anna L. pushed 3 commits", or "opened the PR" for the first push. */
+const whatOf = (p: PullIteration) =>
+  p.id === 1
+    ? `${p.author} opened the PR`
+    : `${p.author} pushed ${p.commits.length === 1 ? "1 commit" : `${p.commits.length} commits`}`;
+
+/**
+ * The Iterations tab of a pull request's review (board PRD-Iterations, plan M3 IT2): its pushes newest first with the
+ * two compared, FROM and TO, beside the picked push: its commits, and for TO the files changed since FROM and the
+ * threads on them. J and K move, F and T set FROM and TO, ↵ opens FROM → TO in Files, A all the changes.
+ */
+export function IterationsTab(props: {
+  pushes: PullIteration[];
+  target: string;
+  now: number;
+  threads: PullThread[];
+  /** What changed from one push to another, as the review's files. */
+  changes: (range: PushRange) => Promise<FileDiff[]>;
+  /** Files, showing what changed in `range`, or every change for null. */
+  onOpen: (range: PushRange | null) => void;
+}) {
+  const { pushes, target, now, threads, changes, onOpen } = props;
+  const [range, setRange] = useState(() => startRange(pushes));
+  const [picked, setPicked] = useState(range?.to ?? 0);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => root.current?.focus(), []);
+  const reviewed = pushes.find((p) => p.reviewed)?.id;
+  const last = pushes.at(-1)?.id;
+  const newest = [...pushes].reverse();
+  const open = pushes.find((p) => p.id === picked);
+
+  const [files, setFiles] = useState<
+    { state: "reading" } | { state: "read"; files: FileDiff[] } | { state: "error"; message: string }
+  >({ state: "reading" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another range, not a new `changes`.
+  useEffect(() => {
+    if (!range) return;
+    let current = true;
+    setFiles({ state: "reading" });
+    changes(range).then(
+      (read) => current && setFiles({ state: "read", files: read }),
+      (err: unknown) => current && setFiles({ state: "error", message: errorText(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [range]);
+
+  // The rows J and K move through: the pushes newest first, then the target branch (0).
+  const ids = [...newest.map((p) => p.id), 0];
+  const keys: Record<string, () => void> = {
+    j: () => setPicked(ids[Math.min(ids.length - 1, ids.indexOf(picked) + 1)] ?? picked),
+    k: () => setPicked(ids[Math.max(0, ids.indexOf(picked) - 1)] ?? picked),
+    f: () => range && picked < range.to && setRange({ ...range, from: picked }),
+    t: () => range && picked > range.from && setRange({ ...range, to: picked }),
+    enter: () => onOpen(range),
+    a: () => onOpen(null),
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as Element;
+    const act = keys[e.key.toLowerCase()];
+    if (!act || target.closest("input, textarea, button") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    act();
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const ends = (id: number) =>
+    range?.to === id ? (
+      <span className="kd-pulls-tag" data-end="to">
+        TO
+      </span>
+    ) : range?.from === id ? (
+      <span className="kd-pulls-tag" data-end="from">
+        FROM
+      </span>
+    ) : null;
+  const touched = files.state === "read" ? new Set(files.files.map((f) => f.path)) : new Set<string>();
+  const onFiles = threads.filter((t) => t.path !== null && touched.has(t.path));
+  return (
+    <section ref={root} className="kd-threads" aria-label="Iterations tab" tabIndex={-1} onKeyDown={onKeyDown}>
+      <nav className="kd-threads-list" aria-label="Pushes">
+        <h3 className="kd-pulls-caps">Pushes, newest first</h3>
+        <ol className="kd-iterations">
+          {newest.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="kd-chapters-row"
+                aria-current={p.id === picked || undefined}
+                onClick={() => setPicked(p.id)}
+              >
+                <span className="kd-chapters-n">{p.id}</span>
+                <span className="kd-chapters-text">
+                  <span className="kd-chapters-title">Iteration {p.id}</span>
+                  <span className="kd-chapters-story">{whatOf(p)}</span>
+                  <span className="kd-threads-meta">
+                    {p.created && ageOf(Math.max(0, now - Date.parse(p.created)))} ·{" "}
+                    {p.files === 1 ? "1 file" : `${p.files} files`}
+                  </span>
+                  <span className="kd-iterations-tags">
+                    {reviewed !== undefined && p.id > reviewed && (
+                      <span className="kd-pulls-tag" data-group="updated">
+                        new since your review
+                      </span>
+                    )}
+                    {p.id === last && <span className="kd-pulls-tag">latest</span>}
+                    {p.reviewed && <span className="kd-pulls-tag">you reviewed</span>}
+                  </span>
+                </span>
+                {ends(p.id)}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              className="kd-chapters-row"
+              aria-current={picked === 0 || undefined}
+              onClick={() => setPicked(0)}
+            >
+              <span className="kd-chapters-n">·</span>
+              <span className="kd-chapters-text">
+                <span className="kd-chapters-title">{target}</span>
+                <span className="kd-chapters-story">The base branch</span>
+              </span>
+              {ends(0)}
+            </button>
+          </li>
+        </ol>
+        {range && (
+          <div className="kd-iterations-compare">
+            <p className="kd-threads-meta">
+              Comparing {range.from === 0 ? target : range.from} → {range.to}
+              {range.from !== 0 && range.from === reviewed && " · only what changed since you reviewed"}
+            </p>
+            <span className="kd-iterations-actions">
+              <Button variant="primary" kbd="↵" onClick={() => onOpen(range)}>
+                Open in Files
+              </Button>
+              <Button variant="quiet" kbd="A" onClick={() => onOpen(null)}>
+                All changes
+              </Button>
+            </span>
+          </div>
+        )}
+      </nav>
+      {open && (
+        <section className="kd-threads-open" aria-label={`Iteration ${open.id}`}>
+          <header className="kd-threads-open-head">
+            <h2 className="kd-chapter-title">Iteration {open.id}</h2>
+            <span className="kd-threads-meta">
+              {open.author} · {open.created && ageOf(Math.max(0, now - Date.parse(open.created)))} ·{" "}
+              {open.head.slice(0, 7)}
+            </span>
+          </header>
+          <section className="kd-chapter-files" aria-label="Commits">
+            <h3 className="kd-pulls-caps">Commits · {open.commits.length}</h3>
+            <ul>
+              {open.commits.map((c) => (
+                <li key={c.id}>
+                  <code className="kd-iterations-sha">{c.id.slice(0, 7)}</code> {c.message}
+                </li>
+              ))}
+            </ul>
+          </section>
+          {range && open.id === range.to && (
+            <section className="kd-chapter-files" aria-label="Files changed">
+              <h3 className="kd-pulls-caps">
+                Files changed since {range.from === 0 ? target : `iteration ${range.from}`}
+              </h3>
+              {files.state === "reading" && <p className="kd-pulls-note">Reading what changed…</p>}
+              {files.state === "error" && (
+                <p className="kd-pulls-error" role="alert">
+                  Couldn't read what changed: {files.message}
+                </p>
+              )}
+              {files.state === "read" && (
+                <ul>
+                  {files.files.map((f) => (
+                    <li key={f.path}>
+                      <span className="kd-chapter-path">
+                        {f.path}
+                        <span className="kd-pull-counts">
+                          {f.added > 0 && <span data-kind="add">+{f.added}</span>}
+                          {f.removed > 0 && <span data-kind="del">−{f.removed}</span>}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {range && open.id === range.to && onFiles.length > 0 && (
+            <section className="kd-chapter-files" aria-label="Threads on these files">
+              <h3 className="kd-pulls-caps">Threads on these files</h3>
+              <ul>
+                {onFiles.map((t) => (
+                  <li key={t.id}>
+                    <span className="kd-chapter-path">
+                      {t.path}
+                      {t.line !== null && `:${t.line}`} · {t.comments[0]?.author}
+                    </span>
+                    <span className="kd-pulls-tag" data-status={t.status}>
+                      {t.status === "active" || t.status === "pending" ? "active" : "resolved"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </section>
+      )}
+    </section>
+  );
+}

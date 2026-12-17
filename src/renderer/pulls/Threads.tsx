@@ -252,12 +252,15 @@ export function ThreadsTab(props: {
   );
 }
 
+/** The review's tabs (boards PRD-Threads and PRD-Iterations). */
+export type ReviewTab = "files" | "threads" | "iterations";
+
 /**
  * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
  * `goTo` is how a file is brought into view.
  */
 export function useTabs(goTo: (path: string) => void) {
-  const [tab, setTab] = useState<"files" | "threads">("files");
+  const [tab, setTab] = useState<ReviewTab>("files");
   const [showing, setShowing] = useState<string | null>(null);
   useEffect(() => {
     if (tab !== "files" || showing === null) return;
