@@ -17,6 +17,8 @@ on:
       - packages/vc/package.json
       - packages/core/package.json
       - packages/azure-devops/package.json
+      # The packaged main and the sync process run the package's build.
+      - packages/azure-devops/src/**
   workflow_dispatch:
 
 permissions:

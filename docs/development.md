@@ -173,16 +173,15 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
 After `npm run package`, it checks that `app.asar` holds every icon main loads, and of the workspace packages only
-their `package.json` and `dist`: they are linked folders, which electron-builder packs whole whatever their `files`
-field says, so `electron-builder.yml` leaves the rest out by name. Then it runs the packaged app's own
-Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
+their `package.json` and `dist`: they are linked folders, which electron-builder packs whole, so `electron-builder.yml`
+leaves the rest out by name. Then it runs the packaged app's own Electron as Node (`ELECTRON_RUN_AS_NODE=1`):
 
 - vc's session host, the Azure DevOps sync and Claude's first read each load from the resources folder, and stop
   with the line that says they run only inside Klådler.
 - Every workspace package entry main imports values from (`@kladler/core`, its `protocol` and `json-file` subpaths,
-  and `@kladler/azure-devops` with its `protocol` subpath) resolves and imports from `app.asar/dist`. The step runs from a copy of the
-  app outside the checkout, because from inside it Node would find the workspace's own `node_modules` above
-  `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
+  and `@kladler/azure-devops` with its `protocol` subpath) resolves and imports from `app.asar/dist`. The step runs
+  from a copy of the app outside the checkout, because from inside it Node would find the workspace's own
+  `node_modules` above `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the

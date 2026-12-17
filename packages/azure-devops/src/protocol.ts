@@ -1,5 +1,5 @@
 // What main and the Azure DevOps sync process say to each other (plan M3, R2), and the PR inbox as the window gets it.
-// Plain data only, so the sync process, main and the window can each import it without loading the others' code.
+// Types only, so the sync process, main and the window can each import it without loading the others' code.
 
 import type { FirstRead } from "@kladler/core";
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
