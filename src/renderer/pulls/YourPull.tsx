@@ -229,6 +229,16 @@ export function YourPull(props: {
     }
   };
 
+  const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => ({
+    Escape: onBack,
+    n: () => move(1),
+    j: () => move(1),
+    k: () => move(-1),
+    r: current && (() => setWriting({ thread: current.id, pushBack: false })),
+    // ↵ on a focused button presses that button instead.
+    Enter: current && !onButton ? () => press(current) : undefined,
+  });
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (isReReviewKey(e)) {
       e.preventDefault();
@@ -237,17 +247,8 @@ export function YourPull(props: {
     }
     if (typingOrChord(e)) return;
     // The card keys act on cards you can see: on Files only Esc does.
-    if (shown === "files" && e.key !== "Escape") return;
-    const onButton = (e.target as Element).closest("a, button") !== null;
-    const keys: Record<string, (() => void) | undefined> = {
-      Escape: onBack,
-      n: () => move(1),
-      j: () => move(1),
-      k: () => move(-1),
-      r: current && (() => setWriting({ thread: current.id, pushBack: false })),
-      // ↵ on a focused button presses that button instead.
-      Enter: current && !onButton ? () => press(current) : undefined,
-    };
+    const keys: Record<string, (() => void) | undefined> =
+      shown === "files" ? { Escape: onBack } : cardKeys((e.target as Element).closest("a, button") !== null);
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!run) return;
     run();
