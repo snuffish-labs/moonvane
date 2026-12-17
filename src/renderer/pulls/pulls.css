@@ -872,6 +872,8 @@
   gap: var(--space-2);
 }
 .kd-threads-place {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
   white-space: nowrap;
@@ -981,6 +983,73 @@
 .kd-iterations-sha {
   color: var(--info);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+/* The Overview tab (board PRD-Overview): Claude's first read and where to look, beside your review so far. */
+.kd-overview {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-overview:focus {
+  outline: none;
+}
+.kd-overview-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow-y: auto;
+}
+.kd-overview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-overview-summary {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-base);
+}
+.kd-overview-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+.kd-overview-chapter {
+  justify-content: space-between;
+}
+.kd-overview-chapter > b {
+  flex: 1;
+  font-size: var(--text-sm);
+}
+.kd-overview-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: var(--pr-preview);
+  padding: var(--space-4);
+  box-sizing: border-box;
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  overflow-y: auto;
+}
+.kd-overview-side > .kd-pulls-caps {
+  margin-top: var(--space-3);
+}
+.kd-overview-side > .kd-button {
+  align-self: stretch;
+}
+.kd-overview-line {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.kd-overview-foot {
+  margin-top: auto;
 }
 
 /* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */

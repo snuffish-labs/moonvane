@@ -56,6 +56,7 @@ const thread = (id: number, author: string, text: string, over: Partial<PullThre
   path: "src/AdminTable.tsx",
   line: 48,
   removed: false,
+  iteration: null,
   comments: [{ id: 1, author, text, published: "2026-12-17T10:00:00Z" }],
   ...over,
 });

@@ -72,6 +72,7 @@ const thread = (
   path,
   line,
   removed: false,
+  iteration: null,
   comments: [{ id: 1, author: "Anna Lind", text, published: "2026-12-16T10:00:00Z" }],
   ...over,
 });
@@ -650,6 +651,7 @@ describe("the pull request inbox", () => {
       path: "src/pay.ts",
       line: 3,
       removed: false,
+      iteration: null,
       comments: [{ id: 1, author: "Jonas B.", text: "Retry once?", published: "2026-12-16T11:20:00Z" }],
     } as PullThread;
     const post = vi.fn((..._: unknown[]) =>
@@ -696,6 +698,7 @@ describe("the pull request inbox", () => {
       head: `c${id}0000000`,
       commits: commits.map((message, i) => ({ id: `${id}${i}abcdef0`, message })),
       files: commits.length,
+      paths: id === 2 ? ["src/retry.ts"] : [],
       reviewed,
     });
     const diff = vi.fn((_: unknown, range?: { from: number; to: number }) =>
@@ -703,7 +706,7 @@ describe("the pull request inbox", () => {
     );
     const threads = () =>
       Promise.resolve([
-        { id: 9, status: "active", path: "src/retry.ts", line: 1, removed: false, comments: [] },
+        { id: 9, status: "active", path: "src/retry.ts", line: 1, removed: false, comments: [], iteration: 1 },
       ] as PullThread[]);
     render(
       <PullsView
@@ -738,6 +741,8 @@ describe("the pull request inbox", () => {
     expect(within(open).getByRole("region", { name: "Threads on these files" }).textContent).toContain(
       "src/retry.ts:1",
     );
+    // Written on push 1, and push 2 changed its file.
+    expect(within(open).getByRole("region", { name: "Threads on these files" }).textContent).toContain("changed since");
     expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 });
     // J to the target branch, F makes it FROM: every change since the PR was opened.
     const tab = screen.getByRole("region", { name: "Iterations tab" });
@@ -751,6 +756,48 @@ describe("the pull request inbox", () => {
     expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 0, to: 2 });
     fireEvent.click(within(walk).getByRole("button", { name: "All files" }));
     await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+  });
+
+  it("sums the pull request up in the Overview: the first read, where to look, what changed, your review", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "Adds retries to payments.",
+        order: [{ path: "src/pay.ts", why: "The change." }],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
+        signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
+        chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
+      },
+    };
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const overview = screen.getByRole("region", { name: "Overview tab" });
+    expect(overview.textContent).toContain("Adds retries to payments.");
+    expect(within(overview).getByRole("region", { name: "Where to look" }).textContent).toContain(
+      "pay.ts:3Can this charge twice?",
+    );
+    expect(within(overview).getByRole("region", { name: "What changed" }).textContent).toBe(
+      "What changedPayments retry1 file+1−1",
+    );
+    const yours = within(overview).getByRole("complementary", { name: "Your review" });
+    expect(yours.textContent).toContain("0 of 1 files viewed0 comments draftedNo vote yet");
+    // ↵ starts with the riskiest file: Files, at the first in Claude's order.
+    fireEvent.keyDown(overview, { key: "Enter" });
+    expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
   });
 
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
