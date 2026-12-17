@@ -452,6 +452,7 @@ export function PullReview({
           threads={all}
           drafts={drafts}
           files={files}
+          pushes={readyOr(pushes, [])}
           now={now}
           me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
           thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
@@ -609,6 +610,8 @@ const THREAD_KEYS: [string, string][] = [
   ["Esc", "pull requests"],
 ];
 
+/** What a read holds, or `none` until it is read (or when it can't be). */
+const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
 /** How many a read holds, once it is read. */
 const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
 /** The diff's range argument: none for every change. */

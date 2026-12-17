@@ -699,6 +699,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           path: "src/payments/PaymentRetryWorker.ts",
           line: 41,
           removed: false,
+          iteration: null,
           comments: [
             {
               id: 1,
@@ -765,6 +766,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           path: "src/payments/PaymentRetryWorker.ts",
           line: 42,
           removed: false,
+          iteration: null,
           comments: [
             {
               id: 1,
@@ -786,6 +788,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           path: "src/payments/PaymentRetryWorker.ts",
           line: 41,
           removed: false,
+          iteration: null,
           comments: [
             {
               id: 1,
@@ -801,6 +804,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           path: "src/webhooks/stripe.ts",
           line: 41,
           removed: false,
+          iteration: null,
           comments: [
             {
               id: 1,
@@ -816,6 +820,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           path: null,
           line: null,
           removed: false,
+          iteration: null,
           comments: [
             {
               id: 1,
@@ -857,6 +862,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           head: "1f0c2b9d4e",
           commits: [{ id: "6c1d9a07ee", message: "Retry failed card payments" }],
           files: 9,
+          paths: [],
           reviewed: true,
         },
         {
@@ -870,6 +876,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
             { id: "19c4e88cc2", message: "Test that code 51 is retried" },
           ],
           files: 4,
+          paths: ["src/payments/retryPolicy.ts", "config/payments.ts", "src/webhooks/stripe.ts", "tests/retry.test.ts"],
           reviewed: false,
         },
       ],

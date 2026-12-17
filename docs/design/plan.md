@@ -409,7 +409,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
-Five slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
+Six slices, each usable on its own. Claude stays read-only on teammates' PRs, and nothing reaches DevOps without
 Post.
 
 1. ✓ **Read:** `packages/azure-devops` starts here, with its sync in its own `utilityProcess` and the app-area contract written
@@ -468,6 +468,11 @@ Post.
    - [x] **IT1.** The pull request's pushes for the window: who and when, the commits, files changed since the push before, and the one your vote was on.
    - [x] **IT2.** The Iterations tab: pushes newest first with FROM and TO (F, T), the picked push's commits, the files changed from FROM to TO and the threads on them.
    - [x] **IT3.** Open FROM → TO in Files (↵), or every change (A).
+6. **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish/kladler/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
+   - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
+   - [ ] **PC2.** The Overview tab.
+   - [ ] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread.
+   - [ ] **PC4.** Ask Claude about this PR (⌘L): a read-only chat in Klådler's clone.
 
 ## M4 · Handoffs between phases
 

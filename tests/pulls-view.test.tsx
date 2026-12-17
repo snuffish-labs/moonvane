@@ -71,6 +71,7 @@ const thread = (
   path,
   line,
   removed: false,
+  iteration: null,
   comments: [{ id: 1, author: "Anna Lind", text, published: "2026-12-16T10:00:00Z" }],
   ...over,
 });
@@ -629,6 +630,7 @@ describe("the pull request inbox", () => {
       path: "src/pay.ts",
       line: 3,
       removed: false,
+      iteration: null,
       comments: [{ id: 1, author: "Jonas B.", text: "Retry once?", published: "2026-12-16T11:20:00Z" }],
     } as PullThread;
     const post = vi.fn((..._: unknown[]) =>
@@ -673,6 +675,7 @@ describe("the pull request inbox", () => {
       head: `c${id}0000000`,
       commits: commits.map((message, i) => ({ id: `${id}${i}abcdef0`, message })),
       files: commits.length,
+      paths: id === 2 ? ["src/retry.ts"] : [],
       reviewed,
     });
     const diff = vi.fn((_: unknown, range?: { from: number; to: number }) =>
@@ -680,7 +683,7 @@ describe("the pull request inbox", () => {
     );
     const threads = () =>
       Promise.resolve([
-        { id: 9, status: "active", path: "src/retry.ts", line: 1, removed: false, comments: [] },
+        { id: 9, status: "active", path: "src/retry.ts", line: 1, removed: false, comments: [], iteration: 1 },
       ] as PullThread[]);
     render(
       <PullsView
@@ -713,6 +716,8 @@ describe("the pull request inbox", () => {
     expect(within(open).getByRole("region", { name: "Threads on these files" }).textContent).toContain(
       "src/retry.ts:1",
     );
+    // Written on push 1, and push 2 changed its file.
+    expect(within(open).getByRole("region", { name: "Threads on these files" }).textContent).toContain("changed since");
     expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 });
     // J to the target branch, F makes it FROM: every change since the PR was opened.
     const tab = screen.getByRole("region", { name: "Iterations tab" });

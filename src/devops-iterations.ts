@@ -15,6 +15,8 @@ export type PullIteration = {
   commits: { id: string; message: string }[];
   /** Files this push changed since the one before it (the first: since the target branch). */
   files: number;
+  /** Their paths, without the leading slash (plan M3 PC1: a thread on one of them changed since it was written). */
+  paths: string[];
   reviewed: boolean;
 };
 
@@ -52,13 +54,19 @@ export async function pullIterations(
       auth,
       fetcher,
     );
+    const paths = list(changes, "changeEntries").flatMap((e) =>
+      isObject(e.item) && e.item.gitObjectType === "blob" && typeof e.item.path === "string"
+        ? [e.item.path.replace(/^\//, "")]
+        : [],
+    );
     read.push({
       id,
       author: isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : "Someone",
       created: typeof it.createdDate === "string" ? it.createdDate : "",
       head,
       commits,
-      files: list(changes, "changeEntries").filter((e) => isObject(e.item) && e.item.gitObjectType === "blob").length,
+      files: paths.length,
+      paths,
       reviewed: reviewedHead !== null && head === reviewedHead,
     });
   }

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { PullIteration } from "../../devops-iterations.js";
 import type { PostSettle } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
@@ -6,6 +7,22 @@ import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
+
+/**
+ * Whether a thread's file changed in a push after the one it was written on (plan M3 PC1): what it says about may be
+ * different code now.
+ */
+export const changedSince = (t: PullThread, pushes: PullIteration[]) =>
+  t.iteration !== null &&
+  t.path !== null &&
+  pushes.some((p) => p.id > (t.iteration ?? 0) && t.path !== null && p.paths.includes(t.path));
+
+/** The "changed since" tag, on a thread whose file changed after it was written. */
+export const ChangedSince = () => (
+  <span className="kd-pulls-tag" data-group="updated">
+    changed since
+  </span>
+);
 
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
@@ -70,6 +87,8 @@ export function ThreadsTab(props: {
   /** Your drafts of new threads; replies show in their thread. */
   drafts: PullDraft[];
   files: FileDiff[];
+  /** The pull request's pushes, for "changed since"; none while they are read. */
+  pushes: PullIteration[];
   now: number;
   /** Your name as Azure DevOps writes it on comments, for Mine; null when the inbox doesn't say. */
   me: string | null;
@@ -83,7 +102,7 @@ export function ThreadsTab(props: {
   /** Files, at this file. */
   onShow: (path: string) => void;
 }) {
-  const { threads, drafts, files, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow } = props;
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
@@ -134,6 +153,7 @@ export function ThreadsTab(props: {
         >
           <span className="kd-threads-row-head">
             <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
+            {changedSince(t, pushes) && <ChangedSince />}
             <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
               {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
             </span>
@@ -223,6 +243,7 @@ export function ThreadsTab(props: {
           <header className="kd-threads-open-head">
             <span className="kd-threads-open-place">{current.path ?? "The pull request"}</span>
             {current.line !== null && <span className="kd-threads-meta">line {current.line}</span>}
+            {changedSince(current, pushes) && <ChangedSince />}
             {current.path && (
               <Button variant="secondary" kbd="↵" onClick={() => current.path && onShow(current.path)}>
                 Show in Files

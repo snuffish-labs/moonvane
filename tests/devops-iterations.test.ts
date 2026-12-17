@@ -56,6 +56,7 @@ describe("a pull request's pushes", () => {
         head: "c1",
         commits: [{ id: "a1", message: "Retry payments" }],
         files: 2,
+        paths: ["a.ts", "b.ts"],
         reviewed: true,
       },
       {
@@ -68,6 +69,7 @@ describe("a pull request's pushes", () => {
           { id: "b2", message: "Log ids" },
         ],
         files: 1,
+        paths: ["a.ts"],
         reviewed: false,
       },
     ]);
