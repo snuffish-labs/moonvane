@@ -1,53 +1,102 @@
 # ![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner.png#gh-dark-mode-only)![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner-latte.png#gh-light-mode-only)
 
-A desktop app for working with Claude Code. Klådler runs each session in a process of its own and owns the chat,
-the Needs you queue and the window around them ([decision 0002](docs/decisions/0002-kladler-orchestrates.md)).
-Visual Companion (`vc`, in [`packages/vc`](packages/vc)) is a feature of a session: screens, compare, Live and
-decisions beside the chat. Cards that wait on you reach you as notifications while the window is hidden or minimised.
-See [docs/architecture.md](docs/architecture.md), and [docs/README.md](docs/README.md) for every other page.
+Klådler is a desktop app for running many Claude Code sessions at once. Each session works in a folder of its own,
+and everything that waits on you, from every session, lands in one queue that you answer from the keyboard. You read
+what Claude changed in a review page like a pull request's, and you review your team's Azure DevOps pull requests in
+the same window, with Claude's help.
 
-## How it works
-
-You describe a task and pick a folder. The session works in the chat, a question it asks waits in Needs you until you
-answer it with a key, and the Review tab shows what Claude changed. `npm run demo` makes this loop again from the build.
+It uses the Claude Code you already have, signed in to your subscription. Klådler adds what a terminal can't give
+you: many sessions in view at once, one place to answer them all, and a diff to review before you accept a change.
 
 ![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
 
-## Run it
+## What it does
 
-New here? [Getting started](docs/guide/getting-started.md) walks you from a fresh clone to a reviewed change.
+- **Many sessions, one window.** Start a session from home with a task and a folder. Each runs in a process of its
+  own, keeps working while you look at another, and comes back where it was after a restart.
+- **Needs you.** Questions, approvals and screens from every session wait in one queue (⌘0). Answer with a number
+  key, take an answer back with U within a few seconds, and jump to the next with ⌘J. With the window hidden, the
+  Dock badge, the menu-bar ring and, in a packaged build, a notification tell you something waits.
+- **Review Claude's changes.** Each session has a Review tab: this turn, since your last review, the whole session or
+  the branch against `main`. Mark files viewed, comment on a line, and send the comments back to Claude as one message.
+- **Screens and Live.** Visual Companion shows pages Claude makes for you to decide on, and your running app, beside
+  the chat.
+- **Plans as phases.** Run a plan file one phase per session. Each phase ends with a handoff you can read and edit,
+  and the next phase starts fresh from it instead of from a compacted context.
+- **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
+  Claude reads each one first: a summary, chapters, the order to read the files in and suggested comments. Only you
+  post.
+- **Your own pull requests.** Work through reviewers' comments one by one. Claude suggests a next step for each, a fix
+  runs in a session on the branch, and nothing is pushed or posted until you say so.
+- **Keyboard first.** ⌘K finds any session, card, command or setting. Vim-style keys, hints and a command line are on
+  by default, and every key is listed under `?`.
 
-Klådler starts vc from `packages/vc` (or `VC_HOME`). `npm start` builds both first, so a pull is never run against an old vc:
+## Get started
+
+You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
+signed in to a Claude subscription. There is no Windows build.
+
+1. Clone this repository.
+2. Make a token for your subscription with `claude setup-token`, and save it in `~/.claude/settings.api-key.json` as
+   `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`. Run `chmod 600` on the file.
+3. Install and start Klådler from the repository root:
+
+   ```sh
+   npm ci
+   npm start
+   ```
+
+4. Type a task on home, press **Choose folder…** (⌘O), and press **Start** (⌘↵).
+
+[Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
+answered, a file changed and the change reviewed.
+
+`npm start` builds Klådler and Visual Companion before it opens the window, so it never runs an old build. To open on
+a project, pass its folder; arguments after a second `--` go to each session's Visual Companion:
 
 ```sh
-npm ci                                        # Klådler and vc: one npm workspace
-npm start -- --dir ~/Projects/<your-project>  # arguments after a second -- go to vc
-npm start -- --dir ~/Projects/<your-project> -- --continue
+npm start -- --dir ~/Projects/my-app
+npm start -- --dir ~/Projects/my-app -- --continue
 ```
-
-A relative `--dir` is taken from the folder you ran `npm start` in, and the folder must exist. Without `--dir` (or `KLADLER_DIR`) it asks for a folder. vc needs its token file as usual (see `packages/vc/README.md`).
 
 ## Install a build
 
-Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage (the **Package** workflow; download
-them from the run's artifacts). To build one yourself, on the machine it is for:
+Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage. Download them from the artifacts of the
+latest **Package** workflow run. To build one yourself, on the system it is for:
 
 ```sh
 npm ci
-npm run vc:build && npm run vc:deps   # vc's production dependencies, staged in vc-deps/
-npm run package -- --mac             # or --linux; the build lands in release/
+npm run vc:build && npm run vc:deps
+npm run package -- --mac   # or --linux; the build lands in release/
 ```
 
-macOS warns on the first open of an ad-hoc signed app: right-click it and choose Open. The token file is the same
-as for `npm start`.
+On macOS, open an ad-hoc signed app the first time with right-click and Open. A build reads the same token file as
+`npm start`.
+
+## Documentation
+
+| To | Read |
+| --- | --- |
+| Learn Klådler from scratch | [Getting started](docs/guide/getting-started.md) |
+| Do one task, such as review a pull request or run a plan | [The how-to guides](docs/README.md#by-kind) |
+| Look up a key, a setting or a file Klådler keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |
+| Understand how the app is put together | [Architecture](docs/architecture.md) and the [decision records](docs/decisions/README.md) |
+| Change Klådler | [AGENTS.md](AGENTS.md), then [Development](docs/development.md) |
+
+Every page is listed in the [docs index](docs/README.md).
 
 ## Develop
 
+Klådler is an Electron app in TypeScript and React, in one npm workspace with Visual Companion
+([`packages/vc`](packages/vc)), its core ([`packages/core`](packages/core)) and the Azure DevOps sync
+([`packages/azure-devops`](packages/azure-devops)).
+
 ```sh
-npm run check                                  # typecheck, lint (Biome, Knip) and tests, Klådler's and vc's
-npm run format                                 # fix formatting and import order
-npm run demo                                   # remake the README's demo loop (needs ffmpeg)
+npm run check    # typecheck, lint (Biome, Knip), docs and tests
+npm run format   # fix formatting and import order
+npm run demo     # make the demo loop above again (needs ffmpeg)
 ```
 
-How a change gets from the plan to `main`, the definition of done and what CI checks are in
-[docs/development.md](docs/development.md). Rules for agents are in [AGENTS.md](AGENTS.md).
+Claude agents build most of Klådler, one step of the [build plan](docs/design/plan.md) per pull request. The rules
+every change follows are in [AGENTS.md](AGENTS.md); how a change gets to `main`, and what CI checks, is in
+[Development](docs/development.md).
