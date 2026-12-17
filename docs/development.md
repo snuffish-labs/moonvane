@@ -70,7 +70,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships; critical for `packages/vc` until the `@a2ui/web_core` zod 3 advisory has a fix |
-| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, misses an icon or packs the workspace packages' sources |
+| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, misses an icon or packs the workspace packages' sources, or whose main quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs: the docs check, Klådler's checks, vc's unit tests, and vc's end-to-end tests split
@@ -182,6 +182,11 @@ leaves the rest out by name. Then it runs the packaged app's own Electron as Nod
   and `@kladler/azure-devops` with its `protocol` subpath) resolves and imports from `app.asar/dist`. The step runs
   from a copy of the app outside the checkout, because from inside it Node would find the workspace's own
   `node_modules` above `release/` and pass a package that ships without them, as the one built on 2026-12-16 did.
+
+Last, it starts the packaged app itself, with an empty profile (`--user-data-dir`) and an empty folder (`--dir`), on
+Linux under xvfb. The app must still run 20 s later. When it has quit, the step prints its output, `main.log` and, on
+macOS, the newest crash reports, whose stacks say where it died
+([issue 566](https://github.com/snuffish/kladler/issues/566)).
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the

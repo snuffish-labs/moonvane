@@ -132,6 +132,26 @@ jobs:
           out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/vc/node_modules/@kladler/core/dist/first-read-host.js" 2>&1 || true)
           echo "$out"
           grep -q "first read runs only as Klådler's utilityProcess" <<< "$out"
+      # The packaged main itself, with a fresh profile and folder (issue 566): it must still run 20 s later. A crash
+      # prints the newest crash reports, which hold the stack.
+      - name: Packaged app starts with a fresh profile
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+        run: |
+          profile=$(mktemp -d); project=$(mktemp -d)
+          run=("$(pwd)/$EXE" --user-data-dir="$profile" --dir "$project")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "${run[@]}" --no-sandbox); fi
+          "${run[@]}" > "$profile/out" 2>&1 &
+          pid=$!
+          sleep 20
+          cat "$profile/out"
+          find "$profile" "$HOME/Library/Logs" -name 'main*.log' -newer "$project" -exec cat {} \; 2>/dev/null || true
+          if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "The packaged app still runs after 20 s"; exit 0; fi
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          ls -t "$reports" 2>/dev/null | head -2 | while read -r f; do echo "== $f"; head -200 "$reports/$f"; done
+          echo "The packaged app quit within 20 s"
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}
