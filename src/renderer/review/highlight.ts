@@ -1,175 +1,100 @@
-// Syntax colours from Shiki (decision 0024): its core, the JavaScript regex engine and one grammar per language, loaded
-// the first time a file in it shows. Klådler takes tokens, never HTML, and maps them onto DESIGN.md's `--code-*` roles.
+// Syntax colours from Shiki (decisions 0024, 0029): dispatches tokenization to a Web Worker with an in-memory LRU
+// cache, hunk-first progressive highlighting for diffs, and debounced updates for streaming blocks.
 
 import type { FileDiff, DiffLine as Line } from "@kladler/core";
-import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from "@shikijs/core";
-import { useEffect, useState } from "react";
-import type { CodeRole } from "../../ui/components/Diff.js";
+import { useEffect, useRef, useState } from "react";
+import type { WorkerRequest, WorkerResponse } from "./highlight.worker.js";
+import { grammarOfFence, languageOf, type Token } from "./highlight-lang.js";
 
-export type Token = { text: string; role?: CodeRole };
+export { grammarOfFence, languageOf, type Token };
 
-type Grammar = () => Promise<{ default: LanguageRegistration[] }>;
+const MAX_CACHE = 200;
+const MAX_CACHE_CHARS = 500_000;
+const STREAM_DEBOUNCE_MS = 80;
 
-const GRAMMARS: Record<string, Grammar> = {
-  typescript: () => import("@shikijs/langs/typescript"),
-  tsx: () => import("@shikijs/langs/tsx"),
-  javascript: () => import("@shikijs/langs/javascript"),
-  json: () => import("@shikijs/langs/json"),
-  css: () => import("@shikijs/langs/css"),
-  scss: () => import("@shikijs/langs/scss"),
-  html: () => import("@shikijs/langs/html"),
-  razor: () => import("@shikijs/langs/razor"),
-  csharp: () => import("@shikijs/langs/csharp"),
-  sql: () => import("@shikijs/langs/sql"),
-  powershell: () => import("@shikijs/langs/powershell"),
-  bash: () => import("@shikijs/langs/bash"),
-  python: () => import("@shikijs/langs/python"),
-  yaml: () => import("@shikijs/langs/yaml"),
-  xml: () => import("@shikijs/langs/xml"),
-  markdown: () => import("@shikijs/langs/markdown"),
-  docker: () => import("@shikijs/langs/docker"),
-  bicep: () => import("@shikijs/langs/bicep"),
-  rust: () => import("@shikijs/langs/rust"),
-  go: () => import("@shikijs/langs/go"),
-  java: () => import("@shikijs/langs/java"),
-  kotlin: () => import("@shikijs/langs/kotlin"),
-  swift: () => import("@shikijs/langs/swift"),
-  c: () => import("@shikijs/langs/c"),
-  toml: () => import("@shikijs/langs/toml"),
-};
+const cache = new Map<string, Token[][]>();
+const inflight = new Map<string, Promise<Token[][]>>();
 
-const EXTENSIONS: Record<string, string> = {
-  ts: "typescript",
-  mts: "typescript",
-  cts: "typescript",
-  tsx: "tsx",
-  js: "javascript",
-  mjs: "javascript",
-  cjs: "javascript",
-  jsx: "tsx",
-  json: "json",
-  jsonc: "json",
-  css: "css",
-  scss: "scss",
-  html: "html",
-  htm: "html",
-  cshtml: "razor",
-  razor: "razor",
-  cs: "csharp",
-  sql: "sql",
-  ps1: "powershell",
-  psm1: "powershell",
-  sh: "bash",
-  bash: "bash",
-  zsh: "bash",
-  py: "python",
-  yml: "yaml",
-  yaml: "yaml",
-  xml: "xml",
-  csproj: "xml",
-  props: "xml",
-  targets: "xml",
-  svg: "xml",
-  md: "markdown",
-  bicep: "bicep",
-  rs: "rust",
-  go: "go",
-  java: "java",
-  kt: "kotlin",
-  kts: "kotlin",
-  swift: "swift",
-  c: "c",
-  h: "c",
-  cpp: "c",
-  cc: "c",
-  hpp: "c",
-  toml: "toml",
-};
+const keyOf = (code: string, lang: string) => `${lang}\0${code}`;
 
-const NAMES: Record<string, string> = { dockerfile: "docker", containerfile: "docker" };
-
-// Fence languages that are neither a grammar's name nor a file extension.
-const FENCES: Record<string, string> = {
-  "c#": "csharp",
-  shell: "bash",
-  console: "bash",
-  pwsh: "powershell",
-  dockerfile: "docker",
-};
-
-/** The grammar a Markdown fence's language names, such as `ts`, `csharp` or `c#`; null for one shown plain. */
-export function grammarOfFence(lang: string): string | null {
-  const l = lang.toLowerCase();
-  return Object.hasOwn(GRAMMARS, l) ? l : (EXTENSIONS[l] ?? FENCES[l] ?? null);
+function getCached(code: string, lang: string): Token[][] | undefined {
+  if (code.length > MAX_CACHE_CHARS) return undefined;
+  const key = keyOf(code, lang);
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  // Refresh LRU order on read.
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
 }
 
-/** The grammar a file is coloured with, from its name; null for a file shown plain. */
-export function languageOf(path: string): string | null {
-  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  const dot = name.lastIndexOf(".");
-  return NAMES[name] ?? (dot > 0 ? (EXTENSIONS[name.slice(dot + 1)] ?? null) : null);
+function setCached(code: string, lang: string, lines: Token[][]): void {
+  if (code.length > MAX_CACHE_CHARS) return;
+  const key = keyOf(code, lang);
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= MAX_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, lines);
 }
 
-// Later rules win over earlier ones for the same token, so the narrow scopes come last.
-const ROLES: [CodeRole, string[]][] = [
-  ["punct", ["punctuation", "meta.brace", "keyword.operator"]],
-  ["keyword", ["keyword", "storage", "keyword.control", "markup.heading", "entity.name.section"]],
-  ["keyword", ["keyword.operator.new", "keyword.operator.expression", "keyword.operator.logical.python"]],
-  ["component", ["entity.name.type", "entity.name.class", "entity.name.namespace", "support.type", "support.class"]],
-  ["tag", ["entity.name.function", "support.function", "entity.name.tag", "markup.underline.link"]],
-  ["attr", ["entity.other.attribute-name", "support.type.property-name", "variable.other.property.yaml"]],
-  ["number", ["constant.numeric", "constant.language", "constant.character", "support.constant"]],
-  ["string", ["string", "markup.inline.raw", "markup.fenced_code"]],
-  ["comment", ["comment", "punctuation.definition.comment"]],
-];
+type Pending = { resolve: (lines: Token[][]) => void; reject: (err: Error) => void };
+let worker: Worker | null = null;
+let nextId = 1;
+const pending = new Map<number, Pending>();
 
-const PLAIN = "var(--fg)";
-const THEME: ThemeRegistration = {
-  name: "kladler",
-  type: "dark",
-  fg: PLAIN,
-  bg: "transparent",
-  settings: ROLES.map(([role, scope]) => ({ scope, settings: { foreground: `var(--code-${role})` } })),
-};
-const ROLE_OF = new Map<string, CodeRole>(ROLES.map(([role]) => [`var(--code-${role})`, role]));
-
-let highlighter: Promise<HighlighterCore> | null = null;
-const loading = new Map<string, Promise<void>>();
-
-async function grammarFor(lang: string): Promise<HighlighterCore> {
-  // Shiki itself loads with the first file it colours, as the grammars do, not with the window.
-  highlighter ??= Promise.all([import("@shikijs/core"), import("@shikijs/engine-javascript")]).then(([core, engine]) =>
-    core.createHighlighterCore({
-      themes: [THEME],
-      langs: [],
-      engine: engine.createJavaScriptRegexEngine({ forgiving: true }),
-    }),
-  );
-  const shiki = await highlighter;
-  const grammar = GRAMMARS[lang];
-  if (!grammar) throw new Error(`No grammar for ${lang}`);
-  if (!loading.has(lang))
-    loading.set(
-      lang,
-      grammar().then((m) => shiki.loadLanguage(...m.default)),
-    );
-  await loading.get(lang);
-  return shiki;
-}
-
-/** The text's lines as tokens with their roles; a token joins the one before it when their roles match. */
-export async function colourLines(code: string, lang: string): Promise<Token[][]> {
-  const shiki = await grammarFor(lang);
-  return shiki.codeToTokensBase(code, { lang, theme: THEME.name ?? "" }).map((line) => {
-    const out: Token[] = [];
-    for (const t of line) {
-      const role = t.color ? ROLE_OF.get(t.color) : undefined;
-      const last = out.at(-1);
-      if (last && last.role === role) last.text += t.content;
-      else out.push(role ? { text: t.content, role } : { text: t.content });
-    }
-    return out;
+function getWorker(): Worker {
+  if (worker) return worker;
+  const w = new Worker(new URL("./highlight.worker.ts", import.meta.url), { type: "module" });
+  w.addEventListener("message", (event: MessageEvent<WorkerResponse>) => {
+    const msg = event.data;
+    const entry = pending.get(msg.id);
+    if (!entry) return;
+    pending.delete(msg.id);
+    if ("error" in msg) entry.reject(new Error(msg.error));
+    else entry.resolve(msg.lines);
   });
+  w.addEventListener("error", (event) => {
+    const err = new Error(event.message || "Syntax highlighter worker failed");
+    for (const entry of pending.values()) entry.reject(err);
+    pending.clear();
+    worker = null;
+  });
+  worker = w;
+  return w;
+}
+
+function runInWorker(code: string, lang: string): Promise<Token[][]> {
+  // Vite replaces import.meta.env.PROD with true in production builds, dropping the direct fallback from the main
+  // bundle so Shiki and its grammars are emitted only once, inside highlight.worker.ts.
+  if (typeof Worker === "undefined" && !import.meta.env?.PROD) {
+    return import("./highlight-core.js").then(({ colourLinesDirect }) => colourLinesDirect(code, lang));
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    getWorker().postMessage({ id, code, lang } satisfies WorkerRequest);
+  });
+}
+
+/** The text's lines as tokens with their roles, cached and run off the main thread in the renderer. */
+export async function colourLines(code: string, lang: string): Promise<Token[][]> {
+  const hit = getCached(code, lang);
+  if (hit) return hit;
+  const key = keyOf(code, lang);
+  const running = inflight.get(key);
+  if (running !== undefined) return running;
+  const work = runInWorker(code, lang)
+    .then((lines) => {
+      setCached(code, lang, lines);
+      return lines;
+    })
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, work);
+  return work;
 }
 
 /** The file as it was, from the file now and the diff's hunks applied backwards. */
@@ -220,11 +145,38 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
   const [coloured, setColoured] = useState<Coloured | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (!lang || !file) return;
+    if (!lang || !file) {
+      setColoured(null);
+      setError(null);
+      return;
+    }
     let live = true;
+    let wholeDone = false;
+    setError(null);
     const sides = sidesOf(file, whole);
-    Promise.all([colourLines(sides.old.join("\n"), lang), colourLines(sides.now.join("\n"), lang)]).then(
-      ([old, now]) => live && setColoured({ old, now, oldAt: sides.oldAt, nowAt: sides.nowAt }),
+    const oldText = sides.old.join("\n");
+    const nowText = sides.now.join("\n");
+    const cachedOld = getCached(oldText, lang);
+    const cachedNow = getCached(nowText, lang);
+    if (cachedOld && cachedNow) {
+      setColoured({ old: cachedOld, now: cachedNow, oldAt: sides.oldAt, nowAt: sides.nowAt });
+      return;
+    }
+    if (whole) {
+      // Colour the hunks first so visible lines paint immediately while the worker colours the whole file.
+      const hunks = sidesOf(file, null);
+      Promise.all([colourLines(hunks.old.join("\n"), lang), colourLines(hunks.now.join("\n"), lang)]).then(
+        ([old, now]) => {
+          if (live && !wholeDone) setColoured({ old, now, oldAt: hunks.oldAt, nowAt: hunks.nowAt });
+        },
+        () => undefined,
+      );
+    }
+    Promise.all([colourLines(oldText, lang), colourLines(nowText, lang)]).then(
+      ([old, now]) => {
+        wholeDone = true;
+        if (live) setColoured({ old, now, oldAt: sides.oldAt, nowAt: sides.nowAt });
+      },
       (err: unknown) =>
         live && setError(`Couldn't colour ${file.path}: ${err instanceof Error ? err.message : String(err)}`),
     );
@@ -248,19 +200,49 @@ const plainLines = (text: string): Token[][] => text.split("\n").map((l) => (l ?
 
 /** A block of code's lines as tokens: plain until its grammar loads, and for no grammar; `error` says why it failed. */
 export function useColouredText(text: string, grammar: string | null) {
-  const [coloured, setColoured] = useState<{ text: string; lines: Token[][] } | null>(null);
+  const [coloured, setColoured] = useState<{ text: string; lines: Token[][] } | null>(() => {
+    const hit = grammar ? getCached(text, grammar) : undefined;
+    return hit ? { text, lines: hit } : null;
+  });
   const [error, setError] = useState<string | null>(null);
+  const hasPainted = useRef(coloured !== null);
   useEffect(() => {
-    if (!grammar) return;
+    if (!grammar) {
+      setError(null);
+      return;
+    }
+    const hit = getCached(text, grammar);
+    if (hit) {
+      hasPainted.current = true;
+      setError(null);
+      setColoured({ text, lines: hit });
+      return;
+    }
     let live = true;
-    colourLines(text, grammar).then(
-      (lines) => live && setColoured({ text, lines }),
-      (err: unknown) =>
-        live && setError(`Couldn't colour this code: ${err instanceof Error ? err.message : String(err)}`),
-    );
+    setError(null);
+    const run = () => {
+      colourLines(text, grammar).then(
+        (lines) => {
+          if (!live) return;
+          hasPainted.current = true;
+          setColoured({ text, lines });
+        },
+        (err: unknown) =>
+          live && setError(`Couldn't colour this code: ${err instanceof Error ? err.message : String(err)}`),
+      );
+    };
+    if (!hasPainted.current) {
+      run();
+      return () => {
+        live = false;
+      };
+    }
+    const timer = setTimeout(run, STREAM_DEBOUNCE_MS);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [text, grammar]);
-  return { lines: coloured?.text === text ? coloured.lines : plainLines(text), error };
+  const cached = grammar ? getCached(text, grammar) : undefined;
+  return { lines: coloured?.text === text ? coloured.lines : (cached ?? plainLines(text)), error };
 }
