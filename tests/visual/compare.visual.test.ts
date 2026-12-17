@@ -537,6 +537,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "F-Empty-Needs",
+    keys: ["Meta+0"],
+    open: (p) =>
+      p
+        .getByRole("button", { name: /New session/ })
+        .last()
+        .waitFor(),
+    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
     board: "V-PRs",
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),

@@ -5,11 +5,12 @@ import type { Ask, ScreenAsk } from "../../card-watcher.js";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
-import { typing } from "../keys.js";
+import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
 /** A card's one line when it is folded: what it asks; a screen's file. */
@@ -135,6 +136,9 @@ interface NeedsYouProps {
   onShowSession: (sessionId: string) => void;
   /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
   onHandOff: (sessionId: string) => void;
+  /** With nothing waiting, New session (⌘N): the sheet that starts one. */
+  onNewSession: () => void;
+  mac: boolean;
   /** The window's clock, for how long each card has waited. */
   now: number;
   /** A sheet is open over the view: its keys are the sheet's. */
@@ -170,6 +174,8 @@ export function NeedsYou(props: NeedsYouProps) {
     sessionName,
     onShowSession,
     onHandOff,
+    onNewSession,
+    mac,
     now,
     covered = false,
     filter,
@@ -257,7 +263,14 @@ export function NeedsYou(props: NeedsYouProps) {
         </div>
       ))}
       {queue.length === 0 && sending.length === 0 && (
-        <p className="kd-needs-empty">Nothing needs you. Questions, approvals and screens land here.</p>
+        <EmptyState
+          scene="calm"
+          line="Nothing needs you. Questions, approvals and screens from your sessions land here."
+        >
+          <Button variant="secondary" kbd={modKey(mac, "N")} onClick={onNewSession}>
+            New session
+          </Button>
+        </EmptyState>
       )}
       {queue.length > 0 && shown.length === 0 && (
         <p className="kd-needs-empty">Nothing here. {queue.length} waiting under All.</p>

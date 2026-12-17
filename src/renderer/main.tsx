@@ -891,6 +891,11 @@ function App({ views }: { views: SessionViews }) {
           sessionName={sessionName}
           onShowSession={setPicked}
           onHandOff={(id) => handOff.start(id)}
+          onNewSession={() => {
+            setNotice(null);
+            setStarting(true);
+          }}
+          mac={mac}
           now={now}
         />
       )}
