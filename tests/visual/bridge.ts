@@ -48,7 +48,7 @@ export type BridgeData = {
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
   workspaces?: Workspace[];
-  /** The workspaces main sends after a move, which the page lists in `window.moves`; without, a move is refused. */
+  /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
 };
 
@@ -59,9 +59,8 @@ export function installBridge(data: BridgeData): void {
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
-  // What the page asked to move, for the test to read, and where main's next workspaces go.
-  const moves: unknown[] = [];
-  Object.assign(window, { moves });
+  (window as unknown as { moves: unknown[] }).moves = [];
+  // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   const bridge: KladlerBridge = {
     connect: (id) => {
@@ -94,10 +93,10 @@ export function installBridge(data: BridgeData): void {
         pushWorkspaces = fn;
         return () => {};
       },
+      // Each move the window asks for, for a check to read; the rows stay as they are, or become `moved`.
       move: async (session, to) => {
-        if (!data.moved) throw new Error("The visual check's bridge doesn't do this");
-        moves.push({ session, to });
-        pushWorkspaces(data.moved);
+        (window as unknown as { moves: unknown[] }).moves.push([session, to]);
+        if (data.moved) pushWorkspaces(data.moved);
       },
       activate: async () => {},
       resize: refused,

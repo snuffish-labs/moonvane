@@ -9,6 +9,7 @@ import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { ranked } from "../fuzzy.js";
 import { keyLabel, leaderGroups, modKey, opensShortcuts, paneGroups, typing, windowKey } from "../keys.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
+import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
@@ -130,6 +131,8 @@ interface WindowProps {
   banner: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
   sessionMenu?: ReactNode;
+  /** A session being dragged (WS4): from a row or a slide-out, onto a row or "Drop here for its own row". */
+  drag: SessionDrag;
   /** The selected session's view. */
   children: ReactNode;
 }
@@ -323,6 +326,29 @@ function statusWords(shown: SessionEntry | undefined, count: number): string {
   return [shown.ring === "waiting" ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
 }
 
+/** While a session is dragged (WS4), under the rows: a drop here gives it a row of its own. */
+function OwnRow({ drag }: { drag: SessionDrag }) {
+  if (!drag.session) return null;
+  return (
+    <div
+      className="kd-sidebar-own"
+      data-over={drag.over === "own" || undefined}
+      {...drag.target(
+        () => "own",
+        () => "own",
+      )}
+    >
+      Drop here for its own row
+    </div>
+  );
+}
+
+/** While a session is dragged (WS4), the title bar says where it can go. */
+function DragHint({ drag }: { drag: SessionDrag }) {
+  if (!drag.session) return null;
+  return <span className="kd-titlebar-drag">Drop on a pane's edge to split it, or in its middle to add a tab</span>;
+}
+
 /** The sidebar's SESSIONS while there are none (board First): where a dropped folder starts one. */
 function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) {
   const [over, setOver] = useState(false);
@@ -441,6 +467,7 @@ export function Window(props: WindowProps) {
     meters,
     setup,
     banner,
+    drag,
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
@@ -564,6 +591,7 @@ export function Window(props: WindowProps) {
           <Kbd keys={modKey(mac, "K")} />
         </button>
         <div className="kd-titlebar-end">
+          <DragHint drag={drag} />
           {waiting > 0 && (
             <button type="button" className="kd-titlebar-waiting" onClick={() => onSelect(NEEDS_YOU)}>
               <StatusRing state="waiting" size={12} />
@@ -630,9 +658,11 @@ export function Window(props: WindowProps) {
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               vimKeys={vim.vimKeys}
               onSelect={onSelect}
+              drag={drag}
               onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
             />
           ))}
+          <OwnRow drag={drag} />
         </div>
         <button
           type="button"

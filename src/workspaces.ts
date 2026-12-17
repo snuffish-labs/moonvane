@@ -140,7 +140,14 @@ function toSide(root: Layout, session: string, side: Side, newId: NewId): Layout
   const added = pane(newId("p"), [session], session);
   const first = side === "left" || side === "top";
   const dir = side === "left" || side === "right" ? "row" : "col";
-  return { kind: "split", id: newId("s"), dir, ratio: first ? EDGE : 1 - EDGE, a: first ? added : root, b: first ? root : added };
+  return {
+    kind: "split",
+    id: newId("s"),
+    dir,
+    ratio: first ? EDGE : 1 - EDGE,
+    a: first ? added : root,
+    b: first ? root : added,
+  };
 }
 
 /**
@@ -191,7 +198,8 @@ export function move(rows: readonly Workspace[], session: string, to: Target, ne
   const left = rows.flatMap((r) => rowWithout(r, session) ?? []);
   if (to === "own") return [...left, single(session, newId)];
   return left.map((row) => {
-    if ("side" in to) return row.id === to.row ? { ...row, root: toSide(row.root, session, to.side, newId), focus: session } : row;
+    if ("side" in to)
+      return row.id === to.row ? { ...row, root: toSide(row.root, session, to.side, newId), focus: session } : row;
     const target =
       "pane" in to
         ? to

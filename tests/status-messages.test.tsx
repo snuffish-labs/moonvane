@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@te
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEY_MAP } from "../src/key-map.js";
 import { paletteItems } from "../src/renderer/palette/items.js";
+import { useSessionDrag } from "../src/renderer/window/drag.js";
 import {
   clock,
   KEPT_MESSAGES,
@@ -10,7 +11,7 @@ import {
   type StatusMessage,
   useStatusMessages,
 } from "../src/renderer/window/messages.js";
-import { Window } from "../src/renderer/window/Window.js";
+import { Window as Bare } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 import "./setup-ui-sdk.js";
 
@@ -22,6 +23,11 @@ const said: StatusMessage[] = [
   { text: "Feedback saved and filed as issue #335.", at: at(20, 3, 5) },
   { text: "Archived kladler. History (⌘Y) can reopen it.", at: at(19, 58, 0) },
 ];
+
+/** The window with the real drag of sessions, as main.tsx gives it. */
+function Window(props: Omit<Parameters<typeof Bare>[0], "drag">) {
+  return <Bare {...props} drag={useSessionDrag(vi.fn())} />;
+}
 
 function win(messages: readonly StatusMessage[] = said) {
   render(

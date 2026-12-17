@@ -150,7 +150,14 @@ describe("workspaces", () => {
     expect(targetOf({ pane: "p1", zone: "top" })).toEqual({ pane: "p1", zone: "top" });
     expect(targetOf({ row: "w1" })).toEqual({ row: "w1" });
     expect(targetOf({ row: "w1", side: "right" })).toEqual({ row: "w1", side: "right" });
-    const wrong = [undefined, "w1", { pane: "p1" }, { pane: "p1", zone: "middle" }, { row: 1 }, { row: "w1", side: "centre" }];
+    const wrong = [
+      undefined,
+      "w1",
+      { pane: "p1" },
+      { pane: "p1", zone: "middle" },
+      { row: 1 },
+      { row: "w1", side: "centre" },
+    ];
     for (const to of wrong) {
       expect(() => targetOf(to)).toThrow(/A move goes to/);
     }

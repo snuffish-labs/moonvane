@@ -40,6 +40,7 @@ import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
+import { useSessionDrag } from "../../renderer/window/drag.js";
 import { workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
@@ -506,6 +507,7 @@ const inboxSample: Inbox = {
 
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
+  const drag = useSessionDrag(() => undefined);
   return (
     <div className="gallery-window">
       <Window
@@ -522,6 +524,7 @@ function WindowSample() {
         vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
+        drag={drag}
         onNext={() => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}

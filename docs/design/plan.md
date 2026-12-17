@@ -600,8 +600,8 @@ the place of the Ideas list's split view. Each step is one PR.
   a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
 - ✓ **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
   and take arrow keys ([#574](https://github.com/snuffish/kladler/issues/574)).
-- **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
-  row".
+- ✓ **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
+  row" ([#576](https://github.com/snuffish/kladler/issues/576)).
 - ✓ **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - **WS6.** The guide's page and pictures.

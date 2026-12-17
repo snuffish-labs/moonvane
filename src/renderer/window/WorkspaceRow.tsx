@@ -2,6 +2,7 @@ import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import type { SessionDrag } from "./drag.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** The order a row's ring picks from: what needs you first, as the status bar says it. */
@@ -30,6 +31,8 @@ interface WorkspaceRowProps {
   /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
   vimKeys: boolean;
   onSelect: (id: string) => void;
+  /** A session being dragged (WS4): a plain row and each slide-out member is one to drag, and the row takes one. */
+  drag: SessionDrag;
   /** v, s or t on the row: its session (null on the row of a group or split, whose members pick one) goes beside, below or as a tab. */
   onPlace: (session: string | null, key: "v" | "s" | "t") => void;
 }
@@ -83,11 +86,19 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
  * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
  */
-export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, onPlace }: WorkspaceRowProps) {
+export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPlace }: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
+  // A session dropped on the row joins it, as a tab of its focused pane.
+  const takes = {
+    "data-drop": drag.over === `row:${row.id}` || undefined,
+    ...drag.target(
+      () => `row:${row.id}`,
+      () => ({ row: row.id }),
+    ),
+  };
   // Ahead of the window's listeners, so a view's own s (Needs you's Skip) doesn't take it too.
   const place = (session: string | null, e: KeyboardEvent) => {
     const key = placeKeyOf(e);
@@ -99,7 +110,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, onPlace }:
   };
   if (only) {
     return (
-      <div className="kd-workspace" onKeyDown={(e) => place(only.id, e)}>
+      <div className="kd-workspace" {...takes} {...drag.source(only.id)} onKeyDown={(e) => place(only.id, e)}>
         <SessionRow
           name={only.name}
           state={only.ring}
@@ -133,7 +144,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, onPlace }:
     self.current?.querySelector<HTMLElement>(".kd-workspace-main")?.focus();
   };
   return (
-    <div ref={self} className="kd-workspace">
+    <div ref={self} className="kd-workspace" {...takes}>
       <div className="kd-workspace-row" aria-current={current || undefined}>
         {split ? (
           <PaneMap row={row} onSelect={onSelect} />
@@ -178,6 +189,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, onPlace }:
             onKeyDown={(e) => back(s.id, e)}
             onFocus={() => setWithin(true)}
             onBlur={left}
+            {...drag.source(s.id)}
           >
             <StatusRing state={s.ring} size={14} />
             <span className="kd-workspace-words">
@@ -187,9 +199,18 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, onPlace }:
               </span>
               <span className="kd-session-path">{s.path}</span>
             </span>
+            <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">
+              <circle cx="6" cy="4" r="1.2" />
+              <circle cx="10" cy="4" r="1.2" />
+              <circle cx="6" cy="8" r="1.2" />
+              <circle cx="10" cy="8" r="1.2" />
+              <circle cx="6" cy="12" r="1.2" />
+              <circle cx="10" cy="12" r="1.2" />
+            </svg>
           </button>
         ))}
         <div className="kd-workspace-fly-foot">
+          <span className="kd-workspace-fly-drag">Drag onto a pane to place it</span>
           <Kbd keys="↵" />
           <span>open</span>
           <Kbd keys={vimKeys ? "h" : "←"} />
