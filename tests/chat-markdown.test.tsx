@@ -54,9 +54,28 @@ describe("ReplyMarkdown", () => {
 
   it("shows the code blocks in a previewed Markdown file in the code view too", async () => {
     render(<ReplyMarkdown source={"````md\n# Title\n\n```ts\nconst a = 1;\n```\n````"} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+    const outer = screen.getByRole("region", { name: "md, 5 lines" });
+    // The ts block shows in the code view inline too, inside the rendered md block.
+    expect(within(outer).getByRole("region", { name: "ts, 1 line" })).toBeTruthy();
+    fireEvent.click(within(outer).getAllByRole("button", { name: /^Open/ })[0] ?? outer);
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(within(dialog).getByRole("region", { name: "ts, 1 line" })).toBeTruthy();
+  });
+
+  it("opens a Markdown block rendered, with its coloured source a switch away", async () => {
+    const { container } = render(<ReplyMarkdown source={"```md\n# Plan\n\n- one\n```"} />);
+    const block = screen.getByRole("region", { name: "md, 3 lines" });
+    expect(block.querySelector("h1")?.textContent).toBe("Plan");
+    expect(screen.getByRole("button", { name: "Preview" }).getAttribute("aria-pressed")).toBe("true");
+    // Wrap is for source; rendered Markdown wraps as text does.
+    expect(screen.queryByRole("button", { name: /^Wrap/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByRole("button", { name: /^Wrap/ })).toBeTruthy();
+    expect(block.querySelector("h1")).toBeNull();
+    expect(block.querySelector("pre")?.textContent).toBe("# Plan\n\n- one");
+    await waitFor(() => expect(container.querySelector(".kd-code-block .kd-code")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(block.querySelector("h1")?.textContent).toBe("Plan");
   });
 
   it("copies a code block and says so", async () => {
@@ -80,7 +99,7 @@ describe("ReplyMarkdown", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")?.textContent).toBe("Title");
-    expect(screen.getByRole("tab", { name: "Code" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Source" })).toBeTruthy();
     // Closing keeps the dialog mounted while it leaves; its tabs must not lose their root and crash the page.
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
