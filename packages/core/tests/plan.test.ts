@@ -99,11 +99,14 @@ describe("readPlan", () => {
   it("reads this repository's own plan, whose ticks are ✓ as often as [x]", () => {
     const plan = readPlan(readFileSync(new URL("../../../docs/design/plan.md", import.meta.url), "utf8"));
     expect(plan.title).toBe("Build plan");
-    expect(plan.phases.slice(0, 2)).toEqual([
-      { number: 1, name: "Tokens and the Spark (`/ds-make`)", done: true, open: [] },
-      { number: 2, name: "Klådler takes over orchestration", done: true, open: [] },
+    // Most ticked headings are milestones (##) since M8 joined them, so the milestones are the phases. What is open
+    // under one changes with every tick, so only whether something is open is checked.
+    expect(plan.phases.slice(0, 2)).toMatchObject([
+      { number: 1, name: "M0 · Foundation", done: true, open: [] },
+      { number: 2, name: "M1 · Daily driver", done: false },
     ]);
-    expect(plan.phases.map((p) => p.name)).toContain("Needs you");
+    expect(plan.phases[1]?.open.length).toBeGreaterThan(0);
+    expect(plan.phases.map((p) => p.name)).toContain("M4 · Handoffs between phases");
   });
 
   it("is an error, not an empty plan, for a file with no phases", () => {

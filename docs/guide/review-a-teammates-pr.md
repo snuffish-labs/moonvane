@@ -23,9 +23,10 @@ Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups wh
 - **Updated since your review.** New commits came after your vote.
 - **You reviewed.** Your vote still stands on the latest commit.
 
-Move with J and K. The preview on the right follows, showing Claude's first read, the reviewers and the policies.
-Press **Start review** (↵), or **Review next** at the top for the first one that waits. Esc in a review brings you
-back to its row, where J and K go on.
+Tab and ⇧Tab step through **Assigned to me**, **Mine** and **All active**. Move with J and K. The preview on the
+right follows, showing Claude's first read, the reviewers and the policies. Press **Start review** (↵), or
+**Review next** at the top for the first one that waits. Esc in a review brings you back to its row, where J and K go
+on.
 
 Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
 read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
@@ -33,7 +34,7 @@ for one.
 
 ## Find your way in
 
-The review has four tabs:
+The review has four tabs. Tab and ⇧Tab step through them, unless you are typing in a box:
 
 | Tab | Shows |
 | --- | --- |
@@ -65,7 +66,7 @@ Your drafts stay in Klådler until you post them, even after a restart. Nobody e
 
 ## Settle threads
 
-On the Threads tab, pick a thread with J and K. Here R replies and X resolves the thread. **Won't fix** closes it
+On the Threads tab, [ and ] step through **Open**, **Resolved** and **All**, and J and K pick a thread. Here R replies and X resolves the thread. **Won't fix** closes it
 without a change. These wait as drafts with your comments.
 
 When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers

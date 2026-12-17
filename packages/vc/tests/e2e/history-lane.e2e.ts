@@ -31,7 +31,7 @@ async function open() {
   });
   // vc's History is reached from the phone's ⋯ menu (the desktop leaves it to Klådler); closing it returns focus to ⋯.
   await app.page.setViewportSize({ width: 375, height: 812 });
-  const trigger = app.page.getByRole("button", { name: "More" });
+  const trigger = app.page.getByRole("button", { name: "More", exact: true });
   await trigger.click();
   await app.page.getByRole("menuitem", { name: /History/ }).click();
   const dialog = app.page.getByRole("dialog", { name: "History" });

@@ -586,6 +586,23 @@ coloured by Shiki from the whole file. Each step is one PR, and its issue's *Dep
 - ✓ **CV4.** Markdown files open rendered, with Preview / Source
   ([#526](https://github.com/snuffish/kladler/issues/526)).
 
+## M8 · Workspaces
+
+Asked for by Snuffish on 2026-12-17 from the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX),
+artboard *Workspace · A* ([decision 0026](../decisions/0026-workspaces.md)). The sidebar's rows become workspaces:
+layouts of panes, each a stack of session tabs, shaped by dragging or with keys, and kept across launches. It takes
+the place of the Ideas list's split view. Each step is one PR.
+
+- ✓ **WS1.** The workspaces in main: moves, tabs and dividers, saved in `open-sessions.json` by place.
+- **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
+  a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
+- **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
+  and take arrow keys.
+- **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
+  row".
+- **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list.
+- **WS6.** The guide's page and pictures.
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -659,7 +676,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   (⇧⌘E). (Setup checks, the sidebar and home drop targets and ⇧⌘O moved into MM2 and MM4 with board *First run*.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
   submenus, ⌥⌘J system-wide.
-- **Layout:** split view (⌘\), the docked inspector, breakpoints (inspector sheet below 1200, rail below 960).
+- **Layout:** the docked inspector, breakpoints (inspector sheet below 1200, rail below 960). Split view moved into
+  M8 as workspaces.
 - **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
 - **Update notice and About.**
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept

@@ -175,6 +175,36 @@ describe("the pull request inbox", () => {
     expect(pullsStatus({ state: "signed-out" })).toBeNull();
   });
 
+  it("steps the filter tabs with ⇥ and ⇧⇥, wrapping, with the focus on the list or the view", () => {
+    view(synced([pull(4, "yours", { author: { id: "me", name: "Sam K" } }), pull(1, "waiting")]));
+    const groups = () =>
+      screen
+        .getAllByRole("region")
+        .filter((r) => r.closest(".kd-pulls-main"))
+        .map((g) => g.getAttribute("aria-label"));
+    const inbox = screen.getByRole("region", { name: "Pull requests" });
+    expect(within(inbox.querySelector("header") as HTMLElement).getByText("⇥").tagName).toBe("KBD");
+    fireEvent.keyDown(screen.getByRole("button", { name: /Change 1/ }), { key: "Tab" });
+    expect(groups()).toEqual(["Yours"]);
+    // The row that had focus is gone; the picked one under Mine takes it, so the next Tab still steps.
+    expect(document.activeElement?.textContent).toContain("Change 4");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(groups()).toEqual(["Waiting on you", "Yours"]);
+    expect(screen.getByRole("radio", { name: "All active" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(screen.getByRole("radio", { name: "Assigned to me · 1" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("radio", { name: "All active" }).getAttribute("aria-checked")).toBe("true");
+    cleanup();
+    // A tab with no pull request leaves the focus on the view.
+    view(synced([pull(1, "waiting")]));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Change 1/ }), { key: "Tab" });
+    expect(screen.getByText("None here. All active shows them all.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Pull requests" }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(groups()).toEqual(["Waiting on you"]);
+  });
+
   it("previews the first pull request, then the one clicked, with its reviewers' votes and a link to Azure DevOps", () => {
     view(synced([pull(1, "waiting"), pull(2, "reviewed", { title: "Paginate users" })]));
     const preview = screen.getByRole("complementary", { name: "Preview" });
@@ -714,6 +744,71 @@ describe("the pull request inbox", () => {
     );
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts");
+  });
+
+  it("steps the review's tabs with ⇥ and ⇧⇥, and the Threads filters with [ and ], leaving a text box's Tab alone", async () => {
+    const threads = [
+      thread(1, null, null, "Link the work item.", { status: "fixed" }),
+      thread(2, "src/pay.ts", 3, "Retry once?"),
+    ];
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve(threads)}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    await screen.findByRole("tab", { name: "Threads · 2" });
+    const picked = () => screen.getByRole("tab", { selected: true }).textContent;
+    const tabs = screen.getByRole("tablist", { name: "Review" });
+    expect(within(tabs).getByText("⇥").tagName).toBe("KBD");
+    // From Files, wrapping round both ways; the focus stays in the review, so the next Tab steps again.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Tab" });
+    expect(picked()).toBe("Threads · 2");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(picked()).toBe("Iterations · 0");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(picked()).toBe("Overview");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(picked()).toBe("Iterations · 0");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(picked()).toBe("Threads · 2");
+
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    const filter = () => within(list).getByRole("button", { pressed: true, name: /·/ }).textContent;
+    expect(within(list).getByText("[ ]").tagName).toBe("KBD");
+    const tab = screen.getByRole("region", { name: "Threads tab" });
+    expect(filter()).toBe("All · 2");
+    fireEvent.keyDown(tab, { key: "]" });
+    expect(filter()).toBe("Open · 1");
+    fireEvent.keyDown(tab, { key: "[" });
+    expect(filter()).toBe("All · 2");
+    // Swerty types [ with ⌥.
+    fireEvent.keyDown(tab, { key: "[", altKey: true });
+    expect(filter()).toBe("Resolved · 1");
+    fireEvent.keyDown(tab, { key: "]" });
+    expect(filter()).toBe("All · 2");
+
+    // In a box, Tab and the brackets are the box's.
+    fireEvent.keyDown(tab, { key: "r" });
+    const box = screen.getByRole("textbox", { name: "Reply in thread 2" });
+    fireEvent.keyDown(box, { key: "Tab" });
+    fireEvent.keyDown(box, { key: "]" });
+    expect(picked()).toBe("Threads · 2");
+    expect(filter()).toBe("All · 2");
   });
 
   it("resolves a thread with X, keeps it for Post, and sends it with the vote", async () => {

@@ -54,6 +54,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Part | Files | Job |
 | --- | --- | --- |
 | Sessions | `src/sessions.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts. [Sessions](#sessions) |
+| Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts` | Isolation, navigation and permission rules for every window. [The window](#the-window) |
@@ -97,6 +98,13 @@ model, a name the user gave and whether it is marked done. The file is replaced 
 not while quitting, since quitting stops them all. At launch the window opens at once and each session joins the
 sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one dialog once all have started or
 failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
+
+**Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
+session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). Main owns them: the window asks to
+move a session, show a tab or set a divider, and main applies it and sends the new list. A new session gets a row of
+its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
+side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
+in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
 (core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.

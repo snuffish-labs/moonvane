@@ -411,6 +411,16 @@ describe("Sessions", () => {
     expect(sessions.open()).toMatchObject([{ cwd: "/work/b" }]);
   });
 
+  it("names the sessions a launch brings back by id, in the same order, leaving out a stopped one", async () => {
+    const { sessions, forked } = setup();
+    const started = ["/work/a", "/work/b", "/work/c"].map((cwd) => sessions.start(cwd, null));
+    for (const p of forked) p.ready();
+    await Promise.all(started);
+    await sessions.stop("2");
+    expect(sessions.open().map((s) => s.cwd)).toEqual(["/work/a", "/work/c"]);
+    expect(sessions.openIds()).toEqual(["1", "3"]);
+  });
+
   it("archives a session while it restarts or starts, leaving no process behind and saying why the start ended", async () => {
     const { sessions, forked, last } = setup();
     const a = sessions.start("/work/a", null);
