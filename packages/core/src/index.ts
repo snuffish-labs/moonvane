@@ -100,6 +100,16 @@ export type {
   UsageInfo,
 } from "./protocol.js";
 export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "./protocol.js";
+export type {
+  Answer,
+  AskThread,
+  PullAskReply,
+  PullAskRequest,
+  PushRead,
+  PushReadAsk,
+  QuestionAsk,
+  ThreadNote,
+} from "./pull-ask.js";
 export { SubagentTracker } from "./subagents.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";

@@ -1051,6 +1051,77 @@
 .kd-overview-foot {
   margin-top: auto;
 }
+/* Claude's read of a push, and its note on a thread (boards PRD-Iterations, PRD-Threads): read only, so solid. */
+.kd-push-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-left: calc(var(--rule) * 2) solid var(--accent);
+  border-radius: var(--radius-2);
+}
+.kd-push-note-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.kd-push-note-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+/* Ask Claude about this PR (board V-PR): the conversation, then the box with its key, at the walkthrough's foot. */
+.kd-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-ask-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.kd-ask-turns > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-ask-question {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-ask-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg-3);
+}
+.kd-ask-box:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+}
+.kd-ask-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-md);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  outline: none;
+}
 
 /* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */
 .kd-yours-devops {

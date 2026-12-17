@@ -82,6 +82,8 @@ const open = (
       onSignIn={vi.fn()}
       diff={() => Promise.reject(new Error("the author view reads no diff"))}
       iterations={() => Promise.resolve([])}
+      pushRead={() => Promise.reject(new Error("the author view reads no push"))}
+      ask={() => Promise.reject(new Error("the author view asks nothing"))}
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}

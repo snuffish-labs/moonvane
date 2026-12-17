@@ -1,3 +1,4 @@
+import type { PushRead } from "@kladler/core";
 import type { SessionPreview } from "@kladler/core/protocol";
 import type { PullIteration } from "../../src/devops-iterations.js";
 import type { PullThread } from "../../src/devops-threads.js";
@@ -39,6 +40,8 @@ export type BridgeData = {
   threads?: PullThread[];
   /** The pushes to any pull request opened; none without. */
   iterations?: PullIteration[];
+  /** Claude's read of any push asked about; without one, the read is refused. */
+  pushRead?: PushRead;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -180,6 +183,8 @@ export function installBridge(data: BridgeData): void {
       lines: async () => [],
       threads: async () => data.threads ?? [],
       iterations: async () => data.iterations ?? [],
+      pushRead: async () => data.pushRead ?? refused(),
+      ask: refused,
       post: refused,
       fix: refused,
     },
