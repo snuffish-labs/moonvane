@@ -39,10 +39,6 @@ code, .mono { font-family: var(--font-mono); }
 .bar > * { flex: none; }
 .bar-title { font-size: var(--text-base); font-weight: 600; color: var(--fg); }
 /* When the bar runs out of room the context path gives way first, then the session menu (model name kept whole). */
-.bar > .session-menu { flex: 0 5 auto; min-width: 64px; }
-.bar > .session-menu .meter-btn { max-width: 100%; overflow: hidden; justify-content: flex-start; }
-.bar > .session-menu .meter-btn > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.bar > .session-menu .meter-btn > :first-child { flex-shrink: 0; }
 .bar-context { flex: 0 1000 auto; color: var(--fg-3); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Status pill: one encoding, a tinted fill and text with no border. */
 .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-full); font-size: var(--text-sm); font-weight: 600; line-height: 1; }
@@ -98,34 +94,11 @@ body.resizing iframe { pointer-events: none; }
 .msg-bash[data-failed] { border-left-color: var(--error); }
 .bash-status { margin-top: var(--space-1); font-size: var(--text-xs); color: var(--error); }
 
-/* Usage meter (top bar): a mono text button with neutral bars, amber and red only past its thresholds */
-.meter { position: relative; }
+/* The phone bar's context %: a mono text button. */
 .meter-btn { display: inline-flex; align-items: center; gap: var(--space-3); height: var(--control-md); background: transparent; border: var(--rule) solid transparent; border-radius: var(--radius-1); padding: 0 var(--space-2); color: var(--fg-2); font: var(--text-xs)/1 var(--font-mono); }
 .meter-btn:hover, .meter-btn[aria-expanded="true"] { background: var(--surface-raised); }
-.meter-item { display: inline-flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; }
-.meter-item.dim { color: var(--fg-3); }
-.meter-bar { display: inline-block; width: 40px; height: 4px; border-radius: var(--radius-0); background: var(--surface-high); overflow: hidden; vertical-align: middle; }
-.meter-bar > span { display: block; height: 100%; background: var(--fg-2); transition: width .4s; }
-.meter-bar.warn > span { background: var(--warning); }
-.meter-bar.bad > span { background: var(--error); }
-/* Session menu: flat text, the model in the primary text colour, effort and mode quieter. */
-.session-menu .meter-btn { gap: var(--space-2); font: var(--text-sm)/1 var(--font-ui); color: var(--fg); }
-.session-menu .meter-item.dim { color: var(--fg-3); }
-/* The bar's popovers: one step up (raised), a hairline, no shadow, square. */
-.meter-pop { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 40; width: 340px; background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-pop); border-radius: var(--radius-2); padding: var(--space-3); box-shadow: none; white-space: normal; font-size: var(--text-sm); display: flex; flex-direction: column; gap: var(--space-2); }
-.meter-pop .meter-bar { width: 100%; height: 4px; }
 /* ui-sdk's web.css caps a popover at 20rem and sets its own line height. */
 .app-pop { max-width: none; line-height: var(--leading-sm); }
-.meter-row { display: flex; justify-content: space-between; gap: var(--space-3); color: var(--fg-2); }
-.meter-row > span:first-child { color: var(--fg-3); flex-shrink: 0; font-family: var(--font-ui); font-size: var(--text-sm); }
-.meter-row > span:last-child { text-align: right; font: var(--text-xs)/var(--leading-xs) var(--font-mono); color: var(--fg-2); }
-.meter-row.head { color: var(--fg); font-weight: 600; }
-.meter-note { color: var(--fg-3); font-size: var(--text-xs); border-top: var(--rule) solid var(--line); padding-top: var(--space-2); }
-/* Session menu (top bar): model, effort, mode */
-.meter-item.warn { color: var(--warning); }
-.menu-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); color: var(--fg-3); }
-.menu-row select { flex: 1; max-width: 220px; height: var(--control-md); background: var(--surface); color: var(--fg); border: var(--rule) solid var(--line-control); border-radius: var(--radius-1); padding: 0 var(--space-1); font: inherit; }
-.menu-warn { color: var(--warning); }
 /* Build contract chip (top bar): outline, square-ish, mono; done steps green, the rest amber. */
 .contract-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-sm); font: var(--text-xs)/calc(var(--control-sm) - 2 * var(--rule)) var(--font-mono); padding: 0 var(--space-1); border-radius: var(--radius-1); border: var(--rule) solid var(--line-control); color: var(--fg-2); }
 .contract-step { color: var(--warning); }
@@ -133,11 +106,6 @@ body.resizing iframe { pointer-events: none; }
 .contract-save { margin-left: var(--space-1); font: var(--text-xs)/16px var(--font-ui); padding: 0 var(--space-2); border-radius: var(--radius-1); border: var(--rule) solid var(--success); background: transparent; color: var(--success); cursor: pointer; }
 .contract-save:hover { background: var(--success-surface); }
 .contract-step.supersedes { color: var(--warning); white-space: nowrap; }
-/* Alerts (top bar): text only, the state word in mono; same popover as the meter */
-.alerts-state { font: var(--text-xs)/1 var(--font-mono); color: var(--fg-3); }
-.alerts-pop { width: 280px; }
-.alerts-row { display: flex; align-items: center; gap: var(--space-2); color: var(--fg-2); }
-.alerts-row:has(input:disabled) { color: var(--fg-3); }
 
 /* Markdown in Claude's replies */
 .msg-ai.md { white-space: normal; }
