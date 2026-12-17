@@ -13,6 +13,7 @@ export type NewComment = {
   pull: number;
   title: string;
   thread: number;
+  comment: number;
   author: string;
   text: string;
   /** The file and line, the file, or null for the whole pull request. */
@@ -55,6 +56,7 @@ export function newComments(
       pull: pull.id,
       title: pull.title,
       thread: t.id,
+      comment: c.id,
       author: c.author,
       text: c.text,
       path: t.path,
@@ -83,4 +85,12 @@ export async function readSeenComments(file: string): Promise<SeenComments> {
 
 export async function writeSeenComments(file: string, seen: SeenComments): Promise<void> {
   await writeJsonAtomic(file, seen);
+}
+
+const idOf = (c: NewComment) => `${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`;
+
+/** The comments in `after` that weren't in `before`: what a sync just found, and what alerts you (plan M6, YP10). */
+export function addedComments(before: readonly NewComment[], after: readonly NewComment[]): NewComment[] {
+  const known = new Set(before.map(idOf));
+  return after.filter((c) => !known.has(idOf(c)));
 }

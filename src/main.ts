@@ -70,6 +70,7 @@ import {
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import {
+  addedComments,
   allSeen,
   commentsKey,
   type NewComment,
@@ -708,7 +709,7 @@ let dockShown = "";
 
 /** The Dock icon for what the sessions do now (macOS; the icon never animates). */
 function applyDock(): void {
-  const state = dockState(needsYou.waiting.length, doneUnseen, working.size);
+  const state = dockState(waitingCount(), doneUnseen, working.size);
   const file = dockIconFile(state, settings.dockIcon, nativeTheme.shouldUseDarkColors);
   if (!app.dock || file === dockShown) return;
   dockShown = file;
@@ -737,9 +738,11 @@ function showTray(waiting: readonly Waiting[]): void {
     const cwd = sessions?.list().find((s) => s.id === id)?.cwd;
     return cwd ? basename(cwd) : `Session ${id}`;
   };
-  // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
-  tray.setTitle(waiting.length > 0 ? String(waiting.length) : "");
-  tray.setToolTip(waiting.length > 0 ? `Klådler · ${waiting.length} waiting` : "Klådler · nothing waits");
+  // macOS shows text beside the icon; elsewhere the count is in the tooltip only. New comments on your own pull
+  // requests count too (YP10), though the menu lists only the cards it can answer.
+  const count = waiting.length + freshComments.length;
+  tray.setTitle(count > 0 ? String(count) : "");
+  tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
   const cards = trayEntries(waiting, name).map((e) => ({
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
     label: process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&"),
@@ -846,12 +849,15 @@ function clearNotices(): void {
   notices.clear();
 }
 
-/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
-function notify({ sessionId, card }: Waiting, first: boolean): void {
+/**
+ * What a new item in Needs you sets off while the window is out of sight, by Settings › Needs you & alerts: the chime,
+ * one bounce when the queue fills (`first`), unless quiet hours keep it to the badge. True when a notification may show.
+ */
+function alert(first: boolean): boolean {
   if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-    return;
+    return false;
   // Quiet hours: the badge only.
-  if (inQuietHours(settings.quietHours, new Date())) return;
+  if (inQuietHours(settings.quietHours, new Date())) return false;
   if (settings.sound === "chime") win.webContents.send(NEEDS_YOU_CHIME);
   // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
   // (UNErrorDomain error 1), so the bounce is what reaches the user there.
@@ -859,7 +865,13 @@ function notify({ sessionId, card }: Waiting, first: boolean): void {
   if (first && settings.dockBounce !== "never") {
     app.dock?.bounce(settings.dockBounce === "until-seen" ? "critical" : "informational");
   }
-  if (!settings.notifications || !Notification.isSupported()) return;
+  return settings.notifications && Notification.isSupported();
+}
+
+/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
+function notify({ sessionId, card }: Waiting, first: boolean): void {
+  // A comment already waiting means the queue wasn't empty: no second bounce.
+  if (!alert(first && freshComments.length === 0)) return;
   const notice = noticeFor(card);
   const n = new Notification({
     // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
@@ -883,7 +895,7 @@ const needsYou = new NeedsYou(
       notices.delete(card.id);
     },
     changed(waiting, sending) {
-      app.setBadgeCount(settings.dockBadge ? waiting.length : 0);
+      app.setBadgeCount(settings.dockBadge ? waiting.length + freshComments.length : 0);
       applyDock();
       // An answered card's notice would offer a second, different answer while the first waits in the outbox.
       for (const { card } of sending) {
@@ -1729,7 +1741,7 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
-  if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? needsYou.waiting.length : 0);
+  if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
   if (change.statusRing !== undefined) applyStatusRing();
   // The theme can change what Auto shows too.
   applyDock();
@@ -2204,9 +2216,35 @@ const commentsFile = () => join(app.getPath("userData"), "pull-comments.json");
 /** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
 let freshComments: NewComment[] = [];
 
-function setComments(next: NewComment[]): void {
+/** Everything Needs you holds: the cards and the new comments on your own pull requests (plan M6, YP10). */
+const waitingCount = () => needsYou.waiting.length + freshComments.length;
+
+/**
+ * New comments after a sync or an open: to the window, into the badge, the Dock icon and the menu bar's count, and an
+ * alert for each one a sync just found, by the same settings as a card.
+ */
+function setComments(next: NewComment[], found = false): void {
+  const added = found ? addedComments(freshComments, next) : [];
+  const empty = waitingCount() === 0;
   freshComments = next;
   win?.webContents.send(PULLS_COMMENTS_CHANGED, freshComments);
+  app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
+  applyDock();
+  showTray(needsYou.waiting);
+  for (const [i, c] of added.entries()) notifyComment(c, empty && i === 0);
+}
+
+/** A reviewer's new comment as a notification while the window is out of sight; a click opens Needs you. */
+function notifyComment(c: NewComment, first: boolean): void {
+  if (!alert(first)) return;
+  const n = new Notification({
+    silent: settings.sound === "chime",
+    title: `${c.author} commented on !${c.pull}`,
+    body: c.text,
+  });
+  n.on("failed", (_e, error) => log.error("notification failed", error));
+  n.on("click", () => jumpTo(null));
+  n.show();
 }
 
 /**
@@ -2235,7 +2273,7 @@ async function findNewComments(yours: InboxPull[]): Promise<void> {
     }
   }
   await writeSeenComments(commentsFile(), next);
-  setComments(fresh);
+  setComments(fresh, true);
 }
 
 const devOpsSync = new DevOpsSync(

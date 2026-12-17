@@ -566,6 +566,8 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   ([#474](https://github.com/snuffish/kladler/issues/474)).
 - ✓ **YP9.** One button per thread card, as the board draws it; R replies on any card, and a card's button opens its
   fix session once one runs. Asked for by Snuffish on 2026-12-17 ([#490](https://github.com/snuffish/kladler/issues/490)).
+- ✓ **YP10.** New reviewer comments count with the cards in Needs you's count, the Dock badge and icon and the menu bar,
+  and alert by Settings › Needs you & alerts. Snuffish's call, 2026-12-17 ([#493](https://github.com/snuffish/kladler/issues/493)).
 
 ## Docs
 
