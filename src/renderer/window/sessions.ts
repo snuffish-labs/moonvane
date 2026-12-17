@@ -10,7 +10,7 @@ export interface SessionStatus {
   status: string;
 }
 
-const CARD_WORDS = { approval: "Approval", question: "Question", trust: "Trust" } as const;
+const CARD_WORDS = { approval: "Approval", question: "Question", trust: "Trust", compact: "Compact" } as const;
 
 /** A card or a screen waiting beats a running turn: the row says what needs you first. */
 export function statusOf(state: SessionState): SessionStatus {

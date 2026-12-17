@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { Feature } from "@kladler/core";
 import type { AskerIndex } from "./agent/askers.js";
-import { editTarget, hooksFor } from "./agent/hooks.js";
+import { editTarget, type HookConfig, hooksFor } from "./agent/hooks.js";
 import { DecisionHints, recordsIndex } from "./decisions/context.js";
 import { repoRoot } from "./decisions/decision-record.js";
 import { repoPath, why } from "./decisions/why.js";
@@ -27,6 +27,8 @@ export type VcFeatureSpec = {
   live: () => boolean;
   /** Tells Klådler a phase is done (the phase_done tool). */
   phaseDone: () => void;
+  /** The PreCompact hook's answer: holds a plan session's first automatic compact (plan HO4d). */
+  beforeCompact: NonNullable<HookConfig["beforeCompact"]>;
 };
 
 /**
@@ -71,6 +73,7 @@ export async function vcFeature(s: VcFeatureSpec): Promise<Feature> {
     },
     hooks: hooksFor({
       onStop: (input) => (live() ? hub.onStop(input) : {}),
+      beforeCompact: (trigger) => (live() ? s.beforeCompact(trigger) : {}),
       onEdit: (input) => {
         if (!live()) return;
         const target = editTarget(input.toolName, input.toolInput);

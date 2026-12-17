@@ -32,13 +32,17 @@ export type FolderSettings = {
   unreadable: string[];
 };
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
-export type Card = ApprovalCard | QuestionCard | TrustCard;
+/** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
+export type CompactCard = { id: string; kind: "compact" };
+export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard;
 
 export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
 /** `remember` (only with `trusted`): don't ask again for this folder while its settings stay the same. */
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
-export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer;
+/** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
+export type CompactAnswer = { compact: boolean };
+export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer;
 
 /**
  * What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change,
@@ -77,10 +81,11 @@ export type WaitingScreen = {
   openedAt: number;
 };
 /**
- * What Klådler's main process sends a session host: an answer, or a new tab of the session for the
- * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text.
+ * What Klådler's main process sends a session host: an answer, a new tab of the session for the
+ * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
+ * or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | { type: "tab" };
+export type MainMsg = AnswerMsg | { type: "tab" } | { type: "plan" };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 

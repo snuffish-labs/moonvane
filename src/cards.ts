@@ -40,6 +40,15 @@ export function noticeFor(card: Ask): CardNotice {
   if (card.kind === "trust") {
     return { cardId: card.id, title: "Trust this folder?", body: cut(card.cwd, 200), actions: [] };
   }
+  // Hand off opens the handoff sheet, so the window answers it.
+  if (card.kind === "compact") {
+    return {
+      cardId: card.id,
+      title: "Hand off or compact?",
+      body: "Claude Code held its automatic compact.",
+      actions: [],
+    };
+  }
   const [first] = card.questions;
   if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
   const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;

@@ -2,7 +2,7 @@
 import type { ApprovalCard, QuestionCard } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Approval, FolderTrust, Question } from "../src/renderer/chat/Cards.js";
+import { Approval, CompactHold, FolderTrust, Question } from "../src/renderer/chat/Cards.js";
 
 afterEach(cleanup);
 
@@ -157,5 +157,18 @@ describe("Question", () => {
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
     expect(frame.getAttribute("srcdoc")).toContain("<p>Queue</p>");
+  });
+});
+
+describe("CompactHold", () => {
+  it("leaves Hand off to its caller, and answers Compact itself", () => {
+    const onAnswer = vi.fn();
+    const onHandOff = vi.fn();
+    render(<CompactHold onAnswer={onAnswer} onHandOff={onHandOff} />);
+    fireEvent.click(button("Hand off"));
+    expect(onHandOff).toHaveBeenCalledTimes(1);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(button("Compact"));
+    expect(onAnswer).toHaveBeenLastCalledWith({ compact: true });
   });
 });

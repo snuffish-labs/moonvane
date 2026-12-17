@@ -16,7 +16,7 @@ import {
   sessionCwd,
   storedMessages,
 } from "@kladler/core";
-import { hasPluginCommands } from "../agent/hooks.js";
+import { compactHold, hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
 import { newSecret } from "../http/auth.js";
@@ -296,7 +296,9 @@ async function main(): Promise<number> {
   server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey });
   await server.listen();
   process.stdout.write(`Visual Companion: screens on ${server.screenOrigin}\n`);
-  connectHostPort(hub, parentPort);
+  // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
+  const hold = compactHold((signal) => hub.cards.askCompact(signal));
+  connectHostPort(hub, parentPort, hold.plan);
   hub.live.configure({
     proxy: server.live,
     reservedPorts: () => server!.ports,
@@ -321,6 +323,8 @@ async function main(): Promise<number> {
   async function newAgent(target: LaunchSpec, effectiveTrust: boolean, live: () => boolean): Promise<Agent> {
     // The switcher's values carry into every new session: a rewind, fork or resume keeps them.
     const settings = launchSettings(hub.sessionSettings(), args.permissionMode);
+    // Another Claude Code session gets its own first automatic compact to hold.
+    hold.reset();
     const a: Agent = new Agent(
       {
         claudePath: claudePath(),
@@ -334,7 +338,7 @@ async function main(): Promise<number> {
         model: settings.model,
         effort: settings.effort,
         // A new feature per session: an MCP server instance stays bound to the transport it first connected to.
-        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }) }),
+        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }), beforeCompact: hold.before }),
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);
