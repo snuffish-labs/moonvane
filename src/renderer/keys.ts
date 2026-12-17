@@ -68,7 +68,8 @@ export const startsHereKey = (mac: boolean) => (mac ? "⌥⌘N" : "CtrlAltN");
 /** Whether a key press is ⌥⌘N (Ctrl+Alt+N off a Mac); `code`, since Option+N types a dead key on a Mac. */
 export function startsHere(e: KeyboardEvent, mac: boolean): boolean {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  return mod && e.altKey && !e.shiftKey && e.code === "KeyN";
+  // Windows sends AltGr as Ctrl+Alt, so without this AltGr+N (ń on a Polish layout) would start a session.
+  return mod && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") && e.code === "KeyN";
 }
 
 /** vc's groups by the sheet's column: the chat and layout keys act on the session, the screen and pane keys on screens. */

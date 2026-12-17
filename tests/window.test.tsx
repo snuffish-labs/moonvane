@@ -530,7 +530,7 @@ describe("a session row's right-click menu", () => {
     }
   });
 
-  it("starts a session in the shown session's folder with ⌥⌘N, or Ctrl+Alt+N off a Mac, and not with none shown", () => {
+  it("starts a session in the shown session's folder with ⌥⌘N, or Ctrl+Alt+N off a Mac but not AltGr+N, and not with none shown", () => {
     const { actions } = menuWin();
     fireEvent.keyDown(window, { key: "˜", code: "KeyN", metaKey: true, altKey: true });
     fireEvent.keyDown(window, { key: "n", code: "KeyN", metaKey: true });
@@ -539,6 +539,7 @@ describe("a session row's right-click menu", () => {
     cleanup();
     const off = menuWin({ mac: false });
     fireEvent.keyDown(window, { key: "n", code: "KeyN", ctrlKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: "ń", code: "KeyN", ctrlKey: true, altKey: true, modifierAltGraph: true });
     expect(off.actions.newIn).toHaveBeenCalledExactlyOnceWith("a");
     cleanup();
     const none = menuWin({ review: null });
