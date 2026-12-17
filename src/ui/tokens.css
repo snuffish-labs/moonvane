@@ -183,6 +183,7 @@
   --plan-pane: 640px; /* the Plan pane beside a session's chat */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */
+  --pr-picture: 320px; /* a teammate PR's picture on its Overview, 2:1 */
 
   /* Shape */
   --radius-0: 0;
