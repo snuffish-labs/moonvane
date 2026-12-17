@@ -99,11 +99,20 @@ describe("readPlan", () => {
   it("reads this repository's own plan, whose ticks are ✓ as often as [x]", () => {
     const plan = readPlan(readFileSync(new URL("../../../docs/design/plan.md", import.meta.url), "utf8"));
     expect(plan.title).toBe("Build plan");
+    // Most ticked headings are milestones (##) now, so the milestones are the phases.
     expect(plan.phases.slice(0, 2)).toEqual([
-      { number: 1, name: "Tokens and the Spark (`/ds-make`)", done: true, open: [] },
-      { number: 2, name: "Klådler takes over orchestration", done: true, open: [] },
+      { number: 1, name: "M0 · Foundation", done: true, open: [] },
+      {
+        number: 2,
+        name: "M1 · Daily driver",
+        done: false,
+        open: [
+          "**MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).",
+          "**MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for",
+        ],
+      },
     ]);
-    expect(plan.phases.map((p) => p.name)).toContain("Needs you");
+    expect(plan.phases.map((p) => p.name)).toContain("M4 · Handoffs between phases");
   });
 
   it("is an error, not an empty plan, for a file with no phases", () => {
