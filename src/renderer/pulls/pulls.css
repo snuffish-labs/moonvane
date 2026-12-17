@@ -1322,17 +1322,17 @@
 /* The review below 960px (board F-Narrow-pr): one column. The header keeps one row, the votes wait in the Post sheet,
    the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
 @media (max-width: 959px) {
-  .kd-pull-head .kd-pull-votes,
-  .kd-pull-head .kd-pull-author {
+  .kd-pull-review .kd-pull-votes,
+  .kd-pull-review .kd-pull-head .kd-pull-author {
     display: none;
   }
-  .kd-pull-head .kd-pull-title {
+  .kd-pull-review .kd-pull-head .kd-pull-title {
     flex: 1;
   }
-  .kd-pull-head .kd-pull-post {
+  .kd-pull-review .kd-pull-post {
     margin-left: 0;
   }
-  .kd-review-body:has(.kd-review-diffs) {
+  .kd-pull-review .kd-review-body {
     position: relative;
     flex-direction: column;
   }

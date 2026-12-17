@@ -10,6 +10,16 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 type Turn = { question: string; answer: Answer | null; error: string | null };
 
 /**
+ * The conversation with Claude about one pull request, kept by the review, so it lasts while Ask Claude's box moves
+ * between the walkthrough and its sheet, or closes.
+ */
+export function useAskTurns() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [drafted, setDrafted] = useState<Set<number>>(() => new Set());
+  return { turns, setTurns, drafted, setDrafted };
+}
+
+/**
  * Ask Claude about this PR (⌘L, plan M3 PC4; board V-PR): a read-only conversation about the pull request at the
  * walkthrough's foot. Claude reads the branch and answers; a comment it suggests is offered as a draft only you see.
  */
@@ -17,11 +27,11 @@ export function AskClaude(props: {
   ask: (question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
   /** Makes a suggested comment your draft on its line. */
   onDraft: (comment: SuggestedComment) => void;
+  conversation: ReturnType<typeof useAskTurns>;
 }) {
   const { ask, onDraft } = props;
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const { turns, setTurns, drafted, setDrafted } = props.conversation;
   const [text, setText] = useState("");
-  const [drafted, setDrafted] = useState<Set<number>>(() => new Set());
   const waiting = turns.at(-1)?.answer === null && turns.at(-1)?.error === null;
 
   const send = () => {

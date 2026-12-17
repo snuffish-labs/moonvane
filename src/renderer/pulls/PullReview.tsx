@@ -12,7 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
-import { AskClaude } from "./AskClaude.js";
+import { AskClaude, useAskTurns } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
@@ -97,14 +97,22 @@ type Replies = {
  * Below 960px (board F-Narrow-pr), the threads under lines sit in a sheet at the bottom, one at a time: who, where and
  * what they said, then the whole thread with its replies once opened.
  */
-function ThreadSheet(props: { narrow: boolean; threads: PullThread[]; thread: (t: PullThread) => ReactNode }) {
-  const { threads, thread } = props;
-  const [at, setAt] = useState(0);
+function ThreadSheet(props: {
+  narrow: boolean;
+  threads: PullThread[];
+  thread: (t: PullThread) => ReactNode;
+  /** The thread shown, by id; null, or one no longer here, is the first. */
+  at: number | null;
+  onAt: (thread: number) => void;
+}) {
+  const { threads, thread, onAt } = props;
   const [open, setOpen] = useState(false);
-  const t = threads[Math.min(at, threads.length - 1)];
+  const t = threads.find((x) => x.id === props.at) ?? threads[0];
   if (!props.narrow || !t) return null;
   const first = t.comments[0];
   const n = threads.indexOf(t) + 1;
+  // Round the ends, so the buttons never turn off under the focus.
+  const step = (by: number) => onAt((threads[(n - 1 + by + threads.length) % threads.length] ?? t).id);
   return (
     <section className="kd-pull-sheet kd-pull-thread-sheet" aria-label="Threads on lines">
       <header className="kd-pull-sheet-head">
@@ -123,10 +131,10 @@ function ThreadSheet(props: { narrow: boolean; threads: PullThread[]; thread: (t
         <>
           {thread(t)}
           <span className="kd-pull-sheet-steps">
-            <Button variant="quiet" disabled={n === 1} onClick={() => setAt(n - 2)}>
+            <Button variant="quiet" onClick={() => step(-1)}>
               Previous thread
             </Button>
-            <Button variant="quiet" disabled={n === threads.length} onClick={() => setAt(n)}>
+            <Button variant="quiet" onClick={() => step(1)}>
               Next thread
             </Button>
           </span>
@@ -317,6 +325,12 @@ export function PullReview({
   const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
   // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
   const narrow = useNarrowReview(askClaude);
+  const asked = useAskTurns();
+  // Show in Files: below 960px, the thread comes forward in the sheet too.
+  const showThread = (path: string, thread?: number) => {
+    narrow.setSheet(thread ?? null);
+    show(path);
+  };
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
   const settling = useSettles(key, setDraftError);
   useEffect(() => {
@@ -484,6 +498,7 @@ export function PullReview({
     <AskClaude
       ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
       onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
+      conversation={asked}
     />
   );
   const walk = (
@@ -501,7 +516,7 @@ export function PullReview({
   return (
     <section
       ref={root}
-      className="kd-review"
+      className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
       onKeyDown={suggestions.keys(onKeyDown)}
@@ -558,7 +573,7 @@ export function PullReview({
           onReply={(t) => repliesOf(t).onWrite(true)}
           settles={settling.settles}
           onSettle={settling.settle}
-          onShow={show}
+          onShow={showThread}
         />
       )}
       <Notices
@@ -583,7 +598,15 @@ export function PullReview({
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
-            <WalkSlot narrow={narrow.narrow} open={narrow.walkOpen} onClose={() => narrow.setWalkOpen(false)}>
+            <WalkSlot
+              narrow={narrow.narrow}
+              open={narrow.walkOpen}
+              onClose={() => {
+                narrow.setWalkOpen(false);
+                refocus();
+              }}
+              onLeave={() => narrow.setWalkOpen(false)}
+            >
               {walk}
             </WalkSlot>
             <NarrowBar
@@ -629,8 +652,17 @@ export function PullReview({
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
               thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
+              at={narrow.sheet}
+              onAt={narrow.setSheet}
             />
-            <AskSheet narrow={narrow.narrow} open={narrow.askOpen} onClose={() => narrow.setAskOpen(false)}>
+            <AskSheet
+              narrow={narrow.narrow}
+              open={narrow.askOpen}
+              onClose={() => {
+                narrow.setAskOpen(false);
+                refocus();
+              }}
+            >
               {askBox}
             </AskSheet>
           </div>

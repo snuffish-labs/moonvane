@@ -26,12 +26,16 @@ export function useNarrowReview(focusAsk: () => void) {
   const narrow = useNarrow();
   const [walkOpen, setWalkOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  // The thread the sheet shows, by id: Show in Files picks it; null, the first.
+  const [sheet, setSheet] = useState<number | null>(null);
   return {
     narrow,
     walkOpen,
     setWalkOpen,
     askOpen,
     setAskOpen,
+    sheet,
+    setSheet,
     ask: () => {
       setAskOpen(narrow);
       focusAsk();
@@ -76,17 +80,38 @@ export function NarrowBar(props: {
 }
 
 /** The walkthrough: beside the diffs, or below 960px over them while open. */
-export function WalkSlot(props: { narrow: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
+export function WalkSlot(props: {
+  narrow: boolean;
+  open: boolean;
+  onClose: () => void;
+  onLeave: () => void;
+  children: ReactNode;
+}) {
   if (!props.narrow) return props.children;
-  return props.open ? <WalkOver onClose={props.onClose}>{props.children}</WalkOver> : null;
+  if (!props.open) return null;
+  return (
+    <WalkOver onClose={props.onClose} onLeave={props.onLeave}>
+      {props.children}
+    </WalkOver>
+  );
 }
 
-/** The walkthrough over the diffs, until a file is picked or Esc. It takes the focus, so Esc closes it. */
-function WalkOver({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/**
+ * The walkthrough over the diffs, until a file is picked, Esc (`onClose`) or the focus goes elsewhere (`onLeave`). It
+ * takes the focus, so Esc closes it rather than the review.
+ */
+function WalkOver(props: { onClose: () => void; onLeave: () => void; children: ReactNode }) {
+  const { onClose, onLeave, children } = props;
   const over = useRef<HTMLElement>(null);
   useEffect(() => over.current?.querySelector<HTMLElement>("button")?.focus(), []);
   return (
-    <section ref={over} className="kd-pull-walk-over" aria-label="Pick a file" onKeyDown={closesOnEsc(onClose)}>
+    <section
+      ref={over}
+      className="kd-pull-walk-over"
+      aria-label="Pick a file"
+      onKeyDown={closesOnEsc(onClose)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onLeave()}
+    >
       {children}
     </section>
   );
