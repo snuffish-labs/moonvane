@@ -28,11 +28,11 @@ describe("open sessions", () => {
       { root: { dir: "row" as const, ratio: 0.4, a: { tabs: [1], active: 1 }, b: { tabs: [0], active: 0 } }, focus: 0 },
     ];
     await writeOpenSessions(f, { sessions: list, workspaces });
-    expect(await readOpenSessions(f)).toEqual({ sessions: list, workspaces });
+    expect(await readOpenSessions(f)).toEqual({ sessions: list, workspaces, layoutError: null });
   });
 
   it("has none before the first launch wrote the file", async () => {
-    expect(await readOpenSessions(file())).toEqual({ sessions: [], workspaces: [] });
+    expect(await readOpenSessions(file())).toEqual({ sessions: [], workspaces: [], layoutError: null });
   });
 
   it("replaces the file, leaving no temporary file behind", async () => {
@@ -40,19 +40,21 @@ describe("open sessions", () => {
     await writeOpenSessions(f, { sessions: [{ ...A }], workspaces: [] });
     await writeOpenSessions(f, { sessions: [], workspaces: [] });
     expect(JSON.parse(readFileSync(f, "utf8"))).toEqual({ sessions: [], workspaces: [] });
-    await expect(readOpenSessions(`${f}.tmp`)).resolves.toEqual({ sessions: [], workspaces: [] });
+    await expect(readOpenSessions(`${f}.tmp`)).resolves.toEqual({ sessions: [], workspaces: [], layoutError: null });
   });
 
   it("reads a file from before sessions had names, Mark done or workspaces, each session in a row of its own", async () => {
     const f = file();
     writeFileSync(f, '[{"cwd":"/work/a","resume":null,"mode":null}]');
-    expect(await readOpenSessions(f)).toEqual({ sessions: [A], workspaces: [] });
+    expect(await readOpenSessions(f)).toEqual({ sessions: [A], workspaces: [], layoutError: null });
   });
 
-  it("refuses workspaces that name a session the file doesn't hold, or one twice", async () => {
+  it("leaves out workspaces that name a session the file doesn't hold, or one twice, and keeps the sessions", async () => {
     const f = file();
     const sessions = [A, { ...A, cwd: "/work/b" }];
     for (const [workspaces, error] of [
+      [{ root: { tabs: [0], active: 0 }, focus: 0 }, /workspaces is not a list/],
+      [[{ root: { tabs: [0], active: 0 }, focus: 1 }], /focuses a session it doesn't hold/],
       [[{ root: { tabs: [2], active: 2 }, focus: 2 }], /isn't in the list/],
       [
         [{ root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [0], active: 0 } }, focus: 0 }],
@@ -65,7 +67,9 @@ describe("open sessions", () => {
       ],
     ] as const) {
       writeFileSync(f, JSON.stringify({ sessions, workspaces }));
-      await expect(readOpenSessions(f)).rejects.toThrow(error);
+      const read = await readOpenSessions(f);
+      expect(read).toMatchObject({ sessions, workspaces: [] });
+      expect(read.layoutError?.message).toMatch(error);
     }
   });
 

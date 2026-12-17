@@ -283,8 +283,11 @@ export type PlanBridge = {
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0025). */
 export type WorkspacesBridge = {
-  /** Calls `fn` with the workspaces now, then after each change, until the returned function is called. */
-  on(fn: (rows: Workspace[]) => void): () => void;
+  /**
+   * Calls `fn` with the workspaces now, then after each change, until the returned function is called; `onError`
+   * when asking for them now fails.
+   */
+  on(fn: (rows: Workspace[]) => void, onError: (err: Error) => void): () => void;
   /** Moves a session onto a pane's side or middle, into a workspace, or into a row of its own. */
   move(session: string, to: Target): Promise<void>;
   /** Shows a session in its pane and focuses it in its workspace. */

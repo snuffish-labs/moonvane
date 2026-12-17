@@ -28,11 +28,22 @@ const bridge: KladlerBridge = {
   archive: (id) => ipcRenderer.invoke("session:archive", id),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
   workspaces: {
-    on(fn) {
-      const listener = (_e: unknown, rows: Parameters<typeof fn>[0]) => fn(rows);
+    on(fn, onError) {
+      // As onUsageWarning: the first reply is stale once a push has come, and unwanted after unsubscribing.
+      let current = true;
+      const listener = (_e: unknown, rows: Parameters<typeof fn>[0]) => {
+        current = false;
+        fn(rows);
+      };
       ipcRenderer.on("workspaces:changed", listener);
-      void ipcRenderer.invoke("workspaces:list").then(fn);
-      return () => ipcRenderer.off("workspaces:changed", listener);
+      ipcRenderer.invoke("workspaces:list").then(
+        (rows: Parameters<typeof fn>[0]) => current && fn(rows),
+        (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+      );
+      return () => {
+        current = false;
+        ipcRenderer.off("workspaces:changed", listener);
+      };
     },
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),
     activate: (session) => ipcRenderer.invoke("workspace:activate", session),
