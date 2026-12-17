@@ -2,7 +2,7 @@ import type { SessionState } from "visual-companion/session-view";
 import type { PlanView } from "../../plans.js";
 import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { boxes, type Workspace } from "../../workspaces.js";
+import { boxes, dividers, type Workspace } from "../../workspaces.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What a session row says about its session: the ring and the word beside it. */
@@ -69,15 +69,42 @@ export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: Sess
 export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
   return workspaces.flatMap((w) => {
-    const panes = boxes(w.root).flatMap(({ pane, x, y, w: width, h }) => {
+    const all = boxes(w.root);
+    const panes = all.flatMap(({ pane, x, y, w: width, h }) => {
       const tabs = pane.tabs.flatMap((t) => byId.get(t) ?? []);
       const active = byId.get(pane.active) ?? tabs[0];
       return active ? [{ id: pane.id, x, y, w: width, h, tabs, active }] : [];
     });
     const sessions = panes.flatMap((p) => p.tabs);
     const focus = byId.get(w.focus) ?? sessions[0];
-    return focus ? [{ id: w.id, sessions, panes, focus }] : [];
+    // A pane that went from the map would leave a divider with nothing on one side, so none then.
+    const splits = panes.length === all.length ? dividers(w.root) : [];
+    const lines = splits.map(({ split, x, y, w: width, h }) => ({
+      split: split.id,
+      dir: split.dir,
+      ratio: split.ratio,
+      x,
+      y,
+      w: width,
+      h,
+    }));
+    return focus ? [{ id: w.id, sessions, panes, dividers: lines, focus }] : [];
   });
+}
+
+/**
+ * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
+ * else null and the session shows alone. The pane holding the session shows it, as main is told to (`pick`) and may
+ * not have answered yet.
+ */
+export function stageOf(rows: readonly WorkspaceEntry[], session: string | null): WorkspaceEntry | null {
+  const row = rows.find((r) => r.sessions.some((s) => s.id === session));
+  if (!row || row.sessions.length < 2) return null;
+  const panes = row.panes.map((p) => {
+    const shown = p.tabs.find((t) => t.id === session);
+    return shown ? { ...p, active: shown } : p;
+  });
+  return { ...row, panes };
 }
 
 /** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */
@@ -86,6 +113,7 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
     id: `w${e.id}`,
     sessions: [e],
     panes: [{ id: `p${e.id}`, x: 0, y: 0, w: 1, h: 1, tabs: [e], active: e }],
+    dividers: [],
     focus: e,
   }));
 }

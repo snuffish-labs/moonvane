@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activate,
   counter,
+  dividers,
   even,
   fromSaved,
   type Layout,
@@ -104,6 +105,20 @@ describe("workspaces", () => {
     expect(ratio(resize(split, id, 0.95))).toBe(0.85);
     expect(ratio(resize(split, id, 0.3))).toBe(0.3);
     expect(ratio(even(resize(split, id, 0.3), split[0]?.id as string))).toBe(0.5);
+  });
+
+  it("places each divider across the space its split's two sides share", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const both = move(split, "c", { pane: paneOf(split, "b"), zone: "bottom" }, newId);
+    const root = both[0]?.root as Layout;
+    const outer = root.kind === "split" ? root.id : "";
+    const shaped = resize(both, outer, 0.25)[0]?.root as Layout;
+    expect(dividers(shaped).map(({ split: s, x, y, w, h }) => [s.dir, s.ratio, x, y, w, h])).toEqual([
+      ["row", 0.25, 0, 0, 1, 1],
+      ["col", 0.5, 0.25, 0, 0.75, 1],
+    ]);
+    expect(dividers(start("a").rows[0]?.root as Layout)).toEqual([]);
   });
 
   it("refuses a divider or a row that is gone", () => {

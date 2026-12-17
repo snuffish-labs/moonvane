@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
+import { Panes } from "../src/renderer/window/Panes.js";
 import {
   ageOf,
   folderName,
@@ -16,6 +17,7 @@ import {
   planRows,
   rowStatus,
   shortPath,
+  stageOf,
   statusOf,
   workspaceRows,
 } from "../src/renderer/window/sessions.js";
@@ -432,6 +434,24 @@ describe("the window's normal mode", () => {
     rerender(shown(HISTORY, late(true)));
     await act(() => Promise.resolve());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
+  });
+
+  it("puts focus in the shown session's pane, not a quiet pane beside it", () => {
+    const { rerender } = render(shown("a", null));
+    rerender(
+      shown(
+        "b",
+        <>
+          <div data-quiet>
+            <textarea data-view-focus aria-label="quiet box" />
+          </div>
+          <div>
+            <textarea data-view-focus aria-label="shown box" />
+          </div>
+        </>,
+      ),
+    );
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "shown box" }));
   });
 
   it("says INSERT while you type, and Esc leaves the field for the view's target, back in NORMAL", async () => {
@@ -1569,6 +1589,86 @@ describe("the sidebar's workspaces", () => {
     await vi.waitFor(() =>
       expect(onError).toHaveBeenCalledWith("Couldn't show the session in its workspace: No session a in a workspace"),
     );
+  });
+
+  it("lays out a picked session's workspace in panes when it holds more than that one session", () => {
+    const rows = workspaceRows(layouts(), sessions);
+    const shape = (session: string) =>
+      stageOf(rows, session)?.panes.map((p) => `${p.tabs.map((t) => t.id).join(" ")}>${p.active.id}`);
+    // b was dropped in last, so main shows it; the window shows a as soon as it is picked.
+    expect(shape("a")).toEqual(["a b>a"]);
+    expect(shape("d")).toEqual(["c>c", "d>d"]);
+    expect(stageOf(rows, "d")?.dividers.map((d) => [d.dir, d.ratio, d.x, d.w])).toEqual([["row", 0.5, 0, 1]]);
+    expect(stageOf(oneRowEach(sessions), "a")).toBeNull();
+    expect(stageOf(rows, NEEDS_YOU)).toBeNull();
+  });
+
+  describe("the panes", () => {
+    function stage(shown: string) {
+      const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn() };
+      const row = stageOf(workspaceRows(layouts(), sessions), shown);
+      if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
+      const { container } = render(<Panes row={row} shown={shown} {...on} />);
+      return { ...on, container };
+    }
+
+    it("draws a tab strip per pane, outlines the shown session's pane, and shows a session from its tab", () => {
+      const { onSelect, onOwnRow, container } = stage("d");
+      const panes = screen.getAllByRole("region");
+      expect(panes.map((p) => p.getAttribute("aria-label"))).toEqual(["notes pane", "shop pane"]);
+      expect(panes.map((p) => p.hasAttribute("data-focused"))).toEqual([false, true]);
+      fireEvent.click(within(panes[0] as HTMLElement).getByRole("tab", { name: "notes" }));
+      expect(onSelect).toHaveBeenLastCalledWith("c");
+      fireEvent.click(screen.getByRole("button", { name: "Move shop to its own row" }));
+      expect(onOwnRow).toHaveBeenLastCalledWith("d");
+      expect(container.querySelectorAll(".kd-workspace-pane")).toHaveLength(2);
+    });
+
+    it("draws a group's tabs with the shown one selected, and no outline or divider for its one pane", () => {
+      stage("a");
+      const tabs = screen.getAllByRole("tab");
+      expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
+        ["kladler", "true"],
+        ["dotfiles", "false"],
+      ]);
+      expect(screen.getByRole("region").hasAttribute("data-focused")).toBe(false);
+      expect(screen.queryByRole("separator")).toBeNull();
+    });
+
+    it("moves a divider a twentieth with the arrow keys along its split, and only those", () => {
+      const { onResize } = stage("d");
+      const divider = screen.getByRole("separator", { name: /Resize panes/ });
+      expect(divider.getAttribute("aria-valuenow")).toBe("50");
+      fireEvent.keyDown(divider, { key: "ArrowRight" });
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.55, true);
+      fireEvent.keyDown(divider, { key: "ArrowLeft" });
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.45, true);
+      fireEvent.keyDown(divider, { key: "ArrowDown" });
+      expect(onResize).toHaveBeenCalledTimes(2);
+    });
+
+    it("follows a dragged divider, and says where it was let go", () => {
+      const { onResize, container } = stage("d");
+      const layer = container.querySelector(".kd-workspace-panes") as HTMLElement;
+      layer.getBoundingClientRect = () => ({ left: 100, top: 0, width: 1000, height: 600 }) as DOMRect;
+      const divider = screen.getByRole("separator");
+      // jsdom has no pointer capture; these stand in for the browser's.
+      let held = false;
+      divider.setPointerCapture = () => {
+        held = true;
+      };
+      divider.releasePointerCapture = () => {
+        held = false;
+      };
+      divider.hasPointerCapture = () => held;
+      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 1 });
+      expect(onResize).not.toHaveBeenCalled();
+      fireEvent.pointerDown(divider, { clientX: 600, pointerId: 1 });
+      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 1 });
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.3, false);
+      fireEvent.pointerUp(divider, { clientX: 350, pointerId: 1 });
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.25, true);
+    });
   });
 
   it("leaves out a session with no row of its own, and a pane or row left with none", () => {

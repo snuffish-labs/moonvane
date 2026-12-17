@@ -47,11 +47,26 @@ export interface PaneEntry {
   active: SessionEntry;
 }
 
-/** One row of the sidebar's WORKSPACES (decision 0026): its sessions pane by pane, its panes, and the one it opens. */
+/** A divider between a split's two sides: the split, its share, and the space both sides take as shares of the whole. */
+export interface DividerEntry {
+  split: string;
+  dir: "row" | "col";
+  ratio: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * One row of the sidebar's WORKSPACES (decision 0026): its sessions pane by pane, its panes and dividers, and the
+ * session it opens.
+ */
 export interface WorkspaceEntry {
   id: string;
   sessions: readonly SessionEntry[];
   panes: readonly PaneEntry[];
+  dividers: readonly DividerEntry[];
   focus: SessionEntry;
 }
 
