@@ -51,8 +51,11 @@ it("colours a diff from the whole file once it is read, so a comment opened abov
   // From the hunk alone, `return` reads as a keyword.
   await waitFor(() => expect(kinds(rowOf("     * return to the start."))).toContain("keyword:return"));
   fireEvent.click(screen.getByRole("button", { name: "Show 4 unchanged lines" }));
-  await waitFor(() => expect(kinds(rowOf("     * return to the start."))).toEqual(["comment:* return to the start."]));
-  expect(kinds(rowOf("     * return to the top."))).toEqual(["comment:* return to the top."]);
+  // The changed word is marked, so the comment comes in pieces; every piece is comment.
+  const roles = (text: string) => new Set(kinds(rowOf(text)).map((k) => k.split(":")[0]));
+  await waitFor(() => expect(roles("     * return to the start.")).toEqual(new Set(["comment"])));
+  expect(roles("     * return to the top.")).toEqual(new Set(["comment"]));
+  expect(rowOf("     * return to the start.").querySelector("mark")?.textContent).toBe("start");
   expect(kinds(rowOf("    int x = 1;"))).toContain("keyword:int");
 });
 

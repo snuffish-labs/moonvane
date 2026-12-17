@@ -1,7 +1,7 @@
 // Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { FileDiff, Hunk, DiffLine as Line } from "../../diff.js";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
@@ -14,6 +14,7 @@ import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { useColours } from "./highlight.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
+import { marked, marksOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -322,6 +323,7 @@ export function FileDiffView(props: FileDiffProps) {
   const { file, folded, comments, notesAt, lines, revert, split, head } = props;
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const colours = useColours(file, whole.state === "read" ? whole.lines : null);
+  const marks = useMemo(() => new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])), [file]);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
@@ -360,16 +362,13 @@ export function FileDiffView(props: FileDiffProps) {
           oldNo={side === "new" ? undefined : l.old}
           newNo={side === "old" ? undefined : l.new}
         >
-          {colours.tokensOf(l).map((t, j) =>
-            t.role ? (
+          {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
+            const text = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+            return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-              <Code key={j} kind={t.role}>
-                {t.text}
-              </Code>
-            ) : (
-              t.text
-            ),
-          )}
+              <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
+            );
+          })}
         </DiffLine>
       </div>
     );
