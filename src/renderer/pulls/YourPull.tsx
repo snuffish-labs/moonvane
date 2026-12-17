@@ -185,6 +185,12 @@ export function YourPull(props: {
     if (a === "fix" || a === "fixIt") fix(t, a === "fixIt");
     else setWriting({ thread: t.id, pushBack: a === "pushBack" });
   };
+  // The card's one button: its step, or its fix session once one runs.
+  const press = (t: PullThread) => {
+    const running = fixOf(t);
+    if (running?.state === "started") onOpenSession(running.session);
+    else act(t, actOf(t));
+  };
   const actOf = (t: PullThread): Act => {
     const step = suggestionOf(t)?.step;
     return step ? ACT_OF[step] : "fix";
@@ -228,7 +234,7 @@ export function YourPull(props: {
       k: () => move(-1),
       r: current && (() => setWriting({ thread: current.id, pushBack: false })),
       // ↵ on a focused button presses that button instead.
-      Enter: current && !onButton ? () => act(current, actOf(current)) : undefined,
+      Enter: current && !onButton ? () => press(current) : undefined,
     };
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!run) return;
@@ -411,9 +417,6 @@ function Card(props: {
   const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, ringOf, writing, onCancel, onReply } =
     props;
   // Fix it is Fix in a session with a shorter ask, so a card offers one or the other.
-  const others = (["fix", "reply", "pushBack"] as const).filter(
-    (a) => a !== main && !(a === "fix" && main === "fixIt"),
-  );
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -447,7 +450,7 @@ function Card(props: {
             </span>
           </p>
         )}
-        {writing ? (
+        {writing && (
           <ReplyBox
             thread={thread.id}
             pushBack={writing.pushBack}
@@ -455,19 +458,6 @@ function Card(props: {
             onCancel={onCancel}
             onReply={onReply}
           />
-        ) : (
-          <span className="kd-yours-answer">
-            {others.map((a) => (
-              <Button
-                key={a}
-                variant="quiet"
-                {...(picked && a === "reply" ? { kbd: "R" } : {})}
-                onClick={() => onAct(a)}
-              >
-                {ACT_LABEL[a]}
-              </Button>
-            ))}
-          </span>
         )}
       </div>
       <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
@@ -495,20 +485,15 @@ function CardAction(props: {
   const { picked, fix, main, onAct, onOpenSession, ringOf } = props;
   return (
     <div className="kd-yours-act">
-      {fix?.state === "started" ? (
-        <Button variant="secondary" onClick={() => onOpenSession(fix.session)}>
-          Open the fix session
-        </Button>
-      ) : (
-        <Button
-          variant={picked ? "primary" : "secondary"}
-          {...(picked ? { kbd: "↵" } : {})}
-          disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
-          onClick={() => onAct(main)}
-        >
-          {ACT_LABEL[main]}
-        </Button>
-      )}
+      {/* One button, as the board draws it: once a fix session runs, it opens that session instead of a second. */}
+      <Button
+        variant={picked ? "primary" : "secondary"}
+        {...(picked ? { kbd: "↵" } : {})}
+        disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
+        onClick={() => (fix?.state === "started" ? onOpenSession(fix.session) : onAct(main))}
+      >
+        {ACT_LABEL[main]}
+      </Button>
       {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
       {fix?.state === "started" && <span className="kd-yours-note">{sessionNote(ringOf(fix.session))}</span>}
       {fix?.state === "failed" && (
