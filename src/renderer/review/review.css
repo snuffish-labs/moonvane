@@ -415,3 +415,8 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* A hunk's rows before they are drawn: as tall as they will be (--rows set inline). */
+.kd-review-rows-later {
+  height: calc(var(--diff-row) * var(--rows));
+}
