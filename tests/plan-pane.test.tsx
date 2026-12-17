@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "../src/plans.js";
 import { PlanPane } from "../src/renderer/chat/PlanPane.js";
+import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
@@ -92,5 +93,31 @@ describe("the Plan pane", () => {
     fireEvent.click(screen.getByRole("button", { name: "Screens" }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect([onScreens.mock.calls.length, onReview.mock.calls.length]).toEqual([1, 1]);
+  });
+});
+
+describe("a phase's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const file = "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md";
+  const handedOff = { ...plan, handoffs: [{ number: 1, file, tokens: 318_000 }] };
+
+  it("opens the handoff as its link does, outlining the row and picking nothing", () => {
+    const onOpenHandoff = vi.fn();
+    render(
+      <PlanPane plan={handedOff} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={onOpenHandoff} />,
+    );
+    const row = rows()[0]?.firstElementChild as Element;
+    rightClick(row);
+    expect(screen.getByRole("menu", { name: "Handoff 1 → 2" })).toBeTruthy();
+    expect(row.hasAttribute("data-open")).toBe(true);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open handoff"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open handoff" }));
+    expect(onOpenHandoff).toHaveBeenCalledExactlyOnceWith(file);
+  });
+
+  it("is only on a phase with a handoff", () => {
+    render(<PlanPane plan={handedOff} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
+    rightClick(rows()[2]?.firstElementChild as Element);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

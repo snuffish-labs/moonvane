@@ -1,6 +1,8 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
+import { useNote } from "../review/menus.js";
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
@@ -27,15 +29,28 @@ function UserText({ text }: { text: string }) {
 
 /**
  * The user's message: their pasted images, then their text. A `! <cmd>` message reads as a command. With
- * `onRewind`, a Rewind button shows on hover or focus.
+ * `onRewind`, a Rewind button shows on hover or focus. Its right-click menu (board B2) has Rewind to here, where there
+ * is one, and Copy, which says "Copied" or why it couldn't under the text.
  */
 export function UserMessage({ message, onRewind }: { message: UIMessage; onRewind?: (() => void) | undefined }) {
   const images = message.parts.flatMap((p) =>
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
   );
   const text = textOf(message);
+  const { note, copy } = useNote();
   return (
-    <div className="kd-msg kd-msg-user" data-who="You" data-command={text.startsWith("! ") || undefined}>
+    <ContextMenu
+      className="kd-msg kd-msg-user"
+      top={{ kind: "none", label: "Your message" }}
+      groups={[
+        [
+          ...(onRewind ? [{ label: "Rewind to here", onSelect: onRewind }] : []),
+          { label: "Copy", onSelect: () => void copy(text, "your message") },
+        ],
+      ]}
+      data-who="You"
+      data-command={text.startsWith("! ") || undefined}
+    >
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (
@@ -52,7 +67,8 @@ export function UserMessage({ message, onRewind }: { message: UIMessage; onRewin
           </Button>
         </span>
       )}
-    </div>
+      {note}
+    </ContextMenu>
   );
 }
 

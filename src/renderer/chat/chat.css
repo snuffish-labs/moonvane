@@ -345,6 +345,16 @@
   color: var(--warning);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
+/* A right-click outlines the message its menu is open on, in --pick; "Copied" under it is a line, not a review's note. */
+.kd-msg-user[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
+.kd-msg-user .kd-review-note,
+.kd-msg-user .kd-review-error {
+  padding: 0;
+  white-space: normal;
+}
 .kd-msg-user .kd-code-block {
   margin: var(--space-1) 0;
   white-space: normal;
@@ -901,11 +911,16 @@
   border-radius: var(--radius-2);
   list-style: none;
 }
-.kd-plan-row {
+.kd-plan-menu {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
+}
+/* A right-click outlines the phase row its menu is open on, in --pick; it opens nothing. */
+.kd-plan-menu[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
 }
 .kd-plan-row + .kd-plan-row {
   border-top: var(--rule) solid var(--line);
@@ -913,7 +928,7 @@
 .kd-plan-row[aria-current="step"] {
   background: var(--pick-surface);
 }
-.kd-plan-row > .kd-ring {
+.kd-plan-menu > .kd-ring {
   flex: none;
   margin-top: var(--space-half);
 }

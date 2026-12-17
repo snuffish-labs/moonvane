@@ -131,3 +131,47 @@ describe("ChatLog", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 });
+
+describe("your message's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const mine = (text: string) => screen.getByText(text).closest(".kd-msg-user") as HTMLElement;
+  const stubClipboard = (writeText: (text: string) => Promise<void>) =>
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rewinds to the message it is on, outlining it, and offers no Rewind when the log can't", () => {
+    const first = you("u1", "Go");
+    const { onRewind, unmount } = log({ messages: [first, you("u2", "Then stop")] });
+    rightClick(mine("Go"));
+    expect(screen.getByRole("menu", { name: "Your message" })).toBeTruthy();
+    expect(mine("Go").hasAttribute("data-open")).toBe(true);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rewind to here", "Copy"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rewind to here" }));
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(first);
+    unmount();
+    log({ messages: [first], onRewind: undefined });
+    rightClick(mine("Go"));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy"]);
+  });
+
+  it("copies the message's text and says Copied, then says why when the copy fails", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    log({ messages: [you("u", "Go on")] });
+    rightClick(mine("Go on"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied your message");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("Go on");
+    stubClipboard(() => Promise.reject(new Error("denied")));
+    rightClick(mine("Go on"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't copy your message: denied");
+  });
+
+  it("leaves a right-click on one of its code blocks to the code block's own menu", () => {
+    log({ messages: [you("u", "Run\n```sh\nls\n```")] });
+    rightClick(document.querySelector(".kd-code-body") as Element);
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(screen.getByRole("menu", { name: "sh" })).toBeTruthy();
+  });
+});

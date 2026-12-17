@@ -9,6 +9,11 @@
   padding: var(--space-1) var(--space-3);
   border-top: var(--rule) solid var(--line);
 }
+/* A right-click outlines the strip, or the agent's row in the panel, its menu is open on, in --pick; it opens nothing. */
+.kd-agents-bar[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 .kd-agents-open {
   display: flex;
   flex: 1;
@@ -97,6 +102,13 @@
 .kd-agents-item:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+.kd-agents-menu > .kd-agents-item {
+  width: 100%;
+}
+.kd-agents-menu[data-open] > .kd-agents-item {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
 }
 .kd-agents-item-text {
   display: flex;
