@@ -67,6 +67,14 @@ export function newComments(
   return { fresh, seen };
 }
 
+/**
+ * How many threads the author view has to work through on `pull`: open ones a reviewer started. A thread you started
+ * yourself is a note to the reviewers, as the author view leaves it out too.
+ */
+export const toWorkThrough = (pull: Pull, threads: PullThread[]) =>
+  threads.filter((t) => t.comments[0]?.author !== pull.author.name && (t.status === "active" || t.status === "pending"))
+    .length;
+
 /** Every reviewer comment on `pull` as seen: you opened it. */
 export const allSeen = (pull: Pull, threads: PullThread[]) => reviewerComments(pull, threads).map((x) => x.key);
 

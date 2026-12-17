@@ -287,9 +287,9 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       {"error" in pull.stats && <p className="kd-pulls-error">Couldn't count the changes: {pull.stats.error}</p>}
       <span className="kd-pulls-actions">
         <Button variant="primary" kbd="↵" onClick={onReview}>
-          {pull.group === "yours" ? "Work through comments" : "Start review"}
+          {opensAuthorView(pull) ? "Work through comments" : "Start review"}
         </Button>
-        {pull.group === "yours" && (
+        {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>
@@ -300,6 +300,14 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       </span>
     </aside>
   );
+}
+
+/**
+ * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
+ * (issue 586), when ↵ starts the review a teammate's pull request gets.
+ */
+function opensAuthorView(pull: InboxPull): boolean {
+  return pull.group === "yours" && pull.toWorkThrough !== 0;
 }
 
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
@@ -471,7 +479,7 @@ export function PullsView({
   const review = (p: InboxPull) => {
     open(p);
     setReviewing(keyOf(p));
-    setAsReviewer(false);
+    setAsReviewer(!opensAuthorView(p));
   };
   const selfReview = (p: InboxPull) => {
     review(p);
