@@ -339,7 +339,18 @@ export function useTabs(goTo: (path: string) => void) {
     setTab("files");
     setShowing(path);
   };
-  return { tab, setTab, show };
+  // ⌘L: Files, with the focus in Ask Claude's box at the walkthrough's foot once it is drawn.
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (tab !== "files" || !asking) return;
+    document.querySelector<HTMLInputElement>(".kd-ask-input")?.focus();
+    setAsking(false);
+  }, [tab, asking]);
+  const ask = () => {
+    setTab("files");
+    setAsking(true);
+  };
+  return { tab, setTab, show, ask };
 }
 
 /** The thread states waiting for Post on one pull request, kept like your drafts; `onError` says when they can't be. */

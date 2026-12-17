@@ -472,7 +472,7 @@ Post.
    - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
    - [x] **PC2.** The Overview tab: Claude's first read and tags, where to look (its suggested comments), what changed by chapter, your review so far, Start with the riskiest file ↵, policies and reviewers.
    - [x] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread (Iterations; Threads with Turn into a reply), asked once per range.
-   - [ ] **PC4.** Ask Claude about this PR (⌘L): a read-only chat in Klådler's clone.
+   - [x] **PC4.** Ask Claude about this PR (⌘L): a read-only conversation in Klådler's clone at the walkthrough's foot; a comment it suggests can be added as your draft.
 
 ## M4 · Handoffs between phases
 

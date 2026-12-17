@@ -1,7 +1,7 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import type { ReadQuery } from "../src/first-read.js";
-import { type PushReadAsk, pushRead } from "../src/pull-ask.js";
+import { askAboutPull, type PushReadAsk, pushRead, type QuestionAsk } from "../src/pull-ask.js";
 
 const ask: PushReadAsk = {
   title: "Retry failed card payments",
@@ -70,5 +70,43 @@ describe("Claude's read of a push", () => {
     await expect(pushRead(ask, cfg(fake([init, stopped]).query))).rejects.toThrow(
       "Claude's read of the push stopped: error_max_turns",
     );
+  });
+});
+
+const question: QuestionAsk = {
+  title: "Retry failed card payments",
+  author: "Ana",
+  source: "feature/retry",
+  target: "main",
+  files: [
+    { path: "src/retry.ts", status: "modified", added: 3, removed: 1 },
+    { path: "src/old.ts", status: "deleted", added: 0, removed: 9 },
+  ],
+  history: [{ question: "What does it retry?", answer: "Declined charges." }],
+  question: "Is the retry safe if the webhook lands mid-retry?",
+};
+
+describe("asking Claude about a pull request", () => {
+  it("reads only, and is told the files, what was asked before and the question", async () => {
+    const { query, asked } = fake([init, result({ answer: "No.", comment: null })]);
+    expect(await askAboutPull(question, cfg(query))).toEqual({ answer: "No.", comment: null });
+    const { prompt, options } = asked[0] ?? { prompt: "", options: {} };
+    expect(options).toMatchObject({ settingSources: [], tools: ["Read", "Grep", "Glob"], permissionMode: "dontAsk" });
+    expect(prompt).toContain("Q: What does it retry?\nA: Declined charges.");
+    expect(prompt).toContain("Question: Is the retry safe if the webhook lands mid-retry?");
+  });
+
+  it("keeps a suggested comment only on a line of a file the pull request keeps", async () => {
+    const answer = (comment: unknown) =>
+      askAboutPull(question, cfg(fake([init, result({ answer: " Not quite. ", comment })]).query));
+    expect(await answer({ path: "src/retry.ts", line: 41, text: " Check the order first? " })).toEqual({
+      answer: "Not quite.",
+      comment: { path: "src/retry.ts", line: 41, text: "Check the order first?" },
+    });
+    expect((await answer({ path: "src/old.ts", line: 2, text: "Gone" })).comment).toBeNull();
+    expect((await answer({ path: "src/retry.ts", line: 0, text: "No line" })).comment).toBeNull();
+    await expect(
+      askAboutPull(question, cfg(fake([init, result({ answer: " ", comment: null })]).query)),
+    ).rejects.toThrow("Claude's answer came back empty");
   });
 });
