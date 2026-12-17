@@ -5,6 +5,19 @@ rest, push, and ask for another review. Nothing goes to Azure DevOps until you p
 need to be signed in to Azure DevOps, as the first section of
 [review a teammate's pull request](review-a-teammates-pr.md) says.
 
+```mermaid
+flowchart LR
+  Thread["A reviewer's thread"] --> Suggest["Claude suggests<br/>a next step"]
+  Suggest -->|"Fix in a session,<br/>Fix it"| Fix["A session on your branch<br/>commits the fix"]
+  Suggest -->|"Reply, Push back"| Reply["You edit Claude's draft<br/>and post it"]
+  Fix --> Push["Push n commits:<br/>fetch first, never forced"]
+  Push --> Ask["Ask for re-review:<br/>one comment to every reviewer"]
+  Reply --> Ask
+```
+
+Three steps reach Azure DevOps: posting a reply, Push and Ask for re-review. A fix session's commits stay in
+Klådler's own clone until you push them.
+
 ## Open your pull request
 
 A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. Its row opens
