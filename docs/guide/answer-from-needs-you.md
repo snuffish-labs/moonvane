@@ -8,6 +8,18 @@ it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is
 
 With nothing waiting, Needs you says so and offers **New session** (⌘N): cards come from the sessions you run.
 
+A card's way from Claude to you and back:
+
+```mermaid
+flowchart LR
+  Ask["A session's Claude asks:<br/>a question, an approval<br/>or a screen"] --> Queue["Needs you<br/>least sure first, then oldest"]
+  Queue -.->|"window hidden"| Alert["Dock badge, menu-bar ring,<br/>notification"]
+  Queue --> Answer["You answer:<br/>1–9, ⇧R or ⌘↵"]
+  Answer --> Held["Held for the undo window<br/>8 s by default"]
+  Held -->|"U"| Queue
+  Held --> Back["Sent to the session:<br/>Claude goes on"]
+```
+
 ## Answer a card
 
 1. Press ⌘0. One card is open; the rest are folded to rows under it.

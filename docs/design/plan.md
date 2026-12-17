@@ -608,7 +608,7 @@ Snuffish on 2026-12-16. Each item is one PR.
     ([#498](https://github.com/snuffish/kladler/issues/498)).
   - ✓ D9d. Pictures from the build in every how-to: `npm run docs:screenshots` copies the PR, plan, handoff and
     History boards too ([#502](https://github.com/snuffish/kladler/issues/502)).
-  - D9e. Diagrams for the flows the how-tos describe: a card's path, the review scopes, phases and handoffs, and the
+  - ✓ D9e. Diagrams for the flows the how-tos describe: a card's path, the review scopes, phases and handoffs, and the
     loop on your own pull request ([#503](https://github.com/snuffish/kladler/issues/503)).
   - D9f. A how-to for the keyboard, and `keys.md`'s intro cut to reference
     ([#504](https://github.com/snuffish/kladler/issues/504)).

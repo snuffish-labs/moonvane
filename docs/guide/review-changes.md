@@ -13,7 +13,15 @@ Press ⇧⌘R in a session, or **Review this turn** on an approval card in the c
 
 ## Pick what to compare
 
-The scope picker at the top decides where the diff starts:
+The scope picker at the top decides where the diff starts. Every scope ends at the files as they are now:
+
+```mermaid
+flowchart LR
+  Main(["The branch left main"]) -->|"Branch vs main"| Now(["Now: the files on disk"])
+  Start(["The session started"]) -->|"Whole session"| Now
+  Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
+  Turn(["The latest turn started"]) -->|"This turn"| Now
+```
 
 | Scope | Shows changes since |
 | --- | --- |

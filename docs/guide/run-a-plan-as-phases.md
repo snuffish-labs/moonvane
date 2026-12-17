@@ -4,6 +4,19 @@ A big piece of work goes better as a chain of sessions, one per phase, each star
 ([decision 0017](../decisions/0017-handoffs-between-phases.md)). Klådler reads the phases from a plan file and runs
 them for you.
 
+```mermaid
+flowchart TD
+  Plan["The plan file:<br/>headings with checkboxes"] --> Session["A session on the first phase not done"]
+  Session --> Work["Claude works and ticks the phase's boxes"]
+  Work --> Done["Phase done card:<br/>Klådler checks the plan, tests, commits and PR"]
+  Done -->|"Keep going here"| Work
+  Done -->|"Start the next on its own<br/>(the default)"| Write["Klådler writes the handoff"]
+  Done -->|"Ask, or Write the handoff"| Sheet["The handoff sheet:<br/>you read and edit it"]
+  Sheet -->|"Start"| Next["A fresh session on the next phase,<br/>starting from the handoff"]
+  Write --> Next
+  Next --> Work
+```
+
 ## Write the plan
 
 A plan is a Markdown file whose headings carry checkboxes. Each heading with boxes under it is a phase; a phase is
