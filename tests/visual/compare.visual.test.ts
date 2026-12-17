@@ -513,6 +513,35 @@ const pullDiffs: FileDiff[] = [
   file("docs/payments.md", "modified", 9, 2),
 ];
 
+/** The F-Author board's pull request: !1507, yours, with Jonas waiting for you and Anna yet to vote. */
+const yourPull: InboxPull = pull({
+  id: 1507,
+  title: "Show retry status on the admin page",
+  group: "yours",
+  author: { id: "me", name: "Alex L." },
+  source: "feature/admin-col",
+  reviewers: [
+    { id: "jonas", name: "Jonas B.", vote: -5, required: true },
+    { id: "anna", name: "Anna L.", vote: 0, required: false },
+  ],
+  askedAs: null,
+});
+const yourThread = (id: number, author: string, path: string, line: number | null, text: string) => ({
+  id,
+  status: "active" as const,
+  path,
+  line,
+  removed: false,
+  comments: [{ id: 1, author, text, published: new Date(now - (5 - id) * HOUR).toISOString() }],
+});
+/** The F-Author board's four comments, in its order. */
+const yourThreads = [
+  yourThread(1, "Jonas B.", "src/admin/AdminTable.tsx", 48, "Amount gets clipped at 1280px with the new column."),
+  yourThread(2, "Anna L.", "src/admin/AdminTable.tsx", 12, "Could the column be hidden for support roles?"),
+  yourThread(3, "Jonas B.", "src/admin/retryStatus.ts", 30, "Rename status to retryState?"),
+  yourThread(4, "Anna L.", "README.md", null, 'Nit: typo in "recieve".'),
+];
+
 /** The C-queue board's Needs you, which the Space leader's board opens over too. */
 const queue: BridgeData = {
   past,
@@ -980,6 +1009,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+3", "Meta+Shift+r"],
     open: (p) => p.getByText("src/settings/AccountPage.tsx").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
+  },
+  {
+    board: "F-Author",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+    },
+    data: {
+      past,
+      sessions,
+      waiting: [],
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: [yourPull],
+        failures: [],
+        error: null,
+      },
+      diffs: [],
+      threads: yourThreads,
+    },
   },
 ];
 
