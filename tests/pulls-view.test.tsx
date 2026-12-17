@@ -320,6 +320,8 @@ describe("the pull request inbox", () => {
         lines={lines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /!2/ }));
@@ -353,6 +355,8 @@ describe("the pull request inbox", () => {
         lines={lines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(1);
@@ -368,6 +372,8 @@ describe("the pull request inbox", () => {
         lines={lines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     expect(diff).toHaveBeenCalledTimes(2);
@@ -399,6 +405,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     const preview = () => screen.getByRole("complementary", { name: "Preview" });
@@ -462,6 +470,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -517,6 +527,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -779,6 +791,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -826,6 +840,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -861,6 +877,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -879,6 +897,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
@@ -895,6 +915,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
@@ -1049,6 +1071,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -1102,6 +1126,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     const file = await open();
@@ -1155,6 +1181,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -1181,6 +1209,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -1237,6 +1267,8 @@ describe("the pull request inbox", () => {
         lines={noLines}
         threads={noThreads}
         post={noPost}
+        fix={noFix}
+        onOpenSession={() => undefined}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
