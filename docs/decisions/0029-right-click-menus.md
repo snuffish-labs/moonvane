@@ -29,7 +29,8 @@ the OS gives, and some need to say which session or file they act on, which no n
 - **Right-click outlines the row and leaves the shown session as it is.** The menu says which row it acts on; a
   right-click is not a pick.
 - **Menus offer only actions the app already has.** A menu is another way to reach a key or a button, not a place
-  for new behaviour.
+  for new behaviour. The one exception is New session in this folder (⌥⌘N): the design base already names it under
+  *Ways to start a session* and plan step *More ways in*, and CM2 builds it with the session row menu.
 - **The keyboard opens it too:** ⇧F10 and the Menu key open the menu for the focused row.
 
 ## Options considered
