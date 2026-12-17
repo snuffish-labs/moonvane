@@ -13,6 +13,7 @@ import type {
 } from "@kladler/core/protocol";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
+import type { PushRange } from "./devops-diff.js";
 import type { PullIteration } from "./devops-iterations.js";
 import type { PostComment, PostOutcome, PostSettle, Vote } from "./devops-post.js";
 import type { PullThread } from "./devops-threads.js";
@@ -378,8 +379,11 @@ export type Inbox =
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
-  /** A pull request in the inbox as the review view's files, read from Azure DevOps (R4); rejects with why. */
-  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FileDiff[]>;
+  /**
+   * A pull request in the inbox as the review view's files, read from Azure DevOps (R4): all its changes, or with
+   * `range` what changed from one push to another (IT3); rejects with why.
+   */
+  diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range?: PushRange): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */

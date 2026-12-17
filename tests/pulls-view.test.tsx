@@ -55,6 +55,7 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
 
 const noDiff = () => Promise.resolve([]);
 const noLines = () => Promise.resolve([]);
+const noIterations = () => Promise.resolve([]);
 const noThreads = () => Promise.resolve([]);
 const noPost = () => Promise.reject(new Error("Post isn't part of this test"));
 
@@ -81,6 +82,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn()) => {
       now={NOW}
       onSignIn={onSignIn}
       diff={noDiff}
+      iterations={noIterations}
       lines={noLines}
       threads={noThreads}
       post={noPost}
@@ -308,6 +310,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -338,6 +341,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -350,6 +354,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -378,6 +383,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={noDiff}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -393,6 +399,7 @@ describe("the pull request inbox", () => {
           now={NOW}
           onSignIn={vi.fn()}
           diff={noDiff}
+          iterations={noIterations}
           lines={noLines}
           threads={noThreads}
           post={noPost}
@@ -435,6 +442,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -487,6 +495,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -534,6 +543,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -573,6 +583,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={() => Promise.resolve(threads)}
         post={noPost}
@@ -629,6 +640,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={() => Promise.resolve([thread])}
         post={post}
@@ -653,6 +665,69 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
   });
 
+  it("compares pushes in the Iterations tab, from the one you reviewed, and opens them in Files", async () => {
+    const push = (id: number, reviewed: boolean, commits: string[]) => ({
+      id,
+      author: "Anna L.",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}0000000`,
+      commits: commits.map((message, i) => ({ id: `${id}${i}abcdef0`, message })),
+      files: commits.length,
+      reviewed,
+    });
+    const diff = vi.fn((_: unknown, range?: { from: number; to: number }) =>
+      Promise.resolve(range ? [{ ...changed, path: "src/retry.ts" }] : [changed]),
+    );
+    const threads = () =>
+      Promise.resolve([
+        { id: 9, status: "active", path: "src/retry.ts", line: 1, removed: false, comments: [] },
+      ] as PullThread[]);
+    render(
+      <PullsView
+        inbox={synced([pull(1, "updated")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        iterations={() =>
+          Promise.resolve([push(1, true, ["Retry payments"]), push(2, false, ["Make it configurable", "Log ids"])])
+        }
+        lines={noLines}
+        threads={threads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+    const pushes = screen.getByRole("navigation", { name: "Pushes" });
+    expect(
+      within(pushes)
+        .getAllByRole("listitem")
+        .map((b) => b.textContent?.slice(0, 12)),
+    ).toEqual(["2Iteration 2", "1Iteration 1", "·mainThe bas"]);
+    expect(pushes.textContent).toContain("new since your review");
+    expect(pushes.textContent).toContain("Comparing 1 → 2 · only what changed since you reviewed");
+    const open = screen.getByRole("region", { name: "Iteration 2" });
+    expect(within(open).getByRole("region", { name: "Commits" }).textContent).toContain("Log ids");
+    expect(await within(open).findByText("src/retry.ts")).toBeTruthy();
+    expect(within(open).getByRole("region", { name: "Threads on these files" }).textContent).toContain(
+      "src/retry.ts:1",
+    );
+    expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 });
+    // J to the target branch, F makes it FROM: every change since the PR was opened.
+    const tab = screen.getByRole("region", { name: "Iterations tab" });
+    fireEvent.keyDown(tab, { key: "j" });
+    fireEvent.keyDown(tab, { key: "j" });
+    fireEvent.keyDown(tab, { key: "f" });
+    expect(pushes.textContent).toContain("Comparing main → 2");
+    fireEvent.keyDown(tab, { key: "Enter" });
+    const walk = await screen.findByRole("navigation", { name: "Changed files" });
+    expect(walk.textContent).toContain("Iteration main → 2");
+    expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 0, to: 2 });
+    fireEvent.click(within(walk).getByRole("button", { name: "All files" }));
+    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -673,6 +748,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -705,6 +781,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -720,6 +797,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -733,6 +811,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={diff}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -758,6 +837,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={threads}
         post={noPost}
@@ -805,6 +885,7 @@ describe("the pull request inbox", () => {
       now: NOW,
       onSignIn: vi.fn(),
       diff: () => Promise.resolve([withContext]),
+      iterations: noIterations,
       lines: noLines,
       threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
       post: noPost,
@@ -829,6 +910,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={threads}
         post={noPost}
@@ -853,6 +935,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={() => Promise.reject(new Error("Azure DevOps refused the sign-in"))}
         post={noPost}
@@ -872,6 +955,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -922,6 +1006,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -972,6 +1057,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -995,6 +1081,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1013,6 +1100,7 @@ describe("the pull request inbox", () => {
       now: NOW,
       onSignIn: vi.fn(),
       diff: () => Promise.resolve([changed]),
+      iterations: noIterations,
       lines: noLines,
       threads: noThreads,
       post: noPost,
@@ -1045,6 +1133,7 @@ describe("the pull request inbox", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1069,6 +1158,7 @@ describe("posting a review", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={noThreads}
         post={post}
@@ -1163,6 +1253,7 @@ describe("posting a review", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={() => Promise.resolve([thread(41, null, null, "Why a new endpoint?")])}
         post={post}
@@ -1211,6 +1302,7 @@ describe("posting a review", () => {
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
         lines={noLines}
         threads={() => Promise.reject(new Error("offline"))}
         post={post}

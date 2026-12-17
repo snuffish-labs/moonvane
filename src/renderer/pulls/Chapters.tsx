@@ -177,7 +177,9 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
     act[key]();
     return true;
   };
-  const chapter = reading ? { n: (only ?? 0) + 1, title: reading.title, onAll: () => setOnly(null) } : null;
+  const chapter = reading
+    ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }
+    : null;
   return { lens, setLens, at, setAt, read, listed, chapter, onKey };
 }
 
