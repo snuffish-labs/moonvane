@@ -255,16 +255,15 @@ describe("a workspace laid out in panes", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       const data = splitData();
       const pane = (id: string, s: string) => ({ kind: "pane" as const, id, tabs: [s], active: s });
-      // Webhooks along the whole left, as main lays it out after Space w H.
+      // Webhooks along the whole right, as main lays it out after Space w L.
       const moved = {
         id: "w1",
         root: {
           kind: "split" as const,
           id: "s3",
           dir: "row" as const,
-          ratio: 0.35,
-          a: pane("p4", "3"),
-          b: {
+          ratio: 0.65,
+          a: {
             kind: "split" as const,
             id: "s1",
             dir: "row" as const,
@@ -272,6 +271,7 @@ describe("a workspace laid out in panes", () => {
             a: pane("p1", "1"),
             b: pane("p2", "2"),
           },
+          b: pane("p4", "3"),
         },
         focus: "3",
       };
@@ -292,9 +292,9 @@ describe("a workspace laid out in panes", () => {
       const issues = results.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
         .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(" ")}`));
-      await page.keyboard.press("Shift+H");
+      await page.keyboard.press("Shift+L");
       await panel.waitFor({ state: "detached" });
-      // The webhooks pane now runs the whole height at the left, the other two beside it.
+      // The webhooks pane now runs the whole height at the right, the other two beside it.
       await page.waitForFunction(() => document.querySelectorAll(".kd-workspace-divider").length === 2);
       const order = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>(".kd-workspace-pane")]
@@ -305,8 +305,8 @@ describe("a workspace laid out in panes", () => {
       const moves = await page.evaluate("window.moves");
       await page.screenshot({ path: resolve(shots, `window-pane-moved-${mode}.png`) });
       await page.close();
-      expect(moves).toEqual([["3", { row: "w1", side: "left" }]]);
-      expect(order.map(([name]) => name)).toEqual(["webhooks pane", "checkout-ui pane", "payment-api pane"]);
+      expect(moves).toEqual([["3", { row: "w1", side: "right" }]]);
+      expect(order.map(([name]) => name)).toEqual(["checkout-ui pane", "payment-api pane", "webhooks pane"]);
       expect(new Set(order.map(([, height]) => height)).size).toBe(1);
       expect(errors).toEqual([]);
       expect(issues).toEqual([]);
