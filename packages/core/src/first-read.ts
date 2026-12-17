@@ -50,6 +50,48 @@ export type ReadQuery = (params: { prompt: string; options: Options }) => AsyncI
 /** Only tools that read: the branch is someone else's code, so nothing in it runs and nothing changes. */
 const READ_TOOLS = ["Read", "Grep", "Glob"];
 
+/** Where Claude reads a teammate's pull request, and how it is started. */
+export type ReadConfig = { cwd: string; claudePath: string; env: Record<string, string | undefined>; query: ReadQuery };
+
+/**
+ * A query on a teammate's pull request (the first read, a push's read, a question): read tools only, neither the
+ * branch's settings nor the user's, nothing asked of anyone, and the answer as data in `schema`'s shape.
+ */
+export function readOnlyOptions(cfg: ReadConfig, schema: Record<string, unknown>): Options {
+  return {
+    pathToClaudeCodeExecutable: cfg.claudePath,
+    env: cfg.env,
+    cwd: cfg.cwd,
+    // Neither the branch's settings nor the user's: no hook, MCP server or allow rule runs here.
+    settingSources: [],
+    tools: READ_TOOLS,
+    allowedTools: READ_TOOLS,
+    // Anything not allowed above is refused, never asked: nobody is there to answer.
+    permissionMode: "dontAsk",
+    maxTurns: 40,
+    systemPrompt: { type: "preset", preset: "claude_code" },
+    outputFormat: { type: "json_schema", schema },
+  };
+}
+
+/** Runs one read-only query and returns its checked answer; throws when it fails or isn't on the subscription. */
+export async function readOnce<T>(
+  prompt: string,
+  schema: Record<string, unknown>,
+  cfg: ReadConfig,
+  what: string,
+  parse: (output: unknown) => T,
+): Promise<T> {
+  for await (const msg of cfg.query({ prompt, options: readOnlyOptions(cfg, schema) })) {
+    if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
+    if (msg.type === "result") {
+      if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
+      return parse(msg.structured_output);
+    }
+  }
+  throw new Error(`${what} ended without a result`);
+}
+
 const SCHEMA = {
   type: "object",
   properties: {
@@ -190,30 +232,6 @@ function commentsOf(comments: unknown, ask: FirstReadAsk): SuggestedComment[] {
 }
 
 /** Runs one first read in `cwd` and returns it; throws with why when the query fails or isn't on the subscription. */
-export async function firstRead(
-  ask: FirstReadAsk,
-  cfg: { cwd: string; claudePath: string; env: Record<string, string | undefined>; query: ReadQuery },
-): Promise<FirstRead> {
-  const options: Options = {
-    pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
-    cwd: cfg.cwd,
-    // Neither the branch's settings nor the user's: no hook, MCP server or allow rule runs here.
-    settingSources: [],
-    tools: READ_TOOLS,
-    allowedTools: READ_TOOLS,
-    // Anything not allowed above is refused, never asked: nobody is there to answer.
-    permissionMode: "dontAsk",
-    maxTurns: 40,
-    systemPrompt: { type: "preset", preset: "claude_code" },
-    outputFormat: { type: "json_schema", schema: SCHEMA },
-  };
-  for await (const msg of cfg.query({ prompt: promptFor(ask), options })) {
-    if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
-    if (msg.type === "result") {
-      if (msg.subtype !== "success") throw new Error(`Claude's first read stopped: ${msg.subtype}`);
-      return firstReadOf(msg.structured_output, ask);
-    }
-  }
-  throw new Error("Claude's first read ended without a result");
+export async function firstRead(ask: FirstReadAsk, cfg: ReadConfig): Promise<FirstRead> {
+  return readOnce(promptFor(ask), SCHEMA, cfg, "Claude's first read", (output) => firstReadOf(output, ask));
 }

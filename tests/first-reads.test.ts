@@ -5,7 +5,7 @@ import type { Pull } from "@kladler/azure-devops/protocol";
 import type { FirstRead } from "@kladler/core";
 import { describe, expect, it } from "vitest";
 import type { GroupedPull } from "../src/devops-inbox.js";
-import { FirstReads, replyOf } from "../src/first-reads.js";
+import { FirstReads, pushReplyOf, replyOf } from "../src/first-reads.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   organization: "shop",
@@ -149,6 +149,14 @@ describe("Claude's first reads", () => {
     await settle();
     expect(reads.stateOf(pull(1))).toBeNull();
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
+  });
+
+  it("takes only a push's read or a failure from that read's process", () => {
+    const read = { summary: "s", threads: [{ thread: 4, answered: "partly", note: "n", reply: "r" }] };
+    expect(pushReplyOf({ type: "push", read })).toEqual({ type: "push", read });
+    expect(pushReplyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
+    const bad = { summary: "s", threads: [{ thread: 4, answered: "maybe", note: "n", reply: "r" }] };
+    expect(() => pushReplyOf({ type: "push", read: bad })).toThrow(/not a read/);
   });
 
   it("takes only a read or a failure from the read's process", () => {

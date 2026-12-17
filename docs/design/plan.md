@@ -471,7 +471,7 @@ Post.
 6. **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish/kladler/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
    - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
    - [x] **PC2.** The Overview tab: Claude's first read and tags, where to look (its suggested comments), what changed by chapter, your review so far, Start with the riskiest file ↵, policies and reviewers.
-   - [ ] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread.
+   - [x] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread (Iterations; Threads with Turn into a reply), asked once per range.
    - [ ] **PC4.** Ask Claude about this PR (⌘L): a read-only chat in Klådler's clone.
 
 ## M4 · Handoffs between phases

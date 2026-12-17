@@ -28,6 +28,17 @@ const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key]
 /** A commit's first line: what the board lists. */
 const subjectOf = (comment: unknown) => (typeof comment === "string" ? (comment.split("\n")[0] ?? "") : "");
 
+/**
+ * Whether `to` is the pull request's latest push (plan M3 PC3): Klådler's worktree holds only the latest, so Claude can
+ * read no other.
+ */
+export async function isLatestPush(ref: IterationsRef, to: number, auth: string, fetcher: typeof fetch) {
+  const at = (s: string) => encodeURIComponent(s);
+  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
+  const ids = list(await getJson(`${pullUrl}/iterations?api-version=7.1`, auth, fetcher), "value").map((i) => i.id);
+  return ids.at(-1) === to;
+}
+
 /** The pull request's pushes, oldest first; `reviewedHead` is the head your vote was on, if you voted. */
 export async function pullIterations(
   ref: IterationsRef,

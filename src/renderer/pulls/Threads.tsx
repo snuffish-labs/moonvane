@@ -1,12 +1,16 @@
+import type { PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
 import type { PostSettle } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
 import { DiffLine } from "../../ui/components/Diff.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
+import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 
 /**
  * Whether a thread's file changed in a push after the one it was written on (plan M3 PC1): what it says about may be
@@ -23,6 +27,42 @@ export const ChangedSince = () => (
     changed since
   </span>
 );
+
+/** "Not answered yet." and the rest of Claude's note on a thread, as the board starts it. */
+const ANSWERED = { yes: "Answered.", partly: "Partly answered.", no: "Not answered yet." } as const;
+
+/**
+ * Claude's note on the open thread from its read of the latest push (board PRD-Threads): whether the push answers it,
+ * and Turn into a reply, which makes its suggested reply your draft.
+ */
+function ThreadNoteView(props: {
+  reading: PushReading;
+  thread: PullThread;
+  onReplyWith: (t: PullThread, text: string) => void;
+}) {
+  const { reading, thread, onReplyWith } = props;
+  const note = reading.state === "read" ? reading.read.threads.find((n) => n.thread === thread.id) : undefined;
+  if (!note) return null;
+  return (
+    <section className="kd-push-note" aria-label="Claude's note on this thread">
+      <p className="kd-push-note-head">
+        <Spark size={12} />
+        <b>Claude</b>
+        <span className="kd-threads-meta">read the latest push against this thread</span>
+      </p>
+      <p className="kd-push-note-text">
+        <b>{ANSWERED[note.answered]}</b> {note.note}
+      </p>
+      {note.reply && (
+        <span>
+          <Button variant="primary" onClick={() => onReplyWith(thread, note.reply)}>
+            Turn into a reply
+          </Button>
+        </span>
+      )}
+    </section>
+  );
+}
 
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
@@ -89,6 +129,10 @@ export function ThreadsTab(props: {
   files: FileDiff[];
   /** The pull request's pushes, for "changed since"; none while they are read. */
   pushes: PullIteration[];
+  /** Claude's read of a push (PC3): for each open thread, whether the latest push answers it. */
+  pushRead: (range: PushRange) => Promise<PushRead>;
+  /** Adds a draft reply in a thread: Claude's suggested one, as Turn into a reply puts it. */
+  onReplyWith: (t: PullThread, text: string) => void;
   now: number;
   /** Your name as Azure DevOps writes it on comments, for Mine; null when the inbox doesn't say. */
   me: string | null;
@@ -103,6 +147,8 @@ export function ThreadsTab(props: {
   onShow: (path: string) => void;
 }) {
   const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
+  const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
@@ -266,6 +312,7 @@ export function ThreadsTab(props: {
             </div>
           )}
           {thread(current)}
+          <ThreadNoteView reading={reading} thread={current} onReplyWith={props.onReplyWith} />
           {isOpen(current) && <Settle status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
         </section>
       )}

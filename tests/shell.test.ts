@@ -15,6 +15,7 @@ import {
   PAGE_URL,
   pageFile,
   projectFolder,
+  pullAskHost,
   sessionArgs,
   shouldNotify,
   staysInWindow,
@@ -44,6 +45,7 @@ describe("shell.ts", () => {
     expect(firstReadHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/first-read-host.js");
     expect(firstReadHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/first-read-host.js");
     expect(handoffHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/handoff-host.js");
+    expect(pullAskHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/pull-ask-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {
