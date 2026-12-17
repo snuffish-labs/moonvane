@@ -1,0 +1,61 @@
+# Work through comments on your pull request
+
+Answer the reviewers on an Azure DevOps pull request you opened: fix what they asked for in a session, reply to the
+rest, push, and ask for another review. Nothing goes to Azure DevOps until you press the button that sends it. You
+need to be signed in to Azure DevOps, as the first section of
+[review a teammate's pull request](review-a-teammates-pr.md) says.
+
+## Open your pull request
+
+A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. Its row opens
+the pull request on that thread.
+
+You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
+
+## Go through the comments
+
+Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how
+many comments there are to work through and how many are resolved. Press N or J for the next card, and K to go back.
+
+Claude reads the threads against your latest push and suggests a next step for each, shown after the Spark as
+`suggest:`. The cards are sorted by that step: fixes first, then answers, push-backs and one-line changes. Each card
+has one button, which follows the suggestion. Press ↵ on the picked card to use it.
+
+| Button | Does |
+| --- | --- |
+| Fix in a session | Starts a session on your branch with the thread as its first message. |
+| Fix it | Starts the same kind of session, asked for only the one-line change. |
+| Reply | Opens a reply box with Claude's draft in it. |
+| Push back | Opens the box for a reply that disagrees, with Claude's draft. |
+
+Press R on any card to reply, whatever its suggestion.
+
+## Fix in a session
+
+**Fix in a session** checks your branch out in Klådler's own clone, in a worktree of its own, and starts a session
+there ([decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). The session commits its changes. The card then
+says how the session is going: working, waiting on you or done. Its button opens the session.
+
+The clone has no remote, so the session can't push. Only you can, as the next section says.
+
+## Reply
+
+1. Edit the reply in the box under the comment.
+2. Press **Reply** (⌘↵) to post it into the thread, or **Reply and resolve** to post it and mark the thread resolved.
+   **Push back** posts it and leaves the thread active.
+
+If posting fails, the box keeps your text and says whether the reply went out.
+
+## Push the fixes
+
+Under the reviewers, *When you are done* lists the commits your fix sessions made.
+
+1. Press **Push *n* commits**. Klådler fetches your branch first and pushes without force.
+2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press
+   **Bring them in** to merge them, then push. A merge that conflicts is undone, and the branch stays as it was.
+
+## Ask for another review
+
+In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
+which your replies answered. Edit it, then press **Post** (⌘↵). Klådler posts it as one comment that mentions every
+reviewer, so Azure DevOps tells them.

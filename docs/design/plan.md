@@ -602,9 +602,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 - D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish/kladler/issues/495)).
   - ✓ D9a. The README as the front door: what Klådler does, requirements, get started, install and a docs map
     ([#496](https://github.com/snuffish/kladler/issues/496)).
-  - D9b. `architecture.md` rewritten: an overview, a diagram with every process, a *Pieces* table of one-line rows
+  - ✓ D9b. `architecture.md` rewritten: an overview, a diagram with every process, a *Pieces* table of one-line rows
     and a section per area for the detail ([#497](https://github.com/snuffish/kladler/issues/497)).
-  - D9c. How-tos for teammates' PRs, your own PR and finding things; drift in the guide fixed
+  - ✓ D9c. How-tos for teammates' PRs, your own PR and finding things; drift in the guide fixed
     ([#498](https://github.com/snuffish/kladler/issues/498)).
 
 ## Ideas
