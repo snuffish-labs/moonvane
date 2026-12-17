@@ -9,6 +9,7 @@ import {
   type FirstReadReply,
   NEXT_STEPS,
   type PullAskReply,
+  pictureOf,
   type SuggestedComment,
   signalsOf,
   type ThreadNote,
@@ -35,11 +36,12 @@ function readOf(value: unknown): FirstRead | null {
     (c): c is SuggestedComment =>
       isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
   );
-  // Reads kept before the preview's tags, or before chapters, have none.
+  // Reads kept before the preview's tags, before chapters, or before the picture, have none.
   const signals = isObject(value.signals) ? signalsOf(value.signals) : null;
   const chapters = value.chapters === undefined || value.chapters === null ? null : chaptersOf(value.chapters);
   const whole = order.length === value.order.length && comments.length === given.length && chapters !== undefined;
-  return whole ? { summary: value.summary, order, comments, signals, chapters: chapters ?? null } : null;
+  const picture = pictureOf(value.scene, value.props);
+  return whole ? { summary: value.summary, order, comments, signals, chapters: chapters ?? null, ...picture } : null;
 }
 
 /** A kept read's chapters, or undefined when one of them isn't a chapter. */

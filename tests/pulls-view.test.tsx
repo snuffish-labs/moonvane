@@ -460,6 +460,8 @@ describe("the pull request inbox", () => {
       comments: [],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
       chapters: null,
+      scene: null,
+      props: [],
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -531,6 +533,8 @@ describe("the pull request inbox", () => {
         comments: [],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -590,6 +594,8 @@ describe("the pull request inbox", () => {
             minutes: 0,
           },
         ],
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -643,7 +649,7 @@ describe("the pull request inbox", () => {
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
     const readWith = (chapters: ReturnType<typeof chapter>[]): InboxPull["firstRead"] => ({
       state: "read",
-      read: { summary: "", order: [], comments: [], signals: null, chapters },
+      read: { summary: "", order: [], comments: [], signals: null, chapters, scene: null, props: [] },
     });
     const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
     const view = (firstRead: InboxPull["firstRead"]) => (
@@ -976,6 +982,8 @@ describe("the pull request inbox", () => {
         comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -1108,6 +1116,8 @@ describe("the pull request inbox", () => {
         ],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     render(
@@ -1157,6 +1167,8 @@ describe("the pull request inbox", () => {
         comments: [{ path: "src/pay.ts", line: 3, text: "Log the retry." }],
         signals: null,
         chapters: null,
+        scene: null,
+        props: [],
       },
     };
     const onReviewing = vi.fn();
@@ -1641,6 +1653,8 @@ describe("the pull request inbox", () => {
       ],
       signals: null,
       chapters: null,
+      scene: null,
+      props: [],
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -1704,6 +1718,8 @@ describe("the pull request inbox", () => {
       comments: [{ path: "src/pay.ts", line: 3, text: "Retry?" }],
       signals: null,
       chapters: null,
+      scene: null,
+      props: [],
     };
     render(
       <PullsView

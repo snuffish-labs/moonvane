@@ -381,6 +381,8 @@ const pulls: InboxPull[] = [
         comments: [],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: null,
+        scene: null,
+        props: [],
       },
     },
   }),
@@ -502,6 +504,8 @@ const reviewedPull: InboxPull = pull({
       ],
       signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
       chapters: null,
+      scene: null,
+      props: [],
     },
   },
 });
