@@ -7,15 +7,12 @@ import {
   type Chapter,
   type FirstRead,
   type FirstReadReply,
-  NEXT_STEPS,
-  type PullAskReply,
   pictureOf,
   type SuggestedComment,
   signalsOf,
-  type ThreadNote,
-  type ThreadSuggestion,
-} from "@kladler/core";
+} from "@kladler/core/first-read";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { NEXT_STEPS, type PullAskReply, type ThreadNote, type ThreadSuggestion } from "@kladler/core/pull-ask";
 import type { GroupedPull as Grouped } from "./inbox.js";
 import type { FirstReadState, Pull } from "./protocol.js";
 

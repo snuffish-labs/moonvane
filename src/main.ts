@@ -24,23 +24,19 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull, NewComment } from "@kladler/azure-devops/protocol";
+import { findTranscript } from "@kladler/core/cwd";
+import { claudeSources, defaultModel } from "@kladler/core/default-model";
+import { hunkOf } from "@kladler/core/diff";
+import { buildSdkEnv, loadToken } from "@kladler/core/env";
 import {
-  askHost,
-  buildSdkEnv,
-  claudeSources,
-  defaultModel,
-  findTranscript,
-  type Host,
-  type HostProcess,
   historyPreview,
-  hunkOf,
   listHistory,
-  loadToken,
   recentFolders,
   SESSION_ID,
   searchHistory,
   sessionTitle,
-} from "@kladler/core";
+} from "@kladler/core/history";
+import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import type { MainMsg, StoredSession } from "@kladler/core/protocol";
 import {
   app,
@@ -2144,33 +2140,34 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_w, permission, _origin, d) =>
     allowsPermission(permission, d.requestingUrl ?? ""),
   );
-  await loadSettings();
-  await followKeyMap();
   serveSettings();
   serveDevOps();
-  void devOps.start();
   setMenu();
+  servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
     const host = vcHost(vcFolder());
-    servePage(join(root, "dist", "renderer"));
-    // The window loads the page from Klådler itself once the session takes its tabs.
-    // Before the sessions come back, so each one that ran a phase finds its plan again.
-    await plans.load().catch((err: unknown) => {
-      const id = log.error("reading plans.json", err);
-      dialog.showErrorBox(
-        "Klådler can't read its plan runs",
-        withErrorId(err instanceof Error ? err.message : String(err), id),
-      );
-    });
-    // Before the sessions start, whose first asks would otherwise be written over by the file's.
-    await earlier.load(Date.now()).catch((err: unknown) => {
-      const id = log.error("reading needs-you-history.json", err);
-      dialog.showErrorBox(
-        "Klådler can't read Needs you's history",
-        withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
-      );
-    });
+    // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
+    // sessions start preserves ordering while cutting startup latency.
+    await Promise.all([
+      loadSettings(),
+      followKeyMap(),
+      plans.load().catch((err: unknown) => {
+        const id = log.error("reading plans.json", err);
+        dialog.showErrorBox(
+          "Klådler can't read its plan runs",
+          withErrorId(err instanceof Error ? err.message : String(err), id),
+        );
+      }),
+      earlier.load(Date.now()).catch((err: unknown) => {
+        const id = log.error("reading needs-you-history.json", err);
+        dialog.showErrorBox(
+          "Klådler can't read Needs you's history",
+          withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
+        );
+      }),
+    ]);
+    void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const { first, failures } = await openSessions(all, argv);

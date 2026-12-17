@@ -9,13 +9,53 @@
       "@kladler/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
-    "./protocol": {
-      "@kladler/source": "./src/protocol.ts",
-      "default": "./dist/protocol.js"
+    "./cwd": {
+      "@kladler/source": "./src/cwd.ts",
+      "default": "./dist/cwd.js"
+    },
+    "./default-model": {
+      "@kladler/source": "./src/default-model.ts",
+      "default": "./dist/default-model.js"
+    },
+    "./diff": {
+      "@kladler/source": "./src/diff.ts",
+      "default": "./dist/diff.js"
+    },
+    "./env": {
+      "@kladler/source": "./src/env.ts",
+      "default": "./dist/env.js"
+    },
+    "./first-read": {
+      "@kladler/source": "./src/first-read.ts",
+      "default": "./dist/first-read.js"
+    },
+    "./handoff": {
+      "@kladler/source": "./src/handoff.ts",
+      "default": "./dist/handoff.js"
+    },
+    "./history": {
+      "@kladler/source": "./src/history.ts",
+      "default": "./dist/history.js"
+    },
+    "./host-ask": {
+      "@kladler/source": "./src/host-ask.ts",
+      "default": "./dist/host-ask.js"
     },
     "./json-file": {
       "@kladler/source": "./src/json-file.ts",
       "default": "./dist/json-file.js"
+    },
+    "./plan": {
+      "@kladler/source": "./src/plan.ts",
+      "default": "./dist/plan.js"
+    },
+    "./protocol": {
+      "@kladler/source": "./src/protocol.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./pull-ask": {
+      "@kladler/source": "./src/pull-ask.ts",
+      "default": "./dist/pull-ask.js"
     }
   },
   "scripts": {

@@ -3,18 +3,7 @@
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import type { CSSProperties } from "react";
-
-const SWATCHES = [
-  { value: "mauve", label: "Mauve", color: "var(--primary-mauve)" },
-  { value: "pink", label: "Pink", color: "var(--accent-pink)" },
-  { value: "blue", label: "Blue", color: "var(--accent-blue)" },
-  { value: "teal", label: "Teal", color: "var(--accent-teal)" },
-  { value: "green", label: "Green", color: "var(--accent-green)" },
-  { value: "peach", label: "Peach", color: "var(--accent-peach)" },
-  { value: "red", label: "Red", color: "var(--accent-red)" },
-];
-
-export const ACCENT_OPTIONS = SWATCHES.map(({ value, label }) => ({ value, label }));
+import { SWATCHES } from "./sections.js";
 
 export function AccentSwatches({
   labelId,
