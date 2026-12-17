@@ -235,7 +235,8 @@ function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
   );
 }
 
-function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onReview: () => void }) {
+function Preview(props: { pull: InboxPull; now: number; onReview: () => void; onSelfReview: () => void }) {
+  const { pull, now, onReview, onSelfReview } = props;
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
       <p className="kd-pulls-meta">
@@ -275,6 +276,11 @@ function Preview({ pull, now, onReview }: { pull: InboxPull; now: number; onRevi
         <Button variant="primary" kbd="↵" onClick={onReview}>
           {pull.group === "yours" ? "Work through comments" : "Start review"}
         </Button>
+        {pull.group === "yours" && (
+          <Button variant="secondary" onClick={onSelfReview}>
+            Start review
+          </Button>
+        )}
         <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
           Open in DevOps ↗
         </a>
@@ -430,6 +436,8 @@ export function PullsView({
   const [picked, setPicked] = useState<string | null>(null);
   // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
   const [reviewing, setReviewing] = useState<string | null>(null);
+  // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
+  const [asReviewer, setAsReviewer] = useState(false);
   const [filter, setFilter] = useState<PullFilter>("assigned");
   const [opened, setOpened] = useState(readOpened);
   const all =
@@ -449,12 +457,18 @@ export function PullsView({
   const review = (p: InboxPull) => {
     open(p);
     setReviewing(keyOf(p));
+    setAsReviewer(false);
+  };
+  const selfReview = (p: InboxPull) => {
+    review(p);
+    setAsReviewer(true);
   };
   // Needs you asked for a pull request: open it, on its thread, once.
   const [startAt, setStartAt] = useState<number | null>(null);
   useEffect(() => {
     if (request === null) return;
     setReviewing(request.key);
+    setAsReviewer(false);
     setStartAt(request.thread);
     onOpened();
   }, [request, onOpened]);
@@ -462,7 +476,7 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
-  if (reviewed?.group === "yours")
+  if (reviewed?.group === "yours" && !asReviewer)
     return (
       <YourPull
         pull={reviewed}
@@ -545,7 +559,9 @@ export function PullsView({
           );
         })}
       </div>
-      {shown && <Preview pull={shown} now={now} onReview={() => review(shown)} />}
+      {shown && (
+        <Preview pull={shown} now={now} onReview={() => review(shown)} onSelfReview={() => selfReview(shown)} />
+      )}
     </section>
   );
 }
