@@ -1,3 +1,4 @@
+import type { PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
@@ -217,6 +218,7 @@ export function PullReview({
   syncedAt,
   diff,
   iterations,
+  pushRead,
   lines,
   threads,
   post,
@@ -230,6 +232,8 @@ export function PullReview({
   diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
   /** The bridge's `kladler.pulls.iterations`: the pull request's pushes. */
   iterations: (pull: Ref) => Promise<PullIteration[]>;
+  /** The bridge's `kladler.pulls.pushRead`: Claude's read of a push against another. */
+  pushRead: (pull: Ref, range: PushRange) => Promise<PushRead>;
   /** The bridge's `kladler.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
@@ -442,6 +446,7 @@ export function PullReview({
           now={now}
           threads={all}
           changes={(r) => diff({ organization, repositoryId, id }, r)}
+          pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
           onOpen={(r) => {
             setRange(r);
             setTab("files");
@@ -457,6 +462,8 @@ export function PullReview({
           drafts={drafts}
           files={files}
           pushes={readyOr(pushes, [])}
+          pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
+          onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
           now={now}
           me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
           thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}

@@ -3,7 +3,15 @@
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { type Chapter, type FirstRead, type FirstReadReply, type SuggestedComment, signalsOf } from "@kladler/core";
+import {
+  type Chapter,
+  type FirstRead,
+  type FirstReadReply,
+  type PullAskReply,
+  type SuggestedComment,
+  signalsOf,
+  type ThreadNote,
+} from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
 import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
@@ -56,6 +64,24 @@ export function replyOf(value: unknown): FirstReadReply {
   const read = isObject(value) && value.type === "read" ? readOf(value.read) : null;
   if (!read) throw new Error("Claude's first read answered with something that is not a read");
   return { type: "read", read };
+}
+
+const isNote = (n: unknown): n is ThreadNote =>
+  isObject(n) &&
+  typeof n.thread === "number" &&
+  (n.answered === "yes" || n.answered === "no" || n.answered === "partly") &&
+  typeof n.note === "string" &&
+  typeof n.reply === "string";
+
+/** The answer of the process for Claude's read of a push (plan M3 PC3), checked where it enters main. */
+export function pushReplyOf(value: unknown): PullAskReply {
+  if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
+    return { type: "failed", error: value.error };
+  }
+  const read = isObject(value) && value.type === "push" && isObject(value.read) ? value.read : null;
+  if (!read || typeof read.summary !== "string" || !Array.isArray(read.threads) || !read.threads.every(isNote))
+    throw new Error("Claude's read of a push answered with something that is not a read");
+  return { type: "push", read: { summary: read.summary, threads: read.threads } };
 }
 
 async function readKept(file: string): Promise<Kept> {

@@ -190,6 +190,13 @@ const bridge: KladlerBridge = {
         repositoryId: pull.repositoryId,
         id: pull.id,
       }),
+    pushRead: (pull, range) =>
+      ipcRenderer.invoke("pulls:push-read", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+        range,
+      }),
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", {
         organization: pull.organization,

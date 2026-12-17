@@ -1051,3 +1051,25 @@
 .kd-overview-foot {
   margin-top: auto;
 }
+/* Claude's read of a push, and its note on a thread (boards PRD-Iterations, PRD-Threads): read only, so solid. */
+.kd-push-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-left: calc(var(--rule) * 2) solid var(--accent);
+  border-radius: var(--radius-2);
+}
+.kd-push-note-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.kd-push-note-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}

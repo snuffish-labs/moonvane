@@ -43,6 +43,11 @@ export function firstReadHost(kladlerRoot: string, packagedResources: string | n
   return join(core, "dist", "first-read-host.js");
 }
 
+/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the first read's. */
+export function pullAskHost(kladlerRoot: string, packagedResources: string | null): string {
+  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
+}
+
 /** Claude's handoff process (plan M4, HO1a): from the same core as the first read's. */
 export function handoffHost(kladlerRoot: string, packagedResources: string | null): string {
   return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "handoff-host.js");

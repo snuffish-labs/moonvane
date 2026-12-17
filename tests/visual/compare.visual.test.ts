@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PullIteration } from "../../src/devops-iterations.js";
 import type { FileDiff } from "../../src/diff.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { InboxPull, PastSession } from "../../src/ipc.js";
@@ -513,6 +514,34 @@ const pullDiffs: FileDiff[] = [
   file("docs/payments.md", "modified", 9, 2),
 ];
 
+/** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
+const boardPushes: PullIteration[] = [
+  {
+    id: 1,
+    author: "Anna L.",
+    created: new Date(now - 3 * HOUR).toISOString(),
+    head: "1f0c2b9d4e",
+    commits: [{ id: "6c1d9a07ee", message: "Retry failed card payments" }],
+    files: 9,
+    paths: [],
+    reviewed: true,
+  },
+  {
+    id: 2,
+    author: "Anna L.",
+    created: new Date(now - 25 * 60_000).toISOString(),
+    head: "a3f9c21c4e",
+    commits: [
+      { id: "a3f9c21aa0", message: "Make the retry base configurable" },
+      { id: "7be0d14bb1", message: "Log the Stripe event id on webhooks" },
+      { id: "19c4e88cc2", message: "Test that code 51 is retried" },
+    ],
+    files: 4,
+    paths: ["src/payments/retryPolicy.ts", "config/payments.ts", "src/webhooks/stripe.ts", "tests/retry.test.ts"],
+    reviewed: false,
+  },
+];
+
 /** The C-queue board's Needs you, which the Space leader's board opens over too. */
 const queue: BridgeData = {
   past,
@@ -758,7 +787,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         error: null,
       },
       diffs: [],
+      iterations: boardPushes,
       pullDiffs,
+      pushRead: {
+        summary:
+          "Answers one of the two open threads: the webhook now logs the event id. The retry base is configurable, but config/payments.ts keeps 60 seconds, so Jonas's backoff thread still stands.",
+        threads: [
+          {
+            thread: 3,
+            answered: "no",
+            note: "Anna made the base configurable, but config/payments.ts still sets retryBaseMs: 60_000, so the backoff is still 1, 2, 4 minutes.",
+            reply: "The base is configurable now, but config/payments.ts still sets 60s. Could the default go up?",
+          },
+        ],
+      },
       threads: [
         {
           id: 3,
@@ -854,32 +896,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       },
       diffs: [],
       pullDiffs,
-      iterations: [
-        {
-          id: 1,
-          author: "Anna L.",
-          created: new Date(now - 3 * HOUR).toISOString(),
-          head: "1f0c2b9d4e",
-          commits: [{ id: "6c1d9a07ee", message: "Retry failed card payments" }],
-          files: 9,
-          paths: [],
-          reviewed: true,
-        },
-        {
-          id: 2,
-          author: "Anna L.",
-          created: new Date(now - 25 * 60_000).toISOString(),
-          head: "a3f9c21c4e",
-          commits: [
-            { id: "a3f9c21aa0", message: "Make the retry base configurable" },
-            { id: "7be0d14bb1", message: "Log the Stripe event id on webhooks" },
-            { id: "19c4e88cc2", message: "Test that code 51 is retried" },
-          ],
-          files: 4,
-          paths: ["src/payments/retryPolicy.ts", "config/payments.ts", "src/webhooks/stripe.ts", "tests/retry.test.ts"],
-          reviewed: false,
-        },
-      ],
+      pushRead: {
+        summary:
+          "Answers one of the two open threads: the webhook now logs the event id. The retry base is configurable, but config/payments.ts keeps 60 seconds, so Jonas's backoff thread still stands.",
+        threads: [
+          {
+            thread: 3,
+            answered: "no",
+            note: "Anna made the base configurable, but config/payments.ts still sets retryBaseMs: 60_000, so the backoff is still 1, 2, 4 minutes.",
+            reply: "The base is configurable now, but config/payments.ts still sets 60s. Could the default go up?",
+          },
+        ],
+      },
+      iterations: boardPushes,
     },
   },
   {

@@ -533,6 +533,7 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
+            pushRead={() => Promise.reject(new Error("No read"))}
             lines={() => Promise.resolve([])}
             threads={() => Promise.resolve([])}
             post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}
@@ -906,6 +907,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           diff={() => Promise.resolve(changes)}
           iterations={() => Promise.resolve([])}
+          pushRead={() => Promise.reject(new Error("No read"))}
           lines={() => Promise.resolve(Array.from({ length: 24 }, (_, i) => `  // line ${i + 1} of Spark.tsx`))}
           now={HOME_NOW}
           syncedAt="2026-12-16T11:58:00Z"

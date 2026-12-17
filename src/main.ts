@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { SyncFailure } from "@kladler/azure-devops/protocol";
-import type { FirstRead, FirstReadRequest } from "@kladler/core";
+import type { FirstRead, FirstReadRequest, PushRead } from "@kladler/core";
 import {
   buildSdkEnv,
   claudeSources,
@@ -60,7 +60,7 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
-import { pullDiff, rangeOf } from "./devops-diff.js";
+import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
 import { pullIterations } from "./devops-iterations.js";
 import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
@@ -71,7 +71,7 @@ import { blobLines, cacheRepo, hunkOf } from "./diff.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
-import { FirstReads, replyOf } from "./first-reads.js";
+import { FirstReads, pushReplyOf, replyOf } from "./first-reads.js";
 import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import { askHost, type Host, type HostProcess } from "./host-ask.js";
 import type {
@@ -135,6 +135,7 @@ import {
   PANEL_URL,
   pageFile,
   projectFolder,
+  pullAskHost,
   SETTINGS_URL,
   sessionArgs,
   shouldNotify,
@@ -241,6 +242,7 @@ const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_ITERATIONS = "pulls:iterations";
+const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
 const FOLDERS_PICK = "folders:pick";
@@ -391,7 +393,7 @@ const LOG_FLUSH_MS = 1000;
 /** Session `id`'s own log file (plan 7b), written off the main thread: a session can print many lines a second. */
 function sessionLogOf(id: string): LineLog {
   const known = sessionLogs.get(id);
-  if (known) return known;
+  if (known !== undefined) return known;
   let failedOnce = false;
   const made = openLineLog(app.getPath("logs"), `session-${id}`, LOG_BYTES, (err) => {
     const errorId = log.error(`writing session ${id}'s log`, err);
@@ -932,6 +934,12 @@ function servePulls(): void {
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     const head = reviewedHead(await readSeen(seenFile()), pull);
     return pullIterations(pull, head, await authHeader(signIn), fetch);
+  });
+  handle(PULLS_PUSH_READ, async (value) => {
+    const pull = inboxPull(value);
+    const range = rangeOf((value as Record<string, unknown>).range);
+    if (!range) throw new Error("Claude reads a push against another one");
+    return readPush(pull, range);
   });
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   handle(PULLS_POST, async (value): Promise<PostOutcome> => {
@@ -1919,6 +1927,60 @@ async function readPull(pull: GroupedPull): Promise<FirstRead> {
     files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
   };
   return askFirstRead({ cwd, ask });
+}
+
+/** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
+const pushReads = new Map<string, Promise<PushRead>>();
+
+/**
+ * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
+ * thread. Like the first read, it reads only in Klådler's worktree, and Settings › Accounts can turn it off.
+ */
+function readPush(pull: InboxPull, range: PushRange): Promise<PushRead> {
+  if (!settings.readCode || readable([pull], settings.neverRead).length === 0)
+    return Promise.reject(new Error("Settings › Accounts has Claude read no code in this repository"));
+  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
+  const known = pushReads.get(key);
+  if (known !== undefined) return known;
+  const read = askPushRead(pull, range);
+  pushReads.set(key, read);
+  // A failed read can be asked again.
+  read.catch(() => pushReads.delete(key));
+  return read;
+}
+
+async function askPushRead(pull: InboxPull, range: PushRange): Promise<PushRead> {
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+  const auth = await authHeader(signIn);
+  const cwd = await checkoutPull(clonesRoot(), pull, auth);
+  const files = await pullDiff(pull, range, auth, fetch, await pullCache());
+  const threads = (await pullThreads(pull, auth, fetch)).filter((t) => t.status === "active" || t.status === "pending");
+  const ask = {
+    title: pull.title,
+    author: pull.author.name,
+    from: range.from,
+    to: range.to,
+    files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })),
+    threads: threads.map((t) => ({
+      id: t.id,
+      path: t.path,
+      line: t.line,
+      said: t.comments.map((c) => `${c.author}: ${c.text}`),
+    })),
+  };
+  const host: Host = {
+    name: "Claude's read of a push",
+    fork: (dir) =>
+      forkHost(pullAskHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a push", dir),
+    log,
+    timeoutMs: FIRST_READ_MS,
+  };
+  return askHost(host, { cwd, kind: "push", ask }, (value) => {
+    const reply = pushReplyOf(value);
+    if (reply.type === "push") return reply.read;
+    throw new Error(reply.error);
+  });
 }
 
 const firstReads = new FirstReads(
