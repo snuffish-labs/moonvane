@@ -602,7 +602,8 @@ the place of the Ideas list's split view. Each step is one PR.
   and take arrow keys ([#574](https://github.com/snuffish/kladler/issues/574)).
 - ✓ **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
   row" ([#576](https://github.com/snuffish/kladler/issues/576)).
-- **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list.
+- ✓ **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list
+  ([#578](https://github.com/snuffish/kladler/issues/578)).
 - **WS6.** The guide's page and pictures.
 
 ## Azure DevOps out of main

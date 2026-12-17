@@ -301,6 +301,8 @@ A card for an `AskUserQuestion` or an approval.
 - A divider lies in the gap between two panes, `--space-2` wide along its split: a `--focus-width` by `--space-12` bar in `--accent` shows on hover and focus. Drag it, or focus it and move it a twentieth with the arrow keys along its split; it stays between 15% and 85%.
 - While a session is dragged (WS4), each pane of the shown workspace takes it. The part a drop would take, the half beside the nearest edge within 28% of it or the whole pane for a tab, shows as a `--focus-width` `--pick` frame filled with `--pick` at 16%, its words ("Split right", "Add as a tab") centred in a `--radius-full` pill on `--pick-surface` in `--fg` weight 600 `--text-sm`. The title bar's right half says "Drop on a pane's edge to split it, or in its middle to add a tab" in `--accent` `--text-sm`.
 - Only the shown session's view takes keys and raises alerts; the others are drawn but quiet, and a click in one shows it. Below 960px split is off: the shown session takes the whole stage.
+- While panes show, the status bar names the pane keys between its words and the session menu, in `--font-ui` `--fg-2` with `--space-1` gaps: the leader's and a `w` key chip, "pane keys", then after `--space-2` "In the list:" with `v`, `s` and `t` chips and "place beside, below, as a tab". Below 960px it goes.
+- Space w opens the leader's panel with the pane keys, and Space w m the panes to move into; the panel's head names each key typed so far as a chip after a `›`, then what it opens ("Panes", "Into which pane?").
 
 ### Diff and review
 

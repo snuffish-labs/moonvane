@@ -48,6 +48,8 @@ export type BridgeData = {
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
   workspaces?: Workspace[];
+  /** The workspaces main sends after a move; without, they stay as they are. */
+  moved?: Workspace[];
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -58,6 +60,8 @@ export function installBridge(data: BridgeData): void {
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
   (window as unknown as { moves: unknown[] }).moves = [];
+  // Where main's next workspaces go, for a move with `moved` to send.
+  let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   const bridge: KladlerBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
@@ -86,11 +90,13 @@ export function installBridge(data: BridgeData): void {
           focus: s.id,
         }));
         fn(data.workspaces ?? rows);
+        pushWorkspaces = fn;
         return () => {};
       },
-      // Each move the window asks for, for a check to read; the rows stay as they are.
+      // Each move the window asks for, for a check to read; the rows stay as they are, or become `moved`.
       move: async (session, to) => {
         (window as unknown as { moves: unknown[] }).moves.push([session, to]);
+        if (data.moved) pushWorkspaces(data.moved);
       },
       activate: async () => {},
       resize: refused,

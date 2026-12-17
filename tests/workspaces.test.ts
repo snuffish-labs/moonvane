@@ -77,6 +77,24 @@ describe("workspaces", () => {
     expect(draw(move(tab, "b", { pane: paneOf(tab, "a"), zone: "bottom" }, newId))).toEqual(["([a*] / [b*]) @b"]);
   });
 
+  it("moves a session to a whole side of its layout, in a pane of its own that takes 35%", () => {
+    const { newId, rows } = start("a", "b", "c");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const both = move(split, "c", { pane: paneOf(split, "b"), zone: "bottom" }, newId);
+    const row = both[0]?.id as string;
+    const left = move(both, "c", { row, side: "left" }, newId);
+    expect(draw(left)).toEqual(["([c*] | ([a*] | [b*])) @c"]);
+    expect(left[0]?.root.kind === "split" && left[0].root.ratio).toBe(0.35);
+    const bottom = move(both, "a", { row, side: "bottom" }, newId);
+    expect(draw(bottom)).toEqual(["(([b*] / [c*]) / [a*]) @a"]);
+    expect(bottom[0]?.root.kind === "split" && bottom[0].root.ratio).toBeCloseTo(0.65);
+  });
+
+  it("leaves a session alone in its row where it is when it moves to a side of that row", () => {
+    const { newId, rows } = start("a", "b");
+    expect(draw(move(rows, "a", { row: rows[0]?.id as string, side: "top" }, newId))).toEqual(draw(rows));
+  });
+
   it("refuses a pane or workspace that is gone", () => {
     const { newId, rows } = start("a", "b");
     expect(() => move(rows, "a", { pane: "p99", zone: "left" }, newId)).toThrow(/No pane p99/);
@@ -131,7 +149,16 @@ describe("workspaces", () => {
     expect(targetOf("own")).toBe("own");
     expect(targetOf({ pane: "p1", zone: "top" })).toEqual({ pane: "p1", zone: "top" });
     expect(targetOf({ row: "w1" })).toEqual({ row: "w1" });
-    for (const to of [undefined, "w1", { pane: "p1" }, { pane: "p1", zone: "middle" }, { row: 1 }]) {
+    expect(targetOf({ row: "w1", side: "right" })).toEqual({ row: "w1", side: "right" });
+    const wrong = [
+      undefined,
+      "w1",
+      { pane: "p1" },
+      { pane: "p1", zone: "middle" },
+      { row: 1 },
+      { row: "w1", side: "centre" },
+    ];
+    for (const to of wrong) {
       expect(() => targetOf(to)).toThrow(/A move goes to/);
     }
   });

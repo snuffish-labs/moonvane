@@ -97,6 +97,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
         { keys: "L / H", name: "Step into a workspace's sessions in the sidebar, or back out" },
+        { keys: "V / S / T", name: "Place the sidebar's session beside, below or as a tab of the shown one" },
         { keys: "W", name: "Wrap the code block the focus is in" },
         { keys: "↵", name: "Open the code block the focus is in, large" },
         { keys: keyLabel(keys.leader), name: "Show the keys that can follow, at the view's foot" },
@@ -145,7 +146,17 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     },
     {
       title: "After Space",
-      rows: leaderGroups(mac, true).flatMap((g) => g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name }))),
+      rows: [
+        ...leaderGroups(mac, true, true).flatMap((g) =>
+          g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name })),
+        ),
+        { keys: "W H / J / K / L", name: "Focus the pane that way" },
+        { keys: "W ⇧H / ⇧J / ⇧K / ⇧L", name: "Move the session to that side of the layout" },
+        { keys: "W M H / J / K / L", name: "Move the session into the pane that way, as a tab" },
+        { keys: "W V / S", name: "Split the pane's tab out to the right, or below" },
+        { keys: "W X", name: "Move the session to a row of its own" },
+        { keys: "W =", name: "Even out the pane sizes" },
+      ],
     },
   ];
 }
@@ -165,7 +176,7 @@ export interface LeaderGroup {
 }
 
 /** The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. */
-export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
+export function leaderGroups(mac: boolean, session: boolean, panes: boolean): LeaderGroup[] {
   const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
   return [
     {
@@ -193,6 +204,7 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
       rows: [
         row("h", "Focus the pane on the left"),
         row("l", "Focus the pane on the right"),
+        row("w", "Pane keys", "", !panes),
         row("t", "Light or dark"),
         row(",", "Settings", modKey(mac, ",")),
       ],
@@ -206,6 +218,47 @@ export function leaderGroups(mac: boolean, session: boolean): LeaderGroup[] {
         row("?", "Every key"),
       ],
     },
+  ];
+}
+
+/**
+ * The panel after Space w (plan M8 WS5, board *Workspace · A*): keys for the shown session's workspace. After Space w
+ * m, the panes it can go into.
+ */
+export function paneGroups(typed: "w" | "wm"): LeaderGroup[] {
+  const row = (key: string, name: string): LeaderRow => ({ key, name, also: "", off: false });
+  if (typed === "wm") {
+    return [
+      {
+        title: "Into the pane",
+        rows: [row("h", "On the left"), row("j", "Below"), row("k", "Above"), row("l", "On the right")],
+      },
+    ];
+  }
+  return [
+    {
+      title: "Focus",
+      rows: [
+        row("h", "The pane on the left"),
+        row("j", "The pane below"),
+        row("k", "The pane above"),
+        row("l", "The pane on the right"),
+      ],
+    },
+    {
+      title: "Move to the side",
+      rows: [
+        row("H", "Left of the layout"),
+        row("J", "Foot of the layout"),
+        row("K", "Top of the layout"),
+        row("L", "Right of the layout"),
+      ],
+    },
+    {
+      title: "Split",
+      rows: [row("v", "Its tab out to the right"), row("s", "Its tab out below"), row("m", "Into a pane, as a tab")],
+    },
+    { title: "Pane", rows: [row("x", "To a row of its own"), row("=", "Even out the sizes")] },
   ];
 }
 

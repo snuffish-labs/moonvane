@@ -64,6 +64,7 @@ import { UsageMeters } from "./usage/UsageMeters.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
+import type { PaneIntent } from "./window/pane-keys.js";
 import {
   ageOf,
   folderName,
@@ -772,6 +773,32 @@ function StageArea(p: {
   );
 }
 
+/** What a pane key needs: to show a session, move one (and show it where it lands), and the status bar. */
+interface PaneActs {
+  select: (id: string) => void;
+  moveTo: (id: string, to: Target) => void;
+  notice: (text: string | null) => void;
+}
+
+/**
+ * Asks main for what a pane key wants (WS5); why a key can't act goes to the status bar, and one that can clears what
+ * the last one said.
+ */
+function runPanes(intent: PaneIntent, p: PaneActs): void {
+  if ("say" in intent) {
+    p.notice(intent.say);
+    return;
+  }
+  p.notice(null);
+  if ("show" in intent) p.select(intent.show);
+  else if ("move" in intent) p.moveTo(intent.move, intent.to);
+  else {
+    bridge()
+      .workspaces.even(intent.even)
+      .catch((err: unknown) => p.notice(`Couldn't even out the panes: ${errorText(err)}`));
+  }
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
@@ -978,6 +1005,7 @@ function App({ views }: { views: SessionViews }) {
       onMarkDone={onMarkDone}
       onArchive={onArchive}
       onHandOff={onHandOff}
+      onPanes={(intent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice })}
       notice={notice ?? connection(shown)}
       messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}

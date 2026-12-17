@@ -48,6 +48,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
+      onPanes={vi.fn()}
       selected={null}
       meters={null}
       setup={null}

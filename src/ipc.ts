@@ -289,7 +289,7 @@ export type WorkspacesBridge = {
    * when asking for them now fails.
    */
   on(fn: (rows: Workspace[]) => void, onError: (err: Error) => void): () => void;
-  /** Moves a session onto a pane's side or middle, into a workspace, or into a row of its own. */
+  /** Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. */
   move(session: string, to: Target): Promise<void>;
   /** Shows a session in its pane and focuses it in its workspace. */
   activate(session: string): Promise<void>;

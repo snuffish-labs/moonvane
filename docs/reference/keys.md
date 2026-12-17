@@ -14,7 +14,7 @@ layout types them, Option included (Swerty on a Mac types its punctuation with �
 | --- | --- | --- |
 | INSERT | Focus is in a text field | Type. Single letters never act. |
 | NORMAL | Focus is anywhere else | Single keys act, as the tables below say. |
-| SPACE | After the leader key | The next key does what the panel says. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
+| SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
 | HINTS | After F | A label typed clicks what it labels. Backspace takes a letter back; Esc or any other key closes them. |
 | COMMAND | After : | The command line lists the commands that match, best first, with the palette's matching ([decision 0018](../decisions/0018-fuzzy-search.md)). Tab completes, ↑ and ↓ pick, ↵ runs, Esc closes. |
 
@@ -52,6 +52,7 @@ maximizes the screen.
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
 | L / H | Step into a workspace's sessions in the sidebar, or back out |
+| V / S / T | Place the sidebar's session beside, below or as a tab of the shown one |
 | W | Wrap the code block the focus is in |
 | ↵ | Open the code block the focus is in, large |
 | Space | Show the keys that can follow, at the view's foot |
@@ -111,9 +112,16 @@ maximizes the screen.
 | M | Message box |
 | H | Focus the pane on the left |
 | L | Focus the pane on the right |
+| W | Pane keys |
 | T | Light or dark |
 | , | Settings |
 | : | Command line |
 | E | Earlier messages |
 | F | Send feedback |
 | ? | Every key |
+| W H / J / K / L | Focus the pane that way |
+| W ⇧H / ⇧J / ⇧K / ⇧L | Move the session to that side of the layout |
+| W M H / J / K / L | Move the session into the pane that way, as a tab |
+| W V / S | Split the pane's tab out to the right, or below |
+| W X | Move the session to a row of its own |
+| W = | Even out the pane sizes |

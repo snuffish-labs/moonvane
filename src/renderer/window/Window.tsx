@@ -7,13 +7,24 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { ranked } from "../fuzzy.js";
-import { leaderGroups, modKey, opensShortcuts, typing, windowKey } from "../keys.js";
+import {
+  keyLabel,
+  type LeaderGroup,
+  leaderGroups,
+  modKey,
+  opensShortcuts,
+  paneGroups,
+  typing,
+  windowKey,
+} from "../keys.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
+import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
+import { stageOf } from "./sessions.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
 /** The sidebar entry above the sessions, selected like one. */
@@ -115,6 +126,8 @@ interface WindowProps {
   onArchive: () => void;
   /** ⇧⌘H: the handoff sheet for the selected session. */
   onHandOff: () => void;
+  /** A pane key: Space w and a key, or v, s or t on a sidebar row (plan M8 WS5). */
+  onPanes: (intent: PaneIntent) => void;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** What the status bar said before, newest first: a click on it, Space e or :messages lists them. */
@@ -207,6 +220,44 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
   return rest[key];
 }
 
+/**
+ * The keys typed after Space: Space w and Space w m lead on to the pane keys (true), for `shown`, the session they act
+ * on; any other key acts, if it is one, and closes the panel. Shift picks H over h after Space w; right after Space a
+ * capital is the same as its small letter.
+ */
+function afterLeader(
+  typed: string,
+  p: LeaderProps,
+  shown: string | null,
+  onPanes: (intent: PaneIntent) => void,
+  main: HTMLElement | null,
+): boolean {
+  const keys = typed.charAt(0).toLowerCase() + typed.slice(1);
+  if (!keys.startsWith("w") || shown === null) {
+    leaderAction(keys, p, main)?.();
+    return false;
+  }
+  if (keys === "w" || keys === "wm") return true;
+  const intent = paneKeys(keys.slice(1), p.rows, shown);
+  if (intent) onPanes(intent);
+  return false;
+}
+
+/** The session the pane keys act on: the one shown, while its view (not its Review tab) is. */
+const paneSessionOf = (review: boolean | null, selected: string | null) => (review === false ? selected : null);
+
+/** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
+function leaderPanelOf(
+  typed: string,
+  mac: boolean,
+  session: boolean,
+  panes: boolean,
+): { title: string; groups: LeaderGroup[] } {
+  if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
+  if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
+  return { title: "What next?", groups: leaderGroups(mac, session, panes) };
+}
+
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
 function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   const sessions = p.rows.flatMap((r) => r.sessions);
@@ -281,6 +332,8 @@ function StatusWords(p: {
   pulls: string | null;
   notice: string | null;
   sessionMenu: ReactNode;
+  /** The pane keys' chips, between the words and the session menu, while a workspace's panes show. */
+  hint: ReactNode;
   messages: readonly StatusMessage[];
   listing: boolean;
   onMessages: () => void;
@@ -292,8 +345,30 @@ function StatusWords(p: {
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
         {p.notice ?? (p.selected === PULLS ? p.pulls : null) ?? statusWords(p.shown, p.count)}
       </button>
+      {p.hint}
       {p.sessionMenu}
     </>
+  );
+}
+
+/**
+ * The pane keys at the status bar (board *Workspace · A*): Space w, and v, s and t in the sidebar, while `shown`'s
+ * workspace shows its panes and the Vim keys are on.
+ */
+function PaneHint({ vim, rows, shown }: { vim: VimKeys; rows: readonly WorkspaceEntry[]; shown: string | null }) {
+  if (!vim.vimKeys || !stageOf(rows, shown)) return null;
+  const leader = vim.keys.leader;
+  return (
+    <span className="kd-window-hint">
+      <Kbd keys={keyLabel(leader)} />
+      <Kbd keys="w" />
+      <span>pane keys</span>
+      <span className="kd-window-hint-list">In the list:</span>
+      <Kbd keys="v" />
+      <Kbd keys="s" />
+      <Kbd keys="t" />
+      <span>place beside, below, as a tab</span>
+    </span>
   );
 }
 
@@ -439,6 +514,7 @@ export function Window(props: WindowProps) {
     onSettings,
     onFeedback,
     vim,
+    onPanes,
     notice,
     meters,
     setup,
@@ -472,13 +548,15 @@ export function Window(props: WindowProps) {
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, vim.keys.hints);
-  const [leader, leaderPanel, closeLeader] = useLeader(
+  const paneSession = paneSessionOf(review, selected);
+  const [leader, leaderPanel, closeLeader, leaderTyped] = useLeader(
     main,
-    (key) => leaderAction(key, acts, main.current)?.(),
+    (typed) => afterLeader(typed, acts, paneSession, onPanes, main.current),
     vim.vimKeys,
     vim.leaderPause,
     vim.keys.leader,
   );
+  const typedKeys = leaderTyped.toLowerCase();
   useViewFocus(main, `${selected}:${review}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -621,6 +699,7 @@ export function Window(props: WindowProps) {
               vimKeys={vim.vimKeys}
               onSelect={onSelect}
               drag={drag}
+              onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
             />
           ))}
           <OwnRow drag={drag} />
@@ -648,7 +727,12 @@ export function Window(props: WindowProps) {
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (
-        <LeaderPanel leader={vim.keys.leader} groups={leaderGroups(mac, review !== null)} onClose={closeLeader} />
+        <LeaderPanel
+          leader={vim.keys.leader}
+          typed={typedKeys}
+          {...leaderPanelOf(typedKeys, mac, review !== null, paneSession !== null)}
+          onClose={closeLeader}
+        />
       )}
       <footer className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
@@ -667,6 +751,7 @@ export function Window(props: WindowProps) {
             pulls={props.pullsStatus}
             notice={notice}
             sessionMenu={props.sessionMenu}
+            hint={<PaneHint vim={vim} rows={rows} shown={paneSession} />}
             messages={props.messages}
             listing={listing}
             onMessages={toggleMessages}

@@ -728,6 +728,18 @@ body,
 .kd-window-status:hover {
   color: var(--fg);
 }
+/* The pane keys while a workspace's panes show (board Workspace · A): Space w, and v, s and t in the sidebar. */
+.kd-window-hint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--font-ui);
+  white-space: nowrap;
+}
+.kd-window-hint-list {
+  margin-left: var(--space-2);
+}
 /* The earlier messages (issue 337): a popover over the bar's left end, as the command line's completions are. */
 .kd-messages {
   position: absolute;
@@ -990,7 +1002,8 @@ body,
   }
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
-  .kd-setup {
+  .kd-setup,
+  .kd-window-hint {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */

@@ -33,6 +33,15 @@ interface WorkspaceRowProps {
   onSelect: (id: string) => void;
   /** A session being dragged (WS4): a plain row and each slide-out member is one to drag, and the row takes one. */
   drag: SessionDrag;
+  /** v, s or t on the row: its session (null on the row of a group or split, whose members pick one) goes beside, below or as a tab. */
+  onPlace: (session: string | null, key: "v" | "s" | "t") => void;
+}
+
+const bare = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey);
+
+/** v, s or t with no modifier, as the board's list takes them. */
+function placeKeyOf(e: KeyboardEvent): "v" | "s" | "t" | null {
+  return bare(e) && !e.shiftKey && (e.key === "v" || e.key === "s" || e.key === "t") ? e.key : null;
 }
 
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
@@ -77,7 +86,7 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
  * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
  */
-export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag }: WorkspaceRowProps) {
+export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag, onPlace }: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
@@ -89,6 +98,16 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag }: Wo
       () => `row:${row.id}`,
       () => ({ row: row.id }),
     ),
+  };
+  // Ahead of the window's listeners, so a view's own s (Needs you's Skip) doesn't take it too.
+  // Single letters, so they act only with Settings › Vim's Vim keys on, as j and k do.
+  const place = (session: string | null, e: KeyboardEvent) => {
+    const key = vimKeys ? placeKeyOf(e) : null;
+    if (!key) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    onPlace(session, key);
+    return true;
   };
   if (only) {
     return (
@@ -103,15 +122,15 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag }: Wo
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}
+          onKeyDown={(e) => place(only.id, e)}
         />
       </div>
     );
   }
   const split = row.panes.length > 1;
-  const bare = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey);
   // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
-    if ((e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
+    if (place(null, e) || (e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
     e.preventDefault();
     const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
     members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
@@ -119,7 +138,8 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag }: Wo
   // Whether focus is still in the row once it leaves one of its buttons, for aria-expanded.
   const left = (e: FocusEvent) =>
     setWithin(e.relatedTarget instanceof Node && self.current?.contains(e.relatedTarget) === true);
-  const back = (e: KeyboardEvent) => {
+  const back = (session: string, e: KeyboardEvent) => {
+    if (place(session, e)) return;
     const out = e.key === "ArrowLeft" || e.key === "Escape" || (vimKeys && e.key === "h");
     if (!out || !bare(e)) return;
     e.preventDefault();
@@ -168,7 +188,7 @@ export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect, drag }: Wo
             className="kd-workspace-member"
             aria-current={s.id === selected || undefined}
             onClick={() => onSelect(s.id)}
-            onKeyDown={back}
+            onKeyDown={(e) => back(s.id, e)}
             onFocus={() => setWithin(true)}
             onBlur={left}
             {...drag.source(s.id)}
