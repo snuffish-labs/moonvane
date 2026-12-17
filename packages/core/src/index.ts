@@ -101,11 +101,13 @@ export type {
 } from "./protocol.js";
 export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "./protocol.js";
 export type {
+  Answer,
   AskThread,
   PullAskReply,
   PullAskRequest,
   PushRead,
   PushReadAsk,
+  QuestionAsk,
   ThreadNote,
 } from "./pull-ask.js";
 export { SubagentTracker } from "./subagents.js";

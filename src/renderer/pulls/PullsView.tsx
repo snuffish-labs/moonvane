@@ -1,4 +1,4 @@
-import type { PushRead, ReadSignals } from "@kladler/core";
+import type { Answer, PushRead, ReadSignals } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
@@ -385,6 +385,7 @@ export function PullsView({
   diff,
   iterations,
   pushRead,
+  ask,
   lines,
   threads,
   post,
@@ -397,6 +398,11 @@ export function PullsView({
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   pushRead: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range: PushRange) => Promise<PushRead>;
+  ask: (
+    pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
+    question: string,
+    history: { question: string; answer: string }[],
+  ) => Promise<Answer>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   post: (
@@ -443,6 +449,7 @@ export function PullsView({
         diff={diff}
         iterations={iterations}
         pushRead={pushRead}
+        ask={ask}
         lines={lines}
         threads={threads}
         post={post}

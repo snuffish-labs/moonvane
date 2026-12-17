@@ -73,15 +73,45 @@ const isNote = (n: unknown): n is ThreadNote =>
   typeof n.note === "string" &&
   typeof n.reply === "string";
 
-/** The answer of the process for Claude's read of a push (plan M3 PC3), checked where it enters main. */
-export function pushReplyOf(value: unknown): PullAskReply {
+/** A suggested comment from Claude's answer, or null; anything else isn't one. */
+const commentOf = (c: unknown): SuggestedComment | null | undefined =>
+  c === null
+    ? null
+    : isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string"
+      ? { path: c.path, line: c.line as number, text: c.text }
+      : undefined;
+
+/**
+ * The answer of the process for Claude's other reads of a pull request (plan M3 PC3, PC4), checked where it enters
+ * main: a push's read, an answer to a question, or why it failed.
+ */
+export function pullAskReplyOf(value: unknown): PullAskReply {
   if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
     return { type: "failed", error: value.error };
+  }
+  if (isObject(value) && value.type === "answer" && isObject(value.answer)) {
+    const { answer, comment } = value.answer;
+    const c = commentOf(comment);
+    if (typeof answer !== "string" || c === undefined) throw new Error("Claude's answer is not an answer");
+    return { type: "answer", answer: { answer, comment: c } };
   }
   const read = isObject(value) && value.type === "push" && isObject(value.read) ? value.read : null;
   if (!read || typeof read.summary !== "string" || !Array.isArray(read.threads) || !read.threads.every(isNote))
     throw new Error("Claude's read of a push answered with something that is not a read");
   return { type: "push", read: { summary: read.summary, threads: read.threads } };
+}
+
+/** The window's question to Claude (plan M3 PC4), checked where it enters main: the question and the ones before it. */
+export function askOf(value: unknown): { question: string; history: { question: string; answer: string }[] } {
+  const { question, history } = isObject(value) ? value : {};
+  if (typeof question !== "string" || question.trim() === "") throw new Error("A question to Claude needs words");
+  const before = Array.isArray(history) ? history : [];
+  const kept = before.filter(
+    (h): h is { question: string; answer: string } =>
+      isObject(h) && typeof h.question === "string" && typeof h.answer === "string",
+  );
+  if (kept.length !== before.length) throw new Error("A question's history is questions and answers");
+  return { question: question.trim(), history: kept.map(({ question, answer }) => ({ question, answer })) };
 }
 
 async function readKept(file: string): Promise<Kept> {

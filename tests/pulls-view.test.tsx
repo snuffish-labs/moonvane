@@ -85,6 +85,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn()) => {
       diff={noDiff}
       iterations={noIterations}
       pushRead={() => Promise.reject(new Error("No read"))}
+      ask={() => Promise.reject(new Error("No answer"))}
       lines={noLines}
       threads={noThreads}
       post={noPost}
@@ -314,6 +315,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -346,6 +348,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -360,6 +363,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={lines}
         threads={noThreads}
         post={noPost}
@@ -390,6 +394,7 @@ describe("the pull request inbox", () => {
         diff={noDiff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -407,6 +412,7 @@ describe("the pull request inbox", () => {
           diff={noDiff}
           iterations={noIterations}
           pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
           lines={noLines}
           threads={noThreads}
           post={noPost}
@@ -451,6 +457,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -505,6 +512,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -554,6 +562,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -595,6 +604,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={() => Promise.resolve(threads)}
         post={noPost}
@@ -654,6 +664,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={() => Promise.resolve([thread])}
         post={post}
@@ -719,6 +730,7 @@ describe("the pull request inbox", () => {
           Promise.resolve([push(1, true, ["Retry payments"]), push(2, false, ["Make it configurable", "Log ids"])])
         }
         pushRead={pushRead}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={threads}
         post={noPost}
@@ -797,6 +809,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -821,6 +834,53 @@ describe("the pull request inbox", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
   });
 
+  it("asks Claude about the pull request with ⌘L, follows up with what was said, and drafts its comment", async () => {
+    const ask = vi.fn((_: unknown, question: string, _history: unknown) =>
+      Promise.resolve(
+        question.startsWith("Is")
+          ? {
+              answer: "No: the webhook can land mid-retry.",
+              comment: { path: "src/pay.ts", line: 3, text: "Check the order first?" },
+            }
+          : { answer: "Three tries.", comment: null },
+      ),
+    );
+    render(
+      <PullsView
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={ask}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    // ⌘L from any tab: Files, with the focus in the box.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    const box = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.change(box, { target: { value: "Is the retry safe?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const conversation = screen.getByRole("region", { name: "Ask Claude" });
+    expect(await within(conversation).findByText("No: the webhook can land mid-retry.")).toBeTruthy();
+    fireEvent.click(within(conversation).getByRole("button", { name: "Add as draft" }));
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(within(conversation).queryByRole("button", { name: "Add as draft" })).toBeNull();
+    fireEvent.change(box, { target: { value: "How many tries?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await within(conversation).findByText("Three tries.")).toBeTruthy();
+    expect(ask).toHaveBeenLastCalledWith(expect.anything(), "How many tries?", [
+      { question: "Is the retry safe?", answer: "No: the webhook can land mid-retry." },
+    ]);
+  });
+
   it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -843,6 +903,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -862,6 +923,7 @@ describe("the pull request inbox", () => {
       "A add",
       "E edit",
       "X discard",
+      "⌘L ask Claude",
       "⌘↵ post",
       "Esc pull requests",
     ]);
@@ -877,6 +939,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -894,6 +957,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -909,6 +973,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -936,6 +1001,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={threads}
         post={noPost}
@@ -985,6 +1051,7 @@ describe("the pull request inbox", () => {
       diff: () => Promise.resolve([withContext]),
       iterations: noIterations,
       pushRead: () => Promise.reject(new Error("No read")),
+      ask: () => Promise.reject(new Error("No answer")),
       lines: noLines,
       threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
       post: noPost,
@@ -1011,6 +1078,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={threads}
         post={noPost}
@@ -1037,6 +1105,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={() => Promise.reject(new Error("Azure DevOps refused the sign-in"))}
         post={noPost}
@@ -1058,6 +1127,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1110,6 +1180,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1162,6 +1233,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1187,6 +1259,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1207,6 +1280,7 @@ describe("the pull request inbox", () => {
       diff: () => Promise.resolve([changed]),
       iterations: noIterations,
       pushRead: () => Promise.reject(new Error("No read")),
+      ask: () => Promise.reject(new Error("No answer")),
       lines: noLines,
       threads: noThreads,
       post: noPost,
@@ -1241,6 +1315,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={noPost}
@@ -1267,6 +1342,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={noThreads}
         post={post}
@@ -1363,6 +1439,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={() => Promise.resolve([thread(41, null, null, "Why a new endpoint?")])}
         post={post}
@@ -1413,6 +1490,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
         lines={noLines}
         threads={() => Promise.reject(new Error("offline"))}
         post={post}

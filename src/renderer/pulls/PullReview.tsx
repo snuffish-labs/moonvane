@@ -1,4 +1,4 @@
-import type { PushRead } from "@kladler/core";
+import type { Answer, PushRead } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
+import { AskClaude } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
@@ -26,6 +27,9 @@ type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
 /** ⌘↵ (Ctrl+Enter off the Mac) opens Post. */
 const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+/** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
+const isAskKey = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -219,6 +223,7 @@ export function PullReview({
   diff,
   iterations,
   pushRead,
+  ask,
   lines,
   threads,
   post,
@@ -234,6 +239,8 @@ export function PullReview({
   iterations: (pull: Ref) => Promise<PullIteration[]>;
   /** The bridge's `kladler.pulls.pushRead`: Claude's read of a push against another. */
   pushRead: (pull: Ref, range: PushRange) => Promise<PushRead>;
+  /** The bridge's `kladler.pulls.ask`: Claude's read-only answer to a question about the pull request. */
+  ask: (pull: Ref, question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
   /** The bridge's `kladler.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
@@ -256,7 +263,7 @@ export function PullReview({
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
-  const { tab, setTab, show } = useTabs(goToFile);
+  const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
   const settling = useSettles(key, setDraftError);
   useEffect(() => {
@@ -364,9 +371,10 @@ export function PullReview({
 
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isPostKey(e)) {
+    if (isPostKey(e) || isAskKey(e)) {
       e.preventDefault();
-      setPosting(true);
+      if (isPostKey(e)) setPosting(true);
+      else askClaude();
       return;
     }
     if (lensOf.onKey(e)) return;
@@ -502,6 +510,14 @@ export function PullReview({
               split={split}
               onSplit={setSplit}
               narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
+              ask={
+                <AskClaude
+                  ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
+                  onDraft={(c) =>
+                    setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])
+                  }
+                />
+              }
             />
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
             <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
@@ -717,6 +733,7 @@ function keysFor(chapters: boolean, lens: "files" | "chapters"): [string, string
     ["E", "edit"],
     ["X", "discard"],
     ...(chapters ? lensKeys : []),
+    ["⌘L", "ask Claude"],
     ["⌘↵", "post"],
     ["Esc", "pull requests"],
   ];
@@ -755,8 +772,10 @@ function Walkthrough(props: {
   onSplit: (split: boolean) => void;
   /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
   narrowed: { label: string; onAll: () => void } | null;
+  /** Ask Claude about this PR, at the column's foot. */
+  ask: ReactNode;
 }) {
-  const { pull, files, seen, split, onSplit, narrowed } = props;
+  const { pull, files, seen, split, onSplit, narrowed, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
   return (
@@ -808,6 +827,7 @@ function Walkthrough(props: {
           Open in Azure DevOps ↗
         </a>
       </span>
+      {ask}
     </nav>
   );
 }

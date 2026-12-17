@@ -1,8 +1,8 @@
 // Claude's other reads of a teammate's pull request (plan M3 PC3, PC4): what one push changed and whether it answers
-// each open thread. Like the first read, it runs read-only in Klådler's worktree of the PR (decision 0012) and hands
-// back data; nothing it writes reaches Azure DevOps unless you post it.
+// each open thread, and the answer to a question you ask about the PR. Like the first read, they run read-only in
+// Klådler's worktree of the PR (decision 0012) and hand back data; nothing reaches Azure DevOps unless you post it.
 
-import type { FirstReadAsk, ReadConfig } from "./first-read.js";
+import type { FirstReadAsk, ReadConfig, SuggestedComment } from "./first-read.js";
 import { readOnce } from "./first-read.js";
 
 /** An open thread as Claude is told it: where it is and what was said, oldest first. */
@@ -22,9 +22,20 @@ export type ThreadNote = { thread: number; answered: "yes" | "no" | "partly"; no
 /** Claude's read of one push (board PRD-Iterations, PRD-Threads): what it changed, and its note on each open thread. */
 export type PushRead = { summary: string; threads: ThreadNote[] };
 
+/** One question to Claude about a pull request (plan M3 PC4), with the ones asked before it in this review. */
+export type QuestionAsk = Pick<FirstReadAsk, "title" | "author" | "source" | "target" | "files"> & {
+  history: { question: string; answer: string }[];
+  question: string;
+};
+
+/** Claude's answer, and a comment it suggests leaving on a line, if one fits; it becomes a draft only you see. */
+export type Answer = { answer: string; comment: SuggestedComment | null };
+
 /** Main's message to this read's process, and its one answer. */
-export type PullAskRequest = { cwd: string; kind: "push"; ask: PushReadAsk };
-export type PullAskReply = { type: "push"; read: PushRead } | { type: "failed"; error: string };
+export type PullAskRequest =
+  { cwd: string; kind: "push"; ask: PushReadAsk } | { cwd: string; kind: "question"; ask: QuestionAsk };
+export type PullAskReply =
+  { type: "push"; read: PushRead } | { type: "answer"; answer: Answer } | { type: "failed"; error: string };
 
 const PUSH_SCHEMA = {
   type: "object",
@@ -92,4 +103,57 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
 /** Claude's read of one push, run in `cfg.cwd`; throws with why when it fails or isn't on the subscription. */
 export function pushRead(ask: PushReadAsk, cfg: ReadConfig): Promise<PushRead> {
   return readOnce(pushPrompt(ask), PUSH_SCHEMA, cfg, "Claude's read of the push", (o) => pushReadOf(o, ask));
+}
+
+const ANSWER_SCHEMA = {
+  type: "object",
+  properties: {
+    answer: { type: "string", description: "The answer, from the code, in at most 150 words." },
+    comment: {
+      type: ["object", "null"],
+      description: "A comment worth leaving on a line, if the question leads to one; else null.",
+      properties: { path: { type: "string" }, line: { type: "integer" }, text: { type: "string" } },
+      required: ["path", "line", "text"],
+    },
+  },
+  required: ["answer", "comment"],
+};
+
+function questionPrompt(ask: QuestionAsk): string {
+  const files = ask.files.map((f) => `- ${f.path} (${f.status}, +${f.added} −${f.removed})`).join("\n");
+  const before = ask.history.map((h) => `Q: ${h.question}\nA: ${h.answer}`).join("\n\n");
+  return [
+    `A reviewer of a teammate's pull request, "${ask.title}" by ${ask.author} from ${ask.source} into ${ask.target},`,
+    "asks you about it. The working folder is the PR's source branch. Answer from the code, briefly, naming files and",
+    "lines. You can read but not change anything. If the answer is worth a comment to the author on one line of a",
+    "changed file, suggest it; the reviewer decides whether to post it. Changed files:",
+    files,
+    ...(before ? ["Asked before in this review:", before] : []),
+    `Question: ${ask.question}`,
+  ].join("\n");
+}
+
+/** An answer from the query's structured result, checked where it leaves the SDK: a comment only on a kept file. */
+export function answerOf(output: unknown, ask: QuestionAsk): Answer {
+  const { answer, comment } = (typeof output === "object" && output !== null ? output : {}) as Record<string, unknown>;
+  if (typeof answer !== "string" || answer.trim() === "") throw new Error("Claude's answer came back empty");
+  const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
+  const c = typeof comment === "object" && comment !== null ? (comment as Record<string, unknown>) : null;
+  const fits =
+    c !== null &&
+    typeof c.path === "string" &&
+    kept.has(c.path) &&
+    Number.isInteger(c.line) &&
+    (c.line as number) >= 1 &&
+    typeof c.text === "string" &&
+    c.text.trim() !== "";
+  return {
+    answer: answer.trim(),
+    comment: fits ? { path: String(c.path), line: Number(c.line), text: String(c.text).trim() } : null,
+  };
+}
+
+/** Claude's answer to one question about the pull request, run in `cfg.cwd`; throws with why when it fails. */
+export function askAboutPull(ask: QuestionAsk, cfg: ReadConfig): Promise<Answer> {
+  return readOnce(questionPrompt(ask), ANSWER_SCHEMA, cfg, "Claude's answer", (o) => answerOf(o, ask));
 }
