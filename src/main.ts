@@ -370,7 +370,7 @@ function keepEarlier(item: Waiting, how: Closing): void {
     id: item.card.id,
     kind: item.card.kind,
     asked: summaryOf(item.card),
-    ...resolutionOf(how),
+    ...resolutionOf(item.card.kind, how),
     sessionName: info?.title ?? info?.task ?? (cwd ? basename(cwd) : `Session ${item.sessionId}`),
     cwd,
     claudeSession: sessions && info ? sessions.claudeSession(item.sessionId) : null,

@@ -132,7 +132,7 @@ describe("needs-you.ts", () => {
     }
   });
 
-  it("says how each card left: its answer, its cancelling, or nothing when its session ended", () => {
+  it("says how each card left: its answer, its cancelling, or that its session ended", () => {
     const { q, left } = needsYou();
     const a = new FakePort();
     q.watch("s1", a);
@@ -145,7 +145,7 @@ describe("needs-you.ts", () => {
     expect(left).toEqual([
       ["s1/x", { answer: { decision: "allow" } }],
       ["s1/y", { cancelled: "The session was stopped." }],
-      ["s1/z", undefined],
+      ["s1/z", "ended"],
     ]);
   });
 

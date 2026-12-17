@@ -231,7 +231,17 @@ export function NeedsYou(props: NeedsYouProps) {
       )
         return;
       // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
-      if (!act || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || inList(e.target)) return;
+      if (
+        !act ||
+        e.defaultPrevented ||
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        typing(e.target) ||
+        inList(e.target)
+      )
+        return;
       e.preventDefault();
       act();
     };

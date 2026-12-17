@@ -38,8 +38,8 @@ export type NeedsYouEvents = {
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
   /**
-   * A card that counted was done with, and how: its answer, why it was cancelled, or undefined when its session ended
-   * first. Not for a card that only stopped counting (Settings' Screens to review): that one still waits.
+   * A card that counted was done with, and how: its answer, why it was cancelled, "ended" when its session ended
+   * first, or undefined when its session didn't say. Not for a card that only stopped counting (Settings' Screens to review): that one still waits.
    */
   left(item: Waiting, how: Closing): void;
   /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
@@ -194,7 +194,7 @@ export class NeedsYou {
   /** A replaced process's cards leave at once: its session no longer waits on them. */
   private drop(sessionId: string): void {
     if (!this.watchers.delete(sessionId)) return;
-    for (const w of this.items.filter((w) => w.sessionId === sessionId)) this.remove(sessionId, w.card.id, undefined);
+    for (const w of this.items.filter((w) => w.sessionId === sessionId)) this.remove(sessionId, w.card.id, "ended");
   }
 
   private add(item: Waiting): void {

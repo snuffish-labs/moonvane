@@ -499,6 +499,29 @@ describe("the window's normal mode", () => {
     expect(at()).toBe("Needs you0");
   });
 
+  it("leaves a key to the view that took it for itself, such as Needs you's J between cards", () => {
+    render(
+      shown(
+        HISTORY,
+        <ul data-nav-list=".row">
+          <li>
+            <button type="button" className="row">
+              one
+            </button>
+          </li>
+        </ul>,
+      ),
+    );
+    const main = screen.getByRole("main");
+    act(() => main.focus());
+    // The view's own listener, as Needs you's, which comes first.
+    const taken = (e: KeyboardEvent) => e.preventDefault();
+    main.addEventListener("keydown", taken);
+    fireEvent.keyDown(main, { key: "j" });
+    main.removeEventListener("keydown", taken);
+    expect(document.activeElement).toBe(main);
+  });
+
   it("goes from the view itself to its list's first row, and leaves keys typed in a field alone", () => {
     render(
       shown(

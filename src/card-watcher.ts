@@ -24,10 +24,10 @@ export type CardPort = {
 };
 
 /**
- * How an ask left: a card's answer or why it was cancelled, a screen's status and picks, or undefined when its session
- * ended (or a session too old to say) with it still open.
+ * How an ask left: a card's answer or why it was cancelled, a screen's status and picks, "ended" when its session's
+ * process ended with it still open, or undefined when the session didn't say (a list that no longer has it).
  */
-export type Closing = CardOutcome | ScreenOutcome | undefined;
+export type Closing = CardOutcome | ScreenOutcome | "ended" | undefined;
 
 export type CardEvents = {
   /** A card or screen opened that this watcher had not seen (the first list's count too). */
@@ -149,8 +149,8 @@ export class CardWatcher {
   ) {
     port.on("message", (data) => this.onMessage(data));
     port.on("exit", () => {
-      this.reset([]);
-      this.resetScreens([]);
+      for (const id of [...this.open.keys()]) this.remove(id, "ended");
+      for (const id of [...this.screens.keys()]) this.removeScreen(id, "ended");
     });
   }
 
@@ -195,7 +195,7 @@ export class CardWatcher {
     this.events.opened(ask);
   }
 
-  private removeScreen(id: string, how?: ScreenOutcome): void {
+  private removeScreen(id: string, how?: ScreenOutcome | "ended"): void {
     if (this.screens.delete(id)) this.events.closed(id, how);
   }
 
@@ -213,7 +213,7 @@ export class CardWatcher {
     this.events.count?.(this.open.size);
   }
 
-  private remove(id: string, how?: CardOutcome): void {
+  private remove(id: string, how?: CardOutcome | "ended"): void {
     if (!this.open.delete(id)) return;
     this.events.closed(id, how);
     this.events.count?.(this.open.size);

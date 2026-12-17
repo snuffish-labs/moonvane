@@ -107,12 +107,18 @@ describe("card-watcher.ts with a fake port", () => {
     p.host({ type: "card-closed", id: "c", outcome: "answered" });
     p.host({ type: "screen-closed", id: "s1", outcome: { status: "sent", choices: ["Rail left"] } });
     p.host({ type: "screen-closed", id: "s2", outcome: { status: "lost", choices: [] } });
+    // A list that no longer has a card says nothing of how it left; the process ending says its session ended.
+    p.host({ type: "cards", cards: [card("d"), card("e")] });
+    p.host({ type: "cards", cards: [card("e")] });
+    p.emit("exit");
     expect(how).toEqual([
       ["a", { answer: { decision: "deny", note: "no" } }],
       ["b", { cancelled: "The request was interrupted." }],
       ["c", undefined],
       ["s1", { status: "sent", choices: ["Rail left"] }],
       ["s2", undefined],
+      ["d", undefined],
+      ["e", "ended"],
     ]);
   });
 

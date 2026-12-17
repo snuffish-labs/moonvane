@@ -23,32 +23,42 @@ const ask = (id: string, at: number, claudeSession: string | null = "c1"): PastA
 
 describe("resolutionOf", () => {
   it("names how each kind of ask left, with the answer in words", () => {
-    expect(resolutionOf({ answer: { answers: { "A?": "Yes", "B?": "No" } } })).toEqual({
+    expect(resolutionOf("question", { answer: { answers: { "A?": "Yes", "B?": "No" } } })).toEqual({
       outcome: "answered",
       said: "Yes · No",
     });
-    expect(resolutionOf({ answer: { decision: "allow" } })).toEqual({ outcome: "approved", said: null });
-    expect(resolutionOf({ answer: { decision: "always" } })).toEqual({ outcome: "approved", said: "Always" });
-    expect(resolutionOf({ answer: { decision: "deny", note: "use a temp dir" } })).toEqual({
+    expect(resolutionOf("question", { answer: { decision: "allow" } })).toEqual({ outcome: "approved", said: null });
+    expect(resolutionOf("question", { answer: { decision: "always" } })).toEqual({
+      outcome: "approved",
+      said: "Always",
+    });
+    expect(resolutionOf("question", { answer: { decision: "deny", note: "use a temp dir" } })).toEqual({
       outcome: "denied",
       said: "use a temp dir",
     });
-    expect(resolutionOf({ answer: { trusted: false } })).toEqual({ outcome: "denied", said: null });
-    expect(resolutionOf({ answer: { compact: false } })).toEqual({ outcome: "answered", said: "Hand off" });
-    expect(resolutionOf({ cancelled: "The request was interrupted." })).toEqual({
+    expect(resolutionOf("question", { answer: { trusted: false } })).toEqual({ outcome: "denied", said: null });
+    expect(resolutionOf("question", { answer: { compact: false } })).toEqual({ outcome: "answered", said: "Hand off" });
+    expect(resolutionOf("question", { cancelled: "The request was interrupted." })).toEqual({
       outcome: "dismissed",
       said: "The request was interrupted.",
     });
-    expect(resolutionOf({ status: "sent", choices: ["Rail left"] })).toEqual({
+    expect(resolutionOf("question", { status: "sent", choices: ["Rail left"] })).toEqual({
       outcome: "answered",
       said: "Rail left",
     });
-    expect(resolutionOf({ status: "superseded", choices: [] }).outcome).toBe("expired");
-    expect(resolutionOf(undefined)).toEqual({ outcome: "expired", said: "Its session ended" });
+    expect(resolutionOf("question", { status: "superseded", choices: [] }).outcome).toBe("expired");
+    expect(resolutionOf("question", "ended")).toEqual({ outcome: "expired", said: "Its session ended" });
+    // A card list that no longer has it: the session didn't say how.
+    expect(resolutionOf("question", undefined)).toEqual({ outcome: "dismissed", said: "Closed in its session" });
+    // A held compact that is cancelled goes on to compact.
+    expect(resolutionOf("compact", { cancelled: "The request was interrupted." })).toEqual({
+      outcome: "answered",
+      said: "Compact",
+    });
   });
 
   it("cuts a long answer short", () => {
-    const said = resolutionOf({ answer: { answers: { "Q?": "x".repeat(500) } } }).said ?? "";
+    const said = resolutionOf("question", { answer: { answers: { "Q?": "x".repeat(500) } } }).said ?? "";
     expect(said).toHaveLength(200);
     expect(said.endsWith("…")).toBe(true);
   });

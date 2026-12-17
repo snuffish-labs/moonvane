@@ -59,11 +59,16 @@ function answerResolution(a: CardAnswer): Resolution {
   return { outcome: "answered", said: cut(Object.values(a.answers).join(" · ")) };
 }
 
-/** How an ask left, from what its session said. */
-export function resolutionOf(how: Closing): Resolution {
-  if (how === undefined) return { outcome: "expired", said: "Its session ended" };
+/** How an ask of `kind` left, from what its session said. */
+export function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
+  if (how === "ended") return { outcome: "expired", said: "Its session ended" };
+  if (how === undefined) return { outcome: "dismissed", said: "Closed in its session" };
   if ("status" in how) return screenResolution(how);
-  if ("cancelled" in how) return { outcome: "dismissed", said: cut(how.cancelled) };
+  // A held compact that is cancelled lets the compact go on, so work never stops on it.
+  if ("cancelled" in how)
+    return kind === "compact"
+      ? { outcome: "answered", said: "Compact" }
+      : { outcome: "dismissed", said: cut(how.cancelled) };
   return answerResolution(how.answer);
 }
 
