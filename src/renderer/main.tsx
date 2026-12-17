@@ -868,16 +868,18 @@ function App({ views }: { views: SessionViews }) {
             post={bridge().pulls.post}
             onReviewing={setPullOpen}
             yours={{
-              fix: async (pull, thread) => {
+              fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));
-                started(id, fixMessage(pull, thread));
+                started(id, fixMessage(pull, thread, oneLine));
                 return id;
               },
+              ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
               reply: bridge().pulls.reply,
               fixState: bridge().pulls.fixState,
               push: bridge().pulls.push,
               bringIn: bridge().pulls.bringIn,
               askReReview: bridge().pulls.askReReview,
+              suggest: bridge().pulls.suggest,
               onOpenSession: setPicked,
             }}
           />

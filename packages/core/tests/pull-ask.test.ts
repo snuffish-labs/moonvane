@@ -1,7 +1,14 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import type { ReadQuery } from "../src/first-read.js";
-import { askAboutPull, type PushReadAsk, pushRead, type QuestionAsk } from "../src/pull-ask.js";
+import {
+  askAboutPull,
+  type PushReadAsk,
+  pushRead,
+  type QuestionAsk,
+  suggestNextSteps,
+  type ThreadsAsk,
+} from "../src/pull-ask.js";
 
 const ask: PushReadAsk = {
   title: "Retry failed card payments",
@@ -108,5 +115,42 @@ describe("asking Claude about a pull request", () => {
     await expect(
       askAboutPull(question, cfg(fake([init, result({ answer: " ", comment: null })]).query)),
     ).rejects.toThrow("Claude's answer came back empty");
+  });
+});
+
+describe("Claude's next steps on your own pull request (plan M6, YP5)", () => {
+  const threadsAsk: ThreadsAsk = {
+    title: "Show retry status",
+    source: "feature/admin-col",
+    target: "main",
+    files: [{ path: "src/AdminTable.tsx", status: "modified", added: 12, removed: 2 }],
+    threads: [
+      { id: 1, path: "src/AdminTable.tsx", line: 48, said: ["Jonas: Amount gets clipped at 1280px."] },
+      { id: 2, path: null, line: null, said: ["Anna: Hide it for support?"] },
+    ],
+  };
+
+  it("reads only, in the PR's worktree, and is told the branches, the files and each thread with its steps", async () => {
+    const { query, asked } = fake([init, result({ suggestions: [] })]);
+    await suggestNextSteps(threadsAsk, cfg(query));
+    const { prompt, options } = asked[0] ?? { prompt: "", options: {} };
+    expect(options).toMatchObject({ settingSources: [], tools: ["Read", "Grep", "Glob"], permissionMode: "dontAsk" });
+    expect(prompt).toContain('"Show retry status" from feature/admin-col into main');
+    expect(prompt).toContain("- Thread 1 on src/AdminTable.tsx:48:\n  Jonas: Amount gets clipped at 1280px.");
+    expect(prompt).toContain("- Thread 2 on the whole pull request:");
+    for (const step of ["fix:", "one-line:", "answer:", "push back:"]) expect(prompt).toContain(step);
+  });
+
+  it("keeps one known step per thread asked, trimmed", async () => {
+    const suggestions = [
+      { thread: 1, step: "fix", why: " Pin Amount. ", reply: "" },
+      { thread: 1, step: "answer", why: "again", reply: "" },
+      { thread: 7, step: "fix", why: "not asked", reply: "" },
+      { thread: 2, step: "ignore", why: "unknown step", reply: "" },
+    ];
+    const { query } = fake([init, result({ suggestions })]);
+    expect(await suggestNextSteps(threadsAsk, cfg(query))).toEqual([
+      { thread: 1, step: "fix", why: "Pin Amount.", reply: "" },
+    ]);
   });
 });

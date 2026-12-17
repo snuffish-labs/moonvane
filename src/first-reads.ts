@@ -7,10 +7,12 @@ import {
   type Chapter,
   type FirstRead,
   type FirstReadReply,
+  NEXT_STEPS,
   type PullAskReply,
   type SuggestedComment,
   signalsOf,
   type ThreadNote,
+  type ThreadSuggestion,
 } from "@kladler/core";
 import type { GroupedPull as Grouped } from "./devops-inbox.js";
 import type { FirstReadState } from "./ipc.js";
@@ -73,6 +75,19 @@ const isNote = (n: unknown): n is ThreadNote =>
   typeof n.note === "string" &&
   typeof n.reply === "string";
 
+const isSuggestion = (n: unknown): n is ThreadSuggestion =>
+  isObject(n) &&
+  typeof n.thread === "number" &&
+  (NEXT_STEPS as readonly unknown[]).includes(n.step) &&
+  typeof n.why === "string" &&
+  typeof n.reply === "string";
+
+function suggestionsOf(value: Record<string, unknown>): ThreadSuggestion[] {
+  if (!Array.isArray(value.suggestions) || !value.suggestions.every(isSuggestion))
+    throw new Error("Claude's next steps answered with something that is not a list of them");
+  return value.suggestions;
+}
+
 /** A suggested comment from Claude's answer, or null; anything else isn't one. */
 const commentOf = (c: unknown): SuggestedComment | null | undefined =>
   c === null
@@ -83,7 +98,7 @@ const commentOf = (c: unknown): SuggestedComment | null | undefined =>
 
 /**
  * The answer of the process for Claude's other reads of a pull request (plan M3 PC3, PC4), checked where it enters
- * main: a push's read, an answer to a question, or why it failed.
+ * main: a push's read, an answer to a question, next steps on your own pull request (M6 YP5), or why it failed.
  */
 export function pullAskReplyOf(value: unknown): PullAskReply {
   if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
@@ -95,6 +110,8 @@ export function pullAskReplyOf(value: unknown): PullAskReply {
     if (typeof answer !== "string" || c === undefined) throw new Error("Claude's answer is not an answer");
     return { type: "answer", answer: { answer, comment: c } };
   }
+  if (isObject(value) && value.type === "suggestions")
+    return { type: "suggestions", suggestions: suggestionsOf(value) };
   const read = isObject(value) && value.type === "push" && isObject(value.read) ? value.read : null;
   if (!read || typeof read.summary !== "string" || !Array.isArray(read.threads) || !read.threads.every(isNote))
     throw new Error("Claude's read of a push answered with something that is not a read");

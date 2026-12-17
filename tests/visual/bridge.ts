@@ -1,4 +1,4 @@
-import type { PushRead } from "@kladler/core";
+import type { PushRead, ThreadSuggestion } from "@kladler/core";
 import type { SessionPreview } from "@kladler/core/protocol";
 import type { PullIteration } from "../../src/devops-iterations.js";
 import type { PullThread } from "../../src/devops-threads.js";
@@ -38,6 +38,8 @@ export type BridgeData = {
   pullDiffs?: FileDiff[];
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
+  /** Claude's next steps on your own pull request; none without. */
+  suggestions?: ThreadSuggestion[];
   /** The pushes to any pull request opened; none without. */
   iterations?: PullIteration[];
   /** Claude's read of any push asked about; without one, the read is refused. */
@@ -192,6 +194,7 @@ export function installBridge(data: BridgeData): void {
       push: refused,
       bringIn: refused,
       askReReview: refused,
+      suggest: async () => data.suggestions ?? [],
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },
   };
