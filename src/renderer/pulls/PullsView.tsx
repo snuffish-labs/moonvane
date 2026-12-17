@@ -468,6 +468,8 @@ export function PullsView({
         pull={reviewed}
         threads={threads}
         actions={yours}
+        diff={diff}
+        lines={lines}
         start={startAt}
         onBack={() => {
           setReviewing(null);

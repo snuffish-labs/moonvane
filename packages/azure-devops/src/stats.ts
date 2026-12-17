@@ -40,7 +40,9 @@ type Changed = { path: string; originalPath: string };
 /** A changed file from an iteration's change entry; null for a folder or anything else that isn't a file. */
 function changedOf(entry: Json): Changed | null {
   const item = isObject(entry.item) ? entry.item : {};
-  if (item.gitObjectType !== "blob" || typeof item.path !== "string") return null;
+  // A pull request's change entries carry no gitObjectType on a file. A folder says isFolder, or "tree"; a submodule
+  // says "commit".
+  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true || typeof item.path !== "string") return null;
   return { path: item.path, originalPath: typeof entry.originalPath === "string" ? entry.originalPath : item.path };
 }
 
