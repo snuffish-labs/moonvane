@@ -62,6 +62,7 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { useStatusMessages } from "./window/messages.js";
+import type { PaneIntent } from "./window/pane-keys.js";
 import { Panes } from "./window/Panes.js";
 import {
   ageOf,
@@ -766,6 +767,24 @@ function StageArea(p: {
   );
 }
 
+/**
+ * Asks main for what a pane key wants (WS5) and shows the session it moved, so focus follows it; why a key can't act
+ * goes to the status bar, and one that can clears what the last one said.
+ */
+function runPanes(intent: PaneIntent, select: (id: string) => void, notice: (text: string | null) => void): void {
+  if ("say" in intent) return notice(intent.say);
+  notice(null);
+  if ("show" in intent) return select(intent.show);
+  const failed = (what: string) => (err: unknown) => notice(`Couldn't ${what}: ${errorText(err)}`);
+  if ("even" in intent) {
+    bridge().workspaces.even(intent.even).catch(failed("even out the panes"));
+    return;
+  }
+  bridge()
+    .workspaces.move(intent.move, intent.to)
+    .then(() => select(intent.move), failed("move the session"));
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
@@ -959,6 +978,7 @@ function App({ views }: { views: SessionViews }) {
       onMarkDone={onMarkDone}
       onArchive={onArchive}
       onHandOff={onHandOff}
+      onPanes={(intent) => runPanes(intent, setPicked, setNotice)}
       notice={notice ?? connection(shown)}
       messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}

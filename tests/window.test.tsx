@@ -83,6 +83,7 @@ function win(
       onMarkDone={vi.fn()}
       onArchive={onArchive}
       onHandOff={vi.fn()}
+      onPanes={vi.fn()}
       selected="a"
       meters={null}
       setup={null}
@@ -123,6 +124,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
+      onPanes={vi.fn()}
       selected={selected}
       meters={null}
       setup={null}
@@ -610,6 +612,7 @@ describe("the Space leader", () => {
         onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
+        onPanes={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -802,7 +805,7 @@ describe("the Space leader", () => {
       .getAllByRole("listitem")
       .filter((r) => r.getAttribute("aria-disabled") === "true")
       .map((r) => r.textContent?.slice(0, 1));
-    expect(off).toEqual(["r", "a", "m"]);
+    expect(off).toEqual(["r", "a", "m", "w"]);
   });
 });
 
@@ -834,6 +837,7 @@ describe("hints", () => {
         onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
+        onPanes={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -971,6 +975,7 @@ describe("the command line", () => {
         onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
+        onPanes={vi.fn()}
         selected="a"
         meters={null}
         setup={null}
@@ -1681,6 +1686,97 @@ describe("the sidebar's workspaces", () => {
       fireEvent.pointerMove(divider, { clientX: 400, pointerId: 3 });
       fireEvent.pointerUp(divider, { clientX: 400, pointerId: 3 });
       expect(onResize).toHaveBeenCalledTimes(calls);
+    });
+  });
+
+  describe("the pane keys", () => {
+    /** The window on `selected` in the layouts above, with e in a row of its own. */
+    function paneWin(selected: string, over: Partial<Parameters<typeof Window>[0]> = {}) {
+      const onPanes = vi.fn();
+      const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "spike")])];
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows,
+        selected,
+        onPanes,
+        ...over,
+      });
+      const pane = (s: string) => rows[1]?.panes.find((p) => p.tabs.some((t) => t.id === s))?.id;
+      return { onPanes, rows, pane };
+    }
+    const leader = (...keys: (string | { key: string; shiftKey: boolean })[]) => {
+      fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+      for (const k of keys)
+        fireEvent.keyDown(document.activeElement ?? document.body, typeof k === "string" ? { key: k } : k);
+    };
+    const headings = (name: string) =>
+      within(screen.getByRole("dialog", { name }))
+        .getAllByRole("heading")
+        .map((h) => h.textContent);
+
+    it("opens Space w's panel, then Space w m's, and leaves SPACE on until the last key", () => {
+      paneWin("c");
+      leader("w");
+      expect(headings("Space w: Panes")).toEqual(["Focus", "Move to the side", "Split", "Pane"]);
+      expect(screen.getByTitle(/Keyboard mode/).textContent).toBe("SPACE");
+      fireEvent.keyDown(document.body, { key: "m" });
+      expect(headings("Space w m: Into which pane?")).toEqual(["Into the pane"]);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("asks for what each key after Space w does to the shown session's workspace", () => {
+      const { onPanes, rows, pane } = paneWin("c");
+      leader("w", "l");
+      leader("w", { key: "H", shiftKey: true });
+      leader("w", "m", "l");
+      leader("w", "=");
+      leader("w", "h");
+      expect(onPanes.mock.calls).toEqual([
+        [{ show: "d" }],
+        [{ move: "c", to: { row: rows[1]?.id, side: "left" } }],
+        [{ move: "c", to: { pane: pane("d"), zone: "centre" } }],
+        [{ even: rows[1]?.id }],
+        [{ say: "No pane that way" }],
+      ]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("keeps Space w from acting behind the Review tab, where no panes show", () => {
+      const { onPanes } = paneWin("c", { review: true });
+      leader("w", "l");
+      expect(onPanes).not.toHaveBeenCalled();
+    });
+
+    it("places the sidebar's session with v, s and t, ahead of a view's own s", () => {
+      const { onPanes, pane } = paneWin("c");
+      const view = vi.fn();
+      window.addEventListener("keydown", view);
+      const alone = list().getByRole("button", { name: /spike/ });
+      fireEvent.keyDown(alone, { key: "v" });
+      fireEvent.keyDown(alone, { key: "s" });
+      const group = list().getByRole("button", { name: /dotfiles \+1/ });
+      fireEvent.keyDown(group, { key: "t" });
+      act(() => group.focus());
+      fireEvent.keyDown(group, { key: "l" });
+      fireEvent.keyDown(document.activeElement as Element, { key: "t" });
+      window.removeEventListener("keydown", view);
+      expect(onPanes.mock.calls).toEqual([
+        [{ move: "e", to: { pane: pane("c"), zone: "right" } }],
+        [{ move: "e", to: { pane: pane("c"), zone: "bottom" } }],
+        [{ say: "This row has several sessions: step in with l and pick one" }],
+        [{ move: "b", to: { pane: pane("c"), zone: "centre" } }],
+      ]);
+      expect(view.mock.calls.filter(([e]) => ["v", "s", "t"].includes((e as KeyboardEvent).key))).toEqual([]);
+    });
+
+    it("shows the pane keys in the status bar while a workspace's panes show", () => {
+      paneWin("c");
+      expect(screen.getByRole("contentinfo").textContent).toContain(
+        "Spacewpane keysIn the list:vstplace beside, below, as a tab",
+      );
+      cleanup();
+      paneWin("e");
+      expect(screen.getByRole("contentinfo").textContent).not.toContain("pane keys");
     });
   });
 

@@ -530,6 +530,7 @@ function WindowSample() {
         onMarkDone={() => undefined}
         onArchive={() => undefined}
         onHandOff={() => undefined}
+        onPanes={() => undefined}
         selected={selected}
         onSelect={setSelected}
         notice={null}

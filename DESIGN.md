@@ -299,6 +299,8 @@ A card for an `AskUserQuestion` or an approval.
 - Its tab strip: `--tab-h` on `--surface` with a `--rule` `--line` hairline below. A tab per session: its 12px ring and name in `--text-sm` `--fg-2`, inline padding `--space-3`, gap `--space-2`, a `--line` hairline on its right, at most `--tab-max` wide with the name cut short. The shown tab is `--fg` on `--surface-raised` with a `--focus-width` `--accent` rule along its foot. At the strip's right end, a `--tab-h` square quiet button with a 14px arrow out of a box moves the shown session to a row of its own.
 - A divider lies in the gap between two panes, `--space-2` wide along its split: a `--focus-width` by `--space-12` bar in `--accent` shows on hover and focus. Drag it, or focus it and move it a twentieth with the arrow keys along its split; it stays between 15% and 85%.
 - Only the shown session's view takes keys and raises alerts; the others are drawn but quiet, and a click in one shows it. Below 960px split is off: the shown session takes the whole stage.
+- While panes show, the status bar names the pane keys between its words and the session menu, in `--fg-2` with `--space-1` gaps: the leader's and a `w` key chip, "pane keys", then after `--space-2` "In the list:" with `v`, `s` and `t` chips and "place beside, below, as a tab". Below 960px it goes.
+- Space w opens the leader's panel with the pane keys, and Space w m the panes to move into; the panel's head names each key typed so far as a chip after a `›`, then what it opens ("Panes", "Into which pane?").
 
 ### Diff and review
 

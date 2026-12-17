@@ -24,7 +24,7 @@ sending to the page, which listens with `on`.
 | `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
-| `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace, or into a row of its own. |
+| `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. |
 | `workspace:activate` | ask | `workspaces.activate(session)` | Shows a session in its pane and focuses it in its workspace. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |

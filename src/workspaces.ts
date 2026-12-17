@@ -13,18 +13,26 @@ export type Layout = Pane | Split;
 /** One sidebar row: its layout and the session focus goes back to when the row is picked. */
 export type Workspace = { id: string; root: Layout; focus: string };
 
-/** Where `move` puts a session: a pane's side or middle, a row (its focused pane, as a tab), or a row of its own. */
-export type Target = { pane: string; zone: Zone } | { row: string } | "own";
+/** A side of a pane, or of a whole layout. */
+export type Side = Exclude<Zone, "centre">;
 
-const ZONES: readonly Zone[] = ["left", "right", "top", "bottom", "centre"];
+/**
+ * Where `move` puts a session: a pane's side or middle, a row (its focused pane, as a tab), a whole side of a row's
+ * layout, or a row of its own.
+ */
+export type Target = { pane: string; zone: Zone } | { row: string } | { row: string; side: Side } | "own";
 
-/** Where the window asks to move a session, checked as it arrives: "own", a pane's side or middle, or a row. */
+const SIDES: readonly Side[] = ["left", "right", "top", "bottom"];
+const ZONES: readonly Zone[] = [...SIDES, "centre"];
+
+/** Where the window asks to move a session, checked as it arrives: "own", a pane's side or middle, or a row or its side. */
 export function targetOf(to: unknown): Target {
   if (to === "own") return to;
-  const { pane, zone, row } = typeof to === "object" && to !== null ? (to as Record<string, unknown>) : {};
+  const { pane, zone, row, side } = typeof to === "object" && to !== null ? (to as Record<string, unknown>) : {};
   if (typeof pane === "string" && ZONES.includes(zone as Zone)) return { pane, zone: zone as Zone };
-  if (typeof row === "string") return { row };
-  throw new Error("A move goes to a pane's side or middle, a workspace, or a row of its own");
+  if (typeof row === "string" && side === undefined) return { row };
+  if (typeof row === "string" && SIDES.includes(side as Side)) return { row, side: side as Side };
+  throw new Error("A move goes to a pane's side or middle, a workspace or its side, or a row of its own");
 }
 
 /** Makes a fresh id for a row (`w`), a pane (`p`) or a split (`s`). */
@@ -124,6 +132,17 @@ function dropOn(p: Pane, session: string, zone: Zone, newId: NewId): Layout {
   return { kind: "split", id: newId("s"), dir, ratio: 0.5, a: first ? added : p, b: first ? p : added };
 }
 
+/** How much of the layout a session moved to one of its sides takes, as the board draws Space w H. */
+const EDGE = 0.35;
+
+/** `session` in a pane of its own along `side` of the whole layout, as Vim's Ctrl-W H, J, K and L. */
+function toSide(root: Layout, session: string, side: Side, newId: NewId): Layout {
+  const added = pane(newId("p"), [session], session);
+  const first = side === "left" || side === "top";
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  return { kind: "split", id: newId("s"), dir, ratio: first ? EDGE : 1 - EDGE, a: first ? added : root, b: first ? root : added };
+}
+
 /**
  * The rows following main's sessions: a session that left goes from its row, and a new one gets a row of its own at
  * the end. Rows keep their order.
@@ -153,13 +172,14 @@ function stays(rows: readonly Workspace[], session: string, to: Target): boolean
   const at = find(rows, session);
   if (!at) return true;
   if (to === "own") return sessionsOf(at.row.root).length === 1;
+  if ("side" in to) return to.row === at.row.id && sessionsOf(at.row.root).length === 1;
   if ("row" in to) return to.row === at.row.id;
   return to.pane === at.pane.id && (to.zone === "centre" || at.pane.tabs.length === 1);
 }
 
 /**
- * Moves a session: out of where it is, then onto a pane's side or middle, into a row's focused pane as a tab, or into
- * a row of its own. The session it lands as is focused in its row. A target that is gone is an error.
+ * Moves a session: out of where it is, then onto a pane's side or middle, into a row's focused pane as a tab, along a
+ * whole side of a row, or into a row of its own. The session it lands as is focused in its row. A target that is gone is an error.
  */
 export function move(rows: readonly Workspace[], session: string, to: Target, newId: NewId): Workspace[] {
   if (!find(rows, session)) throw new Error(`No session ${session} in a workspace`);
@@ -171,6 +191,7 @@ export function move(rows: readonly Workspace[], session: string, to: Target, ne
   const left = rows.flatMap((r) => rowWithout(r, session) ?? []);
   if (to === "own") return [...left, single(session, newId)];
   return left.map((row) => {
+    if ("side" in to) return row.id === to.row ? { ...row, root: toSide(row.root, session, to.side, newId), focus: session } : row;
     const target =
       "pane" in to
         ? to

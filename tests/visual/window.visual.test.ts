@@ -238,6 +238,81 @@ describe("a workspace laid out in panes", () => {
     },
     60_000,
   );
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "opens Space w's pane keys and moves a session to a side of the layout in %s, with no serious or critical axe issues",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const data = splitData();
+      const pane = (id: string, s: string) => ({ kind: "pane" as const, id, tabs: [s], active: s });
+      // Webhooks along the whole left, as main lays it out after Space w H.
+      const moved = {
+        id: "w1",
+        root: {
+          kind: "split" as const,
+          id: "s3",
+          dir: "row" as const,
+          ratio: 0.35,
+          a: pane("p4", "3"),
+          b: {
+            kind: "split" as const,
+            id: "s1",
+            dir: "row" as const,
+            ratio: 0.5,
+            a: pane("p1", "1"),
+            b: pane("p2", "2"),
+          },
+        },
+        focus: "3",
+      };
+      await page.addInitScript(installBridge, { ...data, moved: [moved] });
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("region", { name: "webhooks pane" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press(" ");
+      await page.keyboard.press("w");
+      const panel = page.getByRole("dialog", { name: "Space w: Panes" });
+      await panel.waitFor();
+      await page.screenshot({ path: resolve(shots, `window-pane-keys-${mode}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(" ")}`));
+      await page.keyboard.press("Shift+H");
+      await panel.waitFor({ state: "detached" });
+      // The webhooks pane now runs the whole height at the left, the other two beside it.
+      await page.waitForFunction(() => document.querySelectorAll(".kd-workspace-divider").length === 2);
+      const order = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".kd-workspace-pane")]
+          .map((p) => ({ name: p.getAttribute("aria-label"), box: p.getBoundingClientRect() }))
+          .sort((a, b) => a.box.left - b.box.left)
+          .map((p) => [p.name, Math.round(p.box.height)]),
+      );
+      const moves = await page.evaluate("window.moves");
+      await page.screenshot({ path: resolve(shots, `window-pane-moved-${mode}.png`) });
+      await page.close();
+      expect(moves).toEqual([{ session: "3", to: { row: "w1", side: "left" } }]);
+      expect(order.map(([name]) => name)).toEqual(["webhooks pane", "checkout-ui pane", "payment-api pane"]);
+      expect(new Set(order.map(([, height]) => height)).size).toBe(1);
+      expect(errors).toEqual([]);
+      expect(issues).toEqual([]);
+    },
+    60_000,
+  );
 });
 
 describe("home's folder list", () => {
