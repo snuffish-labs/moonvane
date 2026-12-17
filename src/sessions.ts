@@ -1,6 +1,7 @@
 // Klådler's sessions (plan step 2a): each one is vc's session host in its own utilityProcess, started, stopped and
 // restarted here. No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
+import { execFile } from "node:child_process";
 import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
 import { hostMsgOf } from "./card-watcher.js";
 import type { HandoffLink } from "./handoffs.js";
@@ -54,8 +55,11 @@ export type SessionEvents = {
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
-  /** A session's process ignored SIGTERM for `KILL_MS`, so it was sent SIGKILL. */
-  killed(id: string, pid: number): void;
+  /**
+   * A session's process ignored SIGTERM for `KILL_MS`, so it and the processes it started were sent SIGKILL: `also`
+   * holds theirs, or why they couldn't be listed, which leaves them running.
+   */
+  killed(id: string, pid: number, also: number[] | Error): void;
 };
 
 /**
@@ -293,20 +297,24 @@ export class Sessions {
   private end(id: string, child: SessionProcess): void {
     if (this.ending.has(child)) return;
     this.ending.add(child);
-    const timer = setTimeout(() => {
+    let exited = false;
+    const timer = setTimeout(async () => {
       // No pid: the process has already gone.
       const pid = child.pid;
       if (pid === undefined) return;
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch (err) {
-        // It exited just now, before its exit event cleared this timer.
-        if ((err as NodeJS.ErrnoException).code === "ESRCH") return;
-        throw err;
-      }
-      this.events.killed(id, pid);
+      // Listed before the host dies, while they are still its children: SIGKILL skips vc's shutdown, which is what
+      // ends Claude Code and the commands it runs, and once orphaned they no longer point back at the host.
+      const tree = await descendants(pid).catch((err: unknown) =>
+        err instanceof Error ? err : new Error(String(err)),
+      );
+      if (exited || !sigkill(pid)) return;
+      if (Array.isArray(tree)) for (const p of tree) sigkill(p);
+      this.events.killed(id, pid, tree);
     }, KILL_MS);
-    child.on("exit", () => clearTimeout(timer));
+    child.on("exit", () => {
+      exited = true;
+      clearTimeout(timer);
+    });
     child.kill();
   }
 
@@ -396,4 +404,38 @@ export class Sessions {
   private changed(): void {
     this.events.changed(this.list());
   }
+}
+
+/** SIGKILL, true if it went; false if the process had already exited. */
+function sigkill(pid: number): boolean {
+  try {
+    process.kill(pid, "SIGKILL");
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw err;
+  }
+}
+
+/** Every process under `pid`, children first, from `ps`; none on Windows, which has no `ps`. */
+async function descendants(pid: number): Promise<number[]> {
+  if (process.platform === "win32") return [];
+  const table = await new Promise<string>((resolve, reject) =>
+    execFile("ps", ["-A", "-o", "pid=,ppid="], (err, out) => (err ? reject(err) : resolve(out))),
+  );
+  const children = new Map<number, number[]>();
+  for (const line of table.split("\n")) {
+    const [child, parent] = line.trim().split(/\s+/).map(Number);
+    if (!child || parent === undefined) continue;
+    children.set(parent, [...(children.get(parent) ?? []), child]);
+  }
+  const found: number[] = [];
+  const queue = [pid];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (const c of children.get(next) ?? []) {
+      found.push(c);
+      queue.push(c);
+    }
+  }
+  return found;
 }
