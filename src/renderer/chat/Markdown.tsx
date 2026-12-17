@@ -1,8 +1,19 @@
 import { Markdown } from "@tanstack/markdown/react";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { type AnchorHTMLAttributes, type HTMLAttributes, isValidElement, memo, useMemo, useRef, useState } from "react";
+import {
+  type AnchorHTMLAttributes,
+  type HTMLAttributes,
+  isValidElement,
+  type KeyboardEvent,
+  memo,
+  type ReactNode,
+  useMemo,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Code } from "../../ui/components/Diff.js";
+import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
 /** Links open outside the app, never in place of it. */
@@ -15,7 +26,46 @@ const MARKDOWN_LANGS = new Set(["md", "markdown", "mdx"]);
 /** The fence's language, from the `language-<lang>` class the renderer puts on the inner <code>. */
 function fenceLang(children: unknown): string | null {
   if (!isValidElement<{ className?: string }>(children)) return null;
-  return /\blanguage-(\S+)/.exec(children.props.className ?? "")?.[1]?.toLowerCase() ?? null;
+  const lang = /\blanguage-(\S+)/.exec(children.props.className ?? "")?.[1]?.toLowerCase() ?? null;
+  // The renderer names a fence with no language "plaintext".
+  return lang === "plaintext" ? null : lang;
+}
+
+/** The code inside the <pre>'s <code>: one string, or the pieces a streaming reply holds it in. */
+function fenceText(children: unknown): string {
+  if (!isValidElement<{ children?: ReactNode }>(children)) return "";
+  const inner = children.props.children;
+  return Array.isArray(inner) ? inner.join("") : typeof inner === "string" ? inner : "";
+}
+
+/** Code coloured by its fence's language, one line after another; plain while the grammar loads. */
+function ColouredCode({ text, lang }: { text: string; lang: string | null }) {
+  const { lines, error } = useColouredText(text, lang ? grammarOfFence(lang) : null);
+  return (
+    <>
+      {lines.map((line, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in the block is its identity.
+        <span key={i}>
+          {line.map((t, j) =>
+            t.role ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+              <Code key={j} kind={t.role}>
+                {t.text}
+              </Code>
+            ) : (
+              t.text
+            ),
+          )}
+          {i < lines.length - 1 && "\n"}
+        </span>
+      ))}
+      {error && (
+        <span className="kd-sr-only" role="alert">
+          {error}
+        </span>
+      )}
+    </>
+  );
 }
 
 type CopyState = "idle" | "copied" | "failed";
@@ -37,34 +87,55 @@ function useCopy(): [string, (text: string) => void] {
   return [COPY_LABEL[state], copy];
 }
 
-/** A code block with Preview and Copy in its corner. */
+/**
+ * A code block in the code view (board A, decision 0024): its language and line count, Copy, Wrap (W) and Open (↵,
+ * the large dialog) over the coloured code, which scrolls sideways inside the block until wrapped.
+ */
 export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
-  const ref = useRef<HTMLPreElement>(null);
   const [copyLabel, copy] = useCopy();
-  // The text last previewed stays after close, so the dialog can finish closing and give focus back.
-  const [preview, setPreview] = useState("");
+  const [wrap, setWrap] = useState(false);
+  // The text last opened stays after close, so the dialog can finish closing and give focus back.
+  const [opened, setOpened] = useState("");
   const [open, setOpen] = useState(false);
   const lang = fenceLang(props.children);
-  const text = () => ref.current?.textContent ?? "";
+  const text = fenceText(props.children).replace(/\n$/, "");
+  const count = text.split("\n").length;
+  const show = () => {
+    setOpened(text);
+    setOpen(true);
+  };
+  // W and ↵ act on the block the focus is in; ↵ on one of its buttons is that button's.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("button")) return;
+    if (e.key === "w" || e.key === "W") setWrap(!wrap);
+    else if (e.key === "Enter") show();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
-    <div className="kd-code-block">
-      <pre ref={ref} {...props} />
-      <div className="kd-code-actions">
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setPreview(text());
-            setOpen(true);
-          }}
-        >
-          Preview
-        </Button>
-        <Button variant="secondary" onClick={() => copy(text())}>
+    <section className="kd-code-block" aria-label={`${lang ?? "Code"}, ${count === 1 ? "1 line" : `${count} lines`}`}>
+      <header className="kd-code-head">
+        <span className="kd-code-lang">{lang ?? "text"}</span>
+        <span className="kd-code-count">{count === 1 ? "1 line" : `${count} lines`}</span>
+        <Button variant="quiet" onClick={() => copy(text)}>
           {copyLabel}
         </Button>
-      </div>
-      <CodePreview text={preview} lang={lang} open={open} onClose={() => setOpen(false)} />
-    </div>
+        <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+          Wrap
+        </Button>
+        <Button variant="quiet" kbd="↵" onClick={show}>
+          Open
+        </Button>
+      </header>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
+      <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
+        <code>
+          <ColouredCode text={text} lang={lang} />
+        </code>
+      </pre>
+      <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />
+    </section>
   );
 }
 
@@ -87,7 +158,11 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const [copyLabel, copy] = useCopy();
   // Not gated on `open`: the dialog stays mounted while it closes, and its tabs list needs the Tabs root till then.
   const parsed = useMemo(() => (renderable ? parseFile(text) : null), [renderable, text]);
-  const code = <pre className="kd-preview-src">{text}</pre>;
+  const code = (
+    <pre className="kd-preview-src">
+      <ColouredCode text={text} lang={lang} />
+    </pre>
+  );
   const bar = (
     <div className="kd-preview-bar">
       <span className="kd-preview-lang">{lang ?? "text"}</span>
@@ -115,7 +190,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
             <div className="kd-preview-body">
               <TabsPanel value="preview" className="kd-md">
                 {parsed.frontmatter && <pre className="kd-preview-front">{parsed.frontmatter}</pre>}
-                <Markdown {...FILE} components={{ a: ExternalLink }}>
+                <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
                   {parsed}
                 </Markdown>
               </TabsPanel>

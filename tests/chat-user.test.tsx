@@ -41,10 +41,10 @@ describe("UserMessage", () => {
     expect(container.textContent).toBe("**not bold** <b>x</b>");
   });
 
-  it("shows their ``` blocks as code blocks with Copy and Preview", () => {
+  it("shows their ``` blocks in the code view, with Copy and Open", () => {
     render(<UserMessage message={you([{ type: "text", content: "Fix:\n```ts\nlet a;\n```" }])} />);
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Preview" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Open/ })).toBeTruthy();
   });
 
   it("marks a ! command", () => {
