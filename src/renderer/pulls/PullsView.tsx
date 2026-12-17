@@ -3,7 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
-import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
+import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
@@ -389,6 +389,7 @@ export function PullsView({
   threads,
   post,
   fix,
+  reply,
   onOpenSession,
 }: {
   inbox: Inbox;
@@ -402,6 +403,8 @@ export function PullsView({
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   /** Fix in a session on your own pull request (M6 YP3): starts the session; resolves with its id. */
   fix: (pull: InboxPull, thread: PullThread) => Promise<string>;
+  /** Your reply in a reviewer's thread on your own pull request (M6 YP2); posted only when you press Reply. */
+  reply: (pull: InboxPull, reply: PostReply) => Promise<void>;
   onOpenSession: (id: string) => void;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
@@ -445,6 +448,7 @@ export function PullsView({
         threads={threads}
         onFix={(t) => fix(reviewed, t)}
         onOpenSession={onOpenSession}
+        onReply={(t, text, resolve) => reply(reviewed, { thread: t.id, text, resolve })}
         onBack={() => setReviewing(null)}
       />
     );

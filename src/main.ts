@@ -63,7 +63,7 @@ import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
 import { pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
 import { pullIterations } from "./devops-iterations.js";
-import { PostError, type PostOutcome, postOf, postReview } from "./devops-post.js";
+import { PostError, type PostOutcome, postOf, postReply, postReview, readReply } from "./devops-post.js";
 import { DevOpsSync, type Synced } from "./devops-sync.js";
 import { pullThreads } from "./devops-threads.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
@@ -241,6 +241,7 @@ const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_FIX = "pulls:fix";
+const PULLS_REPLY = "pulls:reply";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_POST = "pulls:post";
 /** Folders for starting a session (step 5): the system picker, and the ones Claude Code worked in. */
@@ -926,6 +927,23 @@ function servePulls(): void {
     const signIn = await devOpsSignIn().read();
     if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
     return pullThreads(pull, await authHeader(signIn), fetch);
+  });
+  // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
+  handle(PULLS_REPLY, async (value) => {
+    const pull = inboxPull(value);
+    if (pull.group !== "yours") throw new Error(`!${pull.id} isn't yours: replies here are on your own pull requests`);
+    const reply = readReply(value);
+    const signIn = await devOpsSignIn().read();
+    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    try {
+      await postReply(pull, reply, await authHeader(signIn), fetch);
+    } catch (err) {
+      const id = log.error(`replying in thread ${reply.thread} on ${pull.organization} !${pull.id}`, err);
+      throw new Error(withErrorId(err instanceof Error ? err.message : String(err), id));
+    }
+    log.info(
+      `azure devops: replied in thread ${reply.thread}${reply.resolve ? " and resolved it" : ""} on ${pull.organization} !${pull.id}`,
+    );
   });
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
   handle(PULLS_FIX, async (value) => {

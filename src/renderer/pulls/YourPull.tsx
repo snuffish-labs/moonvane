@@ -51,17 +51,23 @@ export function YourPull(props: {
   /** Starts a fix session on the PR's branch with the thread as its first message; resolves with the session's id. */
   onFix: (thread: PullThread) => Promise<string>;
   onOpenSession: (id: string) => void;
+  /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
+  onReply: (thread: PullThread, text: string, resolve: boolean) => Promise<void>;
   onBack: () => void;
 }) {
-  const { pull, threads, onFix, onOpenSession, onBack } = props;
+  const { pull, threads, onFix, onOpenSession, onReply, onBack } = props;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(null);
   const [, setFixes] = useState(0);
+  // The thread whose reply box is open, and whether it pushes back; one at a time.
+  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
+  // Bumped after a reply goes out, so the threads are read again with it.
+  const [replied, setReplied] = useState(0);
   const root = useRef<HTMLElement>(null);
   const { organization, repositoryId, id, head } = pull;
 
   // Read again when the author pushes: the threads move with the lines they are on.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it reads again.
   useEffect(() => {
     let current = true;
     threads({ organization, repositoryId, id }).then(
@@ -71,7 +77,7 @@ export function YourPull(props: {
     return () => {
       current = false;
     };
-  }, [threads, organization, repositoryId, id, head]);
+  }, [threads, organization, repositoryId, id, head, replied]);
   useEffect(() => root.current?.focus(), []);
 
   // A thread you started yourself is a note to the reviewers, not something they asked of you.
@@ -105,12 +111,19 @@ export function YourPull(props: {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as Element).closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    const key = e.key.toLowerCase();
-    if (e.key === "Escape") onBack();
-    else if (key === "n" || key === "j") move(1);
-    else if (key === "k") move(-1);
-    else if (e.key === "Enter" && current && !(e.target as Element).closest("a, button")) fix(current);
-    else return;
+    const onButton = (e.target as Element).closest("a, button") !== null;
+    const keys: Record<string, (() => void) | undefined> = {
+      Escape: onBack,
+      n: () => move(1),
+      j: () => move(1),
+      k: () => move(-1),
+      r: current && (() => setWriting({ thread: current.id, pushBack: false })),
+      // ↵ on a focused button presses that button instead.
+      Enter: current && !onButton ? () => fix(current) : undefined,
+    };
+    const act = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!act) return;
+    act();
     e.preventDefault();
     e.stopPropagation();
   };
@@ -186,6 +199,13 @@ export function YourPull(props: {
                     onPick={() => setPicked(t.id)}
                     onFix={() => fix(t)}
                     onOpenSession={onOpenSession}
+                    writing={writing?.thread === t.id ? writing : null}
+                    onWrite={(pushBack) => setWriting(pushBack === null ? null : { thread: t.id, pushBack })}
+                    onReply={async (text, resolve) => {
+                      await onReply(t, text, resolve);
+                      setWriting(null);
+                      setReplied((n) => n + 1);
+                    }}
                   />
                 ))}
               </ul>
@@ -230,8 +250,13 @@ function Card(props: {
   onPick: () => void;
   onFix: () => void;
   onOpenSession: (id: string) => void;
+  /** The reply box, when open on this card. */
+  writing: { pushBack: boolean } | null;
+  /** Opens the reply box (pushing back or not), or closes it with null. */
+  onWrite: (pushBack: boolean | null) => void;
+  onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
-  const { thread, picked, fix, onPick, onFix, onOpenSession } = props;
+  const { thread, picked, fix, onPick, onFix, onOpenSession, writing, onWrite, onReply } = props;
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -254,6 +279,18 @@ function Card(props: {
         </p>
         <p className="kd-yours-text">{first.text}</p>
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
+        {writing ? (
+          <ReplyBox thread={thread.id} pushBack={writing.pushBack} onCancel={() => onWrite(null)} onReply={onReply} />
+        ) : (
+          <span className="kd-yours-answer">
+            <Button variant="quiet" {...(picked ? { kbd: "R" } : {})} onClick={() => onWrite(false)}>
+              Reply
+            </Button>
+            <Button variant="quiet" onClick={() => onWrite(true)}>
+              Push back
+            </Button>
+          </span>
+        )}
       </div>
       <div className="kd-yours-act">
         {fix?.state === "started" ? (
@@ -279,5 +316,68 @@ function Card(props: {
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * Writing a reply in a reviewer's thread: ⌘↵ posts it (Reply, or Push back, which leaves the thread active); Reply and
+ * resolve also marks it resolved. Nothing is sent before one of those is pressed; a failure keeps the text.
+ */
+function ReplyBox(props: {
+  thread: number;
+  pushBack: boolean;
+  onCancel: () => void;
+  onReply: (text: string, resolve: boolean) => Promise<void>;
+}) {
+  const { thread, pushBack, onCancel, onReply } = props;
+  const [text, setText] = useState("");
+  const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
+    state: "writing",
+  });
+  const posting = state.state === "posting";
+  const send = (resolve: boolean) => {
+    if (!text.trim() || posting) return;
+    setState({ state: "posting" });
+    onReply(text, resolve).catch((err: unknown) => setState({ state: "failed", error: errorText(err) }));
+  };
+  return (
+    <div className="kd-comment kd-review-box">
+      <textarea
+        className="kd-review-input"
+        aria-label={`${pushBack ? "Push back" : "Reply"} in thread ${thread}`}
+        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
+        autoFocus
+        value={text}
+        disabled={posting}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // The view's own keys (Esc back, N, R, ↵ Fix) must not fire while a reply is being written.
+          e.stopPropagation();
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            send(false);
+          }
+        }}
+      />
+      {state.state === "failed" && (
+        <p className="kd-yours-note" role="alert">
+          {state.error}
+        </p>
+      )}
+      <span className="kd-review-box-actions">
+        <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onCancel}>
+          Cancel
+        </Button>
+        {!pushBack && (
+          <Button variant="secondary" disabled={!text.trim() || posting} onClick={() => send(true)}>
+            Reply and resolve
+          </Button>
+        )}
+        <Button variant="primary" kbd="⌘↵" disabled={!text.trim() || posting} onClick={() => send(false)}>
+          {posting ? "Posting…" : pushBack ? "Push back" : "Reply"}
+        </Button>
+      </span>
+    </div>
   );
 }

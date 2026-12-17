@@ -85,6 +85,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn()) => {
       diff={noDiff}
       iterations={noIterations}
       fix={noFix}
+      reply={noFix}
       onOpenSession={() => undefined}
       lines={noLines}
       threads={noThreads}
@@ -315,6 +316,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={lines}
         threads={noThreads}
@@ -348,6 +350,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={lines}
         threads={noThreads}
@@ -363,6 +366,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={lines}
         threads={noThreads}
@@ -394,6 +398,7 @@ describe("the pull request inbox", () => {
         diff={noDiff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -412,6 +417,7 @@ describe("the pull request inbox", () => {
           diff={noDiff}
           iterations={noIterations}
           fix={noFix}
+          reply={noFix}
           onOpenSession={() => undefined}
           lines={noLines}
           threads={noThreads}
@@ -457,6 +463,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -512,6 +519,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -562,6 +570,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -604,6 +613,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={() => Promise.resolve(threads)}
@@ -663,6 +673,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={() => Promise.resolve([thread])}
@@ -718,6 +729,7 @@ describe("the pull request inbox", () => {
         threads={threads}
         post={noPost}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
       />,
     );
@@ -775,6 +787,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -810,6 +823,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -828,6 +842,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -844,6 +859,7 @@ describe("the pull request inbox", () => {
         diff={diff}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -872,6 +888,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={threads}
@@ -925,6 +942,7 @@ describe("the pull request inbox", () => {
       threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
       post: noPost,
       fix: noFix,
+      reply: noFix,
       onOpenSession: () => undefined,
     };
     render(<PullsView inbox={synced([pull(1, "waiting")])} {...props} />);
@@ -949,6 +967,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={threads}
@@ -976,6 +995,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={() => Promise.reject(new Error("Azure DevOps refused the sign-in"))}
@@ -998,6 +1018,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1051,6 +1072,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1104,6 +1126,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1130,6 +1153,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1154,6 +1178,7 @@ describe("the pull request inbox", () => {
       threads: noThreads,
       post: noPost,
       fix: noFix,
+      reply: noFix,
       onOpenSession: () => undefined,
     };
     const first = render(<PullsView inbox={synced([pull(7, "waiting")])} {...props} />);
@@ -1186,6 +1211,7 @@ describe("the pull request inbox", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1213,6 +1239,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={noThreads}
@@ -1310,6 +1337,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={() => Promise.resolve([thread(41, null, null, "Why a new endpoint?")])}
@@ -1361,6 +1389,7 @@ describe("posting a review", () => {
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         fix={noFix}
+        reply={noFix}
         onOpenSession={() => undefined}
         lines={noLines}
         threads={() => Promise.reject(new Error("offline"))}
