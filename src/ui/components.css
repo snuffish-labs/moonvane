@@ -382,6 +382,20 @@
   font: inherit;
   white-space: pre;
 }
+/* The words that changed in a changed line (board D): underlined in the row's own colour, since a stronger tint behind
+   them would take some syntax colours under 4.5:1. */
+.kd-diff-mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline var(--focus-width);
+  text-underline-offset: var(--space-half);
+}
+.kd-diff-line[data-kind="add"] .kd-diff-mark {
+  text-decoration-color: var(--done);
+}
+.kd-diff-line[data-kind="del"] .kd-diff-mark {
+  text-decoration-color: var(--error);
+}
 .kd-code[data-kind="keyword"] {
   color: var(--code-keyword);
 }
