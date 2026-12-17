@@ -1,0 +1,114 @@
+// The review below 960px (board F-Narrow-pr): one column. The walkthrough opens over the diffs from a bar above them,
+// and Ask Claude opens as a sheet at the bottom.
+
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
+
+const NARROW = "(max-width: 959px)";
+
+/** Whether the window is below 960px, kept current as it is resized. */
+export function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW);
+    const change = () => setNarrow(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return narrow;
+}
+
+/**
+ * The review's narrow state: whether the window is narrow, the walkthrough and Ask Claude open over the diffs, and ⌘L,
+ * which below 960px opens Ask Claude's sheet before `focusAsk` puts the focus in its box.
+ */
+export function useNarrowReview(focusAsk: () => void) {
+  const narrow = useNarrow();
+  const [walkOpen, setWalkOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  return {
+    narrow,
+    walkOpen,
+    setWalkOpen,
+    askOpen,
+    setAskOpen,
+    ask: () => {
+      setAskOpen(narrow);
+      focusAsk();
+    },
+    /** The threads drawn under their lines: none below 960px, where they sit in the sheet instead. */
+    inline: <T,>(threads: T[]): T[] => (narrow ? [] : threads),
+    /** What shows beside the diffs only while the window is wide. */
+    wide: (node: ReactNode): ReactNode => (narrow ? null : node),
+  };
+}
+
+/** Esc closes what is open over the diffs, not the review behind it. */
+const closesOnEsc = (onClose: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  e.stopPropagation();
+  onClose();
+};
+
+/** The bar above the diffs: how many files you have viewed, then Files and Ask (⌘L). */
+export function NarrowBar(props: {
+  narrow: boolean;
+  seen: number;
+  files: number;
+  onFiles: () => void;
+  onAsk: () => void;
+}) {
+  if (!props.narrow) return null;
+  return (
+    <div className="kd-pull-narrow-bar">
+      <span className="kd-pull-narrow-count">
+        {props.seen} of {props.files} files viewed
+      </span>
+      <Button variant="secondary" onClick={props.onFiles}>
+        Files
+      </Button>
+      <Button variant="secondary" kbd="⌘L" onClick={props.onAsk}>
+        Ask
+      </Button>
+    </div>
+  );
+}
+
+/** The walkthrough: beside the diffs, or below 960px over them while open. */
+export function WalkSlot(props: { narrow: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
+  if (!props.narrow) return props.children;
+  return props.open ? <WalkOver onClose={props.onClose}>{props.children}</WalkOver> : null;
+}
+
+/** The walkthrough over the diffs, until a file is picked or Esc. It takes the focus, so Esc closes it. */
+function WalkOver({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const over = useRef<HTMLElement>(null);
+  useEffect(() => over.current?.querySelector<HTMLElement>("button")?.focus(), []);
+  return (
+    <section ref={over} className="kd-pull-walk-over" aria-label="Pick a file" onKeyDown={closesOnEsc(onClose)}>
+      {children}
+    </section>
+  );
+}
+
+/** Ask Claude below 960px: a sheet under the diffs, while open. Esc closes it even from its box, which keeps keys. */
+export function AskSheet(props: { narrow: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
+  const { onClose, children } = props;
+  if (!props.narrow || !props.open) return null;
+  return (
+    <section
+      className="kd-pull-sheet kd-pull-ask-sheet"
+      aria-label="Ask Claude about this PR"
+      onKeyDownCapture={closesOnEsc(onClose)}
+    >
+      <header className="kd-pull-sheet-head">
+        <b>Ask Claude about this PR</b>
+        <Button variant="quiet" kbd="Esc" onClick={onClose}>
+          Close
+        </Button>
+      </header>
+      {children}
+    </section>
+  );
+}

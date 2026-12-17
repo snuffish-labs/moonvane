@@ -1158,6 +1158,36 @@ describe.each([
   );
 });
 
+// The canvas draws the narrow review in Mocha only, as a 900×680 window at 60,40 on its 1440×900 board.
+describe("the narrow review beside its board", () => {
+  it("writes F-Narrow-pr beside its board", async () => {
+    const review = BOARDS.find((b) => b.board === "V-PR");
+    if (!review) throw new Error("No V-PR board to take the review's data from");
+    const page = await browser.newPage({
+      viewport: { width: 900, height: 680 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(installBridge, review.data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    for (const key of review.keys) await page.keyboard.press(key);
+    await review.open(page);
+    const shot = await page.screenshot({ path: resolve(out, "build", "F-Narrow-pr-mocha.png") });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setContent(`<body style="margin:0;background:#11111b">
+      <img src="data:image/png;base64,${shot.toString("base64")}" style="position:absolute;left:60px;top:40px"></body>`);
+    const build = await page.screenshot();
+    const render = readFileSync(resolve(boards, "F-Narrow-pr-mocha.png"));
+    await sideBySide(page, "F-Narrow-pr · mocha", render, build, resolve(out, "F-Narrow-pr-mocha.png"));
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
+
 describe("the Settings boards beside the build", () => {
   it.each(SETTINGS_BOARDS)(
     "writes $board beside its board",

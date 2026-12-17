@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "./setup-ui-sdk.js";
 import type { PostOutcome } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { FileDiff } from "../src/diff.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
+import { windowOf } from "./setup-ui-sdk.js";
 
 afterEach(() => {
   cleanup();
@@ -1057,6 +1057,77 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Post your review/ }));
     const again = await screen.findByRole("dialog", { name: "Post your review of !1" });
     expect(within(again).getByRole("button", { name: /^Post/ }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("below 960px shows one column: the files and Ask Claude open over the diffs, and the threads sit in a sheet", async () => {
+    const wide = window.matchMedia;
+    window.matchMedia = windowOf(true);
+    try {
+      const thread = {
+        id: 2,
+        status: "active",
+        path: "src/pay.ts",
+        line: 3,
+        removed: false,
+        iteration: null,
+        comments: [{ id: 1, author: "Jonas B.", text: "Retry once?", published: "2026-12-16T11:20:00Z" }],
+      } as PullThread;
+      render(
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(1, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([changed])}
+          iterations={noIterations}
+          yours={noYours}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
+          lines={noLines}
+          threads={() => Promise.resolve([thread])}
+          post={noPost}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      const file = await screen.findByRole("article", { name: "src/pay.ts" });
+      expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
+      expect(screen.getByText("0 of 1 files viewed")).toBeTruthy();
+
+      // Files opens the walkthrough over the diffs; Esc closes it and stays in the review, a picked file closes it too.
+      fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+      const over = screen.getByRole("region", { name: "Pick a file" });
+      expect(within(over).getByRole("navigation", { name: "Changed files" })).toBeTruthy();
+      expect(within(over).queryByPlaceholderText("Ask Claude about this PR…")).toBeNull();
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+      expect(screen.queryByRole("region", { name: "Pick a file" })).toBeNull();
+      expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^Files/ }));
+      fireEvent.click(
+        within(screen.getByRole("region", { name: "Pick a file" })).getByRole("button", { name: /pay\.ts/ }),
+      );
+      expect(screen.queryByRole("region", { name: "Pick a file" })).toBeNull();
+
+      // The thread isn't under its line but in the sheet: who, where and what, then all of it once opened.
+      await waitFor(() => expect(screen.getByRole("region", { name: "Threads on lines" })).toBeTruthy());
+      expect(within(file).queryByText("Retry once?")).toBeNull();
+      const sheet = screen.getByRole("region", { name: "Threads on lines" });
+      expect(sheet.textContent).toBe("JBJonas B.line 31 of 1 threads ▴Retry once?");
+      fireEvent.click(within(sheet).getByRole("button", { name: "1 of 1 threads ▴" }));
+      expect(within(sheet).getByRole("button", { name: /^Reply/ })).toBeTruthy();
+
+      // Ask (⌘L) opens Ask Claude as a sheet, with the focus in its box; Esc closes it.
+      fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+      const ask = screen.getByRole("region", { name: "Ask Claude about this PR" });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(ask).getByPlaceholderText("Ask Claude about this PR…")),
+      );
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+      expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
+      fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+      expect(screen.getByRole("region", { name: "Ask Claude about this PR" })).toBeTruthy();
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it("says why a pull request's changes couldn't be read, and goes back to the inbox when a sync drops it", async () => {
