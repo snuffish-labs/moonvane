@@ -133,7 +133,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 | `--text-2xl` | 21 | 1.15 | Empty-state headline, view titles |
 | `--text-3xl` | 28 | 1.2 | The home composer's question only |
 
-- **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`SESSIONS`) are mono, `--text-xs`, tracking +0.06em.
+- **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`WORKSPACES`) are mono, `--text-xs`, tracking +0.06em.
 
 ## Space, size and shape
 
@@ -281,7 +281,7 @@ A card for an `AskUserQuestion` or an approval.
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
-- Selected: `--surface-high` fill. Rows are separated by a `--line` hairline. Sorted waiting first, then done, then working, then idle.
+- Selected: `--surface-high` fill. Rows are separated by a `--line` hairline.
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 
 ### Workspace row
@@ -290,7 +290,7 @@ A card for an `AskUserQuestion` or an approval.
 - With several sessions the three lines are the focused session's name, then `+n` and a tag in mono `--fg-2` (`group · 2`, `3 panes`), then a summary in mono `--text-xs` `--fg-2` (`1 waits · 2 working`, else `Idle`), then the focused session's path.
 - A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
 - A split leads with its pane map (`--pane-map`, 38px square): a box per pane at its share of the layout, `--radius-1`, `--surface-raised` with a `--line-frame` border (`--accent` for the focused pane), the shown session's 12px ring in the middle.
-- Hovering or focusing a row with several sessions slides its members out to the right: a `--sidebar`-wide panel on `--surface-raised` with a `--line-pop` border and `--radius-2`, a caps header with an `l` chip, a session row per member (`--radius-1`, no hairline), and a foot of key chips (`↵` open, `h` back) in `--text-xs` `--fg-3`. It slides in over `--motion-state`; under reduced motion it just appears.
+- Hovering a row with several sessions, or reaching it with the keyboard, slides its members out to the right (upwards from a row low in the list); a click alone leaves them with the pointer: a `--sidebar`-wide panel on `--surface-raised` with a `--line-pop` border and `--radius-2`, a caps header with an `l` chip (`→` with Vim keys off), a session row per member (`--radius-1`, no hairline), and a foot of key chips (`↵` open, `h` or `←` back) in `--text-xs` `--fg-3`. It slides in over `--motion-state`; under reduced motion it just appears. Below 960px a group or split keeps its rings or map on the rail, and the whole row is one button.
 
 ### Diff and review
 

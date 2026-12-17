@@ -364,6 +364,8 @@ body,
   position-anchor: --kd-workspace;
   top: anchor(top);
   left: calc(anchor(right) + var(--space-2));
+  /* A row low in the list opens its members upwards, so the last ones stay on screen. */
+  position-try-fallbacks: flip-block;
   z-index: 5;
   display: none;
   flex-direction: column;
@@ -384,8 +386,9 @@ body,
   width: var(--space-2);
   content: "";
 }
+/* Keyboard focus keeps it out, a click doesn't: after one it goes with the pointer, not staying over the view. */
 .kd-workspace:hover .kd-workspace-fly,
-.kd-workspace:focus-within .kd-workspace-fly {
+.kd-workspace:has(:focus-visible) .kd-workspace-fly {
   display: flex;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -742,7 +745,7 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-caps,
+  .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup {
     display: none;
@@ -765,7 +768,8 @@ body,
   }
   /* Hidden from sight only: the row keeps its name and status for a screen reader. */
   .kd-sidebar-entry > :not(.kd-ring),
-  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark) {
+  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark),
+  .kd-workspace-main > * {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -776,6 +780,16 @@ body,
   .kd-sidebar .kd-session {
     grid-template-columns: var(--ring-md);
     justify-content: center;
+  }
+  /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
+  .kd-workspace-row {
+    position: relative;
+    justify-content: center;
+    padding: var(--space-2) var(--space-1);
+  }
+  .kd-workspace-main {
+    position: absolute;
+    inset: 0;
   }
 }
 

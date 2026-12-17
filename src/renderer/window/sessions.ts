@@ -80,7 +80,7 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
   });
 }
 
-/** Each session in a row of its own, as a launch from a file without workspaces gives; for the gallery and tests. */
+/** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */
 export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
   return entries.map((e) => ({
     id: `w${e.id}`,
@@ -88,6 +88,26 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
     panes: [{ id: `p${e.id}`, x: 0, y: 0, w: 1, h: 1, tabs: [e], active: e }],
     focus: e,
   }));
+}
+
+/** What picking needs: the window's session ids, what shows the pick, and main's workspaces to tell. */
+export interface Picking {
+  sessions: readonly string[];
+  show(id: string): void;
+  activate(session: string): Promise<void>;
+  onError(message: string): void;
+}
+
+/**
+ * Shows what was picked: a session, or one of the window's own views. A session is also shown and focused in its
+ * workspace by main (decision 0025); the window's own views have none.
+ */
+export function pick(id: string, p: Picking): void {
+  p.show(id);
+  if (!p.sessions.includes(id)) return;
+  p.activate(id).catch((err: unknown) =>
+    p.onError(`Couldn't show the session in its workspace: ${err instanceof Error ? err.message : String(err)}`),
+  );
 }
 
 /**

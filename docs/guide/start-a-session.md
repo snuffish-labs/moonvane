@@ -1,7 +1,7 @@
 # Start a session
 
 A session is Claude Code working in one folder. There are three ways to start one in the window; each ends with a new
-row under `SESSIONS` in the sidebar.
+row under `WORKSPACES` in the sidebar.
 
 ## From home
 

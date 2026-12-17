@@ -21,6 +21,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
       { id: "1", name: "kladler", ring: "idle", status: "Idle", age: "now", path: "~/Projects/kladler" },
       { id: "2", name: "dotfiles", ring: "waiting", status: "Approval", age: "2m", path: "~/dotfiles" },
     ],
+    numbered: ["1", "2"],
     visited: [],
     session: "1",
     sessionName: (id) => (id === "2" ? "dotfiles" : `Session ${id}`),
@@ -51,15 +52,36 @@ describe("the palette", () => {
       path: "~/p",
     }));
     // On session1, then session3, now on session2.
-    const items = paletteItems(context({ sessions, visited: ["2", "3", "1"] })).filter((i) => i.group === "Sessions");
+    const numbered = ["1", "2", "3"];
+    const items = paletteItems(context({ sessions, numbered, visited: ["2", "3", "1"] })).filter(
+      (i) => i.group === "Sessions",
+    );
     expect(items.map((i) => [i.label, i.keys])).toEqual([
       ["session3", "⌘3"],
       ["session1", "⌘1"],
       ["session2", "⌘2"],
     ]);
     // Never-shown sessions keep the sidebar's order, after the shown ones.
-    const fresh = paletteItems(context({ sessions, visited: ["2"] })).filter((i) => i.group === "Sessions");
+    const fresh = paletteItems(context({ sessions, numbered, visited: ["2"] })).filter((i) => i.group === "Sessions");
     expect(fresh.map((i) => i.label)).toEqual(["session1", "session3", "session2"]);
+  });
+
+  it("gives ⌘1–9 to each sidebar row's focused session, and none to the rest of its row", () => {
+    const sessions = ["1", "2", "3"].map((id) => ({
+      id,
+      name: `session${id}`,
+      ring: "idle" as const,
+      status: "Idle",
+      age: "now",
+      path: "~/p",
+    }));
+    // Sessions 1 and 2 share the first row, which focuses 2.
+    const items = paletteItems(context({ sessions, numbered: ["2", "3"] })).filter((i) => i.group === "Sessions");
+    expect(items.map((i) => [i.label, i.keys])).toEqual([
+      ["session1", undefined],
+      ["session2", "⌘1"],
+      ["session3", "⌘2"],
+    ]);
   });
 
   it("lists only each group's newest under All until something is typed, and steps through tabs with Tab and ⇧Tab", () => {

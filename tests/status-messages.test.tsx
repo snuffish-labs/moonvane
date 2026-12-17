@@ -132,6 +132,7 @@ describe("the status bar's earlier messages", () => {
       mac: true,
       queue: [],
       sessions: [],
+      numbered: [],
       visited: [],
       records: [],
       session: null,

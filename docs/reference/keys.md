@@ -43,13 +43,14 @@ maximizes the screen.
 | ⌘J | Go to the next card that waits |
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
-| ⌘1–9 | Show session 1 to 9 |
+| ⌘1–9 | Show workspace 1 to 9 |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs, in the palette and the shortcuts sheet |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |
+| L / H | Step into a workspace's sessions in the sidebar, or back out |
 | W | Wrap the code block the focus is in |
 | ↵ | Open the code block the focus is in, large |
 | Space | Show the keys that can follow, at the view's foot |
@@ -102,7 +103,7 @@ maximizes the screen.
 | P | Pull requests |
 | Y | History |
 | O | Home |
-| 1–9 | Session 1 to 9 |
+| 1–9 | Workspace 1 to 9 |
 | S | Start a session |
 | R | Review or the session |
 | A | Subagents |

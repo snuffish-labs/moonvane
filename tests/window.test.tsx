@@ -12,6 +12,7 @@ import {
   folderName,
   nameOf,
   oneRowEach,
+  pick,
   planRows,
   rowStatus,
   shortPath,
@@ -1493,10 +1494,58 @@ describe("the sidebar's workspaces", () => {
     expect(onSelect).toHaveBeenLastCalledWith("a");
     act(() => group.focus());
     expect(group.getAttribute("aria-expanded")).toBe("true");
+    // l lands on the session the row focuses, the one dropped in last.
     fireEvent.keyDown(group, { key: "l" });
-    expect(document.activeElement?.textContent).toBe("kladlerWorking · now~/Projects/kladler");
+    expect(document.activeElement?.textContent).toBe("dotfilesQuestion · now~/Projects/dotfiles");
     fireEvent.keyDown(document.activeElement as Element, { key: "h" });
     expect(document.activeElement).toBe(group);
+  });
+
+  it("moves through a row's members with j and k, and goes back to the row with Esc", () => {
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows: workspaceRows(layouts(), sessions),
+    });
+    const group = list().getByRole("button", { name: /dotfiles \+1/ });
+    act(() => group.focus());
+    fireEvent.keyDown(group, { key: "l" });
+    fireEvent.keyDown(document.activeElement as Element, { key: "k" });
+    expect(document.activeElement?.textContent).toBe("kladlerWorking · now~/Projects/kladler");
+    fireEvent.keyDown(document.activeElement as Element, { key: "j" });
+    expect(document.activeElement?.textContent).toBe("dotfilesQuestion · now~/Projects/dotfiles");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(document.activeElement).toBe(group);
+  });
+
+  it("steps in and out with → and ← alone while Settings' Vim keys are off", () => {
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows: workspaceRows(layouts(), sessions),
+      vim: { ...VIM, vimKeys: false },
+    });
+    const group = list().getByRole("button", { name: /dotfiles \+1/ });
+    act(() => group.focus());
+    fireEvent.keyDown(group, { key: "l" });
+    expect(document.activeElement).toBe(group);
+    fireEvent.keyDown(group, { key: "ArrowRight" });
+    expect(document.activeElement?.classList.contains("kd-workspace-member")).toBe(true);
+    fireEvent.keyDown(document.activeElement as Element, { key: "h" });
+    expect(document.activeElement?.classList.contains("kd-workspace-member")).toBe(true);
+    fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(group);
+  });
+
+  it("shows a picked session and tells main to show it in its workspace; the window's own views only show", async () => {
+    const shown: string[] = [];
+    const activate = vi.fn(async (_session: string) => {});
+    const onError = vi.fn();
+    const picking = { sessions: ["a", "b"], show: (id: string) => shown.push(id), activate, onError };
+    pick("b", picking);
+    pick(NEEDS_YOU, picking);
+    expect(shown).toEqual(["b", NEEDS_YOU]);
+    expect(activate.mock.calls).toEqual([["b"]]);
+    pick("a", { ...picking, activate: () => Promise.reject(new Error("No session a in a workspace")) });
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith("Couldn't show the session in its workspace: No session a in a workspace"),
+    );
   });
 
   it("leaves out a session with no row of its own, and a pane or row left with none", () => {

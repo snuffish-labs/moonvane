@@ -27,6 +27,8 @@ interface WorkspaceRowProps {
   row: WorkspaceEntry;
   selected: string | null;
   kbd?: string;
+  /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
+  vimKeys: boolean;
   onSelect: (id: string) => void;
 }
 
@@ -70,9 +72,9 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
 /**
  * One row of WORKSPACES (board *Workspace · A*): a session alone as a session row; a group (one pane, several tabs)
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
- * while the pointer or focus is on it; l steps into them, h or Esc back.
+ * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
  */
-export function WorkspaceRow({ row, selected, kbd, onSelect }: WorkspaceRowProps) {
+export function WorkspaceRow({ row, selected, kbd, vimKeys, onSelect }: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
@@ -96,17 +98,19 @@ export function WorkspaceRow({ row, selected, kbd, onSelect }: WorkspaceRowProps
   }
   const split = row.panes.length > 1;
   const bare = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey);
-  // l steps into the members, which CSS shows while focus is in the row.
+  // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
-    if (e.key !== "l" || !bare(e)) return;
+    if ((e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
     e.preventDefault();
-    self.current?.querySelector<HTMLElement>(".kd-workspace-member")?.focus();
+    const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
+    members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
   };
   // Whether focus is still in the row once it leaves one of its buttons, for aria-expanded.
   const left = (e: FocusEvent) =>
     setWithin(e.relatedTarget instanceof Node && self.current?.contains(e.relatedTarget) === true);
   const back = (e: KeyboardEvent) => {
-    if ((e.key !== "h" && e.key !== "Escape") || !bare(e)) return;
+    const out = e.key === "ArrowLeft" || e.key === "Escape" || (vimKeys && e.key === "h");
+    if (!out || !bare(e)) return;
     e.preventDefault();
     self.current?.querySelector<HTMLElement>(".kd-workspace-main")?.focus();
   };
@@ -144,7 +148,7 @@ export function WorkspaceRow({ row, selected, kbd, onSelect }: WorkspaceRowProps
       <div className="kd-workspace-fly" data-nav-list=".kd-workspace-member">
         <div className="kd-workspace-fly-head">
           <span className="kd-sidebar-caps">{`${row.focus.name} · ${row.sessions.length}`}</span>
-          <Kbd keys="l" />
+          <Kbd keys={vimKeys ? "l" : "→"} />
         </div>
         {row.sessions.map((s) => (
           <button
@@ -170,7 +174,7 @@ export function WorkspaceRow({ row, selected, kbd, onSelect }: WorkspaceRowProps
         <div className="kd-workspace-fly-foot">
           <Kbd keys="↵" />
           <span>open</span>
-          <Kbd keys="h" />
+          <Kbd keys={vimKeys ? "h" : "←"} />
           <span>back</span>
         </div>
       </div>

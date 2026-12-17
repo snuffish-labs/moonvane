@@ -60,7 +60,7 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { useStatusMessages } from "./window/messages.js";
-import { ageOf, folderName, nameOf, planRows, shortPath, workspaceRows } from "./window/sessions.js";
+import { ageOf, folderName, nameOf, oneRowEach, pick, planRows, shortPath, workspaceRows } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
@@ -363,11 +363,17 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
   );
 }
 
-/** Main's workspaces (decision 0025), as it sends them after each change. */
-function useWorkspaces(): readonly Workspace[] {
-  const [rows, setRows] = useState<readonly Workspace[]>([]);
-  useEffect(() => bridge().workspaces.on(setRows), []);
-  return rows;
+/**
+ * The sidebar's rows from main's workspaces (decision 0025), as it sends them after each change. Until the first
+ * comes, each session has a row of its own, so the sidebar never shows none while there are sessions.
+ */
+function useWorkspaceRows(entries: readonly SessionEntry[], onError: (message: string) => void) {
+  const [workspaces, setWorkspaces] = useState<readonly Workspace[] | null>(null);
+  useEffect(
+    () => bridge().workspaces.on(setWorkspaces, (err) => onError(`Couldn't read the workspaces: ${errorText(err)}`)),
+    [onError],
+  );
+  return workspaces ? workspaceRows(workspaces, entries) : oneRowEach(entries);
 }
 
 /** A session's name in the sidebar, for a card or a palette row; "Session 3" once it has left the window. */
@@ -670,22 +676,20 @@ function App({ views }: { views: SessionViews }) {
   const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
   const entries = useRows(sessions, now);
-  const workspaces = useWorkspaces();
-  const rows = workspaceRows(workspaces, entries);
+  const rows = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
   const known = useRef(sessions);
   known.current = sessions;
   // A session picked anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace shows and focuses.
   const setPicked = useCallback(
-    (id: string) => {
-      setShown(id);
-      if (known.current.some((s) => s.info.id === id)) {
-        bridge()
-          .workspaces.activate(id)
-          .catch((err: unknown) => setNotice(`Couldn't show the session in its workspace: ${errorText(err)}`));
-      }
-    },
+    (id: string) =>
+      pick(id, {
+        sessions: known.current.map((s) => s.info.id),
+        show: setShown,
+        activate: bridge().workspaces.activate,
+        onError: setNotice,
+      }),
     [setShown, setNotice],
   );
   const project = useLastFolder(selected, sessions);
@@ -1013,7 +1017,8 @@ function App({ views }: { views: SessionViews }) {
         palette={{
           mac,
           queue: queue.waiting,
-          sessions: entries,
+          sessions: rows.flatMap((r) => r.sessions),
+          numbered: rows.map((r) => r.focus.id),
           visited,
           session,
           sessionName,

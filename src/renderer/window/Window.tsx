@@ -4,7 +4,6 @@ import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -576,6 +575,7 @@ export function Window(props: WindowProps) {
               row={row}
               selected={selected}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
+              vimKeys={vim.vimKeys}
               onSelect={onSelect}
             />
           ))}
