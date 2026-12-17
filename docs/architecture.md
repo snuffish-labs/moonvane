@@ -321,7 +321,10 @@ shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token
 keychain a token is refused rather than kept in the clear. A sign-in is kept only after Azure DevOps answers for it.
 The Settings window sends a token once and never gets one back.
 
-**Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. It asks for a
+**Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
+another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
+to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
+pairs one account's pull request with the other's token ([issue 570](https://github.com/snuffish/kladler/issues/570)). It asks for a
 sync when the process is ready and 5 minutes after each answer, never two at once, and each request carries a fresh
 Authorization header, so the token stays with main. In each organization the process finds your identity and teams,
 lists every project's active pull requests, and keeps those you wrote or that ask you or one of your teams, with their
