@@ -1,0 +1,67 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import { describe, expect, it } from "vitest";
+import { allSeen, newComments, readSeenComments, writeSeenComments } from "../src/devops-comments.js";
+import type { PullThread } from "../src/devops-threads.js";
+
+const pull = {
+  organization: "contoso",
+  repositoryId: "r1",
+  id: 1507,
+  title: "Retry status",
+  author: { id: "me", name: "Sam K" },
+} as Pull;
+
+const thread = (id: number, comments: [number, string, string, string][]): PullThread => ({
+  id,
+  status: "active",
+  path: "src/AdminTable.tsx",
+  line: 48,
+  removed: false,
+  iteration: 1,
+  comments: comments.map(([cid, author, text, published]) => ({ id: cid, author, text, published })),
+});
+
+describe("new reviewer comments on your own pull request (plan M6, YP8)", () => {
+  const threads = [
+    thread(1, [
+      [1, "Jonas B", "Clipped at 1280px.", "2026-12-17T10:00:00Z"],
+      [2, "Sam K", "Which browser?", "2026-12-17T10:05:00Z"],
+    ]),
+  ];
+
+  it("counts what is there as seen the first time, so old comments don't land in Needs you", () => {
+    expect(newComments(pull, threads, undefined)).toEqual({ fresh: [], seen: ["1.1"] });
+  });
+
+  it("lists reviewers' comments not seen yet, oldest first, and leaves out your own", () => {
+    const later = [
+      thread(1, [
+        [1, "Jonas B", "Clipped at 1280px.", "2026-12-17T10:00:00Z"],
+        [2, "Sam K", "Which browser?", "2026-12-17T10:05:00Z"],
+        [3, "Jonas B", "Chrome.", "2026-12-17T11:00:00Z"],
+      ]),
+      thread(2, [[1, "Anna L", "Hide it for support?", "2026-12-17T10:30:00Z"]]),
+    ];
+    const { fresh, seen } = newComments(pull, later, ["1.1"]);
+    expect(seen).toEqual(["1.1"]);
+    expect(fresh.map((c) => [c.thread, c.author, c.text])).toEqual([
+      [2, "Anna L", "Hide it for support?"],
+      [1, "Jonas B", "Chrome."],
+    ]);
+    expect(fresh[0]).toMatchObject({ organization: "contoso", repositoryId: "r1", pull: 1507, title: "Retry status" });
+    expect(newComments(pull, later, allSeen(pull, later)).fresh).toEqual([]);
+  });
+
+  it("keeps what you've seen in a file, and refuses one it can't read", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kd-seen-"));
+    const file = join(dir, "pull-comments.json");
+    expect(await readSeenComments(file)).toEqual({});
+    await writeSeenComments(file, { "contoso/r1/1507": ["1.1", "2.1"] });
+    expect(await readSeenComments(file)).toEqual({ "contoso/r1/1507": ["1.1", "2.1"] });
+    writeFileSync(file, JSON.stringify({ "contoso/r1/1507": "1.1" }));
+    await expect(readSeenComments(file)).rejects.toThrow("is not a list of comments");
+  });
+});

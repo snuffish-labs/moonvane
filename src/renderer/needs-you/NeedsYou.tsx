@@ -2,6 +2,7 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
 import type { Ask, ScreenAsk } from "../../card-watcher.js";
+import type { NewComment } from "../../devops-comments.js";
 import type { Waiting } from "../../needs-you.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
@@ -12,6 +13,10 @@ import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+
+/** Where a comment is: its file and line, its file, or the whole pull request. */
+const placeOf = (c: NewComment) =>
+  c.path === null ? "" : c.line ? `${c.path.slice(c.path.lastIndexOf("/") + 1)}:${c.line}` : c.path;
 
 /** A card's one line when it is folded: what it asks; a screen's file. */
 export function summaryOf(card: Ask): string {
@@ -146,6 +151,10 @@ interface NeedsYouProps {
   /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
   filter: Filter;
   onFilter: (filter: Filter) => void;
+  /** New reviewer comments on your own pull requests (plan M6, YP8), listed below the cards until you open the PR. */
+  comments: readonly NewComment[];
+  /** Opens a comment's pull request in the author view, on its thread. */
+  onOpenComment: (comment: NewComment) => void;
 }
 
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
@@ -180,6 +189,8 @@ export function NeedsYou(props: NeedsYouProps) {
     covered = false,
     filter,
     onFilter,
+    comments,
+    onOpenComment,
   } = props;
   const waited = (item: Waiting) => ageOf(Math.max(0, now - item.since));
   const shown = useMemo(() => filtered(queue, filter), [queue, filter]);
@@ -262,7 +273,7 @@ export function NeedsYou(props: NeedsYouProps) {
           </Button>
         </div>
       ))}
-      {queue.length === 0 && sending.length === 0 && (
+      {queue.length === 0 && sending.length === 0 && comments.length === 0 && (
         <EmptyState
           scene="calm"
           line="Nothing needs you. Questions, approvals and screens from your sessions land here."
@@ -337,6 +348,27 @@ export function NeedsYou(props: NeedsYouProps) {
             </span>
           </button>
         ),
+      )}
+      {comments.length > 0 && (
+        <section className="kd-needs-pulls" aria-label="Your pull requests">
+          <h2 className="kd-needs-pulls-title">Your pull requests</h2>
+          {comments.map((c) => (
+            <button
+              key={`${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}/${c.published}`}
+              type="button"
+              className="kd-needs-row"
+              onClick={() => onOpenComment(c)}
+            >
+              <span className="kd-needs-kind">Comment</span>
+              <span className="kd-needs-row-text">
+                {c.author}: {c.text}
+              </span>
+              <span className="kd-needs-row-session">
+                !{c.pull} {placeOf(c)} · {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
+              </span>
+            </button>
+          ))}
+        </section>
       )}
       {shown.length > 0 && (
         <p className="kd-needs-legend">

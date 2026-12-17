@@ -1,0 +1,86 @@
+// New reviewer comments on your own pull requests (plan M6, YP8): what Needs you lists until you open the PR. Main
+// remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No Electron import, so
+// tests use real files.
+
+import type { Pull } from "@kladler/azure-devops/protocol";
+import type { PullThread } from "./devops-threads.js";
+import { isObject, readJsonFile, writeJsonAtomic } from "./json-file.js";
+
+/** A reviewer's comment you haven't seen, with what Needs you shows and what opens it. */
+export type NewComment = {
+  organization: string;
+  repositoryId: string;
+  pull: number;
+  title: string;
+  thread: number;
+  author: string;
+  text: string;
+  /** The file and line, the file, or null for the whole pull request. */
+  path: string | null;
+  line: number | null;
+  /** ISO time. */
+  published: string;
+};
+
+/** Seen comments by pull request (`organization/repositoryId/id`), each as `thread.comment`. */
+export type SeenComments = Record<string, string[]>;
+
+export const commentsKey = (p: Pick<Pull, "organization" | "repositoryId" | "id">) =>
+  `${p.organization}/${p.repositoryId}/${p.id}`;
+
+/** Every comment a reviewer (anyone but the author) wrote, as `thread.comment`, with the comment. */
+function reviewerComments(pull: Pull, threads: PullThread[]) {
+  return threads.flatMap((t) =>
+    t.comments.filter((c) => c.author !== pull.author.name).map((c) => ({ key: `${t.id}.${c.id}`, t, c })),
+  );
+}
+
+/**
+ * The reviewers' comments on `pull` not in `seen`, oldest first. A pull request seen for the first time has none: its
+ * comments so far count as seen, so turning this on doesn't fill Needs you with old ones.
+ */
+export function newComments(
+  pull: Pull,
+  threads: PullThread[],
+  seen: string[] | undefined,
+): { fresh: NewComment[]; seen: string[] } {
+  const all = reviewerComments(pull, threads);
+  if (seen === undefined) return { fresh: [], seen: all.map((x) => x.key) };
+  const known = new Set(seen);
+  const fresh = all
+    .filter((x) => !known.has(x.key))
+    .map(({ t, c }) => ({
+      organization: pull.organization,
+      repositoryId: pull.repositoryId,
+      pull: pull.id,
+      title: pull.title,
+      thread: t.id,
+      author: c.author,
+      text: c.text,
+      path: t.path,
+      line: t.line,
+      published: c.published,
+    }))
+    .sort((a, b) => a.published.localeCompare(b.published));
+  return { fresh, seen };
+}
+
+/** Every reviewer comment on `pull` as seen: you opened it. */
+export const allSeen = (pull: Pull, threads: PullThread[]) => reviewerComments(pull, threads).map((x) => x.key);
+
+export async function readSeenComments(file: string): Promise<SeenComments> {
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  const seen: SeenComments = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
+      throw new Error(`${file}: ${key} is not a list of comments`);
+    seen[key] = value;
+  }
+  return seen;
+}
+
+export async function writeSeenComments(file: string, seen: SeenComments): Promise<void> {
+  await writeJsonAtomic(file, seen);
+}

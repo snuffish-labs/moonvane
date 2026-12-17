@@ -168,3 +168,17 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+
+/* Your own pull requests' new comments (plan M6, YP8): rows below the cards, outside the queue's count. */
+.kd-needs-pulls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-needs-pulls-title {
+  margin: var(--space-3) 0 0;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}

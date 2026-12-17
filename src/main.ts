@@ -69,6 +69,15 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { authHeader, signInFile, signInOf, whoAmI } from "./devops-account.js";
+import {
+  allSeen,
+  commentsKey,
+  type NewComment,
+  newComments,
+  readSeenComments,
+  type SeenComments,
+  writeSeenComments,
+} from "./devops-comments.js";
 import { type PushRange, pullDiff, rangeOf } from "./devops-diff.js";
 import { type GroupedPull, groupPulls, readSeen, reviewedHead, writeSeen } from "./devops-inbox.js";
 import { isLatestPush, pullIterations } from "./devops-iterations.js";
@@ -257,6 +266,9 @@ const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_RE_REVIEW = "pulls:re-review";
 const PULLS_SUGGEST = "pulls:suggest";
+const PULLS_COMMENTS = "pulls:comments";
+const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
+const PULLS_SEEN = "pulls:seen";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_ASK = "pulls:ask";
@@ -980,6 +992,15 @@ function servePulls(): void {
     log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  });
+  handle(PULLS_COMMENTS, () => freshComments);
+  // Opening your own pull request sees its comments: Needs you stops listing them.
+  handle(PULLS_SEEN, async (value) => {
+    const { pull, auth } = await yours(value);
+    const threads = await pullThreads(pull, auth, fetch);
+    const seen = await readSeenComments(commentsFile());
+    await writeSeenComments(commentsFile(), { ...seen, [commentsKey(pull)]: allSeen(pull, threads) });
+    setComments(freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) !== commentsKey(pull)));
   });
   handle(PULLS_SUGGEST, async (value) => {
     const pull = inboxPull(value);
@@ -2174,6 +2195,47 @@ function afterSync(next: Inbox): void {
   // With Code in PRs and branches off Claude reads none, and the reads kept so far are forgotten.
   firstReads.want(settings.readCode ? readable(next.pulls, settings.neverRead) : [], unread(next.failures));
   pruneCheckouts(clonesRoot(), next.pulls).catch((err: unknown) => log.error("removing old PR worktrees", err));
+  findNewComments(next.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
+    log.error("reading new comments on your pull requests", err),
+  );
+}
+
+const commentsFile = () => join(app.getPath("userData"), "pull-comments.json");
+/** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
+let freshComments: NewComment[] = [];
+
+function setComments(next: NewComment[]): void {
+  freshComments = next;
+  win?.webContents.send(PULLS_COMMENTS_CHANGED, freshComments);
+}
+
+/**
+ * After a sync: your own pull requests' threads, read for comments you haven't seen. A pull request whose threads
+ * can't be read keeps the comments it had; the seen ones of pull requests no longer open are forgotten.
+ */
+async function findNewComments(yours: InboxPull[]): Promise<void> {
+  const signIn = await devOpsSignIn().read();
+  if (!signIn) return;
+  const auth = await authHeader(signIn);
+  const seen = await readSeenComments(commentsFile());
+  const next: SeenComments = {};
+  const fresh: NewComment[] = [];
+  for (const pull of yours) {
+    const key = commentsKey(pull);
+    try {
+      const found = newComments(pull, await pullThreads(pull, auth, fetch), seen[key]);
+      next[key] = found.seen;
+      fresh.push(...found.fresh);
+    } catch (err) {
+      log.warn(
+        `azure devops: couldn't read the threads of !${pull.id} for new comments: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      if (seen[key]) next[key] = seen[key];
+      fresh.push(...freshComments.filter((c) => commentsKey({ ...c, id: c.pull }) === key));
+    }
+  }
+  await writeSeenComments(commentsFile(), next);
+  setComments(fresh);
 }
 
 const devOpsSync = new DevOpsSync(

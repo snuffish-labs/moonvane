@@ -54,6 +54,8 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
 export type YoursActions = {
   /** Starts a fix session on the PR's branch with the thread as its first message (YP3); resolves with its id. */
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
+  /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
+  seen: (pull: Ref) => Promise<void>;
   /** A session's ring now (YP6), so a card can say its fix is done; null for one that is gone. */
   ringOf: (session: string) => RingState | null;
   /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
@@ -110,12 +112,15 @@ export function YourPull(props: {
   pull: InboxPull;
   threads: (pull: Ref) => Promise<PullThread[]>;
   actions: YoursActions;
+  /** The thread to pick first, as Needs you asked; null for the first card. */
+  start: number | null;
   onBack: () => void;
 }) {
-  const { pull, threads, actions, onBack } = props;
+  const { pull, threads, actions, start, onBack } = props;
   const { onOpenSession } = actions;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(start);
+  const [seenError, setSeenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
   // The thread whose reply box is open, and whether it pushes back; one at a time.
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
@@ -142,6 +147,16 @@ export function YourPull(props: {
     };
   }, [threads, organization, repositoryId, id, head, replied]);
   useEffect(() => root.current?.focus(), []);
+  // Opening the pull request sees its comments, and again after each reply or push while it stays open.
+  const seen = useRef(actions.seen);
+  seen.current = actions.seen;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it marks them again.
+  useEffect(() => {
+    seen.current({ organization, repositoryId, id }).then(
+      () => setSeenError(null),
+      (err: unknown) => setSeenError(`Needs you may still list this pull request's comments: ${errorText(err)}`),
+    );
+  }, [organization, repositoryId, id, head, replied]);
   // Claude's next steps: asked again with the threads, since a reply or a push can change them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it asks again.
   useEffect(() => {
@@ -169,6 +184,12 @@ export function YourPull(props: {
   const act = (t: PullThread, a: Act) => {
     if (a === "fix" || a === "fixIt") fix(t, a === "fixIt");
     else setWriting({ thread: t.id, pushBack: a === "pushBack" });
+  };
+  // The card's one button: its step, or its fix session once one runs.
+  const press = (t: PullThread) => {
+    const running = fixOf(t);
+    if (running?.state === "started") onOpenSession(running.session);
+    else act(t, actOf(t));
   };
   const actOf = (t: PullThread): Act => {
     const step = suggestionOf(t)?.step;
@@ -213,7 +234,7 @@ export function YourPull(props: {
       k: () => move(-1),
       r: current && (() => setWriting({ thread: current.id, pushBack: false })),
       // ↵ on a focused button presses that button instead.
-      Enter: current && !onButton ? () => act(current, actOf(current)) : undefined,
+      Enter: current && !onButton ? () => press(current) : undefined,
     };
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!run) return;
@@ -282,6 +303,11 @@ export function YourPull(props: {
                 <p className="kd-yours-lede">
                   {ledeOf(suggesting)} Fixes run in a session on {pull.source}; nothing is pushed or posted until you
                   say so.
+                </p>
+              )}
+              {seenError && (
+                <p className="kd-yours-lede" role="alert">
+                  {seenError}
                 </p>
               )}
               <ul className="kd-yours-list">
@@ -391,9 +417,6 @@ function Card(props: {
   const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, ringOf, writing, onCancel, onReply } =
     props;
   // Fix it is Fix in a session with a shorter ask, so a card offers one or the other.
-  const others = (["fix", "reply", "pushBack"] as const).filter(
-    (a) => a !== main && !(a === "fix" && main === "fixIt"),
-  );
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
@@ -427,7 +450,7 @@ function Card(props: {
             </span>
           </p>
         )}
-        {writing ? (
+        {writing && (
           <ReplyBox
             thread={thread.id}
             pushBack={writing.pushBack}
@@ -435,19 +458,6 @@ function Card(props: {
             onCancel={onCancel}
             onReply={onReply}
           />
-        ) : (
-          <span className="kd-yours-answer">
-            {others.map((a) => (
-              <Button
-                key={a}
-                variant="quiet"
-                {...(picked && a === "reply" ? { kbd: "R" } : {})}
-                onClick={() => onAct(a)}
-              >
-                {ACT_LABEL[a]}
-              </Button>
-            ))}
-          </span>
         )}
       </div>
       <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
@@ -475,20 +485,15 @@ function CardAction(props: {
   const { picked, fix, main, onAct, onOpenSession, ringOf } = props;
   return (
     <div className="kd-yours-act">
-      {fix?.state === "started" ? (
-        <Button variant="secondary" onClick={() => onOpenSession(fix.session)}>
-          Open the fix session
-        </Button>
-      ) : (
-        <Button
-          variant={picked ? "primary" : "secondary"}
-          {...(picked ? { kbd: "↵" } : {})}
-          disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
-          onClick={() => onAct(main)}
-        >
-          {ACT_LABEL[main]}
-        </Button>
-      )}
+      {/* One button, as the board draws it: once a fix session runs, it opens that session instead of a second. */}
+      <Button
+        variant={picked ? "primary" : "secondary"}
+        {...(picked ? { kbd: "↵" } : {})}
+        disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
+        onClick={() => (fix?.state === "started" ? onOpenSession(fix.session) : onAct(main))}
+      >
+        {ACT_LABEL[main]}
+      </Button>
       {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
       {fix?.state === "started" && <span className="kd-yours-note">{sessionNote(ringOf(fix.session))}</span>}
       {fix?.state === "failed" && (

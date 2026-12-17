@@ -562,8 +562,10 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   ([#472](https://github.com/snuffish/kladler/issues/472)).
 - ✓ **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
   Post ([#473](https://github.com/snuffish/kladler/issues/473)).
-- **YP8.** A new comment on your pull request lands in Needs you
+- ✓ **YP8.** A new comment on your pull request lands in Needs you
   ([#474](https://github.com/snuffish/kladler/issues/474)).
+- ✓ **YP9.** One button per thread card, as the board draws it; R replies on any card, and a card's button opens its
+  fix session once one runs. Asked for by Snuffish on 2026-12-17 ([#490](https://github.com/snuffish/kladler/issues/490)).
 
 ## Docs
 

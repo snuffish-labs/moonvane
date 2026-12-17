@@ -209,6 +209,29 @@ const bridge: KladlerBridge = {
         repositoryId: pull.repositoryId,
         id: pull.id,
       }),
+    onComments(fn, onError) {
+      // As onChange: the first reply is stale once a push has come, and unwanted after unsubscribing.
+      let current = true;
+      const listener = (_e: unknown, comments: Parameters<typeof fn>[0]) => {
+        current = false;
+        fn(comments);
+      };
+      ipcRenderer.on("pulls:comments-changed", listener);
+      ipcRenderer.invoke("pulls:comments").then(
+        (comments: Parameters<typeof fn>[0]) => current && fn(comments),
+        (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
+      );
+      return () => {
+        current = false;
+        ipcRenderer.off("pulls:comments-changed", listener);
+      };
+    },
+    seen: (pull) =>
+      ipcRenderer.invoke("pulls:seen", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
     reply: (pull, reply) =>
       ipcRenderer.invoke("pulls:reply", {
         organization: pull.organization,

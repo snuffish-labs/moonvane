@@ -90,6 +90,8 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
+      open={null}
+      onOpened={() => undefined}
       yours={{
         fix: nope,
         reply: nope,
@@ -99,6 +101,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
         askReReview: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => null,
+        seen: () => Promise.resolve(),
         onOpenSession: vi.fn(),
         ...actions,
       }}
@@ -183,8 +186,22 @@ describe("Your PR (plan M6, YP1)", () => {
     fireEvent.keyDown(view, { key: "Enter" });
     expect(fix).toHaveBeenCalledTimes(1);
     started("s-42");
-    fireEvent.click(await within(card).findByRole("button", { name: "Open the fix session" }));
+    // The card keeps its one button; once the session runs, it and ↵ open that session instead of a second.
+    await within(card)
+      .findByText("working in a session", { exact: false })
+      .catch(() => undefined);
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getByRole("button", { name: /Fix in a session/ })
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
     expect(onOpenSession).toHaveBeenCalledWith("s-42");
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(onOpenSession).toHaveBeenCalledTimes(2);
+    expect(fix).toHaveBeenCalledTimes(1);
   });
 
   it("says why a fix session couldn't start, and lets you try again", async () => {
@@ -222,20 +239,25 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
 
   it("resolves the thread with Reply and resolve, and pushes back without resolving", async () => {
     const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
-    open(synced([pull({ id: 1602 })]), undefined, { reply });
+    // Claude suggests pushing back on Anna's thread; Jonas's has no suggestion, so R replies there.
+    const suggest = () =>
+      Promise.resolve<ThreadSuggestion[]>([{ thread: 2, step: "push back", why: "Support needs it.", reply: "" }]);
+    open(synced([pull({ id: 1602 })]), undefined, { reply, suggest });
     const view = await screen.findByRole("region", { name: "Your PR !1602" });
     const first = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
-    fireEvent.click(within(first).getByRole("button", { name: /^Reply/ }));
+    await within(view).findByText("suggest: push back");
+    fireEvent.click(first);
+    fireEvent.keyDown(view, { key: "r" });
     fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
     fireEvent.click(within(first).getByRole("button", { name: "Reply and resolve" }));
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
 
     const second = await within(view).findByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
-    fireEvent.click(within(second).getByRole("button", { name: "Push back" }));
+    fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
     const box = within(second).getByRole("textbox", { name: "Push back in thread 2" });
     expect(within(second).queryByRole("button", { name: "Reply and resolve" })).toBeNull();
     fireEvent.change(box, { target: { value: "Support needs it." } });
-    fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
+    fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
   });
 
@@ -244,7 +266,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     open(synced([pull({ id: 1603 })]), undefined, { reply });
     const view = await screen.findByRole("region", { name: "Your PR !1603" });
     const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
-    fireEvent.click(within(card).getByRole("button", { name: /^Reply/ }));
+    fireEvent.keyDown(view, { key: "r" });
     const box = within(card).getByRole("textbox");
     fireEvent.change(box, { target: { value: "Fixed" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -384,12 +406,14 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
     expect(fixCard.textContent).toContain("Pin Amount and let Retry shrink.");
     expect(within(answerCard).getByText("suggest: answer")).toBeTruthy();
     expect(answerCard.textContent).toContain('Draft: "Support needs it, that is the point of #9020."');
-    // The answer's main button is Reply; the other two stay quiet below the comment.
+    // One button per card, as the board draws it (YP9): the one its step needs.
     expect(
-      within(answerCard)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Fix in a session", "Push back", "Reply"]);
+      cards.map((c) =>
+        within(c)
+          .getAllByRole("button")
+          .map((b) => b.textContent?.replace("↵", "")),
+      ),
+    ).toEqual([["Fix in a session"], ["Reply"], ["Fix it"]]);
   });
 
   it("opens Reply with Claude's draft on ↵ for an answer, and posts only what you send", async () => {
@@ -457,6 +481,51 @@ describe("Fix it for a one-line change (plan M6, YP6)", () => {
     const message = fixMessage(pull(), THREADS[4] as PullThread, true);
     expect(message).toContain("It is a one-line change: make just that change, nothing around it");
     expect(message).toContain("Don't push and don't reply in Azure DevOps.");
+  });
+});
+
+describe("opening your own pull request sees its comments (plan M6, YP8)", () => {
+  it("tells main once it opens, and says so when that fails", async () => {
+    const seen = vi.fn((_p: unknown) => Promise.reject(new Error("Azure DevOps refused the sign-in")));
+    open(synced([pull({ id: 2101 })]), undefined, { seen });
+    const view = await screen.findByRole("region", { name: "Your PR !2101" });
+    expect(seen).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2101 });
+    expect((await within(view).findByRole("alert")).textContent).toContain("Needs you may still list");
+  });
+
+  it("opens on the thread Needs you asked for", async () => {
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull({ id: 2102 })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([])}
+        iterations={() => Promise.resolve([])}
+        pushRead={() => Promise.reject(new Error("no"))}
+        ask={() => Promise.reject(new Error("no"))}
+        lines={() => Promise.resolve([])}
+        threads={() => Promise.resolve(THREADS)}
+        post={() => Promise.reject(new Error("no"))}
+        open={{ key: "contoso/2102", thread: 2 }}
+        onOpened={() => undefined}
+        yours={{
+          fix: () => Promise.reject(new Error("no")),
+          reply: () => Promise.reject(new Error("no")),
+          fixState: () => Promise.resolve(null),
+          push: () => Promise.reject(new Error("no")),
+          bringIn: () => Promise.reject(new Error("no")),
+          askReReview: () => Promise.reject(new Error("no")),
+          suggest: () => Promise.resolve([]),
+          ringOf: () => null,
+          seen: () => Promise.resolve(),
+          onOpenSession: () => undefined,
+        }}
+      />,
+    );
+    const view = await screen.findByRole("region", { name: "Your PR !2102" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    expect(view.querySelector("[aria-current='true']")?.getAttribute("aria-label")).toBe("Anna L on AdminTable.tsx:12");
   });
 });
 

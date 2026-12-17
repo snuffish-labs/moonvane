@@ -195,6 +195,11 @@ export function installBridge(data: BridgeData): void {
       bringIn: refused,
       askReReview: refused,
       suggest: async () => data.suggestions ?? [],
+      onComments: (fn) => {
+        fn([]);
+        return () => {};
+      },
+      seen: async () => undefined,
     },
     feedback: { onOpen: off, send: refused, ask: () => undefined },
   };
