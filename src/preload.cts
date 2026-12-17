@@ -178,6 +178,24 @@ const bridge: KladlerBridge = {
         range,
       }),
     lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
+    fixState: (pull) =>
+      ipcRenderer.invoke("pulls:fix-state", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
+    push: (pull) =>
+      ipcRenderer.invoke("pulls:push", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
+    bringIn: (pull) =>
+      ipcRenderer.invoke("pulls:bring-in", {
+        organization: pull.organization,
+        repositoryId: pull.repositoryId,
+        id: pull.id,
+      }),
     reply: (pull, reply) =>
       ipcRenderer.invoke("pulls:reply", {
         organization: pull.organization,

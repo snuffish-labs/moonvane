@@ -3,7 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { PushRange } from "../../devops-diff.js";
 import type { PullIteration } from "../../devops-iterations.js";
-import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "../../devops-post.js";
+import type { PostComment, PostOutcome, PostSettle, Vote } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import type { Inbox, InboxGroup, InboxPull } from "../../ipc.js";
@@ -14,7 +14,7 @@ import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
-import { YourPull } from "./YourPull.js";
+import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -390,9 +390,7 @@ export function PullsView({
   lines,
   threads,
   post,
-  fix,
-  reply,
-  onOpenSession,
+  yours,
 }: {
   inbox: Inbox;
   now: number;
@@ -409,11 +407,8 @@ export function PullsView({
   ) => Promise<Answer>;
   lines: (blob: string) => Promise<string[]>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
-  /** Fix in a session on your own pull request (M6 YP3): starts the session; resolves with its id. */
-  fix: (pull: InboxPull, thread: PullThread) => Promise<string>;
-  /** Your reply in a reviewer's thread on your own pull request (M6 YP2); posted only when you press Reply. */
-  reply: (pull: InboxPull, reply: PostReply) => Promise<void>;
-  onOpenSession: (id: string) => void;
+  /** What the author view of your own pull request does (plan M6). */
+  yours: YoursActions;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
@@ -450,16 +445,7 @@ export function PullsView({
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
   if (reviewed?.group === "yours")
-    return (
-      <YourPull
-        pull={reviewed}
-        threads={threads}
-        onFix={(t) => fix(reviewed, t)}
-        onOpenSession={onOpenSession}
-        onReply={(t, text, resolve) => reply(reviewed, { thread: t.id, text, resolve })}
-        onBack={() => setReviewing(null)}
-      />
-    );
+    return <YourPull pull={reviewed} threads={threads} actions={yours} onBack={() => setReviewing(null)} />;
   if (reviewed)
     return (
       <PullReview

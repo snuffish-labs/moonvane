@@ -5,8 +5,10 @@ import "./setup-ui-sdk.js";
 import type { PostReply } from "../src/devops-post.js";
 import type { PullThread } from "../src/devops-threads.js";
 import type { Inbox, InboxPull } from "../src/ipc.js";
+import type { FixState } from "../src/pull-clones.js";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";
 import { PullsView } from "../src/renderer/pulls/PullsView.js";
+import type { YoursActions } from "../src/renderer/pulls/YourPull.js";
 
 afterEach(() => {
   cleanup();
@@ -70,13 +72,8 @@ const THREADS = [
   thread(5, "Anna L", "Nit: typo in recieve.", { path: "README.md", line: null }),
 ];
 
-const open = (
-  inbox: Inbox,
-  threads = vi.fn(() => Promise.resolve(THREADS)),
-  fix: (pull: InboxPull, thread: PullThread) => Promise<string> = () => Promise.reject(new Error("no fix here")),
-  onOpenSession = vi.fn(),
-  reply: (pull: InboxPull, reply: PostReply) => Promise<void> = () => Promise.reject(new Error("no reply here")),
-) => {
+const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), actions: Partial<YoursActions> = {}) => {
+  const nope = () => Promise.reject(new Error("not part of this test"));
   render(
     <PullsView
       inbox={inbox}
@@ -89,9 +86,15 @@ const open = (
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
-      fix={fix}
-      reply={reply}
-      onOpenSession={onOpenSession}
+      yours={{
+        fix: nope,
+        reply: nope,
+        fixState: () => Promise.resolve(null),
+        push: nope,
+        bringIn: nope,
+        onOpenSession: vi.fn(),
+        ...actions,
+      }}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /Work through comments|Start review/ }));
@@ -156,7 +159,7 @@ describe("Your PR (plan M6, YP1)", () => {
     let started: (id: string) => void = () => undefined;
     const fix = vi.fn((_p: InboxPull, _t: PullThread) => new Promise<string>((done) => (started = done)));
     const onOpenSession = vi.fn();
-    open(synced([pull()]), undefined, fix, onOpenSession);
+    open(synced([pull()]), undefined, { fix, onOpenSession });
     const view = await screen.findByRole("region", { name: "Your PR !1507" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
     fireEvent.keyDown(view, { key: "n" });
@@ -179,7 +182,7 @@ describe("Your PR (plan M6, YP1)", () => {
 
   it("says why a fix session couldn't start, and lets you try again", async () => {
     const fix = vi.fn(() => Promise.reject(new Error("Klådler is not signed in to Azure DevOps")));
-    open(synced([pull({ id: 1508 })]), undefined, fix);
+    open(synced([pull({ id: 1508 })]), undefined, { fix });
     const view = await screen.findByRole("region", { name: "Your PR !1508" });
     const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
     fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
@@ -191,9 +194,9 @@ describe("Your PR (plan M6, YP1)", () => {
 
 describe("replying in a reviewer's thread (plan M6, YP2)", () => {
   it("posts a reply only when you press it, then reads the threads again", async () => {
-    const reply = vi.fn((_p: InboxPull, _r: PostReply) => Promise.resolve());
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
     const threads = vi.fn(() => Promise.resolve(THREADS));
-    open(synced([pull({ id: 1601 })]), threads, undefined, undefined, reply);
+    open(synced([pull({ id: 1601 })]), threads, { reply });
     const view = await screen.findByRole("region", { name: "Your PR !1601" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
     fireEvent.keyDown(view, { key: "r" });
@@ -211,8 +214,8 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
   });
 
   it("resolves the thread with Reply and resolve, and pushes back without resolving", async () => {
-    const reply = vi.fn((_p: InboxPull, _r: PostReply) => Promise.resolve());
-    open(synced([pull({ id: 1602 })]), undefined, undefined, undefined, reply);
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    open(synced([pull({ id: 1602 })]), undefined, { reply });
     const view = await screen.findByRole("region", { name: "Your PR !1602" });
     const first = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
     fireEvent.click(within(first).getByRole("button", { name: /^Reply/ }));
@@ -231,7 +234,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
 
   it("keeps the text and says why when the reply wasn't posted", async () => {
     const reply = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in: the reply wasn't posted.")));
-    open(synced([pull({ id: 1603 })]), undefined, undefined, undefined, reply);
+    open(synced([pull({ id: 1603 })]), undefined, { reply });
     const view = await screen.findByRole("region", { name: "Your PR !1603" });
     const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
     fireEvent.click(within(card).getByRole("button", { name: /^Reply/ }));
@@ -240,6 +243,60 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect((await within(card).findByRole("alert")).textContent).toContain("the reply wasn't posted");
     expect((within(card).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Fixed");
+  });
+});
+
+describe("pushing the fixes (plan M6, YP4)", () => {
+  const ready = (fix: FixState | null) => vi.fn(() => Promise.resolve(fix));
+
+  it("lists the fix sessions' commits and pushes them only when you press Push, then reads the branch again", async () => {
+    const fixState = vi
+      .fn()
+      .mockResolvedValueOnce({ ahead: ["Pin Amount", "Fix the typo"], behind: 0 })
+      .mockResolvedValue({ ahead: [], behind: 0 });
+    const push = vi.fn(() => Promise.resolve());
+    open(synced([pull({ id: 1701 })]), undefined, { fixState, push });
+    const side = await screen.findByRole("region", { name: "Push" });
+    const commits = await within(side).findByRole("list", { name: "Commits to push" });
+    expect(
+      within(commits)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Pin Amount", "Fix the typo"]);
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(within(side).getByRole("button", { name: "Push 2 commits" }));
+    expect(push).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1701 });
+    expect(await within(side).findByText("Nothing to push: the fix branch matches feature/admin-col.")).toBeTruthy();
+    expect(fixState).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds Push when the branch moved on Azure DevOps, and offers to bring the new commits in", async () => {
+    const bringIn = vi.fn(() => Promise.resolve());
+    const push = vi.fn(() => Promise.resolve());
+    open(synced([pull({ id: 1702 })]), undefined, {
+      fixState: ready({ ahead: ["Pin Amount"], behind: 2 }),
+      bringIn,
+      push,
+    });
+    const side = await screen.findByRole("region", { name: "Push" });
+    expect((await within(side).findByText(/moved on Azure DevOps/)).textContent).toContain("2 new commits");
+    expect(within(side).queryByRole("button", { name: /^Push/ })).toBeNull();
+    fireEvent.click(within(side).getByRole("button", { name: "Bring them in" }));
+    expect(bringIn).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("says why a push failed, and shows nothing to push before a fix starts", async () => {
+    const push = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in")));
+    open(synced([pull({ id: 1703 })]), undefined, { fixState: ready({ ahead: ["Pin Amount"], behind: 0 }), push });
+    const side = await screen.findByRole("region", { name: "Push" });
+    fireEvent.click(await within(side).findByRole("button", { name: "Push 1 commit" }));
+    expect((await within(side).findByRole("alert")).textContent).toContain("refused the sign-in");
+    cleanup();
+    open(synced([pull({ id: 1704 })]), undefined, { fixState: ready(null) });
+    const empty = await screen.findByRole("region", { name: "Push" });
+    await waitFor(() => expect(within(empty).queryByText("Reading the fix branch…")).toBeNull());
+    expect(within(empty).queryByRole("button")).toBeNull();
   });
 });
 

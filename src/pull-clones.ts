@@ -80,6 +80,66 @@ export async function checkoutFix(root: string, p: PullCheckout, auth: string, r
   return tree;
 }
 
+/** What the fix branch holds that Azure DevOps doesn't (subject lines, oldest first), and how many commits it lacks. */
+export type FixState = { ahead: string[]; behind: number };
+
+/**
+ * The fix branch against the PR's branch on Azure DevOps, fetched afresh (YP4); null when no fix has started. Commits
+ * the fix sessions made are `ahead`; commits pushed from elsewhere since are `behind`.
+ */
+export async function fixState(
+  root: string,
+  p: PullCheckout,
+  auth: string,
+  remote = remoteOf(p),
+): Promise<FixState | null> {
+  const tree = fixDir(root, p);
+  if (!existsSync(tree)) return null;
+  await fetchPull(root, p, auth, remote);
+  const ref = `refs/kladler/pulls/${p.id}`;
+  const log = await git(tree, ["log", "--reverse", "--format=%s", `${ref}..HEAD`]);
+  const behind = Number((await git(tree, ["rev-list", "--count", `HEAD..${ref}`])).trim());
+  return { ahead: log.split("\n").filter(Boolean), behind };
+}
+
+/**
+ * Pushes the fix branch to the PR's branch on Azure DevOps (YP4, decision 0023): only on the user's Push, with the
+ * sign-in for that one command, and never forced. Refused when Azure DevOps has commits the fix branch lacks.
+ */
+export async function pushFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+  const state = await fixState(root, p, auth, remote);
+  if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
+  if (state.behind > 0)
+    throw new Error(
+      `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
+    );
+  await git(fixDir(root, p), ["push", "--quiet", remote, `HEAD:refs/heads/${p.source}`], signedIn(auth));
+}
+
+/**
+ * Brings commits pushed to the PR's branch from elsewhere into the fix branch (YP4): a merge, so the fix sessions'
+ * commits stay as they are. One that conflicts is undone and says so.
+ */
+export async function bringInFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+  const tree = fixDir(root, p);
+  if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
+  await fetchPull(root, p, auth, remote);
+  const ref = `refs/kladler/pulls/${p.id}`;
+  try {
+    await git(tree, ["merge", "--quiet", "--no-edit", ref]);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    // A merge stopped by a conflict is undone; one that never started (uncommitted changes) left nothing to undo.
+    const stopped = await git(tree, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).then(
+      () => true,
+      () => false,
+    );
+    if (!stopped) throw new Error(`Nothing was brought in: ${why}`);
+    await git(tree, ["merge", "--abort"]);
+    throw new Error(`The new commits conflict with the fixes, so nothing was brought in: ${why}`);
+  }
+}
+
 /** The pull request's source branch fetched into the clone (made on first use): the clone, and the commit to use. */
 async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
   const repo = repoDir(root, p);

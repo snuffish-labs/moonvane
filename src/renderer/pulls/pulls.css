@@ -1269,3 +1269,24 @@
   gap: var(--space-1);
   margin-left: calc(var(--space-2) * -1);
 }
+.kd-yours-done,
+.kd-yours-moved {
+  margin: 0;
+}
+.kd-yours-moved {
+  color: var(--warning);
+}
+.kd-yours-push {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-yours-push > .kd-yours-note {
+  text-align: left;
+}
+.kd-yours-commits {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}

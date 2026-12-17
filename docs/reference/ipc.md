@@ -65,6 +65,9 @@ sending to the page, which listens with `on`.
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of Klådler's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |
+| `pulls:fix-state` | ask | `pulls.fixState(pull)` | Your own pull request's fix branch against its branch on Azure DevOps, fetched afresh: the commits to push and how many it lacks; null before a fix starts. |
+| `pulls:push` | ask | `pulls.push(pull)` | Pushes the fix branch to the pull request's branch, never forced; rejects when that branch moved since. |
+| `pulls:bring-in` | ask | `pulls.bringIn(pull)` | Merges commits pushed to the pull request's branch from elsewhere into the fix branch; a conflict is undone and rejects. |
 | `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |

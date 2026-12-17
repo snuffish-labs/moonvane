@@ -1,7 +1,9 @@
 import type { Reviewer } from "@kladler/azure-devops/protocol";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { PostReply } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { InboxPull } from "../../ipc.js";
+import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
 
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -32,6 +34,22 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
   [-10]: { text: "rejected", tone: "error" },
 };
 
+/**
+ * What the author view does beyond reading: each is sent only when you press for it, and none writes to Azure DevOps
+ * on its own (plan M6).
+ */
+export type YoursActions = {
+  /** Starts a fix session on the PR's branch with the thread as its first message (YP3); resolves with its id. */
+  fix: (pull: InboxPull, thread: PullThread) => Promise<string>;
+  /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
+  reply: (pull: Ref, reply: PostReply) => Promise<void>;
+  /** The fix branch's commits to push and how many it lacks (YP4); null before a fix starts. */
+  fixState: (pull: Ref) => Promise<FixState | null>;
+  push: (pull: Ref) => Promise<void>;
+  bringIn: (pull: Ref) => Promise<void>;
+  onOpenSession: (id: string) => void;
+};
+
 /** A thread's fix session (YP3): starting, running under a session id, or why it couldn't start. */
 type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
 // Kept while the page lives, by pull request and thread, so going back to the inbox and opening the PR again keeps them.
@@ -48,14 +66,11 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 export function YourPull(props: {
   pull: InboxPull;
   threads: (pull: Ref) => Promise<PullThread[]>;
-  /** Starts a fix session on the PR's branch with the thread as its first message; resolves with the session's id. */
-  onFix: (thread: PullThread) => Promise<string>;
-  onOpenSession: (id: string) => void;
-  /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
-  onReply: (thread: PullThread, text: string, resolve: boolean) => Promise<void>;
+  actions: YoursActions;
   onBack: () => void;
 }) {
-  const { pull, threads, onFix, onOpenSession, onReply, onBack } = props;
+  const { pull, threads, actions, onBack } = props;
+  const { onOpenSession } = actions;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(null);
   const [, setFixes] = useState(0);
@@ -94,7 +109,7 @@ export function YourPull(props: {
   const fix = (t: PullThread) => {
     if (fixOf(t)?.state === "starting") return;
     setFix(t, { state: "starting" });
-    onFix(t).then(
+    actions.fix(pull, t).then(
       (session) => setFix(t, { state: "started", session }),
       (err: unknown) => setFix(t, { state: "failed", error: errorText(err) }),
     );
@@ -202,7 +217,7 @@ export function YourPull(props: {
                     writing={writing?.thread === t.id ? writing : null}
                     onWrite={(pushBack) => setWriting(pushBack === null ? null : { thread: t.id, pushBack })}
                     onReply={async (text, resolve) => {
-                      await onReply(t, text, resolve);
+                      await actions.reply(pull, { thread: t.id, text, resolve });
                       setWriting(null);
                       setReplied((n) => n + 1);
                     }}
@@ -228,6 +243,11 @@ export function YourPull(props: {
               </li>
             ))}
           </ul>
+          <h3 className="kd-pulls-caps">When you are done</h3>
+          <p className="kd-yours-done">
+            Push the fixes and reply to the rest. Nothing goes to Azure DevOps before you press.
+          </p>
+          <PushFixes pull={pull} actions={actions} />
         </aside>
       </div>
     </section>
@@ -379,5 +399,95 @@ function ReplyBox(props: {
         </Button>
       </span>
     </div>
+  );
+}
+
+type Pushing = { state: "reading" } | { state: "ready"; fix: FixState | null } | { state: "working" };
+
+/**
+ * The fix branch against Azure DevOps (YP4): the commits the fix sessions made, and Push, which sends them only when
+ * pressed and never forced. When the PR's branch moved since, Push waits and Bring them in merges the new commits.
+ */
+function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
+  const { pull, actions } = props;
+  const [at, setAt] = useState<Pushing>({ state: "reading" });
+  const [error, setError] = useState<string | null>(null);
+  // Bumped after Push or Bring them in, so the branch is read again.
+  const [done, setDone] = useState(0);
+  const { organization, repositoryId, id, head } = pull;
+  // The window makes `actions` afresh on each render, so the read follows the pull request, not the object.
+  const fixState = useRef(actions.fixState);
+  fixState.current = actions.fixState;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `done` are why it reads again.
+  useEffect(() => {
+    let current = true;
+    fixState.current({ organization, repositoryId, id }).then(
+      (fix) => current && setAt({ state: "ready", fix }),
+      (err: unknown) => {
+        if (!current) return;
+        setAt({ state: "ready", fix: null });
+        setError(`Couldn't read the fix branch: ${errorText(err)}`);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [organization, repositoryId, id, head, done]);
+
+  const run = (act: (pull: Ref) => Promise<void>) => {
+    setAt({ state: "working" });
+    setError(null);
+    act({ organization, repositoryId, id }).then(
+      () => setDone((n) => n + 1),
+      (err: unknown) => {
+        setError(errorText(err));
+        setDone((n) => n + 1);
+      },
+    );
+  };
+
+  const fix = at.state === "ready" ? at.fix : null;
+  const n = fix?.ahead.length ?? 0;
+  return (
+    <section className="kd-yours-push" aria-label="Push">
+      {at.state === "reading" && <p className="kd-yours-none">Reading the fix branch…</p>}
+      {at.state === "working" && <p className="kd-yours-none">Talking to Azure DevOps…</p>}
+      {fix && n === 0 && fix.behind === 0 && (
+        <p className="kd-yours-none">Nothing to push: the fix branch matches {pull.source}.</p>
+      )}
+      {fix && n > 0 && (
+        <ul className="kd-yours-commits" aria-label="Commits to push">
+          {fix.ahead.map((subject, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two commits can share a subject line.
+            <li key={i}>{subject}</li>
+          ))}
+        </ul>
+      )}
+      {fix && fix.behind > 0 && (
+        <>
+          <p className="kd-yours-moved">
+            {pull.source} moved on Azure DevOps: {fix.behind === 1 ? "1 new commit" : `${fix.behind} new commits`}.
+            Bring them in before you push.
+          </p>
+          <span>
+            <Button variant="secondary" onClick={() => run(actions.bringIn)}>
+              Bring them in
+            </Button>
+          </span>
+        </>
+      )}
+      {fix && n > 0 && fix.behind === 0 && (
+        <span>
+          <Button variant="secondary" onClick={() => run(actions.push)}>
+            {n === 1 ? "Push 1 commit" : `Push ${n} commits`}
+          </Button>
+        </span>
+      )}
+      {error && (
+        <p className="kd-yours-note" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

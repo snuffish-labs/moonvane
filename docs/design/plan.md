@@ -554,7 +554,7 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   ([#468](https://github.com/snuffish/kladler/issues/468)).
 - ✓ **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
   first message ([#469](https://github.com/snuffish/kladler/issues/469)).
-- **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
+- ✓ **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
   ([#470](https://github.com/snuffish/kladler/issues/470)).
 - **YP5.** Claude's next step for each thread (fix, one-line fix, answer, push back) and a draft reply, read-only
   ([#471](https://github.com/snuffish/kladler/issues/471)).
