@@ -3,12 +3,15 @@ import type { ThreadSuggestion } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { PostReply } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
+import type { FileDiff } from "../../diff.js";
 import type { InboxPull } from "../../ipc.js";
 import type { FixState } from "../../pull-clones.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { modKey } from "../keys.js";
+import { FileDiffView } from "../review/ReviewView.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 
@@ -112,11 +115,16 @@ export function YourPull(props: {
   pull: InboxPull;
   threads: (pull: Ref) => Promise<PullThread[]>;
   actions: YoursActions;
+  /** The pull request's changes, for the Files tab. */
+  diff: (pull: Ref) => Promise<FileDiff[]>;
+  /** A file's lines by blob, for the unchanged lines between hunks. */
+  lines: (blob: string) => Promise<string[]>;
   /** The thread to pick first, as Needs you asked; null for the first card. */
   start: number | null;
   onBack: () => void;
 }) {
   const { pull, threads, actions, start, onBack } = props;
+  const [tab, setTab] = useState<"comments" | "files" | null>(null);
   const { onOpenSession } = actions;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(start);
@@ -181,6 +189,8 @@ export function YourPull(props: {
   // Oldest first among equals: Array.prototype.sort is stable.
   const open = asked.filter(isOpen).sort((a, b) => rank(a) - rank(b));
   const current = open.find((t) => t.id === picked) ?? open[0];
+  // With nothing left to work through, the pull request opens on its files.
+  const shown = tab ?? (loaded.state === "ready" && open.length === 0 && start === null ? "files" : "comments");
   const act = (t: PullThread, a: Act) => {
     if (a === "fix" || a === "fixIt") fix(t, a === "fixIt");
     else setWriting({ thread: t.id, pushBack: a === "pushBack" });
@@ -219,6 +229,16 @@ export function YourPull(props: {
     }
   };
 
+  const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => ({
+    Escape: onBack,
+    n: () => move(1),
+    j: () => move(1),
+    k: () => move(-1),
+    r: current && (() => setWriting({ thread: current.id, pushBack: false })),
+    // ↵ on a focused button presses that button instead.
+    Enter: current && !onButton ? () => press(current) : undefined,
+  });
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (isReReviewKey(e)) {
       e.preventDefault();
@@ -226,16 +246,9 @@ export function YourPull(props: {
       return;
     }
     if (typingOrChord(e)) return;
-    const onButton = (e.target as Element).closest("a, button") !== null;
-    const keys: Record<string, (() => void) | undefined> = {
-      Escape: onBack,
-      n: () => move(1),
-      j: () => move(1),
-      k: () => move(-1),
-      r: current && (() => setWriting({ thread: current.id, pushBack: false })),
-      // ↵ on a focused button presses that button instead.
-      Enter: current && !onButton ? () => press(current) : undefined,
-    };
+    // The card keys act on cards you can see: on Files only Esc does.
+    const keys: Record<string, (() => void) | undefined> =
+      shown === "files" ? { Escape: onBack } : cardKeys((e.target as Element).closest("a, button") !== null);
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!run) return;
     run();
@@ -274,12 +287,16 @@ export function YourPull(props: {
         </a>
       </header>
       <div className="kd-pull-tabs" role="tablist" aria-label="Your PR">
-        <button type="button" role="tab" aria-selected>
+        <button type="button" role="tab" aria-selected={shown === "comments"} onClick={() => setTab("comments")}>
           Comments · {open.length}
+        </button>
+        <button type="button" role="tab" aria-selected={shown === "files"} onClick={() => setTab("files")}>
+          Files{"files" in pull.stats ? ` · ${pull.stats.files}` : ""}
         </button>
       </div>
       <div className="kd-yours-body">
-        <div className="kd-yours-main">
+        {shown === "files" && <YourFiles pull={pull} diff={props.diff} lines={props.lines} />}
+        <div className="kd-yours-main" hidden={shown !== "comments"}>
           {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
           {loaded.state === "error" && (
             <p className="kd-pulls-note" role="alert">
@@ -381,6 +398,52 @@ export function YourPull(props: {
   );
 }
 
+type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] } | { state: "error"; message: string };
+
+/**
+ * Your pull request's files, read-only: the diff a teammate's review shows, read when the tab first opens and again
+ * after a push. You change code in a fix session, not here.
+ */
+function YourFiles(props: {
+  pull: InboxPull;
+  diff: (pull: Ref) => Promise<FileDiff[]>;
+  lines: (blob: string) => Promise<string[]>;
+}) {
+  const { pull, diff, lines } = props;
+  const { organization, repositoryId, id, head } = pull;
+  const [files, setFiles] = useState<FilesLoading>({ state: "loading" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
+  useEffect(() => {
+    let current = true;
+    setFiles({ state: "loading" });
+    diff({ organization, repositoryId, id }).then(
+      (list) => current && setFiles({ state: "ready", files: list }),
+      (err: unknown) => current && setFiles({ state: "error", message: errorText(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [diff, organization, repositoryId, id, head]);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+    <section className="kd-review-diffs" aria-label="Files" tabIndex={0}>
+      {files.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
+      {files.state === "error" && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read the changes: {files.message}
+        </p>
+      )}
+      {files.state === "ready" && files.files.length === 0 && (
+        <p className="kd-review-note">This pull request changes no files.</p>
+      )}
+      {files.state === "ready" &&
+        files.files.map((f) => (
+          <FileDiffView key={f.path} file={f} folded={false} lines={() => lines(f.blob ?? "")} split={false} />
+        ))}
+    </section>
+  );
+}
+
 /** How the cards are ordered, and why Claude gave no next steps if it didn't. */
 function ledeOf(suggesting: Suggesting): string {
   if (suggesting.state === "reading") return "Claude is reading the threads for a next step on each.";
@@ -437,7 +500,7 @@ function Card(props: {
           <b>{first.author}</b>
           <span className="kd-yours-place">{placeOf(thread)}</span>
         </p>
-        <p className="kd-yours-text">{first.text}</p>
+        <CommentMarkdown source={first.text} />
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
         {suggestion && (
           <p className="kd-yours-claude">

@@ -71,6 +71,9 @@ without a change. These wait as drafts with your comments.
 When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers
 it. **Turn into a reply** makes Claude's reply your draft.
 
+Comments read as Azure DevOps shows them: Markdown with its links, tables, quotes and emoji, and a bot's **Details**
+folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
+
 ![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads.png#gh-dark-mode-only)
 ![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads-latte.png#gh-light-mode-only)
 

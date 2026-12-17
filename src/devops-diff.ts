@@ -31,14 +31,17 @@ type Change = { path: string; oldPath: string; blob: string | null; oldBlob: str
 
 function changeOf(entry: Json): Change | null {
   const item = isObject(entry.item) ? entry.item : {};
-  if (item.gitObjectType !== "blob" || typeof item.path !== "string") return null;
+  // A pull request's change entries carry no gitObjectType on a file. A folder says isFolder, or "tree"; a submodule
+  // says "commit".
+  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true || typeof item.path !== "string") return null;
   const deleted = String(entry.changeType).includes("delete");
   const added = String(entry.changeType).includes("add");
   // Azure DevOps paths start at the repository's root with a slash; git's don't.
   const path = item.path.replace(/^\//, "");
   const oldPath = typeof entry.originalPath === "string" ? entry.originalPath.replace(/^\//, "") : path;
-  const blob = !deleted && typeof item.objectId === "string" ? item.objectId : null;
-  const oldBlob = !added && typeof item.originalObjectId === "string" ? item.originalObjectId : null;
+  // Azure DevOps can send an object id in capitals; git names objects in lower case, and the hash check compares them.
+  const blob = !deleted && typeof item.objectId === "string" ? item.objectId.toLowerCase() : null;
+  const oldBlob = !added && typeof item.originalObjectId === "string" ? item.originalObjectId.toLowerCase() : null;
   return { path, oldPath, blob, oldBlob };
 }
 

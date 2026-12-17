@@ -694,6 +694,10 @@ describe("the pull request inbox", () => {
     let open = screen.getByRole("region", { name: "Thread on pay.ts:3" });
     expect(open.textContent).toContain("retry(() => pay(card))");
     expect(open.textContent).toContain("Twice.");
+    // Its lines are coloured as Files colours them.
+    await waitFor(() =>
+      expect(open.querySelector('.kd-threads-lines .kd-code[data-kind="tag"]')?.textContent).toBe("retry"),
+    );
     const tab = screen.getByRole("region", { name: "Threads tab" });
     fireEvent.keyDown(tab, { key: "j" });
     open = screen.getByRole("region", { name: "Thread on The pull request" });
@@ -913,6 +917,36 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(overview, { key: "Enter" });
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+  });
+
+  it("still asks Claude with ⌘L when the changes couldn't be read", async () => {
+    const ask = vi.fn(() => Promise.resolve({ answer: "It blocks closed tickets.", comment: null }));
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.reject(new Error("Azure DevOps sent other content"))}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={ask}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByText(/Couldn't read the changes/);
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    const box = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.change(box, { target: { value: "What does it do?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("It blocks closed tickets.")).toBeTruthy();
   });
 
   it("asks Claude about the pull request with ⌘L, follows up with what was said, and drafts its comment", async () => {
@@ -1323,6 +1357,39 @@ describe("the pull request inbox", () => {
         .map((r) => r.getAttribute("aria-label")),
     ).toEqual(["Thread 1", "Thread 4"]);
     expect(within(conversation).getByRole("region", { name: "Thread 4" }).textContent).toContain("src/pay.ts, line 90");
+  });
+
+  it("with no files, keeps the threads above the files to Files, so the Threads tab has the pane to itself", async () => {
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={noDiff}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(1, null, null, "> :heavy_check_mark: Coverage&nbsp;passed")])}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByText("This pull request changes no files.");
+    expect(
+      within(screen.getByRole("region", { name: "Conversation" })).getByRole("region", { name: "Thread 1" }),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 1" }));
+    expect(screen.queryByRole("region", { name: "Conversation" })).toBeNull();
+    const open = screen.getByRole("region", { name: "Thread on The pull request" });
+    // Its comment as Markdown: a quote with the emoji and the space it stands for.
+    expect(open.querySelector("blockquote")?.textContent).toBe("✔️ Coverage\u00a0passed");
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    expect(within(list).getByText("✔️ Coverage passed")).toBeTruthy();
   });
 
   it("puts a thread on either side of an unchanged line under it, and a viewed file's threads above", async () => {

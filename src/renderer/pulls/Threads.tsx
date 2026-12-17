@@ -6,8 +6,10 @@ import type { PostSettle } from "../../devops-post.js";
 import type { PullThread } from "../../devops-threads.js";
 import type { FileDiff } from "../../diff.js";
 import { Button } from "../../ui/components/Button.js";
-import { DiffLine } from "../../ui/components/Diff.js";
+import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { commentPreview } from "../chat/markdown-profiles.js";
+import { useColours } from "../review/highlight.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
@@ -207,7 +209,7 @@ export function ThreadsTab(props: {
           </span>
           {first && (
             <span className="kd-threads-said">
-              <b>{first.author}</b> {first.text}
+              <b>{first.author}</b> {commentPreview(first.text)}
             </span>
           )}
           <span className="kd-threads-meta">
@@ -232,6 +234,8 @@ export function ThreadsTab(props: {
 
   const count = (f: Filter) => threads.filter((t) => f === "all" || (f === "open") === isOpen(t)).length;
   const around = current ? linesAround(files, current) : [];
+  // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
+  const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
   return (
     <section ref={root} className="kd-threads" aria-label="Threads tab" tabIndex={-1} onKeyDown={onKeyDown}>
       <nav className="kd-threads-list" aria-label="Threads">
@@ -300,13 +304,27 @@ export function ThreadsTab(props: {
           {around.length > 0 && (
             <div className="kd-threads-lines">
               <p className="kd-threads-meta">As it is now</p>
+              {colours.error && (
+                <p className="kd-review-error" role="alert">
+                  {colours.error}
+                </p>
+              )}
               {around.map((l) => (
                 <div
                   key={`${l.old} ${l.new}`}
                   data-here={(current.removed ? l.old : l.new) === current.line || undefined}
                 >
                   <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
-                    {l.text}
+                    {colours.tokensOf(l).map((t, j) =>
+                      t.role ? (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
+                        <Code key={j} kind={t.role}>
+                          {t.text}
+                        </Code>
+                      ) : (
+                        t.text
+                      ),
+                    )}
                   </DiffLine>
                 </div>
               ))}

@@ -511,9 +511,11 @@
   text-decoration: none;
 }
 /* Above the first file, in the diffs' own scroll. */
+/* Its own width never widens the diffs (contain): a long comment wraps to the pane, not the widest diff line. */
 .kd-review-diffs > .kd-review-conversation {
   margin-bottom: var(--space-4);
   padding: 0 0 var(--space-4);
+  contain: inline-size;
 }
 .kd-pull-walk-head {
   display: flex;
@@ -652,6 +654,29 @@
 }
 .kd-pull-said-head > .kd-pulls-tag {
   margin-left: auto;
+}
+/* A comment's Markdown at the size the thread's other text is; tables scroll inside it (.kd-md table). */
+.kd-comment-md {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-comment-md summary {
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-comment-md summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-comment-md details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+/* A cell breaks between words, so the table shares its width by them; a long path or link may still break anywhere. */
+.kd-comment-md :is(th, td) {
+  overflow-wrap: normal;
+}
+.kd-comment-md :is(th, td) a {
+  overflow-wrap: anywhere;
 }
 
 /* Chapters (board PRV-Chapters): Claude's reading order beside the open chapter. */
@@ -1168,6 +1193,9 @@
   min-width: 0;
   padding: var(--space-4) var(--space-6);
   overflow: auto;
+}
+.kd-yours-main[hidden] {
+  display: none;
 }
 .kd-yours-title {
   display: flex;

@@ -20,6 +20,12 @@ export default defineConfig({
       // TanStack AI, under vc's session view, gets a chunk of its own so the window's main chunk stays under 500 kB
       // (PB5). React has its own too: otherwise TanStack's chunk takes React along, and Settings and the panel load it.
       output: {
+        // Shiki and its grammars load only when code is first coloured (decision 0024): their own folder, so the
+        // bundle budget counts them apart from what the window loads.
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => /node_modules[\\/](@shikijs|oniguruma-to-es|regex)/.test(id))
+            ? "assets/highlight/[name]-[hash].js"
+            : "assets/[name]-[hash].js",
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },

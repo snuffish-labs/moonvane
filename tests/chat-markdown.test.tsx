@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { ReplyMarkdown } from "../src/renderer/chat/Markdown.js";
+import { CommentMarkdown, ReplyMarkdown } from "../src/renderer/chat/Markdown.js";
+import { commentPreview } from "../src/renderer/chat/markdown-profiles.js";
 
 afterEach(() => {
   cleanup();
@@ -28,6 +29,55 @@ describe("ReplyMarkdown", () => {
     expect(screen.queryByRole("link", { name: "bad" })?.getAttribute("href") ?? "").not.toMatch(/javascript:/i);
   });
 
+  it("shows a code block in the code view: its language, line count and coloured code", async () => {
+    const { container } = render(<ReplyMarkdown source={"```csharp\nreturn x; // done\nvar y = 1;\n```"} />);
+    const block = screen.getByRole("region", { name: "csharp, 2 lines" });
+    expect(block.querySelector(".kd-code-lang")?.textContent).toBe("csharp");
+    await waitFor(() => expect(container.querySelector('.kd-code[data-kind="keyword"]')?.textContent).toBe("return"));
+    expect(container.querySelector('.kd-code[data-kind="comment"]')?.textContent).toBe("// done");
+    expect(block.querySelector("pre")?.textContent).toBe("return x; // done\nvar y = 1;");
+  });
+
+  it("wraps long lines with W or the button, and opens the block with Enter", async () => {
+    render(<ReplyMarkdown source={"```\na very long line\n```"} />);
+    const body = screen.getByRole("region", { name: "Code, 1 line" }).querySelector("pre");
+    if (!body) throw new Error("no code body");
+    expect(body.hasAttribute("data-wrap")).toBe(false);
+    fireEvent.keyDown(body, { key: "w" });
+    expect(body.hasAttribute("data-wrap")).toBe(true);
+    expect(screen.getByRole("button", { name: /^Wrap/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Wrap/ }));
+    expect(body.hasAttribute("data-wrap")).toBe(false);
+    fireEvent.keyDown(body, { key: "Enter" });
+    await screen.findByRole("dialog", { name: "File preview" });
+  });
+
+  it("shows the code blocks in a previewed Markdown file in the code view too", async () => {
+    render(<ReplyMarkdown source={"````md\n# Title\n\n```ts\nconst a = 1;\n```\n````"} />);
+    const outer = screen.getByRole("region", { name: "md, 5 lines" });
+    // The ts block shows in the code view inline too, inside the rendered md block.
+    expect(within(outer).getByRole("region", { name: "ts, 1 line" })).toBeTruthy();
+    fireEvent.click(within(outer).getAllByRole("button", { name: /^Open/ })[0] ?? outer);
+    const dialog = await screen.findByRole("dialog", { name: "File preview" });
+    expect(within(dialog).getByRole("region", { name: "ts, 1 line" })).toBeTruthy();
+  });
+
+  it("opens a Markdown block rendered, with its coloured source a switch away", async () => {
+    const { container } = render(<ReplyMarkdown source={"```md\n# Plan\n\n- one\n```"} />);
+    const block = screen.getByRole("region", { name: "md, 3 lines" });
+    expect(block.querySelector("h1")?.textContent).toBe("Plan");
+    expect(screen.getByRole("button", { name: "Preview" }).getAttribute("aria-pressed")).toBe("true");
+    // Wrap is for source; rendered Markdown wraps as text does.
+    expect(screen.queryByRole("button", { name: /^Wrap/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByRole("button", { name: /^Wrap/ })).toBeTruthy();
+    expect(block.querySelector("h1")).toBeNull();
+    expect(block.querySelector("pre")?.textContent).toBe("# Plan\n\n- one");
+    await waitFor(() => expect(container.querySelector(".kd-code-block .kd-code")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(block.querySelector("h1")?.textContent).toBe("Plan");
+  });
+
   it("copies a code block and says so", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     stubClipboard(writeText);
@@ -46,23 +96,91 @@ describe("ReplyMarkdown", () => {
 
   it("previews a Markdown block rendered, with its source a tab away", async () => {
     render(<ReplyMarkdown source={"```md\n# Title\n```"} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")?.textContent).toBe("Title");
-    expect(screen.getByRole("tab", { name: "Code" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Source" })).toBeTruthy();
     // Closing keeps the dialog mounted while it leaves; its tabs must not lose their root and crash the page.
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("button", { name: "Preview" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Open/ })).toBeTruthy();
   });
 
   it("previews other code as code only", async () => {
     render(<ReplyMarkdown source={"```ts\n# not a heading\n```"} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+// As Azure Pipelines writes its coverage comment on a pull request.
+const COVERAGE = [
+  "> :heavy_check_mark: Diff coverage check succeeded.",
+  ">&nbsp;&nbsp;63/64 (98.44 %) changed lines are covered up to [Update 1](https://dev.azure.com/c/p/_git/r/pullrequest/1).",
+  "",
+  "<details>",
+  "<summary> Details </summary>",
+  "",
+  "|Changed&nbsp;files|Lines&nbsp;covered|",
+  "|---|---|",
+  "|[src/pay.ts](https://dev.azure.com/c/p/_git/r/pullrequest/1?path=%2Fsrc%2Fpay.ts)|30/36&nbsp;(83.33&nbsp;%)|",
+  "",
+  "</details>",
+].join("\n");
+
+describe("CommentMarkdown", () => {
+  it("renders a pipeline's comment: quote, emoji, entities, link, and the table folded under its summary", () => {
+    const { container } = render(<CommentMarkdown source={COVERAGE} />);
+    const quote = container.querySelector("blockquote");
+    expect(quote?.textContent).toContain("✔️ Diff coverage check succeeded.");
+    expect(quote?.textContent).toContain("\u00a0\u00a063/64");
+    expect(screen.getByRole("link", { name: "Update 1" }).getAttribute("target")).toBe("_blank");
+    const details = container.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect([...(details?.querySelectorAll("th") ?? [])].map((th) => th.textContent)).toEqual([
+      "Changed\u00a0files",
+      "Lines\u00a0covered",
+    ]);
+    expect(details?.querySelector("td a")?.textContent).toBe("src/pay.ts");
+    expect(container.textContent).not.toMatch(/&nbsp;|<details>|<\/?summary>|:heavy_check_mark:/);
+  });
+
+  it("loads nothing from the network and runs nothing: images, other HTML and script links stay out", () => {
+    const { container } = render(
+      <CommentMarkdown
+        source={'![chart](https://example.com/c.png) <img src="x" onerror="alert(1)"> [run](javascript:alert(1))'}
+      />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("chart");
+    expect(container.textContent).toContain('<img src="x"');
+    expect(container.querySelector("a")?.getAttribute("href") ?? "").not.toMatch(/javascript:/i);
+  });
+
+  it("keeps entities and shortcodes inside code as written", () => {
+    const { container } = render(<CommentMarkdown source={"`a&nbsp;b :x:` and :x:"} />);
+    expect(container.querySelector("code")?.textContent).toBe("a&nbsp;b :x:");
+    expect(container.textContent).toContain("and ❌");
+  });
+
+  it("breaks the line at <br> and leaves unknown shortcodes and an unclosed fold readable", () => {
+    const { container } = render(<CommentMarkdown source={"one<br>two :not_an_emoji:\n\n<details>\nmore"} />);
+    expect(container.querySelector("br")).not.toBeNull();
+    expect(container.textContent).toContain(":not_an_emoji:");
+    expect(container.querySelector("details summary")?.textContent).toBe("Details");
+    expect(container.querySelector("details")?.textContent).toContain("more");
+  });
+});
+
+describe("commentPreview", () => {
+  it("reads a comment as one line of its words, without Markdown or folds", () => {
+    expect(commentPreview(COVERAGE)).toBe(
+      "✔️ Diff coverage check succeeded. 63/64 (98.44 %) changed lines are covered up to Update 1. Details Changed files Lines covered src/pay.ts 30/36 (83.33 %)",
+    );
   });
 });

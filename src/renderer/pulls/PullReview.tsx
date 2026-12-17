@@ -10,6 +10,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
@@ -32,6 +33,10 @@ const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctr
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+
+/** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
+const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
+  tab === "files" && lens === "files" && files === 0 && state !== "loading" ? box : null;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -140,7 +145,7 @@ function ThreadSheet(props: {
           </span>
         </>
       ) : (
-        first && <p className="kd-review-comment">{first.text}</p>
+        first && <CommentMarkdown source={first.text} />
       )}
     </section>
   );
@@ -176,7 +181,7 @@ function Thread({
               </span>
             )}
           </header>
-          <p className="kd-review-comment">{c.text}</p>
+          <CommentMarkdown source={c.text} />
         </article>
       ))}
       {replies.drafts.map((d) => (
@@ -581,6 +586,7 @@ export function PullReview({
         draftError={draftError}
         loaded={loaded}
         empty={files.length === 0}
+        onFiles={tab === "files"}
         above={aboveFiles}
       />
       {tab === "files" && lens === "chapters" && files.length > 0 && (
@@ -595,6 +601,8 @@ export function PullReview({
           onRead={lensOf.read}
         />
       )}
+      {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
+      {askAlone(askBox, tab, lens, files.length, loaded.state)}
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
@@ -626,6 +634,11 @@ export function PullReview({
                   folded={isViewed(viewed, f)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
+                  keepDrawn={
+                    suggestions.paths.has(f.path) ||
+                    narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
+                    drafts.some((d) => d.path === f.path && inlineDraft(d))
+                  }
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
                     writing: writing?.path === f.path ? writing : null,
@@ -686,15 +699,20 @@ export function PullReview({
   );
 }
 
-/** What the review says above its tab: what couldn't be read, and the notes with no file while there are no files. */
+/**
+ * What the review says above its tab: what couldn't be read, and on Files the notes with no file while there are no
+ * files. The Threads tab lists those itself.
+ */
 function Notices(props: {
   talk: string | null;
   draftError: string | null;
   loaded: Loading<FileDiff[]>;
   empty: boolean;
+  /** Whether the Files tab is shown. */
+  onFiles: boolean;
   above: ReactNode;
 }) {
-  const { talk, draftError, loaded, empty, above } = props;
+  const { talk, draftError, loaded, empty, onFiles, above } = props;
   return (
     <>
       {talk !== null && (
@@ -707,7 +725,8 @@ function Notices(props: {
           {draftError}
         </p>
       )}
-      {empty && above}
+      {/* The diffs' scroll, so a long conversation scrolls under the tabs instead of squeezing them. */}
+      {empty && onFiles && <div className="kd-review-diffs">{above}</div>}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
