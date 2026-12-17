@@ -89,6 +89,8 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
+      open={null}
+      onOpened={() => undefined}
       yours={{
         fix: nope,
         reply: nope,
@@ -98,6 +100,7 @@ const open = (inbox: Inbox, threads = vi.fn(() => Promise.resolve(THREADS)), act
         askReReview: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => null,
+        seen: () => Promise.resolve(),
         onOpenSession: vi.fn(),
         ...actions,
       }}
@@ -456,6 +459,50 @@ describe("Fix it for a one-line change (plan M6, YP6)", () => {
     const message = fixMessage(pull(), THREADS[4] as PullThread, true);
     expect(message).toContain("It is a one-line change: make just that change, nothing around it");
     expect(message).toContain("Don't push and don't reply in Azure DevOps.");
+  });
+});
+
+describe("opening your own pull request sees its comments (plan M6, YP8)", () => {
+  it("tells main once it opens, and says so when that fails", async () => {
+    const seen = vi.fn((_p: unknown) => Promise.reject(new Error("Azure DevOps refused the sign-in")));
+    open(synced([pull({ id: 2101 })]), undefined, { seen });
+    const view = await screen.findByRole("region", { name: "Your PR !2101" });
+    expect(seen).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2101 });
+    expect((await within(view).findByRole("alert")).textContent).toContain("Needs you may still list");
+  });
+
+  it("opens on the thread Needs you asked for", async () => {
+    render(
+      <PullsView
+        inbox={synced([pull({ id: 2102 })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([])}
+        iterations={() => Promise.resolve([])}
+        pushRead={() => Promise.reject(new Error("no"))}
+        ask={() => Promise.reject(new Error("no"))}
+        lines={() => Promise.resolve([])}
+        threads={() => Promise.resolve(THREADS)}
+        post={() => Promise.reject(new Error("no"))}
+        open={{ key: "contoso/2102", thread: 2 }}
+        onOpened={() => undefined}
+        yours={{
+          fix: () => Promise.reject(new Error("no")),
+          reply: () => Promise.reject(new Error("no")),
+          fixState: () => Promise.resolve(null),
+          push: () => Promise.reject(new Error("no")),
+          bringIn: () => Promise.reject(new Error("no")),
+          askReReview: () => Promise.reject(new Error("no")),
+          suggest: () => Promise.resolve([]),
+          ringOf: () => null,
+          seen: () => Promise.resolve(),
+          onOpenSession: () => undefined,
+        }}
+      />,
+    );
+    const view = await screen.findByRole("region", { name: "Your PR !2102" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    expect(view.querySelector("[aria-current='true']")?.getAttribute("aria-label")).toBe("Anna L on AdminTable.tsx:12");
   });
 });
 

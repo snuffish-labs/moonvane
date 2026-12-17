@@ -3,6 +3,7 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NewComment } from "../src/devops-comments.js";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/needs-you.js";
 import {
@@ -50,8 +51,18 @@ const name = (id: string) => `session ${id}`;
 function NeedsYou(
   props: Omit<
     Parameters<typeof View>[0],
-    "filter" | "onFilter" | "now" | "onShowSession" | "onHandOff" | "onNewSession" | "mac"
+    | "filter"
+    | "onFilter"
+    | "now"
+    | "onShowSession"
+    | "onHandOff"
+    | "onNewSession"
+    | "mac"
+    | "comments"
+    | "onOpenComment"
   > & {
+    comments?: NewComment[];
+    onOpenComment?: (c: NewComment) => void;
     onShowSession?: (id: string) => void;
     onHandOff?: (id: string) => void;
     onNewSession?: () => void;
@@ -64,6 +75,8 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
+      comments={[]}
+      onOpenComment={() => undefined}
       {...props}
       now={NOW}
       filter={filter}
@@ -355,5 +368,63 @@ describe("the window's side of the outbox", () => {
     });
     expect(back).toBe(false);
     expect(late.onFailure).toHaveBeenCalledWith("Too late to undo: that answer has left.");
+  });
+});
+
+describe("new comments on your own pull requests (plan M6, YP8)", () => {
+  const comment: NewComment = {
+    organization: "contoso",
+    repositoryId: "r1",
+    pull: 1507,
+    title: "Retry status",
+    thread: 4,
+    author: "Jonas B.",
+    text: "Chrome, at 1280px.",
+    path: "src/AdminTable.tsx",
+    line: 48,
+    published: new Date(NOW - 5 * 60_000).toISOString(),
+  };
+
+  it("lists each under Your pull requests, outside the cards' count, and opens its pull request on a click", () => {
+    const onOpenComment = vi.fn();
+    render(
+      <NeedsYou
+        queue={[question]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        comments={[comment]}
+        onOpenComment={onOpenComment}
+      />,
+    );
+    const pulls = screen.getByRole("region", { name: "Your pull requests" });
+    const row = screen.getByRole("button", { name: /Jonas B\.: Chrome, at 1280px\./ });
+    expect(pulls.contains(row)).toBe(true);
+    expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
+    // The cards' count stays the cards': All counts the one question.
+    expect(document.querySelector(".kd-needs-chip .kd-needs-count")?.textContent).toBe("1");
+    fireEvent.click(row);
+    expect(onOpenComment).toHaveBeenCalledWith(comment);
+  });
+
+  it("isn't empty while a comment waits, even with no cards", () => {
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        comments={[comment]}
+      />,
+    );
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
 });

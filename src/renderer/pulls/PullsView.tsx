@@ -391,6 +391,8 @@ export function PullsView({
   threads,
   post,
   yours,
+  open: request,
+  onOpened,
 }: {
   inbox: Inbox;
   now: number;
@@ -409,6 +411,10 @@ export function PullsView({
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
+  /** A pull request to open from elsewhere (Needs you, YP8), by key, on one thread; null when none is asked. */
+  open: { key: string; thread: number } | null;
+  /** The asked pull request is open (or gone), so the request can be dropped. */
+  onOpened: () => void;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
@@ -440,12 +446,31 @@ export function PullsView({
     open(p);
     setReviewing(keyOf(p));
   };
+  // Needs you asked for a pull request: open it, on its thread, once.
+  const [startAt, setStartAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (request === null) return;
+    setReviewing(request.key);
+    setStartAt(request.thread);
+    onOpened();
+  }, [request, onOpened]);
   // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
   if (reviewed?.group === "yours")
-    return <YourPull pull={reviewed} threads={threads} actions={yours} onBack={() => setReviewing(null)} />;
+    return (
+      <YourPull
+        pull={reviewed}
+        threads={threads}
+        actions={yours}
+        start={startAt}
+        onBack={() => {
+          setReviewing(null);
+          setStartAt(null);
+        }}
+      />
+    );
   if (reviewed)
     return (
       <PullReview

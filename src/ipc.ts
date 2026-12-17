@@ -13,6 +13,7 @@ import type {
 } from "@kladler/core/protocol";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { DevOpsAccount, DevOpsSignIn } from "./devops-account.js";
+import type { NewComment } from "./devops-comments.js";
 import type { PushRange } from "./devops-diff.js";
 import type { PullIteration } from "./devops-iterations.js";
 import type { PostComment, PostOutcome, PostReply, PostSettle, Vote } from "./devops-post.js";
@@ -410,6 +411,13 @@ export type PullsBridge = {
    * push back, why, and a draft reply. Read-only; rejects when Settings has Claude read no code there.
    */
   suggest(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ThreadSuggestion[]>;
+  /**
+   * Calls `fn` with the new reviewer comments on your own pull requests now and after each sync or open (plan M6,
+   * YP8), `onError` if main can't be asked; returns an unsubscribe.
+   */
+  onComments(fn: (comments: NewComment[]) => void, onError: (err: Error) => void): () => void;
+  /** You opened your own pull request: its comments so far are seen, and Needs you stops listing them. */
+  seen(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
   bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**

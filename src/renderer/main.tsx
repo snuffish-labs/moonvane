@@ -29,6 +29,7 @@ import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
 import type { SettingMsg } from "visual-companion/session-view";
+import type { NewComment } from "../devops-comments.js";
 import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import type { Inbox } from "../ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
@@ -167,6 +168,16 @@ function useInbox(onError: (message: string) => void): Inbox {
     [onError],
   );
   return inbox;
+}
+
+/** New reviewer comments on your own pull requests (plan M6, YP8), which main pushes again after each sync. */
+function useNewComments(onError: (message: string) => void): NewComment[] {
+  const [comments, setComments] = useState<NewComment[]>([]);
+  useEffect(
+    () => bridge().pulls.onComments(setComments, (err) => onError(`Couldn't read the new comments: ${err.message}`)),
+    [onError],
+  );
+  return comments;
 }
 
 type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
@@ -676,6 +687,9 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
+  const comments = useNewComments(setNotice);
+  // A pull request Needs you asked to open in the author view, on one thread, until Pull requests opens it.
+  const [openPull, setOpenPull] = useState<{ key: string; thread: number } | null>(null);
   const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>
     bridge()
@@ -863,6 +877,8 @@ function App({ views }: { views: SessionViews }) {
             lines={bridge().pulls.lines}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
+            open={openPull}
+            onOpened={() => setOpenPull(null)}
             yours={{
               fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));
@@ -870,6 +886,7 @@ function App({ views }: { views: SessionViews }) {
                 return id;
               },
               ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
+              seen: bridge().pulls.seen,
               reply: bridge().pulls.reply,
               fixState: bridge().pulls.fixState,
               push: bridge().pulls.push,
@@ -895,6 +912,11 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
+          comments={comments}
+          onOpenComment={(c) => {
+            setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
+            setPicked(PULLS);
+          }}
           queue={queue.waiting}
           sending={queue.sending}
           said={outbox.said}

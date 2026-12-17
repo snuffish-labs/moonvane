@@ -54,6 +54,8 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
 export type YoursActions = {
   /** Starts a fix session on the PR's branch with the thread as its first message (YP3); resolves with its id. */
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
+  /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
+  seen: (pull: Ref) => Promise<void>;
   /** A session's ring now (YP6), so a card can say its fix is done; null for one that is gone. */
   ringOf: (session: string) => RingState | null;
   /** Posts your reply in the thread (YP2), resolving it if asked; rejects with what went out. */
@@ -110,12 +112,15 @@ export function YourPull(props: {
   pull: InboxPull;
   threads: (pull: Ref) => Promise<PullThread[]>;
   actions: YoursActions;
+  /** The thread to pick first, as Needs you asked; null for the first card. */
+  start: number | null;
   onBack: () => void;
 }) {
-  const { pull, threads, actions, onBack } = props;
+  const { pull, threads, actions, start, onBack } = props;
   const { onOpenSession } = actions;
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(start);
+  const [seenError, setSeenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
   // The thread whose reply box is open, and whether it pushes back; one at a time.
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
@@ -142,6 +147,16 @@ export function YourPull(props: {
     };
   }, [threads, organization, repositoryId, id, head, replied]);
   useEffect(() => root.current?.focus(), []);
+  // Opening the pull request sees its comments, and again after each reply or push while it stays open.
+  const seen = useRef(actions.seen);
+  seen.current = actions.seen;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it marks them again.
+  useEffect(() => {
+    seen.current({ organization, repositoryId, id }).then(
+      () => setSeenError(null),
+      (err: unknown) => setSeenError(`Needs you may still list this pull request's comments: ${errorText(err)}`),
+    );
+  }, [organization, repositoryId, id, head, replied]);
   // Claude's next steps: asked again with the threads, since a reply or a push can change them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it asks again.
   useEffect(() => {
@@ -282,6 +297,11 @@ export function YourPull(props: {
                 <p className="kd-yours-lede">
                   {ledeOf(suggesting)} Fixes run in a session on {pull.source}; nothing is pushed or posted until you
                   say so.
+                </p>
+              )}
+              {seenError && (
+                <p className="kd-yours-lede" role="alert">
+                  {seenError}
                 </p>
               )}
               <ul className="kd-yours-list">

@@ -70,6 +70,9 @@ sending to the page, which listens with `on`.
 | `pulls:bring-in` | ask | `pulls.bringIn(pull)` | Merges commits pushed to the pull request's branch from elsewhere into the fix branch; a conflict is undone and rejects. |
 | `pulls:re-review` | ask | `pulls.askReReview(pull, text)` | Ask for re-review on your own pull request: one thread that mentions every reviewer, then the text; posted only on Post. |
 | `pulls:suggest` | ask | `pulls.suggest(pull)` | Claude's next step for each reviewer's open thread on your own pull request (fix, one-line, answer or push back), why, and a draft reply; read-only, refused when Settings has Claude read no code there. |
+| `pulls:comments` | ask | `pulls.onComments(fn, onError)` | The new reviewer comments on your own pull requests, as of the last sync. |
+| `pulls:comments-changed` | push | `pulls.onComments(fn, onError)` | The new comments again, after a sync or after you open one of your pull requests. |
+| `pulls:seen` | ask | `pulls.seen(pull)` | You opened your own pull request: its comments so far are seen, and Needs you stops listing them. |
 | `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |

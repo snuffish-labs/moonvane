@@ -533,6 +533,8 @@ function WindowSample() {
             onSignIn={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
+            open={null}
+            onOpened={() => undefined}
             yours={{
               fix: () => Promise.reject(new Error("no fix in the gallery")),
               reply: () => Promise.reject(new Error("no reply in the gallery")),
@@ -542,6 +544,7 @@ function WindowSample() {
               askReReview: () => Promise.reject(new Error("no re-review in the gallery")),
               suggest: () => Promise.resolve([]),
               ringOf: () => null,
+              seen: () => Promise.resolve(),
               onOpenSession: () => undefined,
             }}
             pushRead={() => Promise.reject(new Error("No read"))}
@@ -711,6 +714,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
+        comments={[]}
+        onOpenComment={() => undefined}
         queue={[
           {
             sessionId: "1",
