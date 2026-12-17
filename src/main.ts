@@ -463,7 +463,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           ? also.length > 0
             ? `, and the processes it started (${also.join(", ")})`
             : ""
-          : `; couldn't list the processes it started, so its Claude Code may still be running: ${also.message}`;
+          : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
         const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid})${started}`;
         log.warn(`session ${id} ${said}`);
         sessionLogOf(id).warn(said);

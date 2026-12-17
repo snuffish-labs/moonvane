@@ -57,7 +57,7 @@ export type SessionEvents = {
   died(info: SessionInfo): void;
   /**
    * A session's process ignored SIGTERM for `KILL_MS`, so it and the processes it started were sent SIGKILL: `also`
-   * holds theirs, or why they couldn't be listed, which leaves them running.
+   * holds theirs, or why they couldn't all be ended, which leaves some running.
    */
   killed(id: string, pid: number, also: number[] | Error): void;
 };
@@ -307,9 +307,10 @@ export class Sessions {
       const tree = await descendants(pid).catch((err: unknown) =>
         err instanceof Error ? err : new Error(String(err)),
       );
-      if (exited || !sigkill(pid)) return;
-      if (Array.isArray(tree)) for (const p of tree) sigkill(p);
-      this.events.killed(id, pid, tree);
+      if (exited) return;
+      // Straight after listing, before the host, so a listed pid has little time to exit and go to another process.
+      const also = Array.isArray(tree) ? sigkillAll(tree) : tree;
+      if (sigkill(pid)) this.events.killed(id, pid, also);
     }, KILL_MS);
     child.on("exit", () => {
       exited = true;
@@ -417,9 +418,22 @@ function sigkill(pid: number): boolean {
   }
 }
 
-/** Every process under `pid`, children first, from `ps`; none on Windows, which has no `ps`. */
+/** SIGKILL to each, going on past one that can't be signalled: the pids, or which failed and why. */
+function sigkillAll(pids: number[]): number[] | Error {
+  const failed: string[] = [];
+  for (const p of pids) {
+    try {
+      sigkill(p);
+    } catch (err) {
+      failed.push(`${p} (${err instanceof Error ? err.message : String(err)})`);
+    }
+  }
+  return failed.length > 0 ? new Error(`couldn't signal ${failed.join(", ")}`) : pids;
+}
+
+/** Every process under `pid`, parents before their children, from `ps`. */
 async function descendants(pid: number): Promise<number[]> {
-  if (process.platform === "win32") return [];
+  if (process.platform === "win32") throw new Error("Windows has no ps to list them");
   const table = await new Promise<string>((resolve, reject) =>
     execFile("ps", ["-A", "-o", "pid=,ppid="], (err, out) => (err ? reject(err) : resolve(out))),
   );
