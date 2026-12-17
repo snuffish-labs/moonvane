@@ -70,7 +70,7 @@ These are two separate switches:
   - Key hints (`.kbd`) and the `?` shortcuts button are hidden under a coarse pointer. This is the one exception to the `CLAUDE.md` rule that a shortcut button shows its key.
   - `?pointer=coarse` or `?pointer=fine` in the URL forces either setting, so a headless browser can be shot as a phone.
 - **Phone layout (under 768px).** `PHONE_QUERY` (`src/web/state/useMediaQuery.ts`) swaps the split view for two tabs, Chat and Screen, in `PhoneBar` (`src/web/chrome/PhoneBar.tsx`).
-  - The desktop bar's status, contract, model, usage, Alerts, Export, History and Back move into the ⋯ menu (`OverflowMenu.tsx`).
+  - The ⋯ menu (`OverflowMenu.tsx`) holds the session's status, contract, model and usage, then Alerts, Export, History and Back.
   - Both views stay mounted, and the inactive one is hidden (`BodyLayout.tsx`). That keeps the chat scroll, the composer draft and the screen's picks across a tab switch or a resize across 768px. Never unmount the pane to switch views.
   - Maximize and the rail-resize hotkeys are off on the phone.
   - Phone labels may be shorter (`Accept rec.`, `Send`), but the accessible name stays the full one.

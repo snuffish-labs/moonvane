@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_USAGE, type Card, type ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
-import { AlertsToggle } from "../../../src/web/chrome/AlertsToggle";
 import { ALERTS_KEY, titleWith, useAttention } from "../../../src/web/state/attention";
+import { useAlerts } from "../../../src/web/state/useAlerts";
 import { initialState, reduce, type Action, type State } from "../../../src/web/state/state";
 import { stubSocket, testSession, testChat, testStarting } from "../session";
 import "../setup-ui-sdk";
@@ -247,48 +247,35 @@ describe("useAttention", () => {
   });
 });
 
-describe("AlertsToggle", () => {
-  it("asks for notification permission only when the user turns it on, and remembers the choice", async () => {
+describe("useAlerts", () => {
+  it("asks for notification permission only when the user turns alerts on, and remembers the choice", async () => {
     const { N } = stubNotification("default");
-    render(<AlertsToggle />);
+    stubAudio();
+    const { result } = renderHook(() => useAlerts());
     expect(N.requestPermission).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Alerts" }));
-    expect(N.requestPermission).not.toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText("Desktop notification"));
-    });
+    await act(() => result.current.toggleAll(true));
     expect(N.requestPermission).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: true, sound: false });
-    expect((screen.getByLabelText("Desktop notification") as HTMLInputElement).checked).toBe(true);
+    expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: true, sound: true });
+    expect(result.current.on).toBe(true);
   });
 
-  it("names its state in words, not an emoji, and keeps the name Alerts", async () => {
+  it("plays a sample tone when alerts turn on, and turns both off together", async () => {
     stubNotification("granted");
-    render(<AlertsToggle />);
-    const trigger = screen.getByRole("button", { name: "Alerts" });
-    expect(trigger.textContent).toBe("Alerts off");
-    fireEvent.click(trigger);
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText("Sound"));
-    });
-    expect(screen.getByRole("button", { name: "Alerts" }).textContent).toBe("Alerts on");
-  });
-
-  it("turns sound on with a sample tone", () => {
     const { tones } = stubAudio();
-    render(<AlertsToggle />);
-    fireEvent.click(screen.getByRole("button", { name: "Alerts" }));
-    fireEvent.click(screen.getByLabelText("Sound"));
+    const { result } = renderHook(() => useAlerts());
+    await act(() => result.current.toggleAll(true));
     expect(tones).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: false, sound: true });
+    await act(() => result.current.toggleAll(false));
+    expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: false, sound: false });
+    expect(result.current.on).toBe(false);
   });
 
-  it("disables the notification switch where there is no Notification", () => {
+  it("turns on only the sound where there is no Notification", async () => {
     vi.stubGlobal("Notification", undefined);
-    render(<AlertsToggle />);
-    fireEvent.click(screen.getByRole("button", { name: "Alerts" }));
-    expect((screen.getByLabelText("Desktop notification") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/no desktop notifications/)).toBeTruthy();
+    stubAudio();
+    const { result } = renderHook(() => useAlerts());
+    await act(() => result.current.toggleAll(true));
+    expect(JSON.parse(localStorage.getItem(ALERTS_KEY)!)).toEqual({ notify: false, sound: true });
   });
 });
 

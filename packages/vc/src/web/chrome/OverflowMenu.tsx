@@ -1,8 +1,28 @@
 import { useState, type ReactNode } from "react";
 import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { returnLabel, type ReturnTarget } from "../../shared/protocol";
+import { returnLabel, type ReturnTarget, type SessionSettings, type UsageInfo } from "../../shared/protocol";
 import { useAlerts } from "../state/useAlerts";
 import { Badge, type BadgeInfo } from "./TopBar";
+
+/** Model and effort in one line, `Opus 5.5 · high`, for the ⋯ menu. */
+export function modelLabel(settings: SessionSettings): string {
+  const row = settings.model !== null ? settings.models.find((m) => m.value === settings.model) : settings.models.find((m) => m.value === "default");
+  const name = row?.displayName ?? settings.model ?? "Default model";
+  return settings.effort ? `${name} · ${settings.effort}` : name;
+}
+
+/** Context, the tightest limit and the cost in one line, `38% · 5h 22% · $1.84`, for the ⋯ menu. */
+export function usageLine(usage: UsageInfo): string {
+  // The limit that matters most right now: the fullest window.
+  const limit = usage.rateLimits.filter((r) => r.utilization !== null).sort((a, b) => (b.utilization ?? 0) - (a.utilization ?? 0))[0];
+  return [
+    usage.context ? `${usage.context.percent}%` : "–",
+    limit ? `${limit.window === "five_hour" ? "5h" : "limit"} ${limit.utilization}%` : null,
+    usage.turns > 0 ? `$${usage.costUsd.toFixed(2)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export type OverflowProps = {
   badge: BadgeInfo;
@@ -24,7 +44,7 @@ export type OverflowProps = {
 };
 
 /**
- * The phone bar's ⋯ menu: what the desktop bar shows (status, contract, model, usage) as read-only rows,
+ * The phone bar's ⋯ menu: the session's status, contract, model and usage as read-only rows,
  * then Alerts and the bar's actions. Modal, over a scrim below the bar.
  */
 export function OverflowMenu(props: OverflowProps) {
