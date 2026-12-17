@@ -172,8 +172,12 @@ export class AzureDevOps {
     // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
     this.forget({ state: "syncing" });
-    await this.deps.signIns.write(signIn);
-    this.sync.start();
+    try {
+      await this.deps.signIns.write(signIn);
+    } finally {
+      // A sign-in that couldn't be kept leaves the one before, which syncs again.
+      this.sync.start();
+    }
     return { state: "signed-in", via: signIn.kind, account, sync: null };
   }
 
@@ -188,6 +192,7 @@ export class AzureDevOps {
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
+    this.fresh = [];
     this.set(next, false);
     this.firstReads.stop();
   }
@@ -436,7 +441,7 @@ export class AzureDevOps {
 
   /** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull): Promise<FirstRead> {
-    const auth = await this.auth();
+    const { auth } = await this.signed(pull);
     const { cwd, files } = await this.worktree(pull, null, auth);
     const request: FirstReadRequest = {
       cwd,
@@ -515,8 +520,10 @@ export class AzureDevOps {
    * keeps the comments it had; the seen ones of pull requests no longer open are forgotten.
    */
   private async findNewComments(yours: Pull[]): Promise<void> {
+    // These pull requests are the account's that synced them: after a sign-in since, they are no one's to read.
+    const turn = this.turn;
     const signIn = await this.deps.signIns.read();
-    if (!signIn) return;
+    if (!signIn || this.turn !== turn) return;
     const auth = await authHeader(signIn);
     const seen = await readSeenComments(this.commentsFile);
     const next: SeenComments = {};
@@ -535,6 +542,7 @@ export class AzureDevOps {
         fresh.push(...this.fresh.filter((c) => commentsKey({ ...c, id: c.pull }) === key));
       }
     }
+    if (this.turn !== turn) return;
     await writeSeenComments(this.commentsFile, next);
     const added = addedComments(this.fresh, fresh);
     this.fresh = fresh;

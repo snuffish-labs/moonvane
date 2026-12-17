@@ -292,6 +292,20 @@ describe("the Azure DevOps feature", () => {
   });
 });
 
+/** Holds the kept sign-in's reads from now until `release`, as a slow disk could; `restore` lets new reads through. */
+function holdReads(signIns: ReturnType<typeof signInFile>) {
+  const read = signIns.read;
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  signIns.read = async () => {
+    await held;
+    return read();
+  };
+  return { release, restore: () => (signIns.read = read) };
+}
+
 describe("a sign-in as another account (issue 570)", () => {
   /** Who each token is: "good" is Sam (me), "other" is Kim (kim). */
   const ACCOUNTS: Record<string, string> = { [basic("good")]: "me", [basic("other")]: "kim" };
@@ -333,22 +347,28 @@ describe("a sign-in as another account (issue 570)", () => {
   it("never sends one account's pull request with the other's sign-in, when the sign-in comes mid-operation", async () => {
     const { fetcher, asked: urls } = twoAccounts();
     const t = await syncedWith([pull(1)], fetcher);
-    // The kept sign-in is read only once the new one is written, as a slow disk could do.
-    const read = t.signIns.read;
-    let release = () => undefined as void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    t.signIns.read = async () => {
-      await held;
-      return read();
-    };
+    // The kept sign-in is read only once the new one is written.
+    const hold = holdReads(t.signIns);
     const threads = t.d.threads(keyOf(1));
-    t.signIns.read = read;
+    hold.restore();
     await t.d.signIn({ kind: "token", token: "other" });
-    release();
+    hold.release();
     await expect(threads).rejects.toThrow(/isn't in the inbox any more/);
     expect(urls.filter(([url, auth]) => url.includes("/threads") && auth === basic("other"))).toEqual([]);
+  });
+
+  it("goes on syncing the sign-in there was when the new one can't be kept", async () => {
+    const { fetcher } = twoAccounts();
+    const t = devOps(fetcher);
+    await t.d.signIn({ kind: "token", token: "good" });
+    const first = await t.asked();
+    t.signIns.write = async () => {
+      throw new Error("No keychain");
+    };
+    await expect(t.d.signIn({ kind: "token", token: "other" })).rejects.toThrow("No keychain");
+    const again = await t.asked();
+    expect(again).not.toBe(first);
+    expect(again.sent[0]).toEqual({ type: "sync", auth: basic("good"), organizations: ["shop"] });
   });
 });
 
@@ -447,6 +467,25 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
     const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
     expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
+  });
+
+  it("starts no first read with a sign-in that came after it was asked for", async () => {
+    const { head } = origin();
+    const t = devOps(
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    // The read's sign-in waits until the sign-in below has been kept.
+    const hold = holdReads(t.signIns);
+    child.reply(synced([{ ...pull(1), head }]));
+    await vi.waitFor(() => expect(firstReadsOf(t.d)).toEqual({ 1: "reading" }));
+    hold.restore();
+    await t.d.signIn({ kind: "token", token: "good" });
+    hold.release();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(t.hosts).toEqual([]);
   });
 
   it("keeps the first reads it has from before a restart", async () => {
@@ -608,6 +647,25 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(await syncYours(t, [1])).toEqual([commentOf(1, 2)]);
     expect(await syncYours(t, [1])).toEqual([]);
     expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+  });
+
+  it("forgets your new comments at a sign-in, and a read of them on its way when it came", async () => {
+    let comments = 1;
+    const t = await yoursWith([1], () => [thread(comments)]);
+    comments = 2;
+    await syncYours(t, [1]);
+    expect(t.d.comments()).toEqual([commentOf(1, 2)]);
+    comments = 3;
+    // The next sync's comments wait on the kept sign-in, which the sign-in below overtakes.
+    const hold = holdReads(t.signIns);
+    t.child.reply(synced([yourPull(1)]));
+    await vi.waitFor(() => expect(t.d.state().state).toBe("synced"));
+    hold.restore();
+    await t.d.signIn({ kind: "token", token: "good" });
+    expect(t.d.comments()).toEqual([]);
+    hold.release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(t.d.comments()).toEqual([]);
   });
 
   it("keeps the comments a pull request had while its threads can't be read", async () => {
