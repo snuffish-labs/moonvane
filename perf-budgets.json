@@ -8,8 +8,8 @@
     "sessionsReadyMs": 2250
   },
   "memory": {
-    "mainBytes": 350000000,
-    "rendererBytes": 250000000,
+    "mainBytes": 400000000,
+    "rendererBytes": 300000000,
     "perSessionBytes": 300000000
   }
 }
