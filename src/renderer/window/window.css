@@ -421,7 +421,8 @@ body,
 }
 /* Keyboard focus keeps it out, a click doesn't: after one it goes with the pointer, not staying over the view. */
 .kd-workspace:hover .kd-workspace-fly,
-.kd-workspace:has(:focus-visible) .kd-workspace-fly {
+.kd-workspace:has(:focus-visible) .kd-workspace-fly,
+.kd-workspace:has([data-open]) .kd-workspace-fly {
   display: flex;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -467,6 +468,11 @@ body,
 }
 .kd-workspace-member:focus-visible {
   outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+/* A right-click outlines the member its menu is open on, as it does a row, and the slide-out stays out meanwhile. */
+.kd-workspace-member[data-open] {
+  outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-offset) * -1);
 }
 .kd-workspace-grip {
@@ -989,6 +995,10 @@ body,
 .kd-workspace-divider:hover > span,
 .kd-workspace-divider:focus-visible > span {
   background: var(--accent);
+}
+.kd-workspace-tab[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-workspace-tab:focus-visible,
 .kd-workspace-own:focus-visible,

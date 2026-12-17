@@ -4,6 +4,7 @@
 
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import {
+  type ComponentProps,
   lazy,
   type ReactNode,
   type RefObject,
@@ -64,7 +65,8 @@ import { UsageMeters } from "./usage/UsageMeters.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
-import type { PaneIntent } from "./window/pane-keys.js";
+import { type PaneIntent, placeKey } from "./window/pane-keys.js";
+import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
   folderName,
@@ -764,6 +766,8 @@ function StageArea(p: {
   onSelect: (id: string) => void;
   onResize: (split: string, ratio: number, done: boolean) => void;
   notice: (text: string) => void;
+  /** What a tab's right-click menu does, as the sidebar rows' does. */
+  menu: Pick<ComponentProps<typeof Panes>, "mac" | "vimKeys" | "actions" | "onPlace">;
 }) {
   const { stage, session } = p;
   return (
@@ -787,6 +791,7 @@ function StageArea(p: {
           }
           onResize={p.onResize}
           drag={p.drag}
+          {...p.menu}
         />
       )}
       {session && p.row && <Drops panes={(stage ?? p.row).panes} drag={p.drag} />}
@@ -1007,6 +1012,33 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`Couldn't reset the session: ${errorText(err)}`);
     }
   };
+  const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice });
+  const rowActions: RowActions = {
+    newIn: (id) => {
+      const info = infoOf(id);
+      if (info) startIn(info.cwd, setPicked, setNotice);
+    },
+    rename,
+    markDone: (id) => {
+      const info = infoOf(id);
+      if (info) markDone(info, setNotice);
+    },
+    handOff: (id) => handOff.start(id),
+    runPlan: (id) => {
+      const info = infoOf(id);
+      if (info) runPlan(info.cwd, started, setNotice);
+    },
+    backToCli: (id) => {
+      setReviewing(false);
+      setPicked(id);
+      setBacking(id);
+    },
+    archive: (id) => {
+      const info = infoOf(id);
+      if (info) archive(info, setNotice);
+    },
+    backKey: backKey(),
+  };
   return (
     <Window
       mac={mac}
@@ -1036,33 +1068,8 @@ function App({ views }: { views: SessionViews }) {
       onMarkDone={onMarkDone}
       onArchive={onArchive}
       onHandOff={onHandOff}
-      onPanes={(intent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice })}
-      rowActions={{
-        newIn: (id) => {
-          const info = infoOf(id);
-          if (info) startIn(info.cwd, setPicked, setNotice);
-        },
-        rename,
-        markDone: (id) => {
-          const info = infoOf(id);
-          if (info) markDone(info, setNotice);
-        },
-        handOff: (id) => handOff.start(id),
-        runPlan: (id) => {
-          const info = infoOf(id);
-          if (info) runPlan(info.cwd, started, setNotice);
-        },
-        backToCli: (id) => {
-          setReviewing(false);
-          setPicked(id);
-          setBacking(id);
-        },
-        archive: (id) => {
-          const info = infoOf(id);
-          if (info) archive(info, setNotice);
-        },
-        backKey: backKey(),
-      }}
+      onPanes={onPanes}
+      rowActions={rowActions}
       notice={notice ?? connection(shown)}
       messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
@@ -1267,6 +1274,12 @@ function App({ views }: { views: SessionViews }) {
             onSelect={setPicked}
             onResize={resizeTo}
             notice={setNotice}
+            menu={{
+              mac,
+              vimKeys: vim.vimKeys,
+              actions: rowActions,
+              onPlace: (id, key) => onPanes(placeKey(key, id, rows, session)),
+            }}
           />
           <PlanSide
             plan={plan}

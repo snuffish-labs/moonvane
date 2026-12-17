@@ -18,7 +18,8 @@ of its own at the end, and Klådler keeps your workspaces across launches.
 - ⌘1–9 opens the session a row focuses.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
   Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
-  The menu acts on the row you opened it on, not the session shown, and the shown session stays as it is.
+  The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
+  the session shown, and the shown session stays as it is.
 
 ## See a workspace
 

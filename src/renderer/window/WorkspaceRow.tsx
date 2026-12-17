@@ -206,9 +206,15 @@ export function WorkspaceRow({
           <Kbd keys={vimKeys ? "l" : "→"} />
         </div>
         {row.sessions.map((s) => (
-          <button
+          <RowMenu
             key={s.id}
-            type="button"
+            session={s}
+            mac={mac}
+            vimKeys={vimKeys}
+            actions={actions}
+            onPlace={onPlace}
+            // The member itself is the area, so the slide-out's list holds only its members.
+            render={<button type="button" />}
             className="kd-workspace-member"
             aria-current={s.id === selected || undefined}
             onClick={() => onSelect(s.id)}
@@ -233,7 +239,7 @@ export function WorkspaceRow({
               <circle cx="6" cy="12" r="1.2" />
               <circle cx="10" cy="12" r="1.2" />
             </svg>
-          </button>
+          </RowMenu>
         ))}
         <div className="kd-workspace-fly-foot">
           <span className="kd-workspace-fly-drag">Drag onto a pane to place it</span>
