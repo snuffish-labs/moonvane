@@ -742,7 +742,7 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
   // Not `input-event`: that misses presses inside screens, which are frames of their own process.
   w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
   w.webContents.on("before-input-event", (_e, key) => presses.input(key));
-  const open = (target: string) => openInBrowser(target, presses.take);
+  const open = (target: string) => openInBrowser(target, () => presses.take());
   w.webContents.setWindowOpenHandler(({ url: target }) => {
     open(target);
     return { action: "deny" };
