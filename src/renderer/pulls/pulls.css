@@ -7,6 +7,10 @@
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
+/* Focus rests on the view while a filter tab lists no pull request, so ⇥ still reaches it. */
+.kd-pulls:focus {
+  outline: none;
+}
 /* Board V-PRs: one bar across the list and the preview. */
 .kd-pulls-head {
   display: flex;
@@ -856,6 +860,9 @@
   border-bottom-color: var(--accent);
   color: var(--fg);
 }
+.kd-pull-tabs > .kd-kbd {
+  align-self: center;
+}
 .kd-pull-tabs > button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
@@ -883,7 +890,12 @@
 .kd-threads-filters {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--space-2);
+}
+/* The filters' [ ] chip sits beside them, and Mine stays at the row's end. */
+.kd-threads-filters > .kd-kbd {
+  margin-right: auto;
 }
 .kd-threads-group > .kd-pulls-caps {
   display: flex;

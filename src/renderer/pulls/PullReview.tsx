@@ -11,7 +11,9 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
+import { typing } from "../keys.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
+import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
@@ -468,6 +470,12 @@ export function PullReview({
     const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
+  // ⇥ and ⇧⇥ step the tabs. The tab shown may unmount the element with focus, so the review takes it and Tab keeps
+  // stepping.
+  const onTabKey = (e: KeyboardEvent) => {
+    if (!typing(e.target) && stepTabs(e, REVIEW_TABS, tab, setTab)) refocus();
+    else onKeyDown(e);
+  };
 
   const seen = listed.filter((f) => isViewed(viewed, f)).length;
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
@@ -524,7 +532,7 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
-      onKeyDown={suggestions.keys(onKeyDown)}
+      onKeyDown={suggestions.keys(onTabKey)}
     >
       <header className="kd-review-bar kd-pull-head">
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
@@ -771,6 +779,7 @@ function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters"): 
 /** The keys the Threads tab answers to (board PRD-Threads). */
 const THREAD_KEYS: [string, string][] = [
   ["J K", "move"],
+  ["[ ]", "filter"],
   ["↵", "Files"],
   ["R", "reply"],
   ["X", "resolve"],
@@ -813,6 +822,9 @@ function PushesTab(props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & 
   return <IterationsTab pushes={pushes.value} {...rest} />;
 }
 
+/** The review's tabs in the order they show, which ⇥ and ⇧⇥ step through. */
+const REVIEW_TABS: readonly ReviewTab[] = ["overview", "files", "threads", "iterations"];
+
 /** The review's tabs (boards PRD-Threads and PRD-Iterations), each with how many it holds once they are read. */
 function ReviewTabs(props: {
   tab: ReviewTab;
@@ -836,6 +848,7 @@ function ReviewTabs(props: {
       <button type="button" role="tab" aria-selected={tab === "iterations"} onClick={() => onTab("iterations")}>
         Iterations{iterations === null ? "" : ` · ${iterations}`}
       </button>
+      <Kbd keys="⇥" />
     </div>
   );
 }
