@@ -10,6 +10,7 @@ do.
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what Klådler checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
+| Fix session | A session Klådler starts on your own pull request's branch, in a worktree of its own clone, with a reviewer's thread as its first message. It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | Klådler | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
@@ -31,4 +32,5 @@ do.
 | Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
+| Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
 | vc | Visual Companion, in `packages/vc`: a feature of a session that brings screens, compare, Live and decisions. |
