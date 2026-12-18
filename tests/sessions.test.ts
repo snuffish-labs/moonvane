@@ -566,7 +566,7 @@ describe("Sessions", () => {
   });
 
   it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
-    const { sessions, forked } = setup();
+    const { sessions, forked, lists } = setup();
     const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
       cwd,
       resume: `claude-${cwd}`,
@@ -577,6 +577,9 @@ describe("Sessions", () => {
       done: false,
     }));
     const back = sessions.bringBack(saved);
+    // One batched changed event for all N restored sessions, not N separate notifications.
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.map((s) => s.id)).toEqual(["1", "2", "3"]);
     // At once, while none is ready yet: the window shows them starting.
     expect(back.map((s) => [s.id, s.cwd])).toEqual([
       ["1", "/work/a"],
@@ -589,6 +592,44 @@ describe("Sessions", () => {
     expect(await back[0]?.ready).toBe("1");
     await expect(back[2]?.ready).rejects.toThrow("vc exited (1) before it was ready");
     expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
+  });
+
+  it("emits no changed event for an empty bringBack and still finishes the batch when one fork throws", async () => {
+    const forked: FakeProcess[] = [];
+    const lists: SessionInfo[][] = [];
+    const sessions = new Sessions(
+      (cwd) => {
+        if (cwd === "/work/bad") throw new Error("spawn failed");
+        const p = new FakeProcess();
+        forked.push(p);
+        return p;
+      },
+      { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
+    );
+    expect(sessions.bringBack([])).toEqual([]);
+    expect(lists).toEqual([]);
+
+    const saved = ["/work/a", "/work/bad", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: null,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+      done: false,
+    }));
+    const back = sessions.bringBack(saved);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]).toMatchObject([
+      { id: "1", cwd: "/work/a", state: "starting" },
+      { id: "2", cwd: "/work/bad", state: "stopped", error: "spawn failed" },
+      { id: "3", cwd: "/work/c", state: "starting" },
+    ]);
+    forked[0]?.ready();
+    forked[1]?.ready();
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[1]?.ready).rejects.toThrow("spawn failed");
+    expect(await back[2]?.ready).toBe("3");
   });
 
   it("errors on a session it doesn't know", async () => {
