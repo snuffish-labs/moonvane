@@ -567,28 +567,6 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .live-why-pick { color: var(--fg-2); }
 .live-why-rows { flex-basis: 100%; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Surfaces pane (A2UI, experimental): the basic catalog's components read --a2ui-* variables. */
-.pane.surfaces .sf-tabs { gap: var(--space-1); flex-wrap: wrap; min-width: 0; }
-.pane.surfaces .sf-tabs button { text-transform: none; letter-spacing: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.sf-badge { font-size: var(--text-xs); color: var(--fg-2); border: var(--rule) dashed var(--line-control); border-radius: var(--radius-1); padding: 0 var(--space-1); }
-.sf-body {
-  flex: 1; min-height: 0; overflow: auto; background: var(--surface-raised); color: var(--fg); border: var(--rule) solid var(--line-frame); border-radius: var(--radius-0); padding: var(--space-4);
-  --a2ui-color-primary: var(--primary); --a2ui-color-primary-hover: var(--primary-hover); --a2ui-color-primary-dark: var(--primary-active); --a2ui-color-primary-light: var(--pick-surface);
-  --a2ui-color-on-primary: var(--on-primary); --a2ui-color-background: var(--surface-raised); --a2ui-color-on-background: var(--fg); --a2ui-color-surface: var(--fg);
-  --a2ui-color-on-surface: var(--fg); --a2ui-color-border: var(--line-control); --a2ui-color-input: var(--surface-raised); --a2ui-color-on-input: var(--fg);
-  --a2ui-text-caption-color: var(--fg-2); --a2ui-border-radius: var(--radius-1); --a2ui-font-family-title: inherit;
-}
-.sf-sent { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--success); }
-.sf-label { font-size: var(--text-sm); font-weight: 600; color: var(--fg-2); margin-bottom: var(--space-1); }
-.sf-rank ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.sf-rank li { display: flex; align-items: center; gap: var(--space-2); background: var(--surface); border: var(--rule) solid var(--line); border-radius: var(--radius-0); padding: var(--space-1) var(--space-2); }
-.sf-rank-n { width: 18px; height: 18px; border-radius: var(--radius-full); background: var(--fg); color: var(--surface-raised); font: 700 var(--text-xs) var(--font-mono); display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.sf-rank-label { flex: 1; min-width: 0; }
-.sf-rank button { border: var(--rule) solid var(--line-control); background: var(--surface-raised); color: var(--fg); border-radius: var(--radius-1); width: 24px; height: 22px; padding: 0; font-size: var(--text-sm); }
-.sf-recommend { background: var(--warning-surface); border-left: 2px solid var(--warning); border-radius: var(--radius-0); padding: var(--space-2) var(--space-3); line-height: var(--leading-base); }
-.sf-confidence { margin-left: var(--space-2); font-size: var(--text-xs); color: var(--fg-2); white-space: nowrap; }
-.sf-recommend[data-confidence="low"] .sf-confidence { color: var(--error); }
-
 /* Lane A (ui-sdk): resizable chat/pane split, toasts, popover sizes. */
 .body > .split { flex: 1; min-width: 0; min-height: 0; border: 0; border-radius: 0; }
 .rail-panel, .pane-panel { padding: 0; border: 0; }
@@ -639,10 +617,6 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .draw-tools [data-slot="radio"] { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 0; font: inherit; font-size: var(--text-sm); }
 .pane-view [data-slot="popover-trigger"] { min-width: 0; font: inherit; font-size: var(--text-sm); line-height: inherit; }
 .view-zoom[data-slot="toolbar-group"] { gap: 0; }
-.sf-tabs-root { min-width: 0; }
-.pane.surfaces [data-slot="tabs-list"].sf-tabs { border: 0; }
-.pane.surfaces .sf-tabs [data-slot="tabs-tab"] { margin: 0; font: inherit; font-size: var(--text-sm); font-weight: 400; }
-.pane.surfaces .sf-tabs [data-slot="tabs-tab"].mode-on { font-weight: 600; }
 
 /* Lane C: History on ui-sdk (dialog, tabs, session tree, segmented control). */
 .dialog.history-dialog { inset: var(--top-h) 0 0 0; z-index: 51; width: 100vw; max-width: none; height: calc(100vh - var(--top-h)); max-height: none; margin: 0; padding: 0; border: none; border-radius: 0; background: var(--surface); overflow: hidden; }

@@ -69,7 +69,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's JS over its budget in `perf-budgets.json` |
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
-| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler ships; critical for `packages/vc` until the `@a2ui/web_core` zod 3 advisory has a fix |
+| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `packages/vc` ships |
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the first read, misses an icon or packs the workspace packages' sources |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
