@@ -4,7 +4,7 @@ name: Package
 on:
   push:
     branches: [main]
-  # A PR that changes the packaging builds it too, so a broken package shows before merge.
+  # A PR that changes the packaging or what ships in it builds it too, so a broken package shows before merge.
   pull_request:
     paths:
       - electron-builder.yml
@@ -13,9 +13,14 @@ on:
       - package-lock.json
       - src/main.ts
       - src/shell.ts
+      - src/session*.ts
+      - src/plans.ts
+      - assets/icons/**
       - scripts/vc-deps.mjs
       - packages/vc/package.json
+      - packages/vc/src/**
       - packages/core/package.json
+      - packages/core/src/**
       - packages/azure-devops/package.json
       # The packaged main and the sync process run the package's build.
       - packages/azure-devops/src/**
@@ -36,8 +41,8 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
-            exe: release/mac-arm64/Klådler.app/Contents/MacOS/Klådler
-            resources: release/mac-arm64/Klådler.app/Contents/Resources
+            exe: release/mac-arm64/Kladler.app/Contents/MacOS/Kladler
+            resources: release/mac-arm64/Kladler.app/Contents/Resources
           - os: ubuntu-latest
             target: --linux
             exe: release/linux-unpacked/kladler
@@ -51,15 +56,26 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run vc:build && npm run vc:deps
       - run: npm run package -- ${{ matrix.target }}
+      # Copy the packaged app outside the checkout once so every check below runs where Node can never fall back to
+      # the workspace's own node_modules above release/.
+      - name: Copy packaged app outside checkout
+        shell: bash
+        env:
+          EXE: ${{ matrix.exe }}
+          RES: ${{ matrix.resources }}
+        run: |
+          copy=$(mktemp -d)
+          cp -a "release/$(cut -d/ -f2 <<< "$EXE")" "$copy/"
+          {
+            echo "ISOLATED_EXE=$copy/${EXE#release/}"
+            echo "ISOLATED_RES=$copy/${RES#release/}"
+          } >> "$GITHUB_ENV"
       # Main loads these icons from the asar at run time; a missing one leaves the Dock or menu bar blank.
       - name: Packaged icons
         shell: bash
-        env:
-          RES: ${{ matrix.resources }}
         run: |
-          files=$(npx asar list "$RES/app.asar")
+          files=$(npx asar list "$ISOLATED_RES/app.asar")
           for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
             grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
           done
@@ -67,48 +83,38 @@ jobs:
       # a file that pattern misses.
       - name: Packaged workspace packages hold only their build
         shell: bash
-        env:
-          RES: ${{ matrix.resources }}
         run: |
-          left=$(npx asar list "$RES/app.asar" | grep -E '^/node_modules/@kladler/[^/]+/(src|tests|tsconfig[^/]*\.json|vitest\.config\.ts)(/|$)' || true)
+          left=$(npx asar list "$ISOLATED_RES/app.asar" | grep -E '^/node_modules/@kladler/[^/]+/(src|tests|tsconfig[^/]*\.json|vitest\.config\.ts)(/|$)' || true)
           [ -z "$left" ] || { echo "packed besides the build:"; echo "$left"; exit 1; }
-      # The packaged app forks vc's session host from its resources on its own Electron as Node; check that pair starts.
+      # The packaged app forks vc's session host in a utilityProcess (runAsNode is disabled on the binary). Running it
+      # with Node from the isolated copy proves its staged dependencies load without the repo's node_modules.
       - name: Packaged vc starts
         shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
-          RES: ${{ matrix.resources }}
         run: |
           home=$(mktemp -d); mkdir -p "$home/.claude" "$home/project"
           echo '{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"smoke-test-placeholder-token"}}' > "$home/.claude/settings.api-key.json"
           chmod 600 "$home/.claude/settings.api-key.json"
-          exe=$(pwd)/$EXE; vc=$(pwd)/$RES/vc/dist/server/cli/host.js
           cd "$home/project"
-          (HOME=$home ELECTRON_RUN_AS_NODE=1 "$exe" "$vc" > "$home/out" 2>&1 &) ; sleep 20
-          cat "$home/out"
+          out=$(HOME="$home" node "$ISOLATED_RES/vc/dist/server/cli/host.js" 2>&1 || true)
+          echo "$out"
           # Outside Klådler the host refuses to start; reaching that line proves its packaged dependencies load.
-          grep -q 'runs only inside Klådler' "$home/out"
-      # The Azure DevOps sync is packaged beside vc; outside Klådler it refuses to start, which proves it loads.
+          grep -q 'runs only inside Klådler' <<< "$out"
+      # The Azure DevOps sync is packaged beside vc; running from the isolated copy proves @kladler/core is staged.
       - name: Packaged Azure DevOps sync loads
         shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
-          RES: ${{ matrix.resources }}
         run: |
-          out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/azure-devops/dist/sync.js" 2>&1 || true)
+          out=$(node "$ISOLATED_RES/azure-devops/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as Klådler's utilityProcess" <<< "$out"
-      # Main imports the workspace packages from the asar's node_modules, and nothing else checks they're packed.
-      # It runs from a copy outside the checkout, where nothing can resolve from the repo's own node_modules.
+      # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
+      # import every entry with Node so nothing can resolve from the repo's node_modules.
       - name: Packaged main loads the workspace packages
         shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
-          RES: ${{ matrix.resources }}
         run: |
-          copy=$(mktemp -d)
-          cp -R "release/$(cut -d/ -f2 <<< "$EXE")" "$copy/"
-          out=$(DIST="$copy/${RES#release/}/app.asar/dist" ELECTRON_RUN_AS_NODE=1 "$copy/${EXE#release/}" -e '
+          extracted=$(mktemp -d)
+          npx asar extract "$ISOLATED_RES/app.asar" "$extracted"
+          cd "$extracted"
+          out=$(DIST="$extracted/dist" node -e '
             const { pathToFileURL } = require("node:url");
             const names = [
               "@kladler/core",
@@ -133,20 +139,62 @@ jobs:
                 console.log(`${name} loads from ${file}`);
               }
               console.log("every workspace package loads");
-            })().catch((e) => console.log(e.code ?? e));
+            })().catch((e) => {
+              console.error(e);
+              process.exitCode = 1;
+            });
           ' 2>&1 || true)
           echo "$out"
           grep -q "every workspace package loads" <<< "$out"
       # Claude's read-only host runs from core's build in vc's staged dependencies, with the Agent SDK beside it.
       - name: Packaged read-only host loads
         shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
-          RES: ${{ matrix.resources }}
         run: |
-          out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/vc/node_modules/@kladler/core/dist/read-only-host.js" 2>&1 || true)
+          out=$(node "$ISOLATED_RES/vc/node_modules/@kladler/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
           grep -q "read-only host runs only as Klådler's utilityProcess" <<< "$out"
+      # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must
+      # still run 20 s later and write main.log into the isolated profile. A crash prints macOS crash reports.
+      - name: Packaged app starts with a fresh profile
+        shell: bash
+        run: |
+          profile=$(mktemp -d); project=$(mktemp -d)
+          run=("$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "${run[@]}" --no-sandbox); fi
+          "${run[@]}" > "$profile/out" 2>&1 &
+          pid=$!
+          sleep 20
+          cat "$profile/out"
+          find "$profile" "$HOME/Library/Logs" -name 'main*.log' -newer "$project" -exec cat {} \; 2>/dev/null || true
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            grep -q "started" "$profile/logs/main.log" || { echo "main.log missing from isolated --user-data-dir"; exit 1; }
+            echo "The packaged app still runs after 20 s"
+            exit 0
+          fi
+          # macOS writes the crash report up to a minute after the crash, as an .ips file named after the app: its crash
+          # message and the main thread's frames, with each image's load address, say where it died.
+          ips=""
+          for _ in $(seq 30); do
+            ips=$(find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" 2>/dev/null | head -1)
+            [ -n "$ips" ] && break; sleep 2
+          done
+          if [ -n "$ips" ]; then
+            cp "$ips" "$RUNNER_TEMP/crash.ips"
+            python3 -c '
+          import json, sys
+          text = open(sys.argv[1]).read()
+          report = json.loads(text[text.index("\n") + 1:])
+          print("crash message:", json.dumps(report.get("asi")), json.dumps(report.get("exception")))
+          images = report["usedImages"]
+          for f in report["threads"][report["faultingThread"]]["frames"][:40]:
+              image = images[f["imageIndex"]]
+              print(image.get("name"), hex(image["base"]), hex(image["base"] + f["imageOffset"]), f.get("symbol", ""))
+          ' "$ips"
+          fi
+          echo "The packaged app quit within 20 s"
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}

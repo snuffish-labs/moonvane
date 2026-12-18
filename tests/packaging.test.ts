@@ -1,0 +1,101 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = resolve(import.meta.dirname, "..");
+const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
+
+describe("packaging configuration and release gate", () => {
+  it("uses ASCII productName with Klådler display name, disables runAsNode, and stages @kladler/core for azure-devops", () => {
+    const builder = read("electron-builder.yml");
+    expect(builder).toMatch(/^productName:\s+Kladler$/m);
+    expect(builder).toMatch(/^\s+CFBundleDisplayName:\s+Klådler$/m);
+    expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
+    expect(builder).toMatch(
+      /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@kladler\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+package\.json/m,
+    );
+  });
+
+  it("builds Klådler, builds vc, and stages vc-deps in npm run package before electron-builder", () => {
+    const pkg = JSON.parse(read("package.json")) as { scripts?: Record<string, string> };
+    const script = pkg.scripts?.package ?? "";
+    const parts = script.split("&&").map((part) => part.trim());
+    expect(parts).toEqual(["npm run build", "npm run vc:build", "npm run vc:deps", "electron-builder"]);
+  });
+
+  it("runs package.yml checks from an isolated copy outside the repo without ELECTRON_RUN_AS_NODE, boots the GUI, and widens PR triggers", () => {
+    const workflow = read(".github", "workflows", "package.yml");
+    // runAsNode: false disables ELECTRON_RUN_AS_NODE on the packaged binary.
+    expect(workflow).not.toContain("ELECTRON_RUN_AS_NODE");
+    // macOS bundle uses ASCII Kladler.app (issue 566).
+    expect(workflow).toContain("release/mac-arm64/Kladler.app/Contents/MacOS/Kladler");
+    expect(workflow).toContain("release/mac-arm64/Kladler.app/Contents/Resources");
+    expect(workflow).not.toContain("Klådler.app");
+    // Copies packaged output outside the repo once and runs all probes against the isolated copy.
+    expect(workflow).toContain("ISOLATED_EXE");
+    expect(workflow).toContain("ISOLATED_RES");
+    expect(workflow).toContain('npx asar extract "$ISOLATED_RES/app.asar"');
+    expect(workflow).toContain('node "$ISOLATED_RES/vc/dist/server/cli/host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/azure-devops/dist/sync.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/vc/node_modules/@kladler/core/dist/read-only-host.js"');
+    // Boots the packaged GUI from the isolated copy with a fresh profile and keeps macOS crash report collection.
+    expect(workflow).toContain('"$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project"');
+    expect(workflow).toContain("xvfb-run -a");
+    expect(workflow).toContain("DiagnosticReports");
+    // Widened PR trigger paths cover workspace sources, session/plan modules, and icons.
+    for (const trigger of [
+      "packages/core/src/**",
+      "packages/vc/src/**",
+      "src/session*.ts",
+      "src/plans.ts",
+      "assets/icons/**",
+    ]) {
+      expect(workflow).toContain(`- ${trigger}`);
+    }
+  });
+
+  it("loads azure-devops/dist/sync.js from an isolated temp directory when @kladler/core is staged as configured", () => {
+    const syncDist = join(root, "packages", "azure-devops", "dist", "sync.js");
+    const coreDist = join(root, "packages", "core", "dist", "json-file.js");
+    if (!existsSync(coreDist)) {
+      execFileSync("npm", ["run", "core:build"], { cwd: root, stdio: "pipe" });
+    }
+    if (!existsSync(syncDist)) {
+      execFileSync("npm", ["run", "build", "-w", "@kladler/azure-devops"], { cwd: root, stdio: "pipe" });
+    }
+
+    const stage = mkdtempSync(join(tmpdir(), "kladler-sync-stage-"));
+    try {
+      const azureDir = join(stage, "azure-devops");
+      mkdirSync(azureDir, { recursive: true });
+      cpSync(join(root, "packages", "azure-devops", "dist"), join(azureDir, "dist"), { recursive: true });
+      cpSync(join(root, "packages", "azure-devops", "package.json"), join(azureDir, "package.json"));
+
+      // Without staged @kladler/core, running outside the repo fails with ERR_MODULE_NOT_FOUND.
+      const missingCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
+        cwd: stage,
+        encoding: "utf8",
+      });
+      expect(missingCore.status).not.toBe(0);
+      expect(missingCore.stderr).toContain("ERR_MODULE_NOT_FOUND");
+
+      // Mirroring electron-builder.yml's extraResources lets sync.js load @kladler/core/json-file cleanly.
+      const coreDir = join(azureDir, "node_modules", "@kladler", "core");
+      mkdirSync(coreDir, { recursive: true });
+      cpSync(join(root, "packages", "core", "dist"), join(coreDir, "dist"), { recursive: true });
+      cpSync(join(root, "packages", "core", "package.json"), join(coreDir, "package.json"));
+
+      const withCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
+        cwd: stage,
+        encoding: "utf8",
+      });
+      expect(withCore.status).not.toBe(0);
+      expect(withCore.stderr).toContain("runs only as Klådler's utilityProcess");
+      expect(withCore.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
+});

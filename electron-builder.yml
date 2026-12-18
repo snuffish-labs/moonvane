@@ -1,7 +1,8 @@
-# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds both
-# apps first; vc must be built (`npm run vc:build`) and its production dependencies staged (`npm run vc:deps`).
+# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler and
+# vc, stages vc's production dependencies (`npm run vc:deps`), and runs electron-builder.
 appId: com.snuffish.kladler
-productName: Klådler
+# ASCII productName avoids macOS NFD vs NFC helper path mismatch in Electron (issue 566); CFBundleDisplayName keeps Klådler.
+productName: Kladler
 directories:
   output: release
 files:
@@ -25,10 +26,15 @@ extraResources:
       # vc reads its prompt and bundled plugin from src/ at run time.
       - src/**
       - package.json
-  # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import nothing outside the package's dist,
-  # since this copy has no node_modules.
+  # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import @kladler/core/json-file, so core's
+  # built package is staged beside it below.
   - from: packages/azure-devops
     to: azure-devops
+    filter:
+      - dist/**
+      - package.json
+  - from: packages/core
+    to: azure-devops/node_modules/@kladler/core
     filter:
       - dist/**
       - package.json
@@ -42,8 +48,8 @@ extraResources:
       # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
       - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
 electronFuses:
-  # Stays on until phase 0d, when sessions run in utilityProcess and vc no longer needs Electron as Node.
-  runAsNode: true
+  # Sessions, the Azure DevOps sync and the read-only host all run in utilityProcess; never expose Electron as Node.
+  runAsNode: false
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
@@ -52,6 +58,8 @@ electronFuses:
 mac:
   category: public.app-category.developer-tools
   icon: assets/icons/icon.icns
+  extendInfo:
+    CFBundleDisplayName: Klådler
   # "-" is an ad-hoc signature: free, enough for notifications and a stable bundle id; macOS warns on first open.
   identity: "-"
   hardenedRuntime: false
