@@ -36,8 +36,8 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
-            exe: release/mac-arm64/Klådler.app/Contents/MacOS/Klådler
-            resources: release/mac-arm64/Klådler.app/Contents/Resources
+            exe: release/mac-arm64/Kladler.app/Contents/MacOS/Kladler
+            resources: release/mac-arm64/Kladler.app/Contents/Resources
           - os: ubuntu-latest
             target: --linux
             exe: release/linux-unpacked/kladler
@@ -189,33 +189,6 @@ jobs:
           fi
           echo "The packaged app quit within 20 s"
           exit 1
-      # Issue 566, diagnosis only: the crash's frames in Electron Framework, named from Electron's own debug symbols.
-      # Removed with the fix.
-      - name: Packaged app crash, symbolicated
-        if: failure() && runner.os == 'macOS'
-        shell: bash
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/dsym.zip" \
-            https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-arm64-dsym.zip
-          unzip -q "$RUNNER_TEMP/dsym.zip" -d "$RUNNER_TEMP/dsym"
-          dwarf=$(find "$RUNNER_TEMP/dsym" -path '*Electron Framework.framework.dSYM/Contents/Resources/DWARF/*' -type f | head -1)
-          echo "symbols: $dwarf"
-          python3 -c '
-          import json, subprocess, sys
-          text = open(sys.argv[1]).read()
-          report = json.loads(text[text.index("\n") + 1:])
-          images = report["usedImages"]
-          for f in report["threads"][report["faultingThread"]]["frames"][:40]:
-              image = images[f["imageIndex"]]
-              address = hex(image["base"] + f["imageOffset"])
-              name = image.get("name", "")
-              if name == "Electron Framework":
-                  out = subprocess.run(["atos", "-arch", "arm64", "-o", sys.argv[2], "-l", hex(image["base"]), address],
-                                       capture_output=True, text=True).stdout.strip()
-              else:
-                  out = f.get("symbol", "")
-              print(name, address, out)
-          ' "$RUNNER_TEMP/crash.ips" "$dwarf"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}

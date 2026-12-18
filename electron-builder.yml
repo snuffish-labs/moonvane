@@ -1,7 +1,8 @@
 # Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds both
 # apps first; vc must be built (`npm run vc:build`) and its production dependencies staged (`npm run vc:deps`).
 appId: com.snuffish.kladler
-productName: Klådler
+# ASCII productName avoids macOS NFD vs NFC helper path mismatch in Electron (issue 566); CFBundleDisplayName keeps Klådler.
+productName: Kladler
 directories:
   output: release
 files:
@@ -52,6 +53,8 @@ electronFuses:
 mac:
   category: public.app-category.developer-tools
   icon: assets/icons/icon.icns
+  extendInfo:
+    CFBundleDisplayName: Klådler
   # "-" is an ad-hoc signature: free, enough for notifications and a stable bundle id; macOS warns on first open.
   identity: "-"
   hardenedRuntime: false
