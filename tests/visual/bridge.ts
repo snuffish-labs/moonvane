@@ -1,5 +1,5 @@
-import type { Inbox, PullIteration, PullThread } from "@kladler/azure-devops/protocol";
-import type { FileDiff, PushRead, ThreadSuggestion } from "@kladler/core";
+import type { Inbox, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@kladler/azure-devops/protocol";
+import type { FileDiff } from "@kladler/core";
 import type { SessionPreview } from "@kladler/core/protocol";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { KladlerBridge, PastSession } from "../../src/ipc.js";

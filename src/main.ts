@@ -115,7 +115,6 @@ import { setupChecks } from "./setup-checks.js";
 import {
   allowsPermission,
   devOpsSyncPath,
-  firstReadHost,
   KnownFolders,
   modelOf,
   modeOf,
@@ -127,7 +126,6 @@ import {
   PANEL_URL,
   pageFile,
   projectFolder,
-  pullAskHost,
   readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
@@ -2061,12 +2059,8 @@ const devOps = new AzureDevOps({
     if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
     return child;
   },
-  forkHost: (kind, cwd) => {
-    const resources = app.isPackaged ? process.resourcesPath : null;
-    return kind === "first-read"
-      ? forkHost(firstReadHost(root, resources), "Claude's first read", cwd)
-      : forkHost(pullAskHost(root, resources), "Claude's read of a pull request", cwd);
-  },
+  forkHost: (cwd) =>
+    forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a pull request", cwd),
   readSettings: () => settings,
   fetch,
   log: {

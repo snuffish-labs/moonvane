@@ -1,7 +1,7 @@
 // Which of Claude's suggested comments you already added or discarded (plan M3 T4b), per pull request and push, kept
 // in the page's own storage beside your drafts so an added one doesn't come back as a suggestion after a reload.
 
-import type { SuggestedComment } from "@kladler/core";
+import type { SuggestedComment } from "@kladler/azure-devops/protocol";
 
 const STORE = "kladler.pullSuggestions";
 

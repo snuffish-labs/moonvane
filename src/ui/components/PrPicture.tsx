@@ -1,4 +1,4 @@
-import type { FirstRead, PictureProp, Scene } from "@kladler/core";
+import type { FirstRead, PictureProp, Scene } from "@kladler/azure-devops/protocol";
 import type { ReactNode } from "react";
 import { MOON, SPARK_PATH } from "../spark-geometry.js";
 

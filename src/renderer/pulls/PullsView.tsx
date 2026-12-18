@@ -1,4 +1,5 @@
 import type {
+  Answer,
   Inbox,
   InboxGroup,
   InboxPull,
@@ -9,8 +10,10 @@ import type {
   PullIteration,
   PullThread,
   PushRange,
+  PushRead,
+  ReadSignals,
 } from "@kladler/azure-devops/protocol";
-import type { Answer, FileDiff, PushRead, ReadSignals } from "@kladler/core";
+import type { FileDiff } from "@kladler/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";

@@ -4,16 +4,8 @@
 
 import { join } from "node:path";
 import { blobLines, cacheRepo } from "@kladler/core/diff";
-import type { FirstRead, FirstReadRequest } from "@kladler/core/first-read";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
-import type {
-  Answer,
-  PullAskReply,
-  PullAskRequest,
-  PushRead,
-  QuestionAsk,
-  ThreadSuggestion,
-} from "@kladler/core/pull-ask";
+import { type ReadOnlyRequest, readOnlyReplyOf } from "@kladler/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import {
   addedComments,
@@ -26,7 +18,8 @@ import {
   writeSeenComments,
 } from "./comments.js";
 import { type PushRange, pullDiff } from "./diff.js";
-import { FirstReads, pullAskReplyOf, replyOf } from "./first-reads.js";
+import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
+import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { isLatestPush, pullIterations } from "./iterations.js";
 import { readable } from "./never-read.js";
@@ -40,6 +33,18 @@ import {
   postReview,
 } from "./post.js";
 import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, NewComment, Pull, SyncFailure } from "./protocol.js";
+import {
+  type Answer,
+  answerOf,
+  type PushRead,
+  pushReadOf,
+  pushReadRequest,
+  type QuestionAsk,
+  questionReadRequest,
+  suggestionsOf,
+  type ThreadSuggestion,
+  threadsReadRequest,
+} from "./pull-ask.js";
 import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
@@ -57,14 +62,8 @@ type Held =
 /** The inbox as it is now; `added` is null when the new comments didn't change, else the ones a sync just found. */
 type Change = (inbox: Inbox, added: NewComment[] | null) => void;
 
-/** Claude's read-only hosts: the first read's, and the one that reads a push, answers a question or suggests next steps. */
-type ReadHost = "first-read" | "pull-ask";
-
 /** Organizations whose pull requests didn't come at all: what was known of them is kept. */
 const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
-
-/** A read that runs longer than this is stopped and shown as failed. */
-const READ_MS = 10 * 60_000;
 
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
@@ -103,8 +102,8 @@ export class AzureDevOps {
       profile: string;
       signIns: SignInStore;
       forkSync: () => SyncChild;
-      /** Forks one of Claude's read-only hosts (decision 0007) in a pull request's worktree. */
-      forkHost: (kind: ReadHost, cwd: string) => HostProcess;
+      /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
+      forkHost: (cwd: string) => HostProcess;
       /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
       readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
       fetch: typeof fetch;
@@ -370,9 +369,7 @@ export class AzureDevOps {
           said: t.comments.map((c) => `${c.author}: ${c.text}`),
         })),
       };
-      const reply = await this.askPull({ cwd, kind: "threads", ask });
-      if (reply.type !== "suggestions") throw new Error("Claude's next steps came back as something else");
-      return reply.suggestions;
+      return this.askRead(threadsReadRequest(cwd, ask), (output) => suggestionsOf(output, ask));
     })();
     this.nextSteps.set(at, read);
     // A failed read can be asked again.
@@ -415,9 +412,7 @@ export class AzureDevOps {
       history,
       question,
     };
-    const reply = await this.askPull({ cwd, kind: "question", ask });
-    if (reply.type !== "answer") throw new Error("Claude's answer came back as something else");
-    return reply.answer;
+    return this.askRead(questionReadRequest(cwd, ask), (output) => answerOf(output, ask));
   }
 
   private async askPush(found: InboxPull, range: PushRange): Promise<PushRead> {
@@ -441,48 +436,31 @@ export class AzureDevOps {
         said: t.comments.map((c) => `${c.author}: ${c.text}`),
       })),
     };
-    const reply = await this.askPull({ cwd, kind: "push", ask });
-    if (reply.type !== "push") throw new Error("Claude's read of a push answered something else");
-    return reply.read;
+    return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
   }
 
   /** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
     const { cwd, files } = await this.worktree(pull, null, auth);
-    const request: FirstReadRequest = {
-      cwd,
-      ask: { title: pull.title, author: pull.author.name, source: pull.source, target: pull.target, files },
+    const ask: FirstReadAsk = {
+      title: pull.title,
+      author: pull.author.name,
+      source: pull.source,
+      target: pull.target,
+      files,
     };
-    const host: Host = {
-      name: "Claude's first read",
-      fork: (dir) => this.deps.forkHost("first-read", dir),
-      log: this.deps.log,
-      timeoutMs: READ_MS,
-    };
-    return askHost(host, request, (value) => {
-      const reply = replyOf(value);
-      if (reply.type === "read") return reply.read;
-      throw new Error(reply.error);
-    });
+    return this.askRead(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
   }
 
-  /** One of Claude's other reads of a pull request in its own process (decision 0007): it answers once and ends. */
-  private askPull(request: PullAskRequest): Promise<PullAskReply> {
-    const name = { push: "Claude's read of a push", question: "Claude's answer", threads: "Claude's next steps" }[
-      request.kind
-    ];
+  /** Runs one read-only Claude query on a pull request in its own process (decision 0007): it answers once and ends. */
+  private askRead<T>(request: ReadOnlyRequest, parse: (output: unknown) => T): Promise<T> {
     const host: Host = {
-      name,
-      fork: (dir) => this.deps.forkHost("pull-ask", dir),
+      name: request.what,
+      fork: (dir) => this.deps.forkHost(dir),
       log: this.deps.log,
-      timeoutMs: READ_MS,
     };
-    return askHost(host, request, (value) => {
-      const reply = pullAskReplyOf(value);
-      if (reply.type === "failed") throw new Error(reply.error);
-      return reply;
-    });
+    return askHost(host, request, (value) => parse(readOnlyReplyOf(value).structuredOutput));
   }
 
   /** The pull request checked out in Klådler's worktree, and its changed files: all, or those of the pushes in `range`. */
