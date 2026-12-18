@@ -1,4 +1,4 @@
-// Syntax colours from Shiki (decisions 0024, 0029): dispatches tokenization to a Web Worker with an in-memory LRU
+// Syntax colours from Shiki (decisions 0024, 0032): dispatches tokenization to a Web Worker with an in-memory LRU
 // cache, hunk-first progressive highlighting for diffs, and debounced updates for streaming blocks.
 
 import type { FileDiff, DiffLine as Line } from "@kladler/core";
