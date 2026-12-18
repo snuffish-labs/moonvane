@@ -21,6 +21,8 @@ export type AppServerOptions = {
   pageOrigin: string;
   /** Klådler's key for Live: its window's frame loads carry it, since its page is cross-site to the live port. */
   liveKey?: string;
+  /** Extra loopback ports (such as sibling sessions in `--pool`) the Live proxy must never forward or route to. */
+  reservedPorts?: () => number[];
 };
 
 function nonce(): string {
@@ -61,7 +63,7 @@ export class AppServer {
         return this.liveJs;
       },
       appOrigins: () => this.appOrigins,
-      reservedPorts: () => [this.screenPort],
+      reservedPorts: () => [this.screenPort, ...(this.opts.reservedPorts?.() ?? [])],
       ...(this.opts.liveKey ? { kladlerKey: this.opts.liveKey } : {}),
     });
     this.screens = createServer((req, res) => this.screenRoute(req, res));

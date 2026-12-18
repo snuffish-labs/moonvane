@@ -2,6 +2,7 @@
 // AzureDevOps class remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No
 // Electron import, so tests use real files.
 
+import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { Pull } from "./protocol.js";
 import type { PullThread } from "./threads.js";
@@ -78,14 +79,27 @@ export const toWorkThrough = (pull: Pull, threads: PullThread[]) =>
 /** Every reviewer comment on `pull` as seen: you opened it. */
 export const allSeen = (pull: Pull, threads: PullThread[]) => reviewerComments(pull, threads).map((x) => x.key);
 
+async function quarantine(file: string, reason: string): Promise<SeenComments> {
+  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  await rename(file, `${file}.corrupt`).catch(() => undefined);
+  return {};
+}
+
 export async function readSeenComments(file: string): Promise<SeenComments> {
-  const data = await readJsonFile(file);
+  let data: unknown;
+  try {
+    data = await readJsonFile(file);
+  } catch (err) {
+    if (err instanceof Error && "code" in err) throw err;
+    return quarantine(file, err instanceof Error ? err.message : String(err));
+  }
   if (data === undefined) return {};
-  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  if (!isObject(data)) return quarantine(file, `${file} is not an object`);
   const seen: SeenComments = {};
   for (const [key, value] of Object.entries(data)) {
-    if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
-      throw new Error(`${file}: ${key} is not a list of comments`);
+    if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
+      return quarantine(file, `${file}: ${key} is not a list of comments`);
+    }
     seen[key] = value;
   }
   return seen;

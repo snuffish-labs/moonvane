@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { writeStderr } from "../cli/lifecycle.js";
 import { checkScreenResult } from "../session/caps.js";
 import { followedRecommendation } from "../decisions/decisions.js";
 import { decisionLog } from "../decisions/decision-log.js";
@@ -298,7 +299,7 @@ export class ScreenBroker {
     try {
       return this.files.writeScreen(combinedName(file), html);
     } catch (e) {
-      process.stderr.write(`vc: could not save the combined screen for ${file}: ${(e as Error).message}\n`);
+      writeStderr(`vc: could not save the combined screen for ${file}: ${(e as Error).message}\n`);
       return null;
     }
   }

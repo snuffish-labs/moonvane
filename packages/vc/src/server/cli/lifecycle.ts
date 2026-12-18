@@ -1,4 +1,44 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 export const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+
+export type SessionContext = {
+  stderr: (text: string) => void;
+  onError?: (err: Error) => boolean;
+};
+
+const sessionContext = new AsyncLocalStorage<SessionContext>();
+
+/** Runs `fn` inside a session's async context so stderr writes and uncaught errors stay scoped to that session. */
+export function runInSessionContext<T>(ctx: SessionContext, fn: () => T): T {
+  return sessionContext.run(ctx, fn);
+}
+
+/** Returns the active session context, if running inside one. */
+export function currentSessionContext(): SessionContext | undefined {
+  return sessionContext.getStore();
+}
+
+/** Writes `text` to the current session's stderr when inside a session context, or `process.stderr` otherwise. */
+export function writeStderr(text: string): void {
+  const ctx = sessionContext.getStore();
+  if (ctx) {
+    ctx.stderr(text);
+    return;
+  }
+  process.stderr.write(text);
+}
+
+/** Routes a fatal error to the current session's boundary when inside a session context; returns true if isolated. */
+export function isolateSessionError(err: Error): boolean {
+  const onError = sessionContext.getStore()?.onError;
+  if (!onError) return false;
+  try {
+    return onError(err);
+  } catch {
+    return false;
+  }
+}
 
 export type Clock = {
   now: () => number;
@@ -65,7 +105,7 @@ export class IdleWatch {
 
 type Proc = Pick<NodeJS.Process, "once" | "on"> & { exitCode?: number | string | null | undefined };
 
-/** SIGINT, SIGTERM and a crash all run `stop` once, which must kill the SDK child. */
+/** SIGINT, SIGTERM and an unattributed crash run `stop` once; session-attributed errors stay isolated to their session. */
 export function installStopHandlers(proc: Proc, stop: (reason: string) => void): void {
   let done = false;
   const run = (reason: string) => {
@@ -77,10 +117,13 @@ export function installStopHandlers(proc: Proc, stop: (reason: string) => void):
   proc.once("SIGTERM", () => run("SIGTERM"));
   // The void'd promises are fire-and-forget UI actions: log and keep running, do not stop the session.
   proc.on("unhandledRejection", (reason: unknown) => {
-    process.stderr.write(`vc: unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
+    writeStderr(`vc: unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
   });
-  proc.once("uncaughtException", (e: Error) => {
-    run(`crash: ${e.message}`);
+  // `on` rather than `once`: isolating a session-scoped crash must leave this handler active for later errors.
+  proc.on("uncaughtException", (e: unknown) => {
+    const err = e instanceof Error ? e : new Error(String(e));
+    if (isolateSessionError(err)) return;
     proc.exitCode = 1;
+    run(`crash: ${err.message}`);
   });
 }

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { UIMessage } from "@tanstack/ai";
 import { folderSettings, type LaunchSpec, nextSession, type SwitchFacts, type SwitchTarget, trustFingerprint } from "@kladler/core";
+import { writeStderr } from "../cli/lifecycle.js";
 import { decisionLog } from "../decisions/decision-log.js";
 import { findScreens } from "../screens/screen-log.js";
 import type { Hub } from "./hub.js";
@@ -155,14 +156,14 @@ export class SessionRunner {
     try {
       hub.restoreScreens(findScreens(roots, sessionId));
     } catch (e) {
-      process.stderr.write(`vc: could not bring back screens: ${(e as Error).message}\n`);
+      writeStderr(`vc: could not bring back screens: ${(e as Error).message}\n`);
     }
     try {
       const chain = new Set(lineage(roots, sessionId));
       hub.contracts.load(findContracts(roots, chain));
       decisionLog(files).continue({ lineage: chain, inherited: findDecisionLines(roots, chain, files.dir) });
     } catch (e) {
-      process.stderr.write(`vc: could not bring back contracts and decisions: ${(e as Error).message}\n`);
+      writeStderr(`vc: could not bring back contracts and decisions: ${(e as Error).message}\n`);
     }
   }
 

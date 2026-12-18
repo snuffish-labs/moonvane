@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -182,16 +182,30 @@ describe("Claude's first reads", () => {
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
 
-  it("rejects corrupt kept reads when loading first-reads.json", async () => {
-    for (const bad of [
-      { summary: "s", order: [{ path: 1 }] },
-      { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] },
-      { summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] },
-    ]) {
-      const at = file();
-      writeFileSync(at, JSON.stringify({ "shop/r1/1": { head: "c1", read: bad } }));
-      const reads = new FirstReads(at, reader().read, () => undefined);
-      await expect(reads.load()).rejects.toThrow(/is not a read/);
+  it("quarantines truncated or wrong-shape JSON when loading first-reads.json and recovers cleanly", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const badShapes = [
+        { summary: "s", order: [{ path: 1 }] },
+        { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] },
+        { summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] },
+      ].map((bad) => JSON.stringify({ "shop/r1/1": { head: "c1", read: bad } }));
+
+      for (const raw of ['{"shop/r1/1":', "[]", ...badShapes]) {
+        const at = file();
+        writeFileSync(at, raw);
+        const r = reader();
+        const reads = new FirstReads(at, r.read, () => undefined);
+        await reads.load();
+        expect(existsSync(at)).toBe(false);
+        expect(readFileSync(`${at}.corrupt`, "utf8")).toBe(raw);
+        expect(reads.stateOf(pull(1))).toBeNull();
+        reads.want([pull(1)], []);
+        expect(r.asked.map((p) => p.id)).toEqual([1]);
+      }
+      expect(warn).toHaveBeenCalledTimes(5);
+    } finally {
+      warn.mockRestore();
     }
   });
 

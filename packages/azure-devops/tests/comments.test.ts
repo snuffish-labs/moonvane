@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addedComments,
   allSeen,
@@ -73,14 +73,25 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     expect(toWorkThrough(pull, [])).toBe(0);
   });
 
-  it("keeps what you've seen in a file, and refuses one it can't read", async () => {
+  it("keeps what you've seen in a file, and quarantines truncated or wrong-shape JSON", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kd-seen-"));
     const file = join(dir, "pull-comments.json");
     expect(await readSeenComments(file)).toEqual({});
     await writeSeenComments(file, { "contoso/r1/1507": ["1.1", "2.1"] });
     expect(await readSeenComments(file)).toEqual({ "contoso/r1/1507": ["1.1", "2.1"] });
-    writeFileSync(file, JSON.stringify({ "contoso/r1/1507": "1.1" }));
-    await expect(readSeenComments(file)).rejects.toThrow("is not a list of comments");
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const bad of ['{"contoso/r1/1507":', "[]", JSON.stringify({ "contoso/r1/1507": "1.1" })]) {
+        writeFileSync(file, bad);
+        expect(await readSeenComments(file)).toEqual({});
+        expect(existsSync(file)).toBe(false);
+        expect(readFileSync(`${file}.corrupt`, "utf8")).toBe(bad);
+      }
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
