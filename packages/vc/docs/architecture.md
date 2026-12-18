@@ -352,7 +352,7 @@ An error in the check lets the edit through and warns on stderr.
 
 `src/web` is what Klådler's renderer mounts with `mountSessionView` (`session-view.tsx`), one per session. Its handle shows or hides the view, and `backToCli()` opens Back to CLI's dialog for Klådler's session menu, as ⇧⌘E does. `App.tsx` holds the panes (`panes/`), the cards, the state (`state/`) and vc's chrome (`chrome/`).
 
-Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state on `useChat` (`state/session.ts`, `state/chat-connection.ts`).
+Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state in `ChatConnection` (`state/session.ts`, `state/chat-connection.ts`).
 
 vc's top bar (`chrome/TopBar.tsx`) shows only on the hand-over page, after Back: the session's name, its status, Export and the shortcuts. Below 768 px the view draws a phone bar instead (`chrome/PhoneBar.tsx`), whose ⋯ menu (`OverflowMenu.tsx`) holds the status, contract, model and usage, then Alerts, Export, History and Back.
 
@@ -376,13 +376,13 @@ The Live pane's runtime (`live.ts`, `live-element.ts`, `live-route.ts`) is built
 
 ## Chat over AG-UI
 
-The chat is TanStack `useChat` over the window's session port. vc's view hands the messages to Klådler's chat column. The backend stays on the Agent SDK.
+The chat is a typed AG-UI stream store (`ChatConnection`) over the window's session port. vc's view hands the messages to Klådler's chat column. The backend stays on the Agent SDK.
 
-1. Klådler's message box calls the slot's `send`, which calls `sendMessage`. `ChatConnection.send` posts `{type: "send", text, runId}`, where `runId` is the id `useChat` made.
+1. Klådler's message box calls the slot's `send`, which calls `ChatConnection.send`. It posts `{type: "send", text, runId}` (or queues the message while a turn is running).
 2. The Hub adds the user message to its `Transcript` (a server-side `StreamProcessor`) and broadcasts a `MESSAGES_SNAPSHOT` to every tab. It then calls `Agent.send(text, runId)`.
 3. The agent opens a turn per `send()`. The SDK answers turns in order, so each result closes the head turn. Each turn gets its own `translateSdkStream`, with the window's `runId` and the app's thread id. `includePartialMessages` makes the text stream token by token.
 4. Each chunk goes to `Hub.onAgentChunk`. Tool results are cut at `CAPS.value`. The chunk joins the transcript and is broadcast as `{type: "agui", chunk}`. A `RUN_ERROR` adds a notice: "Stopped.", the token message, or the error text.
-5. A tab that connects gets the transcript in `hello`, and `useChat` starts from it. A reconnect replaces it with a fresh snapshot.
+5. A tab that connects gets the transcript in `hello`, and `ChatConnection` initializes from it. A reconnect replaces it with a fresh snapshot.
 6. Notices are system messages with `metadata.vcNotice`, so a snapshot keeps them in order. `AskUserQuestion` tool parts are not rendered; its card shows the question.
 
 Approvals, questions, trust and screens do not go through AG-UI. They stay `card` and `screen` messages.

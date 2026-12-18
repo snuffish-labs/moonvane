@@ -1,4 +1,3 @@
-import { useChat } from "@tanstack/ai-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ClientMsg } from "../shared/protocol";
 import type { CardAnswer } from "@kladler/core/protocol";
@@ -9,7 +8,6 @@ import { HotkeysProvider, matchesKeyboardEvent, useAppHotkeys, useHotkey, type A
 import { AppHotkeysRoot, Kbd, OverlayScope, ShortcutsDialog } from "./chrome/Hotkeys";
 import { useAttachments, type Attachments } from "./chat/attachments";
 import { appendQuote, QuoteButton, quoteBlock, useChatSelection, type QuoteSelection } from "./chat/Quote";
-import type { ContentPart } from "@tanstack/ai";
 import { partText } from "./chat/ChatItem";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
@@ -48,19 +46,10 @@ const STARTERS: [string, string][] = [
   ["Help me debug", "/vc:debug "],
 ];
 
-/** A queued message's words; its images aren't shown until it is sent. */
-function queuedText(content: string | { content: string | { type: string; content?: string }[] }): string {
-  if (typeof content === "string") return content;
-  if (typeof content.content === "string") return content.content;
-  return content.content.map((p) => (p.type === "text" ? (p.content ?? "") : "")).join("");
-}
-
 /**
- * The chat rail: useChat over the session, handed to Klådler's chat column with the draft, images and subagents.
- * Mounted once the first hello gave the thread id (useChat needs it at start).
+ * The chat rail: AG-UI stream store over the session, handed to Klådler's chat column with the draft, images and subagents.
  */
 function Rail(props: {
-  threadId: string;
   chatConn: ChatConnection;
   state: State;
   draft: string;
@@ -77,7 +66,7 @@ function Rail(props: {
 }) {
   const { state, send, onChatInfo } = props;
   const { attachments } = props.attachments;
-  const { messages, sendMessage, queue } = useChat({ connection: props.chatConn, threadId: props.threadId, live: true });
+  const { messages, queue } = useSyncExternalStore(props.chatConn.subscribe, props.chatConn.getSnapshot);
   useEffect(() => {
     const replies = messages.filter((m) => m.role === "assistant");
     const last = replies[replies.length - 1];
@@ -111,11 +100,10 @@ function Rail(props: {
       return;
     }
     const images = props.attachments.take();
-    if (images.length) {
-      const content: ContentPart[] = images.map((a) => ({ type: "image", source: { type: "data", value: a.data, mimeType: a.mimeType } }));
-      if (text.trim()) content.push({ type: "text", content: text });
-      void sendMessage({ content });
-    } else void sendMessage(text);
+    props.chatConn.send(
+      text,
+      images.map((a) => ({ mimeType: a.mimeType, data: a.data })),
+    );
     props.setDraft("");
   };
 
@@ -134,8 +122,8 @@ function Rail(props: {
         messages,
         busy: state.busy,
         working,
-        // The chat client holds a message sent mid-turn until the turn ends; show it so it doesn't look lost.
-        queued: queue.map((q) => ({ id: q.id, text: queuedText(q.content) })),
+        // The stream store holds a message sent mid-turn until the turn ends; show it so it doesn't look lost.
+        queued: queue.map((q) => ({ id: q.id, text: q.text })),
         live: props.live,
         draft: props.draft,
         setDraft: props.setDraft,
@@ -717,7 +705,6 @@ function AppBody({
               state.threadId ? (
                 <Rail
                   key={state.threadId}
-                  threadId={state.threadId}
                   chatConn={chatConn}
                   state={state}
                   draft={draft}
