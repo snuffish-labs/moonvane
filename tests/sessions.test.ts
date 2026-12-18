@@ -183,6 +183,49 @@ describe("Sessions wired to SessionPool", () => {
     expect(onHung).not.toHaveBeenCalled();
     expect(sessions.list()).toMatchObject([{ id: "1", state: "stopped" }]);
   });
+
+  it("keeps crashed sessions in open() and openIds() when the shared pool dies unexpectedly, while excluding stopped and archived ones", async () => {
+    const proc = new FakePoolProcess();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
+    const died: SessionInfo[] = [];
+    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
+      forked: () => {},
+      changed: () => {},
+      died: (info) => died.push(info),
+    });
+
+    const a = sessions.start("/work/a", "plan");
+    const b = sessions.start("/work/b", null);
+    const c = sessions.start("/work/c", null);
+    proc.sent[0]?.ports[0]?.postMessage({ type: "ready" });
+    proc.sent[1]?.ports[0]?.postMessage({ type: "ready" });
+    proc.sent[2]?.ports[0]?.postMessage({ type: "ready" });
+    await Promise.all([a, b, c]);
+
+    // Explicitly stop session 2 before the crash; it must stay excluded from open().
+    const stoppingB = sessions.stop("2");
+    proc.emit("message", { type: "exit", id: "2", code: 0 });
+    await stoppingB;
+
+    // Shared pool crashes unexpectedly: sessions 1 and 3 die without being asked to stop.
+    proc.crash(137);
+
+    expect(died.map((d) => d.id)).toEqual(["1", "3"]);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", state: "stopped", exitCode: 137 },
+      { id: "2", state: "stopped", exitCode: 0 },
+      { id: "3", state: "stopped", exitCode: 137 },
+    ]);
+    expect(sessions.open().map((s) => s.cwd)).toEqual(["/work/a", "/work/c"]);
+    expect(sessions.openIds()).toEqual(["1", "3"]);
+
+    // Explicitly stopping or archiving a crashed session removes it from open().
+    await sessions.stop("1");
+    expect(sessions.openIds()).toEqual(["3"]);
+    await sessions.archive("3");
+    expect(sessions.open()).toEqual([]);
+    expect(sessions.openIds()).toEqual([]);
+  });
 });
 
 describe("Sessions", () => {

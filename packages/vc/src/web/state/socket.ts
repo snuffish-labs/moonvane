@@ -18,17 +18,51 @@ export const PORT_MESSAGE = "kladler:session-port";
 export const OPEN = 1;
 const CLOSED = 3;
 
-/** Sockets waiting for their port, oldest first: main answers asks in the order they come, one port or null each. */
-const waiting: ((port: MessagePort | null) => void)[] = [];
+type Waiter = { id: string | undefined; deliver: (port: MessagePort | null) => void };
+
+/** Sockets waiting for their port, matched by `sessionId` (with safe fallback for default/untagged replies). */
+const waiting: Waiter[] = [];
+let inflight = 0;
 let listening = false;
 
+function ensureListening(): void {
+  if (listening) return;
+  addEventListener("message", onPortMessage);
+  listening = true;
+}
+
+function maybeStopListening(): void {
+  if (!listening || waiting.length > 0 || inflight > 0) return;
+  removeEventListener("message", onPortMessage);
+  listening = false;
+}
+
+function removeWaiter(waiter: Waiter): void {
+  const idx = waiting.indexOf(waiter);
+  if (idx >= 0) waiting.splice(idx, 1);
+  maybeStopListening();
+}
+
+function takeWaiter(sessionId: string | null): Waiter | undefined {
+  if (sessionId === null) return waiting.shift();
+  const exact = waiting.findIndex((w) => w.id === sessionId);
+  if (exact >= 0) return waiting.splice(exact, 1)[0];
+  // `dialSession()` without an id asks main for its default (`first`) session, whose id main resolves.
+  const fallback = waiting.findIndex((w) => w.id === undefined);
+  if (fallback >= 0) return waiting.splice(fallback, 1)[0];
+  return undefined;
+}
+
 function onPortMessage(e: MessageEvent): void {
-  const data = e.data as { type?: unknown; port?: unknown } | null;
+  const data = e.data as { type?: unknown; sessionId?: unknown; port?: unknown } | null;
   if (e.source !== window || e.origin !== location.origin || data?.type !== PORT_MESSAGE) return;
+  if (inflight > 0) inflight--;
   const port = data.port instanceof MessagePort ? data.port : null;
-  const take = waiting.shift();
-  if (take) take(port);
+  const sessionId = typeof data.sessionId === "string" ? data.sessionId : null;
+  const waiter = takeWaiter(sessionId);
+  if (waiter) waiter.deliver(port);
   else port?.close();
+  maybeStopListening();
 }
 
 /**
@@ -42,7 +76,14 @@ function portSocket(bridge: KladlerBridge, id: string | undefined): Socket {
   const end = (): void => {
     if (state === CLOSED) return;
     state = CLOSED;
-    port?.close();
+    removeWaiter(waiter);
+    const openPort = port;
+    port = null;
+    if (openPort) {
+      openPort.onmessage = null;
+      openPort.removeEventListener("close", end);
+      openPort.close();
+    }
     s.onclose?.();
   };
   const s: Socket = {
@@ -56,21 +97,28 @@ function portSocket(bridge: KladlerBridge, id: string | undefined): Socket {
     onclose: null,
     onerror: null,
   };
-  waiting.push((p) => {
-    if (state === CLOSED || !p) {
-      p?.close();
-      return end();
-    }
-    port = p;
-    port.onmessage = (m) => s.onmessage?.(m);
-    port.addEventListener("close", end);
-    state = OPEN;
-    s.onopen?.();
-  });
-  if (!listening) addEventListener("message", onPortMessage);
-  listening = true;
+  const waiter: Waiter = {
+    id,
+    deliver: (p) => {
+      if (state === CLOSED || !p) {
+        p?.close();
+        return end();
+      }
+      port = p;
+      port.onmessage = (m) => s.onmessage?.(m);
+      port.addEventListener("close", end);
+      state = OPEN;
+      s.onopen?.();
+    },
+  };
+  waiting.push(waiter);
+  ensureListening();
   // After the caller has set its handlers: the port may come back before this function returns.
-  queueMicrotask(() => bridge.connect(id));
+  queueMicrotask(() => {
+    if (state === CLOSED) return;
+    inflight++;
+    bridge.connect(id);
+  });
   return s;
 }
 

@@ -93,6 +93,11 @@ function loadPreload() {
         listener({}, ...args);
       }
     },
+    emitWithEvent(channel: string, event: unknown, ...args: unknown[]) {
+      for (const listener of [...(listeners.get(channel) ?? [])]) {
+        listener(event, ...args);
+      }
+    },
     nextInvoke(channel: string): Deferred {
       const next = pending.get(channel)?.shift();
       if (!next) throw new Error(`No pending invoke for ${channel}`);
@@ -408,5 +413,38 @@ describe("preload pullKey unpacking", () => {
       channel: "pulls:post",
       args: [{ ...key, comments: [], settles: [], vote: "approve" }],
     });
+  });
+});
+
+describe("preload session:port forwarding", () => {
+  it("forwards sessionId and transferred port (or null refusal) to window.postMessage", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { postMessage });
+    vi.stubGlobal("location", { origin: "app://kladler" });
+    try {
+      const fakePort = { id: "port-2" };
+      const fresh = loadPreload();
+      fresh.emitWithEvent("session:port", { ports: [fakePort] }, { sessionId: "2" });
+      expect(postMessage).toHaveBeenLastCalledWith(
+        { type: "kladler:session-port", sessionId: "2", port: fakePort },
+        "app://kladler",
+        [fakePort],
+      );
+
+      fresh.emitWithEvent("session:port", { ports: [] }, { sessionId: "2" });
+      expect(postMessage).toHaveBeenLastCalledWith(
+        { type: "kladler:session-port", sessionId: "2", port: null },
+        "app://kladler",
+      );
+
+      // Missing or invalid metadata safely normalizes sessionId to null.
+      fresh.emitWithEvent("session:port", { ports: [] }, null);
+      expect(postMessage).toHaveBeenLastCalledWith(
+        { type: "kladler:session-port", sessionId: null, port: null },
+        "app://kladler",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

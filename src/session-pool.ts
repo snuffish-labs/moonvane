@@ -69,7 +69,14 @@ class SessionHandle extends EventEmitter implements SessionProcess {
   }
 
   postMessage(msg: MainMsg, transfer?: unknown[]): void {
-    if (this.ended) return;
+    if (this.ended) {
+      for (const item of transfer ?? []) {
+        if (typeof item === "object" && item !== null && typeof (item as { close?: unknown }).close === "function") {
+          (item as { close: () => void }).close();
+        }
+      }
+      return;
+    }
     if (transfer) this.port.postMessage(msg, transfer);
     else this.port.postMessage(msg);
   }
@@ -153,14 +160,14 @@ export class SessionPool {
     if (this.hasSiblings(handle)) {
       this.active.delete(handle.runId);
       this.opts.onHung?.(handle.sessionId);
-      handle.finish(0);
+      handle.finish(1);
       return;
     }
     const pid = proc.pid;
     if (pid === undefined) {
       this.active.delete(handle.runId);
       this.opts.onHung?.(handle.sessionId);
-      handle.finish(0);
+      handle.finish(1);
       return;
     }
     // Retire the wedged pool before async ps so a new session forks a fresh host instead of joining one about to die.
@@ -173,7 +180,7 @@ export class SessionPool {
       if (!handle.ended) {
         this.opts.onKilled?.(handle.sessionId, pid, err instanceof Error ? err : new Error(String(err)));
         this.active.delete(handle.runId);
-        handle.finish(0);
+        handle.finish(1);
       }
       return;
     }
@@ -187,7 +194,7 @@ export class SessionPool {
       return;
     }
     this.active.delete(handle.runId);
-    handle.finish(0);
+    handle.finish(1);
   }
 
   private ensurePool(): PoolProcess {

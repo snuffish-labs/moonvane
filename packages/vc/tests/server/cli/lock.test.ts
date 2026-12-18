@@ -24,17 +24,43 @@ describe("server/lock.ts", () => {
     const root = tempDir();
     const file = join(root, ".visual-companion", "locks", `${ID}.pid`);
     const release = lockFork(root, ID);
-    expect(readFileSync(file, "utf8")).toBe(`${process.pid} ${processStart(process.pid)}`);
+    const [firstLine, token] = readFileSync(file, "utf8").split("\n");
+    expect(firstLine).toBe(`${process.pid} ${processStart(process.pid)}`);
+    expect(token).toMatch(/^[0-9a-f]{24}$/);
     release();
     // This process's pid, but a start time it never had: a crashed vc whose pid came back to someone else.
     writeFileSync(file, `${process.pid} not-this-process`);
     const mine = lockFork(root, ID);
-    expect(readFileSync(file, "utf8")).toBe(`${process.pid} ${processStart(process.pid)}`);
+    expect(readFileSync(file, "utf8").split("\n")[0]).toBe(`${process.pid} ${processStart(process.pid)}`);
     expect(() => lockFork(root, ID)).toThrow(/already open/);
     mine();
     // An older lock with a live pid and no start time is still honoured.
     writeFileSync(file, String(process.pid));
     expect(() => lockFork(root, ID)).toThrow(/already open/);
     expect(readdirSync(join(root, ".visual-companion", "locks"))).toEqual([`${ID}.pid`]);
+  });
+
+  it("takes over a leaked lock from the same live pool PID when its in-process handle is gone", () => {
+    const root = tempDir();
+    const file = join(root, ".visual-companion", "locks", `${ID}.pid`);
+    const first = lockFork(root, ID);
+    const leaked = readFileSync(file, "utf8");
+    // Release invalidates the in-process handle; even if the old lockfile text lingers on disk,
+    // restarting the session inside the same shared pool PID must not deadlock.
+    first();
+    writeFileSync(file, leaked);
+
+    const second = lockFork(root, ID);
+    const secondText = readFileSync(file, "utf8");
+    expect(secondText).not.toBe(leaked);
+    expect(() => lockFork(root, ID)).toThrow(/already open/);
+
+    // A stale duplicate release from the first handle must not remove or invalidate the second handle's lock.
+    first();
+    expect(readFileSync(file, "utf8")).toBe(secondText);
+    expect(() => lockFork(root, ID)).toThrow(/already open/);
+
+    second();
+    expect(readdirSync(join(root, ".visual-companion", "locks"))).toEqual([]);
   });
 });
