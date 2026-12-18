@@ -176,8 +176,8 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
     change" with the file's path, and Klådler · About at the list's foot.
   - [x] **MM6b. Appearance:** Text size ✓ (a zoom on every window; Custom takes any percent from 75 to 150), Dock icon ✓ (Auto, Mocha, Latte), Reduce motion ✓ (System, On: Chromium can't force it off), Working spinner ✓ (Twinkle, Orbit, Still), Density ✓
     (Comfortable, Compact: `--density-compact`), Code font ✓ (JetBrains Mono, System), Accent ✓ (Catppuccin's seven).
-  - [ ] **MM6c. General:** Launch at login ✓, Open at launch ✓; the `kladler` command, updates and language wait for
-    their features.
+  - [x] **MM6c. General:** Launch at login ✓, Open at launch ✓, the `kladler` command ✓ (`kladler .`, Dock folder drop,
+    Dock "New session in ▸", and window-wide folder drop); updates and language wait for their features.
   - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account). Left for features that don't exist yet: Done unseen,
     Work item text, Pipeline logs, Teammates' comments in Activity; Order, Sound and Quiet hours as select menus.

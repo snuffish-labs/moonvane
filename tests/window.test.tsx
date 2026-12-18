@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
+import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
+import { Home } from "../src/renderer/home/Home.js";
 import { useSessionDrag, zoneAt } from "../src/renderer/window/drag.js";
 import { Drops, Panes } from "../src/renderer/window/Panes.js";
 import {
@@ -2184,5 +2186,145 @@ describe("the sidebar's workspaces", () => {
       const label = entry.querySelector<Element>(":scope > .kd-sidebar-entry-name");
       expect(label?.matches(clipSelector ?? "")).toBe(true);
     }
+  });
+});
+
+describe("window-wide folder drop", () => {
+  function wrappedWindow(opts: {
+    sessions: SessionEntry[];
+    selected: string | null;
+    onDropFolder?: (folder: File) => void;
+    disabled?: boolean;
+    children?: ReactNode;
+  }) {
+    const onDropFolder = opts.onDropFolder ?? vi.fn();
+    render(
+      <FolderDrop disabled={opts.disabled ?? false} onDropFolder={onDropFolder}>
+        <Window
+          pullsCrumb={null}
+          mac={true}
+          rows={oneRowEach(opts.sessions)}
+          waiting={0}
+          pulls={0}
+          pullsStatus={null}
+          review={opts.selected ? false : null}
+          onReview={vi.fn()}
+          onNext={vi.fn()}
+          onNew={vi.fn()}
+          onShortcuts={vi.fn()}
+          onPalette={vi.fn()}
+          onRename={vi.fn()}
+          onMarkDone={vi.fn()}
+          onArchive={vi.fn()}
+          onHandOff={vi.fn()}
+          onPanes={vi.fn()}
+          rowActions={rowActions()}
+          selected={opts.selected}
+          meters={null}
+          setup={null}
+          banner={null}
+          onSelect={vi.fn()}
+          onTheme={vi.fn()}
+          onSettings={vi.fn()}
+          onFeedback={vi.fn()}
+          onDropFolder={onDropFolder}
+          notice={null}
+          vim={VIM}
+          messages={[]}
+        >
+          {opts.children ?? <p>active session stage</p>}
+        </Window>
+      </FolderDrop>,
+    );
+    return onDropFolder;
+  }
+
+  it("shows the drop overlay and starts a session when a folder is dropped while a session is already active", () => {
+    const onDropFolder = wrappedWindow({
+      sessions: [entry("a", "kladler"), entry("b", "dotfiles")],
+      selected: "a",
+    });
+    const stage = screen.getByText("active session stage");
+    const folder = new File([], "new-repo");
+
+    fireEvent.dragEnter(stage, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.getByText("Drop folder to start a new session")).toBeTruthy();
+
+    fireEvent.dragOver(stage, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.getByText("Drop folder to start a new session")).toBeTruthy();
+
+    fireEvent.drop(stage, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
+    expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);
+  });
+
+  it("hides the overlay on dragLeave and ignores image-only or disabled internal session drags", () => {
+    const onDropFolder = wrappedWindow({
+      sessions: [entry("a", "kladler")],
+      selected: "a",
+    });
+    const stage = screen.getByText("active session stage");
+    const folder = new File([], "new-repo");
+    const image = new File(["png"], "shot.png", { type: "image/png" });
+
+    fireEvent.dragEnter(stage, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.getByText("Drop folder to start a new session")).toBeTruthy();
+    fireEvent.dragLeave(stage, { relatedTarget: null });
+    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
+
+    // Image-only drags stay for the chat composer, not folder drop.
+    fireEvent.dragOver(stage, {
+      dataTransfer: { types: ["Files"], items: [{ kind: "file", type: "image/png" }], files: [image] },
+    });
+    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
+    fireEvent.drop(stage, { dataTransfer: { types: ["Files"], files: [image] } });
+    expect(onDropFolder).not.toHaveBeenCalled();
+
+    cleanup();
+    const disabledDrop = wrappedWindow({
+      sessions: [entry("a", "kladler")],
+      selected: "a",
+      disabled: true,
+    });
+    const stage2 = screen.getByText("active session stage");
+    fireEvent.dragOver(stage2, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
+    fireEvent.drop(stage2, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(disabledDrop).not.toHaveBeenCalled();
+  });
+
+  it("does not duplicate handling when Home or the empty sidebar target handles a drop", () => {
+    const onDropFolder = wrappedWindow({
+      sessions: [],
+      selected: null,
+      children: (
+        <Home
+          mac={true}
+          recent={[]}
+          now={1_000_000}
+          defaultModel={null}
+          covered={false}
+          pickFolder={vi.fn(async () => null)}
+          onStart={vi.fn(async () => undefined)}
+          onRunPlan={vi.fn(async () => undefined)}
+          onResume={vi.fn()}
+          pathOf={() => "/Users/snuffish/Projects/shop"}
+        />
+      ),
+    });
+    const folder = new File([], "shop");
+
+    // Dropping on Home sets Home's composer folder and never calls the window-wide handler.
+    const homeRegion = screen.getByRole("region", { name: "Home" });
+    fireEvent.dragOver(homeRegion, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
+    fireEvent.drop(homeRegion, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(onDropFolder).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /shop/ })).toBeTruthy();
+
+    // Dropping on NoSessions calls onDropFolder exactly once, not twice.
+    const empty = screen.getByRole("region", { name: "No sessions yet" });
+    fireEvent.drop(empty, { dataTransfer: { types: ["Files"], files: [folder] } });
+    expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);
   });
 });
