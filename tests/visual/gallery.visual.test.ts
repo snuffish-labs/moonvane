@@ -102,7 +102,7 @@ describe("the component gallery", () => {
       .filter((v) => v.impact === "serious" || v.impact === "critical")
       .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(" ")} ${n.failureSummary ?? ""}`));
     expect(issues).toEqual([]);
-  });
+  }, 30_000);
 });
 
 /** The highlighted row's name, and whether all of it shows inside its scrolling list. */

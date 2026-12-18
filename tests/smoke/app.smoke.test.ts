@@ -23,6 +23,10 @@ const {
   ...outside
 } = process.env;
 const env = { ...outside, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), [DISABLE_FEEDBACK_ISSUE_ENV]: "1" };
+const isMac = process.platform === "darwin";
+const profileDir = isMac ? join(home, "Library", "Application Support", "Klådler") : join(home, ".config", "kladler");
+const profileDisplay = isMac ? "~/Library/Application Support/Klådler" : "~/.config/kladler";
+const logsSuffix = isMac ? /\/Library\/Logs\/Klådler$/ : /\/\.config\/kladler\/logs$/;
 
 beforeAll(async () => {
   mkdirSync(join(home, ".claude"));
@@ -282,7 +286,7 @@ describe("the built app", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
     await expect(page.evaluate(`kladler.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
     expect(await page.evaluate(`kladler.history.archive("${id}", true)`)).toEqual([id]);
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     expect(JSON.parse(readFileSync(file, "utf8")).archivedSessions).toEqual([id]);
     expect(await page.evaluate(`kladler.history.archive("${id}", false)`)).toEqual([]);
     expect(await page.evaluate("kladler.history.archived()")).toEqual([]);
@@ -362,7 +366,7 @@ describe("the built app", () => {
     expect(settings.url()).toBe("app://kladler/settings.html");
     await settings.getByRole("heading", { name: "General" }).waitFor();
     // The file each section saves to, as the boards name it: the home folder shown as ~.
-    await settings.getByText("Saved as you change · ~/.config/kladler/settings.json").waitFor();
+    await settings.getByText(`Saved as you change · ${profileDisplay}/settings.json`).waitFor();
     // Launch at login reads the system; a development build refuses to register the bare Electron binary.
     await settings.getByRole("switch", { name: "Launch at login" }).click();
     await settings
@@ -372,7 +376,7 @@ describe("the built app", () => {
     expect(existsSync(join(home, ".config", "autostart"))).toBe(false);
     // Open at launch: home, even with sessions to bring back.
     await settings.getByRole("radiogroup", { name: "Open at launch" }).getByText("Home", { exact: true }).click();
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"openAt": "home"');
     await settings.getByRole("button", { name: "Appearance" }).click();
     await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
@@ -491,7 +495,7 @@ describe("the built app", () => {
   it("switches light or dark from the title bar, saved as Settings' theme", async () => {
     const page = (await app.windows()).find((w) => w.url() === "app://kladler/");
     if (!page) throw new Error("No main window");
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     const flip = page.getByRole("button", { name: "Switch light or dark" });
     await flip.click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "mocha"');
@@ -516,15 +520,15 @@ describe("the built app", () => {
     await settings.close();
   });
 
-  it("keeps its profile in ~/.config/kladler, not loose in ~/.config", async () => {
-    expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(join(home, ".config", "kladler"));
-    expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
-    expect(readdirSync(join(home, ".config", "kladler"))).toContain("Local Storage");
+  it("keeps its profile in its own folder, not loose in the parent config dir", async () => {
+    expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(profileDir);
+    if (!isMac) expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
+    expect(readdirSync(profileDir)).toContain("Local Storage");
   });
 
   it("writes a main log and one log per session, and offers Help › Reveal logs", async () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
-    expect(logs).toMatch(/\/\.config\/kladler\/logs$/);
+    expect(logs).toMatch(logsSuffix);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
     expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(
       " info Visual Companion: screens on http://127.0.0.1:",
@@ -574,17 +578,24 @@ describe("the built app", () => {
     await view.getByRole("textbox", { name: "Note for Pin 1" }).fill("This row");
     await view.getByRole("textbox", { name: "What happened?" }).fill("The row is wrong");
     await view.getByRole("button", { name: /Send feedback/ }).click();
+    const feedbackPrefix = profileDisplay.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await page
       .getByText(
-        /^Feedback saved in ~\/\.config\/kladler\/feedback\/.+, but not filed as an issue: Filing feedback issues is disabled/,
+        new RegExp(
+          `^Feedback saved in ${feedbackPrefix}/feedback/.+, but not filed as an issue: Filing feedback issues is disabled`,
+        ),
       )
       .waitFor();
-    const dir = join(home, ".config", "kladler", "feedback");
+    const dir = join(profileDir, "feedback");
     const [folder] = readdirSync(dir);
     if (!folder) throw new Error("No feedback folder was saved");
     expect(readdirSync(join(dir, folder)).sort()).toEqual(["context.txt", "feedback.md", "screenshot.png"]);
     const md = readFileSync(join(dir, folder, "feedback.md"), "utf8");
-    expect(md).toMatch(/The row is wrong\n\nView: .+\nVersion: Klådler [\d.]+, linux .+, commit [0-9a-f]+\n/);
+    expect(md).toMatch(
+      new RegExp(
+        `The row is wrong\\n\\nView: .+\\nVersion: Klådler [\\d.]+, ${process.platform} .+, commit [0-9a-f]+\\n`,
+      ),
+    );
     expect(md).toMatch(/1\. Pin at \d+, \d+: This row/);
     const context = readFileSync(join(dir, folder, "context.txt"), "utf8");
     expect(context).toContain("  1 running in ~/project");
@@ -606,7 +617,7 @@ describe("the built app, launched again", () => {
     })`);
     expect(held).toBe(8000);
     await app.close();
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     expect(JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({
       [join(home, "project")]: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
@@ -614,7 +625,7 @@ describe("the built app, launched again", () => {
   }, 60_000);
 
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
-    const saved = join(home, ".config", "kladler", "open-sessions.json");
+    const saved = join(profileDir, "open-sessions.json");
     await app.close();
     // Quitting stops every session, but the list is the one from before, with the name the session was given, in
     // a workspace of its own.
@@ -623,7 +634,7 @@ describe("the built app, launched again", () => {
       workspaces: [{ focus: 0, root: { tabs: [0], active: 0 } }],
     });
     // What this launch applies is written here, so it doesn't hang on the Settings test getting that far.
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     const picked = { openAt: "home", textSize: "large", reduceMotion: "on" };
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...picked }, null, 2));
     const launched = performance.now();
@@ -702,7 +713,7 @@ describe("the built app, launched again", () => {
     if (!settings) throw new Error("No Settings window");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: `Forget ${join(home, "project")}` }).click();
-    const file = join(home, ".config", "kladler", "settings.json");
+    const file = join(profileDir, "settings.json");
     await expect.poll(() => JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({});
     await settings.close();
   }, 30_000);

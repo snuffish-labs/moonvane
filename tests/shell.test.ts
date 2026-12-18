@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import {
   allowsPermission,
   appLogsDir,
   devOpsSyncPath,
+  droppedFolder,
   hasUserDataDirSwitch,
   KnownFolders,
   modelOf,
@@ -13,12 +14,15 @@ import {
   onWindowClose,
   opensExternally,
   PAGE_CSP,
+  PAGE_ORIGIN,
   PAGE_URL,
   pageFile,
   pinnedUserDataDir,
   projectFolder,
   readOnlyHost,
   sessionArgs,
+  shouldAttachLiveKey,
+  staysInSubframe,
   staysInWindow,
   userPresses,
   vcHistory,
@@ -115,8 +119,8 @@ describe("shell.ts", () => {
 
   it("accepts only folders main handed the page or its sessions run in, and refuses any other with a clear error", () => {
     const home = mkdtempSync(join(tmpdir(), "kladler-known-"));
-    const [picked, running, other] = ["picked", "running", "other"].map((n) => join(home, n));
-    for (const f of [picked, running, other]) mkdirSync(f ?? "");
+    const [picked, running, other, fixWorktree] = ["picked", "running", "other", "r1-fix-7"].map((n) => join(home, n));
+    for (const f of [picked, running, other, fixWorktree]) mkdirSync(f ?? "");
     const known = new KnownFolders(() => [running ?? ""]);
     expect(() => known.check(picked, home)).toThrow("isn't a folder you picked, dropped or worked in");
     known.hand([picked ?? ""]);
@@ -124,10 +128,147 @@ describe("shell.ts", () => {
     // Relative to home, as the page may send it.
     expect(known.check("picked", home)).toBe(picked);
     expect(known.check(running, home)).toBe(running);
+    // A PR fix worktree is refused until pulls:fix hands it to KnownFolders, after which session:start succeeds.
+    expect(() => known.check(fixWorktree, home)).toThrow("isn't a folder you picked, dropped or worked in");
+    known.hand([fixWorktree ?? ""]);
+    expect(known.check(fixWorktree, home)).toBe(fixWorktree);
     // It exists, but main never handed it out.
     expect(() => known.check(other, home)).toThrow(`${other} isn't a folder you picked, dropped or worked in`);
     expect(() => known.check(join(home, "gone"), home)).toThrow("does not exist");
     expect(() => known.check(42, home)).toThrow("A session's folder must be a string");
+  });
+
+  it("validates and canonicalizes dropped folder paths, refusing files, missing paths and traversals", () => {
+    const home = mkdtempSync(join(tmpdir(), "kladler-drop-"));
+    const realDir = join(home, "real-project");
+    const linkDir = join(home, "linked-project");
+    const file = join(home, "readme.md");
+    mkdirSync(realDir);
+    symlinkSync(realDir, linkDir);
+    writeFileSync(file, "hello");
+    expect(droppedFolder(realDir)).toBe(realpathSync(realDir));
+    // A dropped symlink canonicalizes to its real directory and still passes KnownFolders.check.
+    const canonical = droppedFolder(linkDir);
+    expect(canonical).toBe(realpathSync(realDir));
+    const known = new KnownFolders(() => []);
+    if (canonical) known.hand([canonical]);
+    expect(known.check(linkDir, home)).toBe(realpathSync(realDir));
+    expect(droppedFolder(file)).toBeNull();
+    expect(droppedFolder(join(home, "does-not-exist"))).toBeNull();
+    expect(droppedFolder("relative/path")).toBeNull();
+    expect(droppedFolder(`${realDir}/../real-project`)).toBeNull();
+    expect(droppedFolder(`${realDir}\0`)).toBeNull();
+    expect(droppedFolder("")).toBeNull();
+    expect(droppedFolder(42)).toBeNull();
+  });
+
+  it("keeps subframes on their own origin and refuses unasked external, file: or cross-port navigations", () => {
+    const staysIn = (u: string) => staysInWindow(u, PAGE_URL);
+    // Initial screen and Live iframe loads from Klådler's page (with or without initiator on first mount).
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5100/cap/secret/1/",
+        current: "",
+        parentUrl: PAGE_URL,
+        initiatorUrl: PAGE_URL,
+        isDirectChild: true,
+        staysIn,
+      }),
+    ).toBe(true);
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5200/",
+        current: "about:blank",
+        parentUrl: PAGE_URL,
+        initiatorUrl: null,
+        isDirectChild: true,
+        staysIn,
+      }),
+    ).toBe(true);
+    // Switching a direct child iframe to another loopback port when initiated by Klådler's own page.
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5201/",
+        current: "http://127.0.0.1:5200/",
+        parentUrl: PAGE_URL,
+        initiatorUrl: PAGE_URL,
+        isDirectChild: true,
+        staysIn,
+      }),
+    ).toBe(true);
+    // In-origin navigation inside a Live iframe or nested iframe stays allowed.
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5200/settings",
+        current: "http://127.0.0.1:5200/",
+        parentUrl: PAGE_URL,
+        initiatorUrl: "http://127.0.0.1:5200/",
+        isDirectChild: true,
+        staysIn,
+      }),
+    ).toBe(true);
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5200/nested",
+        current: "",
+        parentUrl: "http://127.0.0.1:5200/frame",
+        initiatorUrl: "http://127.0.0.1:5200/frame",
+        isDirectChild: false,
+        staysIn,
+      }),
+    ).toBe(true);
+    // Off-origin external, file:, or unauthorized loopback port navigation from a subframe is refused.
+    for (const target of ["https://evil.example/", "file:///etc/passwd", "http://127.0.0.1:9999/"]) {
+      expect(
+        staysInSubframe({
+          target,
+          current: "http://127.0.0.1:5200/",
+          parentUrl: PAGE_URL,
+          initiatorUrl: "http://127.0.0.1:5200/",
+          isDirectChild: true,
+          staysIn,
+        }),
+      ).toBe(false);
+      expect(
+        staysInSubframe({
+          target,
+          current: "",
+          parentUrl: "http://127.0.0.1:5200/frame",
+          initiatorUrl: "http://127.0.0.1:5200/frame",
+          isDirectChild: false,
+          staysIn,
+        }),
+      ).toBe(false);
+    }
+    // Settings window (`staysIn = () => false`) refuses loopback subframes too.
+    expect(
+      staysInSubframe({
+        target: "http://127.0.0.1:5200/",
+        current: "about:blank",
+        parentUrl: "app://kladler/settings.html",
+        initiatorUrl: "app://kladler/settings.html",
+        isDirectChild: true,
+        staysIn: () => false,
+      }),
+    ).toBe(false);
+  });
+
+  it("attaches x-kladler-live only to page-initiated non-screen direct loopback subframes", () => {
+    const base = {
+      url: "http://127.0.0.1:5200/app",
+      resourceType: "subFrame",
+      fromMainWindow: true,
+      isDirectChild: true,
+      initiatorOrigin: PAGE_ORIGIN,
+    };
+    expect(shouldAttachLiveKey(base)).toBe(true);
+    expect(shouldAttachLiveKey({ ...base, url: "http://127.0.0.1:5100/cap/secret/1/" })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, initiatorOrigin: "http://127.0.0.1:5200" })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, initiatorOrigin: undefined })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, isDirectChild: false })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, resourceType: "xhr" })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, fromMainWindow: false })).toBe(false);
+    expect(shouldAttachLiveKey({ ...base, url: "https://example.com/" })).toBe(false);
   });
 
   it("gives web permissions only to Klådler's own pages, and only to copy text", () => {
@@ -142,7 +283,7 @@ describe("shell.ts", () => {
     expect(allowsPermission("clipboard-sanitized-write", "")).toBe(false);
   });
 
-  it("opens a link only right after a click, Enter or Space, and one link per press", () => {
+  it("opens a link only right after a click or Enter (never Space while typing), and one link per press", () => {
     vi.useFakeTimers();
     try {
       const presses = userPresses();
@@ -150,6 +291,8 @@ describe("shell.ts", () => {
       expect(presses.take()).toBe(false);
       presses.input({ type: "mouseMove" });
       presses.input({ type: "keyDown", key: "a" });
+      // Typing Space in chat must never arm window.open.
+      presses.input({ type: "keyDown", key: " " });
       expect(presses.take()).toBe(false);
       presses.input({ type: "mouseDown" });
       presses.input({ type: "mouseUp" });
@@ -159,7 +302,7 @@ describe("shell.ts", () => {
       expect(presses.take()).toBe(false);
       presses.input({ type: "keyDown", key: "Enter" });
       expect(presses.take()).toBe(true);
-      presses.input({ type: "keyDown", key: " " });
+      presses.input({ type: "keyDown", key: "Enter" });
       vi.advanceTimersByTime(5000);
       expect(presses.take()).toBe(false);
     } finally {

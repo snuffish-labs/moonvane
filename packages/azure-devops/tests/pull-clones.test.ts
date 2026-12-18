@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import {
   pruneCheckouts,
   pushFix,
   remoteOf,
+  signedIn,
 } from "../src/pull-clones.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -215,5 +216,56 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     await expect(bringInFix(root, pull(null), "t", bare)).rejects.toThrow("conflict with the fixes");
     expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
     expect(git(tree, "status", "--porcelain")).toBe("");
+  });
+
+  it("scopes HTTP authorization headers to the remote origin and omits them for file/local remotes", () => {
+    expect(signedIn("Bearer secret", remoteOf(pull(null)))).toEqual({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "http.https://dev.azure.com/.extraHeader",
+      GIT_CONFIG_VALUE_0: "Authorization: Bearer secret",
+    });
+    expect(signedIn("Bearer secret", "http://127.0.0.1:8080/org/repo.git")).toEqual({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "http.http://127.0.0.1:8080/.extraHeader",
+      GIT_CONFIG_VALUE_0: "Authorization: Bearer secret",
+    });
+    expect(signedIn("Bearer secret", "file:///tmp/repo")).toEqual({});
+    expect(signedIn("Bearer secret", "/tmp/local-repo")).toEqual({});
+  });
+
+  it("disables git hooks in clones so hooks planted by a fix session never execute", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer secret", bare);
+    commitIn(tree, "c.txt", "fix before hook\n");
+    push("remote update\n");
+    const hooksDir = join(root, "shop", "r1", ".git", "hooks");
+    const marker = join(root, "hook-ran.txt");
+    mkdirSync(hooksDir, { recursive: true });
+    for (const hook of ["reference-transaction", "post-checkout", "pre-push", "post-merge"]) {
+      const file = join(hooksDir, hook);
+      writeFileSync(file, `#!/bin/sh\necho "${hook}" >> "${marker}"\n`);
+      chmodSync(file, 0o755);
+    }
+    await checkoutPull(root, pull(null), "Bearer secret", bare);
+    expect(await fixState(root, pull(null), "Bearer secret", bare)).toEqual({ ahead: ["fix before hook"], behind: 1 });
+    await bringInFix(root, pull(null), "Bearer secret", bare);
+    await pushFix(root, pull(null), "Bearer secret", bare);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("serializes concurrent git operations on the same repository without racing", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const prA: PullCheckout = { ...pull(null), id: 7 };
+    const prB: PullCheckout = { ...pull(null), id: 8 };
+    const [treeA, treeB, fixA] = await Promise.all([
+      checkoutPull(root, prA, "Bearer t", bare),
+      checkoutPull(root, prB, "Bearer t", bare),
+      checkoutFix(root, prA, "Bearer t", bare),
+    ]);
+    expect(existsSync(join(treeA, "a.txt"))).toBe(true);
+    expect(existsSync(join(treeB, "a.txt"))).toBe(true);
+    expect(existsSync(join(fixA, "a.txt"))).toBe(true);
   });
 });

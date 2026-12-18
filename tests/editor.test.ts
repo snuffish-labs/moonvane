@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { editorLink } from "../src/editor.js";
 
@@ -21,5 +24,31 @@ describe("editorLink", () => {
     expect(() => editorLink("/r", "../etc/passwd", 1)).toThrow("isn't a file in /r");
     expect(() => editorLink("/r", "/etc/passwd", 1)).toThrow("isn't a file in /r");
     expect(() => editorLink("/r", "", 1)).toThrow("isn't a file in /r");
+  });
+
+  it("refuses symlinks inside the folder that resolve outside it, while allowing in-folder targets", () => {
+    const base = mkdtempSync(join(tmpdir(), "kladler-editor-"));
+    const folder = join(base, "repo");
+    const outside = join(base, "outside");
+    mkdirSync(folder);
+    mkdirSync(outside);
+    writeFileSync(join(folder, "inside.ts"), "export const ok = 1;\n");
+    writeFileSync(join(outside, "secret.txt"), "secret\n");
+    symlinkSync(join(folder, "inside.ts"), join(folder, "alias.ts"));
+    symlinkSync(join(outside, "secret.txt"), join(folder, "escape-file.txt"));
+    symlinkSync(outside, join(folder, "escape-dir"));
+    symlinkSync(join(outside, "not-yet.txt"), join(folder, "dangling.txt"));
+    symlinkSync(folder, join(folder, "self"));
+    symlinkSync(join(folder, "loop-b"), join(folder, "loop-a"));
+    symlinkSync(join(folder, "loop-a"), join(folder, "loop-b"));
+
+    expect(editorLink(folder, "inside.ts", 5)).toBe(`antigravity-ide://file${join(folder, "inside.ts")}:5`);
+    expect(editorLink(folder, "alias.ts", 2)).toBe(`antigravity-ide://file${join(folder, "alias.ts")}:2`);
+    expect(() => editorLink(folder, "escape-file.txt", 1)).toThrow(`isn't a file in ${folder}`);
+    expect(() => editorLink(folder, "escape-dir/secret.txt", 1)).toThrow(`isn't a file in ${folder}`);
+    expect(() => editorLink(folder, "escape-dir/future.txt", 1)).toThrow(`isn't a file in ${folder}`);
+    expect(() => editorLink(folder, "dangling.txt", 1)).toThrow(`isn't a file in ${folder}`);
+    expect(() => editorLink(folder, "self", 1)).toThrow(`isn't a file in ${folder}`);
+    expect(() => editorLink(folder, "loop-a", 1)).toThrow(`isn't a file in ${folder}`);
   });
 });
