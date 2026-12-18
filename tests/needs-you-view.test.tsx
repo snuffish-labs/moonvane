@@ -121,6 +121,15 @@ describe("Needs you", () => {
     expect(onHandOff).toHaveBeenCalledWith("4");
   });
 
+  it("shows the selected sort order beside the heading", () => {
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), said: "", open: null, sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[trust]} sending={[]} order="least-sure" {...props} />);
+    expect(screen.getByText("least sure first, then oldest")).toBeTruthy();
+    rerender(<NeedsYou queue={[trust]} sending={[]} order="oldest" {...props} />);
+    expect(screen.getByText("oldest first")).toBeTruthy();
+    expect(screen.queryByText("least sure first, then oldest")).toBeNull();
+  });
+
   it("opens the oldest card and folds the rest to a row that opens it", () => {
     const { onOpen } = view([trust, approval]);
     expect(screen.getByRole("region", { name: "Load this folder's settings?" })).toBeTruthy();

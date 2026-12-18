@@ -3,6 +3,7 @@ import type { FileDiff } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { ChangedSince, changedSince } from "./Threads.js";
 
@@ -131,8 +132,20 @@ export function IterationsTab(props: {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as Element;
-    const act = keys[e.key.toLowerCase()];
-    if (!act || target.closest("input, textarea, button") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    const act = keys[key];
+    // Push rows are buttons, so clicking one focuses it: only skip shortcuts while typing, and keep Enter for action
+    // buttons and links outside the push list.
+    if (
+      !act ||
+      typing(e.target) ||
+      (key === "enter" && target.closest("a, button:not(.kd-chapters-row)")) ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.shiftKey
+    )
+      return;
     act();
     e.preventDefault();
     e.stopPropagation();

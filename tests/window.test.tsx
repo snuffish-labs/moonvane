@@ -2111,4 +2111,26 @@ describe("the sidebar's workspaces", () => {
     expect(rows.map((r) => r.sessions.map((s) => s.id))).toEqual([["b"], ["d"]]);
     expect(rows[1]?.panes).toHaveLength(1);
   });
+
+  it("keeps sidebar rail icons visible below 960px while clipping only text labels and key chips", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(import.meta.dirname, "../src/renderer/window/window.css"), "utf8");
+    const narrow = /@media \(max-width: 959px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    const clipSelector = /([^\n{}]*\.kd-sidebar-entry[^\n{}]*)(?=,\s*\.kd-sidebar \.kd-session)/
+      .exec(narrow)?.[1]
+      ?.trim();
+    expect(clipSelector).toBeTruthy();
+
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+    const entries = [...document.querySelectorAll<HTMLElement>(".kd-sidebar-entry")];
+    expect(entries.length).toBeGreaterThanOrEqual(4);
+    for (const entry of entries) {
+      const icon = entry.querySelector<Element>(":scope > .kd-ring, :scope > .kd-sidebar-plus");
+      expect(icon).not.toBeNull();
+      expect(icon?.matches(clipSelector ?? "")).toBe(false);
+      const label = entry.querySelector<Element>(":scope > .kd-sidebar-entry-name");
+      expect(label?.matches(clipSelector ?? "")).toBe(true);
+    }
+  });
 });

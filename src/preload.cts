@@ -101,10 +101,11 @@ const bridge: KladlerBridge = {
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>[0];
+      type Order = Parameters<typeof fn>[2];
       // The pushes only say what changed after this; the current queue comes first.
       return subscribe("needs-you:queue", "needs-you:get", {
-        onPush: (waiting: Queue, sending: Queue) => fn(waiting, sending),
-        onInitial: (q: { waiting: Queue; sending: Queue }) => fn(q.waiting, q.sending),
+        onPush: (waiting: Queue, sending: Queue, order?: Order) => fn(waiting, sending, order),
+        onInitial: (q: { waiting: Queue; sending: Queue; order?: Order }) => fn(q.waiting, q.sending, q.order),
       });
     },
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),

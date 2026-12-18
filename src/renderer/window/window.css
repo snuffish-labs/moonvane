@@ -153,6 +153,9 @@ body,
 .kd-titlebar-theme:hover {
   background: var(--surface-high);
 }
+.kd-titlebar-search:hover {
+  color: var(--fg-2);
+}
 .kd-titlebar button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
@@ -1038,7 +1041,7 @@ body,
     margin: 0 0 var(--space-2);
   }
   /* Hidden from sight only: the row keeps its name and status for a screen reader. */
-  .kd-sidebar-entry > :not(.kd-ring),
+  .kd-sidebar-entry > :not(.kd-ring, .kd-sidebar-plus),
   .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark),
   .kd-workspace-main > * {
     position: absolute;

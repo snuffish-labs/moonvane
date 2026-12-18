@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/feedback-issue.js";
 
 /**
  * Starts the built app (`npm run build`, `npm run vc:build`) the way a person does, under a throwaway HOME with a
@@ -13,9 +14,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "..", "..");
 const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
 let app: ElectronApplication;
-// Without a GitHub token, gh has no sign-in, so Send feedback never files a real issue.
-const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...outside } = process.env;
-const env = { ...outside, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+// Disable issue filing and strip GitHub CLI / keyring env so local smoke runs never read OS-keyring gh auth or file live issues.
+const {
+  GH_TOKEN: _gh,
+  GITHUB_TOKEN: _github,
+  GH_CONFIG_DIR: _ghConfig,
+  DBUS_SESSION_BUS_ADDRESS: _dbus,
+  ...outside
+} = process.env;
+const env = { ...outside, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), [DISABLE_FEEDBACK_ISSUE_ENV]: "1" };
 
 beforeAll(async () => {
   mkdirSync(join(home, ".claude"));
@@ -568,7 +575,9 @@ describe("the built app", () => {
     await view.getByRole("textbox", { name: "What happened?" }).fill("The row is wrong");
     await view.getByRole("button", { name: /Send feedback/ }).click();
     await page
-      .getByText(/^Feedback saved in ~\/\.config\/kladler\/feedback\/.+, but not filed as an issue: /)
+      .getByText(
+        /^Feedback saved in ~\/\.config\/kladler\/feedback\/.+, but not filed as an issue: Filing feedback issues is disabled/,
+      )
       .waitFor();
     const dir = join(home, ".config", "kladler", "feedback");
     const [folder] = readdirSync(dir);

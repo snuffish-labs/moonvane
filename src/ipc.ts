@@ -39,7 +39,7 @@ import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
-import type { OpenAt, Settings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, QueueOrder, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
 import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
@@ -48,10 +48,10 @@ import type { Target, Workspace } from "./workspaces.js";
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
   /**
-   * Calls `fn` now, then after each change, until the returned function is called: the cards still waiting, and the
-   * answered ones in the outbox.
+   * Calls `fn` now, then after each change, until the returned function is called: the cards still waiting, the
+   * answered ones in the outbox, and Settings' selected queue order.
    */
-  onQueue(fn: (waiting: Waiting[], sending: Waiting[]) => void): () => void;
+  onQueue(fn: (waiting: Waiting[], sending: Waiting[], order?: QueueOrder) => void): () => void;
   /** Answers a card in its session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): Promise<boolean>;
   /**

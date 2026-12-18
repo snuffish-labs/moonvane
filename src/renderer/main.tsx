@@ -39,7 +39,7 @@ import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
-import { DEFAULT_SETTINGS, vimOf } from "../settings.js";
+import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { dividers, resize, type Target, type Workspace } from "../workspaces.js";
 import { bridge } from "./bridge.js";
@@ -204,12 +204,18 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
   return comments;
 }
 
-type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[] };
+type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[]; order: QueueOrder };
 
 /** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
 function useQueue(): Queue {
-  const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [] });
-  useEffect(() => bridge().needsYou.onQueue((waiting, sending) => setQueue({ waiting, sending })), []);
+  const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [], order: DEFAULT_SETTINGS.queueOrder });
+  useEffect(
+    () =>
+      bridge().needsYou.onQueue((waiting, sending, order = DEFAULT_SETTINGS.queueOrder) =>
+        setQueue({ waiting, sending, order }),
+      ),
+    [],
+  );
   return queue;
 }
 
@@ -1173,6 +1179,7 @@ function App({ views }: { views: SessionViews }) {
           onReopen={reopen}
           queue={queue.waiting}
           sending={queue.sending}
+          order={queue.order}
           said={outbox.said}
           open={openCard}
           onOpen={setOpenCard}

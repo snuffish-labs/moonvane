@@ -3,6 +3,7 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
 import { type Ask, type PastAsk, type ScreenAsk, summaryOf, type Waiting } from "../../cards.js";
+import type { QueueOrder } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -14,6 +15,12 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { Earlier } from "./Earlier.js";
+
+/** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
+const ORDER_LABEL: Record<QueueOrder, string> = {
+  "least-sure": "least sure first, then oldest",
+  oldest: "oldest first",
+};
 
 /** Where a comment is: its file and line, its file, or the whole pull request. */
 const placeOf = (c: NewComment) =>
@@ -119,6 +126,8 @@ interface NeedsYouProps {
   queue: readonly Waiting[];
   /** Answered cards still in the outbox, oldest first. */
   sending: readonly Waiting[];
+  /** Settings › Needs you & alerts › Order: how main ordered `queue`. */
+  order?: QueueOrder;
   /** The announcement for the last answer, from the outbox. */
   said: string;
   /** The open card's id; the oldest is open when it is null or gone. */
@@ -171,6 +180,7 @@ export function NeedsYou(props: NeedsYouProps) {
   const {
     queue,
     sending,
+    order = "least-sure",
     said,
     open,
     onOpen,
@@ -252,7 +262,7 @@ export function NeedsYou(props: NeedsYouProps) {
         <h1 id="kd-needs-title" className="kd-needs-title">
           Needs you
         </h1>
-        <span className="kd-needs-order">least sure first, then oldest</span>
+        <span className="kd-needs-order">{ORDER_LABEL[order]}</span>
       </header>
       <p className="kd-needs-said" aria-live="polite">
         {said}

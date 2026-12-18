@@ -216,19 +216,19 @@ describe("preload subscribe helpers", () => {
 
   it("needsYou.onQueue unpacks the initial reply and suppresses it if a push arrives first", async () => {
     const firstCalls: unknown[][] = [];
-    const stop1 = env.bridge.needsYou.onQueue((waiting, sending) => firstCalls.push([waiting, sending]));
-    env.nextInvoke("needs-you:get").resolve({ waiting: [{ id: "w1" }], sending: [{ id: "s1" }] });
+    const stop1 = env.bridge.needsYou.onQueue((waiting, sending, order) => firstCalls.push([waiting, sending, order]));
+    env.nextInvoke("needs-you:get").resolve({ waiting: [{ id: "w1" }], sending: [{ id: "s1" }], order: "oldest" });
     await flush();
-    expect(firstCalls).toEqual([[[{ id: "w1" }], [{ id: "s1" }]]]);
+    expect(firstCalls).toEqual([[[{ id: "w1" }], [{ id: "s1" }], "oldest"]]);
     stop1();
 
     const raceCalls: unknown[][] = [];
-    const stop2 = env.bridge.needsYou.onQueue((waiting, sending) => raceCalls.push([waiting, sending]));
+    const stop2 = env.bridge.needsYou.onQueue((waiting, sending, order) => raceCalls.push([waiting, sending, order]));
     const initial = env.nextInvoke("needs-you:get");
-    env.emit("needs-you:queue", [{ id: "fresh-w" }], [{ id: "fresh-s" }]);
-    initial.resolve({ waiting: [{ id: "stale-w" }], sending: [{ id: "stale-s" }] });
+    env.emit("needs-you:queue", [{ id: "fresh-w" }], [{ id: "fresh-s" }], "least-sure");
+    initial.resolve({ waiting: [{ id: "stale-w" }], sending: [{ id: "stale-s" }], order: "oldest" });
     await flush();
-    expect(raceCalls).toEqual([[[{ id: "fresh-w" }], [{ id: "fresh-s" }]]]);
+    expect(raceCalls).toEqual([[[{ id: "fresh-w" }], [{ id: "fresh-s" }], "least-sure"]]);
     stop2();
   });
 

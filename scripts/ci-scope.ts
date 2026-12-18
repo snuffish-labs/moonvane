@@ -4,9 +4,10 @@
 
 import { readFileSync } from "node:fs";
 
-/** Prose no build or test reads. The board renders under docs/design/boards are inputs to `npm run compare`. */
+/** Prose no build or test reads. The board renders under docs/design/boards and reference docs under docs/reference are inputs to tests. */
 function isProse(path: string): boolean {
   if (path.startsWith("docs/design/boards/")) return false;
+  if (path.startsWith("docs/reference/")) return false;
   if (path.startsWith("docs/")) return true;
   // A Markdown file at the root or a package's root; Markdown under src (vc's prompt and skills) ships.
   return /^(packages\/[^/]+\/)?[^/]+\.md$/.test(path);

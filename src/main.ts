@@ -107,7 +107,9 @@ import {
 import { setupChecks } from "./setup-checks.js";
 import {
   allowsPermission,
+  appLogsDir,
   devOpsSyncPath,
+  hasUserDataDirSwitch,
   KnownFolders,
   modelOf,
   modeOf,
@@ -118,6 +120,7 @@ import {
   PAGE_URL,
   PANEL_URL,
   pageFile,
+  pinnedUserDataDir,
   projectFolder,
   readOnlyHost,
   SETTINGS_URL,
@@ -138,13 +141,13 @@ const vcFolder = () => vcHome(root, process.env, app.isPackaged ? process.resour
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
-// On Linux, Electron takes userData to be ~/.config itself when the app's name has a letter like å, and Chromium's
-// profile (cookies, local storage, caches) lands loose in ~/.config. An ASCII folder of its own keeps it together.
-if (process.platform === "linux") app.setPath("userData", join(app.getPath("appData"), "kladler"));
+// Pin the profile and log folders (Klådler on macOS despite the ASCII bundle name; kladler on Linux) unless an
+// explicit --user-data-dir isolates the launch.
+const explicitProfile = hasUserDataDirSwitch(process.argv, app.commandLine.hasSwitch("user-data-dir"));
+const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
+if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
-  process.platform === "darwin"
-    ? join(app.getPath("home"), "Library", "Logs", app.getName())
-    : join(app.getPath("userData"), "logs"),
+  appLogsDir(process.platform, app.getPath("home"), join(app.getPath("userData"), "logs"), explicitProfile),
 );
 const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
@@ -839,8 +842,8 @@ const needsYou = new NeedsYou(
     closed: (item) => alerts.onCardClosed(item),
     changed(waiting, sending) {
       alerts.onQueueChanged(waiting, sending);
-      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
-      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
+      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
     },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
@@ -1091,7 +1094,7 @@ function serveNeedsYou(appUrl: string): void {
   };
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
     fromPage(e, appUrl) || fromPanel(e)
-      ? { waiting: needsYou.waiting, sending: needsYou.sending }
+      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: settings.queueOrder }
       : refuse(e, "the Needs you queue"),
   );
   const answerOf = (sessionId: unknown, msg: unknown) => {

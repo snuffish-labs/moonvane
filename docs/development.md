@@ -87,8 +87,9 @@ that pass on their own can't break `main` together. When one falls behind, auto-
 ### App launch
 
 `npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with vc. Among
-its checks: the window opens on vc's loopback page, the page can't reach Node, and a link clicked inside a loopback
-frame (the Live pane, out of process like a screen) reaches the browser, while one the frame opens unasked doesn't.
+its checks: the window opens on Klådler's renderer (`app://kladler/`), which mounts vc's session view, the page
+can't reach Node, and a link clicked inside a loopback frame (the Live pane, out of process like a screen) reaches the
+browser, while one the frame opens unasked doesn't.
 
 It then launches the app again and measures it:
 

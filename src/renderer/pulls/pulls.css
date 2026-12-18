@@ -567,6 +567,9 @@
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-sm) var(--font-mono);
 }
+.kd-pull-walk-row:hover .kd-pull-walk-n {
+  color: var(--fg-2);
+}
 .kd-pull-walk-text {
   display: flex;
   flex-direction: column;

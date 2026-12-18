@@ -66,4 +66,45 @@ describe("Mocka contrast", () => {
   it("measures the published Latte subtext0 as too faint for --fg-3, so the check has teeth", () => {
     expect(contrast("#6c6f85", value("surface", "latte"))).toBeLessThan(TEXT);
   });
+
+  it("measures Latte --fg-3 on --surface-high as failing AA, so stylesheets must step up to --fg-2", () => {
+    expect(contrast(value("fg-3", "latte"), value("surface-high", "latte"))).toBeLessThan(TEXT);
+  });
+
+  it("never pairs --fg-3 directly with --surface-high and steps hover/selected rows up to --fg-2", () => {
+    const stylesheets = [
+      ["src/renderer/window/window.css", "../src/renderer/window/window.css"],
+      ["src/renderer/pulls/pulls.css", "../src/renderer/pulls/pulls.css"],
+      ["packages/vc/src/web/styles/app.css", "../packages/vc/src/web/styles/app.css"],
+    ] as const;
+    const directViolations: string[] = [];
+    for (const [label, rel] of stylesheets) {
+      const text = readFileSync(new URL(rel, import.meta.url), "utf8");
+      for (const match of text.matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
+        const selector = match[1]?.trim() ?? "";
+        const body = match[2] ?? "";
+        if (
+          /background(?:-color)?:\s*var\(--surface-high\)/.test(body) &&
+          /(?:^|;)\s*color:\s*var\(--fg-3\)/.test(body)
+        ) {
+          directViolations.push(`${label}: ${selector}`);
+        }
+      }
+    }
+    expect(directViolations).toEqual([]);
+
+    const windowCss = readFileSync(new URL("../src/renderer/window/window.css", import.meta.url), "utf8");
+    expect(windowCss).toMatch(/\.kd-titlebar-search:hover\s*\{[^}]*color:\s*var\(--fg-2\)/);
+
+    const pullsCss = readFileSync(new URL("../src/renderer/pulls/pulls.css", import.meta.url), "utf8");
+    expect(pullsCss).toMatch(/\.kd-pull-walk-row:hover\s+\.kd-pull-walk-n\s*\{[^}]*color:\s*var\(--fg-2\)/);
+
+    const vcCss = readFileSync(new URL("../packages/vc/src/web/styles/app.css", import.meta.url), "utf8");
+    expect(vcCss).toMatch(
+      /\.history-item:is\(\.selected,\s*\[data-selected\]\)\s+:is\(\.history-time,\s*\.history-meta,\s*\.history-snippet\)\s*\{[^}]*color:\s*var\(--fg-2\)/,
+    );
+    expect(vcCss).toMatch(
+      /\.bar-more-menu\s+\.bar-more-row\[data-highlighted\]\s+\.bar-more-val\s*\{[^}]*color:\s*var\(--fg-2\)/,
+    );
+  });
 });
