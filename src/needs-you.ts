@@ -1,26 +1,32 @@
-// Klådler: the Needs you queue (plan step 4). Every card and waiting screen across all sessions, in the order
-// Settings asks for. Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
+// Klådler: the Needs you queue (plan step 4) and its Earlier history (issue 518). Every card and waiting screen
+// across all sessions, in the order Settings asks for, plus the asks that left kept in needs-you-history.json.
+// Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
 
-import type { AnswerMsg, Card, CardOutcome, HostMsg, ScreenOutcome, WaitingScreen } from "@kladler/core/protocol";
-
-/** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
-export type ScreenAsk = WaitingScreen & { kind: "screen" };
-/** Whatever waits on the user in a session: a card it answers in Klådler, or a screen it answers in vc's stage. */
-export type Ask = Card | ScreenAsk;
+import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import type {
+  AnswerMsg,
+  Card,
+  CardAnswer,
+  CardOutcome,
+  HostMsg,
+  ScreenOutcome,
+  WaitingScreen,
+} from "@kladler/core/protocol";
+import { type Ask, type Outcome, type PastAsk, type ScreenAsk, summaryOf, type Waiting } from "./cards.js";
 
 /**
  * How an ask left: a card's answer or why it was cancelled, a screen's status and picks, "ended" when its session's
  * process ended with it still open, or undefined when the session didn't say (a list that no longer has it).
  */
-export type Closing = CardOutcome | ScreenOutcome | "ended" | undefined;
-
-/**
- * One card or screen waiting on the user, the session it blocks, and since when (ms since the epoch): when a card
- * joined the queue, or when a screen opened in vc.
- */
-export type Waiting = { sessionId: string; card: Ask; since: number };
+type Closing = CardOutcome | ScreenOutcome | "ended" | undefined;
 
 type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout> };
+
+type FlushWaiter = {
+  pending: Set<Waiting>;
+  resolve: () => void;
+  timer: ReturnType<typeof setTimeout>;
+};
 
 /**
  * Least sure first (docs/design/README.md): only a screen says how sure Claude is. A question, an approval or a
@@ -28,6 +34,78 @@ type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout
  */
 const SURENESS = { low: 0, medium: 1, high: 2 } as const;
 const sureness = (w: Waiting) => SURENESS[(w.card.kind === "screen" && w.card.confidence) || "medium"];
+
+/** How long needs-you-history.json keeps an ask, and how many it keeps at most, newest first. */
+const KEEP_MS = 30 * 86_400_000;
+const KEEP = 300;
+/** Characters of an answer kept: enough to recognise it, not a pasted essay. */
+const MAX_SAID = 200;
+
+const cutSaid = (s: string) => (s.length > MAX_SAID ? `${s.slice(0, MAX_SAID - 1)}…` : s);
+
+type Resolution = { outcome: Outcome; said: string | null };
+
+/** How a screen left: picked and sent, replaced by a newer one, or cancelled. */
+function screenResolution(how: ScreenOutcome): Resolution {
+  if (how.status === "sent")
+    return { outcome: "answered", said: how.choices.length ? cutSaid(how.choices.join(", ")) : null };
+  if (how.status === "superseded") return { outcome: "expired", said: "A newer screen took its place" };
+  return { outcome: "dismissed", said: null };
+}
+
+/** How a card's answer reads. */
+function answerResolution(a: CardAnswer): Resolution {
+  if ("decision" in a) {
+    if (a.decision === "deny") return { outcome: "denied", said: a.note ? cutSaid(a.note) : null };
+    return { outcome: "approved", said: a.decision === "always" ? "Always" : null };
+  }
+  if ("trusted" in a) return { outcome: a.trusted ? "approved" : "denied", said: null };
+  if ("compact" in a) return { outcome: "answered", said: a.compact ? "Compact" : "Hand off" };
+  // A one-question card's answer reads alone; several read in order.
+  return { outcome: "answered", said: cutSaid(Object.values(a.answers).join(" · ")) };
+}
+
+/** How an ask of `kind` left, from what its session said. */
+function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
+  if (how === "ended") return { outcome: "expired", said: "Its session ended" };
+  if (how === undefined) return { outcome: "dismissed", said: "Closed in its session" };
+  if ("status" in how) return screenResolution(how);
+  // A held compact that is cancelled lets the compact go on, so work never stops on it.
+  if ("cancelled" in how)
+    return kind === "compact"
+      ? { outcome: "answered", said: "Compact" }
+      : { outcome: "dismissed", said: cutSaid(how.cancelled) };
+  return answerResolution(how.answer);
+}
+
+const KINDS: readonly unknown[] = ["question", "approval", "trust", "compact", "screen"];
+const OUTCOMES: readonly unknown[] = ["answered", "approved", "denied", "dismissed", "expired"];
+
+function pastAskOf(v: unknown): PastAsk | null {
+  if (!isObject(v)) return null;
+  const { id, kind, asked, outcome, said, sessionName, cwd, claudeSession, since, at } = v;
+  const ok =
+    typeof id === "string" &&
+    KINDS.includes(kind) &&
+    typeof asked === "string" &&
+    OUTCOMES.includes(outcome) &&
+    (said === null || typeof said === "string") &&
+    typeof sessionName === "string" &&
+    typeof cwd === "string" &&
+    (claudeSession === null || typeof claudeSession === "string") &&
+    typeof since === "number" &&
+    typeof at === "number";
+  return ok ? (v as PastAsk) : null;
+}
+
+/** Newest first, the last 30 days, at most `KEEP`. */
+const kept = (asks: readonly PastAsk[], now: number) =>
+  [...asks]
+    .sort((a, b) => b.at - a.at)
+    .filter((a) => now - a.at < KEEP_MS)
+    .slice(0, KEEP);
+
+const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`;
 
 /** How the queue is counted and sorted (Settings › Needs you & alerts), read at each change. */
 export type QueueRules = {
@@ -39,6 +117,13 @@ export type QueueRules = {
   order: "least-sure" | "oldest";
 };
 
+/** Where Earlier keeps past asks and how `NeedsYou` reads each session's details as an ask leaves. */
+export type NeedsYouHistory = {
+  file: string;
+  sessionMeta(sessionId: string): { sessionName: string; cwd: string; claudeSession: string | null };
+  onError(err: unknown): void;
+};
+
 const inOrder = (items: readonly Waiting[], order: QueueRules["order"]) =>
   [...items].sort((a, b) => (order === "least-sure" ? sureness(a) - sureness(b) : 0) || a.since - b.since);
 
@@ -47,27 +132,31 @@ export type NeedsYouEvents = {
   opened(item: Waiting, first: boolean): void;
   /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
   closed(item: Waiting): void;
-  /**
-   * A card that counted was done with, and how: its answer, why it was cancelled, "ended" when its session ended
-   * first, or undefined when its session didn't say. Not for a card that only stopped counting (Settings' Screens to review): that one still waits.
-   */
-  left(item: Waiting, how: Closing): void;
   /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
   changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
+  /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
+  earlierChanged(asks: readonly PastAsk[]): void;
 };
 
 /**
- * Tracks every session's open cards and waiting screens in one queue from parsed `HostMsg`s. When a session exits or
- * restarts under the same id, `onSessionEnded` closes its open items as `"ended"`. An answer from the window waits in
- * an outbox first (`outboxMs`); its card stays open in its session until then, and leaving the queue (answered in the
- * chat, its session ended) takes the held answer with it.
+ * Tracks every session's open cards and waiting screens in one queue from parsed `HostMsg`s, and keeps the Earlier
+ * history of counted asks that left. When a session exits or restarts under the same id, `onSessionEnded` closes its
+ * open items as `"ended"`. An answer from the window waits in an outbox first (`outboxMs`); its card stays open in its
+ * session until then, and leaving the queue (answered in the chat, its session ended) takes the held answer with it.
  */
 export class NeedsYou {
   private items: Waiting[] = [];
   /** The queue as the window last heard it, so `recount` can tell what a setting change added or took away. */
   private counted: readonly Waiting[] = [];
-  /** Answers in the outbox, by card id, oldest first. */
+  /** Answers in the outbox, keyed by session and card id, oldest first. */
   private held = new Map<string, Held>();
+  /** Pending `flush` callers waiting for their flushed items to close. */
+  private flushWaiters = new Set<FlushWaiter>();
+  /** Asks that left the queue, newest first, kept in `history.file`. */
+  private earlierAsks: PastAsk[] = [];
+  /** Asks from this run whose session had no Claude Code session yet, by Klådler's session id. */
+  private unopened = new Map<PastAsk, string>();
+  private saveQueue: Promise<void> = Promise.resolve();
 
   /**
    * `sendAnswer`: forwards an answer to `sessionId`'s active host; returns false if the session can't take it.
@@ -79,7 +168,41 @@ export class NeedsYou {
     private events: NeedsYouEvents,
     private sendAnswer: (sessionId: string, msg: AnswerMsg) => boolean,
     private rules: () => QueueRules,
+    private history: NeedsYouHistory,
   ) {}
+
+  /** Reads `needs-you-history.json` once at launch; throws naming the file when it isn't a list of asks. */
+  async loadHistory(now = Date.now()): Promise<readonly PastAsk[]> {
+    const data = await readJsonFile(this.history.file);
+    if (data === undefined) return this.earlierAsks;
+    const read = Array.isArray(data) ? data.map(pastAskOf) : null;
+    if (!read || read.some((a) => a === null)) {
+      throw new Error(`${this.history.file} is not a list of Needs you's earlier asks`);
+    }
+    this.earlierAsks = kept(read as PastAsk[], now);
+    this.pruneUnopened();
+    return this.earlierAsks;
+  }
+
+  /** The asks that left the queue, newest first (the Earlier list). */
+  get earlier(): readonly PastAsk[] {
+    return this.earlierAsks;
+  }
+
+  /**
+   * Session `sessionId` now runs Claude Code session `claudeSession`: its asks from before that (a trust prompt comes
+   * first) can open it too. Resolves with whether any changed.
+   */
+  async sessionLearned(sessionId: string, claudeSession: string): Promise<boolean> {
+    const mine = new Set<PastAsk>();
+    for (const [ask, id] of this.unopened) if (id === sessionId) mine.add(ask);
+    if (mine.size === 0) return false;
+    for (const ask of mine) this.unopened.delete(ask);
+    this.earlierAsks = this.earlierAsks.map((a) => (mine.has(a) ? { ...a, claudeSession } : a));
+    this.events.earlierChanged(this.earlierAsks);
+    await this.saveHistory();
+    return true;
+  }
 
   /** Applies a parsed host message for `sessionId`: card and screen updates join or leave the queue; others are ignored. */
   onHostMessage(sessionId: string, msg: HostMsg): void {
@@ -101,7 +224,9 @@ export class NeedsYou {
   /** The cards still waiting, in the settings' order: the queue less the answers in the outbox and what doesn't count. */
   get waiting(): readonly Waiting[] {
     const { screens, order } = this.rules();
-    const counted = this.items.filter((w) => !this.held.has(w.card.id) && (screens || w.card.kind !== "screen"));
+    const counted = this.items.filter(
+      (w) => !this.held.has(heldKey(w.sessionId, w.card.id)) && (screens || w.card.kind !== "screen"),
+    );
     return inOrder(counted, order);
   }
 
@@ -127,7 +252,9 @@ export class NeedsYou {
     return [...this.held.values()].map((h) => h.item);
   }
 
+  /** The open card waiting for an answer; undefined when gone, a screen, or already held in the outbox. */
   card(sessionId: string, cardId: string): Card | undefined {
+    if (this.held.has(heldKey(sessionId, cardId))) return undefined;
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId && w.card.kind !== "screen");
     return item && item.card.kind !== "screen" ? item.card : undefined;
   }
@@ -139,7 +266,7 @@ export class NeedsYou {
     return waiting[(i + 1) % waiting.length];
   }
 
-  /** Sends an answer to the card's session now; false when the card is gone (answered elsewhere first). */
+  /** Sends an answer to the card's session now; false when the card is gone or already held in the outbox. */
   answer(sessionId: string, msg: AnswerMsg): boolean {
     if (!this.card(sessionId, msg.id)) return false;
     return this.sendAnswer(sessionId, msg);
@@ -151,50 +278,53 @@ export class NeedsYou {
    */
   hold(sessionId: string, msg: AnswerMsg): number | null {
     const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id && w.card.kind !== "screen");
-    if (!item || this.held.has(msg.id)) return null;
+    const key = heldKey(sessionId, msg.id);
+    if (!item || this.held.has(key)) return null;
     const wait = this.rules().outboxMs;
-    this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
+    this.held.set(key, { item, msg, timer: setTimeout(() => this.send(key), wait) });
     this.changed();
     return wait;
   }
 
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): boolean {
-    const h = this.held.get(cardId);
-    if (!h) return false;
-    clearTimeout(h.timer);
-    this.held.delete(cardId);
-    this.changed();
-    return true;
+    for (const [key, h] of this.held) {
+      if (h.item.card.id !== cardId) continue;
+      clearTimeout(h.timer);
+      this.held.delete(key);
+      this.changed();
+      return true;
+    }
+    return false;
   }
 
   /**
    * Sends the held answers now, every session's for quitting or one session's (`sessionId`) for archiving it, and
-   * resolves once their cards have closed or `waitMs` has passed: a session stopped before it reads its answer would
+   * resolves as soon as their cards close or `waitMs` has passed: a session stopped before it reads its answer would
    * deny the card instead.
    */
   flush(waitMs: number, sessionId?: string): Promise<void> {
-    const ids = [...this.held]
-      .filter(([, h]) => sessionId === undefined || h.item.sessionId === sessionId)
-      .map(([id]) => id);
-    for (const id of ids) this.send(id);
-    const open = () => ids.some((id) => this.items.some((w) => w.card.id === id));
-    if (!open()) return Promise.resolve();
+    const entries = [...this.held].filter(([, h]) => sessionId === undefined || h.item.sessionId === sessionId);
+    const items = entries.map(([, h]) => h.item);
+    for (const [key] of entries) this.send(key);
+    const pending = new Set(items.filter((item) => this.items.includes(item)));
+    if (pending.size === 0) return Promise.resolve();
     return new Promise((resolve) => {
-      const started = Date.now();
-      const poll = setInterval(() => {
-        if (open() && Date.now() - started < waitMs) return;
-        clearInterval(poll);
+      const finish = () => {
+        clearTimeout(waiter.timer);
+        this.flushWaiters.delete(waiter);
         resolve();
-      }, 50);
+      };
+      const waiter: FlushWaiter = { pending, resolve: finish, timer: setTimeout(finish, waitMs) };
+      this.flushWaiters.add(waiter);
     });
   }
 
-  private send(cardId: string): void {
-    const h = this.held.get(cardId);
+  private send(key: string): void {
+    const h = this.held.get(key);
     if (!h) return;
     clearTimeout(h.timer);
-    this.held.delete(cardId);
+    this.held.delete(key);
     // The card is open (leaving the queue drops its held answer), so its session takes the answer and closes it.
     this.answer(h.item.sessionId, h.msg);
     this.changed();
@@ -252,14 +382,53 @@ export class NeedsYou {
   private removeItem(item: Waiting, how: Closing): void {
     const counted = this.rules().screens || item.card.kind !== "screen";
     this.items = this.items.filter((w) => w !== item);
-    const h = this.held.get(item.card.id);
+    const key = heldKey(item.sessionId, item.card.id);
+    const h = this.held.get(key);
     if (h && h.item === item) {
       clearTimeout(h.timer);
-      this.held.delete(item.card.id);
+      this.held.delete(key);
     }
     this.events.closed(item);
-    if (counted) this.events.left(item, how);
+    if (counted) this.recordEarlier(item, how);
     this.changed();
+    for (const waiter of [...this.flushWaiters]) {
+      if (waiter.pending.delete(item) && waiter.pending.size === 0) waiter.resolve();
+    }
+  }
+
+  private recordEarlier(item: Waiting, how: Closing): void {
+    const meta = this.history.sessionMeta(item.sessionId);
+    const now = Date.now();
+    const ask: PastAsk = {
+      id: item.card.id,
+      kind: item.card.kind,
+      asked: summaryOf(item.card),
+      ...resolutionOf(item.card.kind, how),
+      sessionName: meta.sessionName,
+      cwd: meta.cwd,
+      claudeSession: meta.claudeSession,
+      since: item.since,
+      at: now,
+    };
+    this.earlierAsks = kept([ask, ...this.earlierAsks], now);
+    if (ask.claudeSession === null) this.unopened.set(ask, item.sessionId);
+    this.pruneUnopened();
+    this.events.earlierChanged(this.earlierAsks);
+    void this.saveHistory();
+  }
+
+  private pruneUnopened(): void {
+    const active = new Set(this.earlierAsks);
+    for (const ask of this.unopened.keys()) if (!active.has(ask)) this.unopened.delete(ask);
+  }
+
+  private saveHistory(): Promise<void> {
+    const data = this.earlierAsks;
+    const run = this.saveQueue
+      .then(() => writeJsonAtomic(this.history.file, data))
+      .catch((err: unknown) => this.history.onError(err));
+    this.saveQueue = run;
+    return run;
   }
 
   private changed(): void {

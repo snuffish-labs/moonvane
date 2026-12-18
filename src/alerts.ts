@@ -1,0 +1,370 @@
+// Klådler: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for Needs you (cards and
+// reviewer PR comments). No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
+
+import type { NewComment } from "@kladler/azure-devops/protocol";
+import type { AnswerMsg, Card } from "@kladler/core/protocol";
+import type { Ask, Waiting } from "./cards.js";
+import type { SessionInfo } from "./sessions.js";
+import type { DockIcon, QuietHours, Settings } from "./settings.js";
+
+/** A notification for one card. `actions[i]` is the button text; `answerFor(card, i)` is what pressing it sends. */
+type CardNotice = {
+  cardId: string;
+  title: string;
+  body: string;
+  actions: string[];
+};
+
+/** macOS shows at most a handful of buttons before it folds them away; past this, the window answers. */
+const MAX_NOTICE_ACTIONS = 4;
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * The notice for a card. Buttons only where one press is a whole answer: Allow and Deny on an approval
+ * (Always adds a rule, so it stays in the window), and the options of a card with one single-select
+ * question. A trust prompt, several questions or a multi-select question open the window instead.
+ */
+function noticeFor(card: Ask): CardNotice {
+  // A screen is picked in its session, so its notice only opens the window.
+  if (card.kind === "screen") {
+    return { cardId: card.id, title: "Claude shows a screen", body: `${card.file} · ${card.asker}`, actions: [] };
+  }
+  if (card.kind === "approval") {
+    return {
+      cardId: card.id,
+      title: `Claude wants to use ${card.tool}`,
+      body: cut(card.detail, 200),
+      actions: ["Allow", "Deny"],
+    };
+  }
+  if (card.kind === "trust") {
+    return { cardId: card.id, title: "Trust this folder?", body: cut(card.cwd, 200), actions: [] };
+  }
+  // Hand off opens the handoff sheet, so the window answers it.
+  if (card.kind === "compact") {
+    return {
+      cardId: card.id,
+      title: "Hand off or compact?",
+      body: "Claude Code held its automatic compact.",
+      actions: [],
+    };
+  }
+  const [first] = card.questions;
+  if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
+  const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;
+  const body =
+    card.questions.length > 1
+      ? `${cut(first.question, 160)} (+${card.questions.length - 1} more)`
+      : cut(first.question, 200);
+  return {
+    cardId: card.id,
+    title: first.header ? cut(first.header, 60) : "Claude has a question",
+    body,
+    actions: oneTap ? first.options.map((o) => cut(o.label, 40)) : [],
+  };
+}
+
+/** The message that answers `card` with notice button `index`; null when that button does not exist. */
+export function answerFor(card: Ask, index: number): AnswerMsg | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (card.kind === "approval") {
+    if (index > 1) return null;
+    return { type: "answer", id: card.id, answer: { decision: index === 0 ? "allow" : "deny" } };
+  }
+  if (card.kind !== "question" || noticeFor(card).actions.length <= index) return null;
+  const q = card.questions[0];
+  const option = q?.options[index];
+  if (!q || !option) return null;
+  return { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } };
+}
+
+/** One waiting card in the menu-bar menu: its line, and the answers one click gives (`answerFor`'s indexes). */
+export type TrayEntry = { sessionId: string; cardId: string; label: string; answers: string[] };
+
+/** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
+function asksIn(card: Ask): string | undefined {
+  // A menu label is one line: a multi-line command reads as one, its line breaks as spaces.
+  if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
+  if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
+  if (card.kind === "screen") return cut(card.file, 60);
+  return undefined;
+}
+
+/**
+ * The menu-bar menu's cards, oldest first: under its session, what the card asks (a question's or an approval's own
+ * words, else the notice's title), with the notice's buttons.
+ */
+function trayEntries(waiting: readonly Waiting[], sessionName: (id: string) => string): TrayEntry[] {
+  return waiting.map(({ sessionId, card }) => {
+    const notice = noticeFor(card);
+    const asks = asksIn(card) ?? notice.title;
+    return { sessionId, cardId: card.id, label: `${sessionName(sessionId)}: ${asks}`, answers: notice.actions };
+  });
+}
+
+type DockState = "idle" | "waiting" | "working" | "done";
+
+/** Waiting beats a session that finished unseen, which beats one at work. */
+function dockState(waiting: number, doneUnseen: boolean, working: number): DockState {
+  if (waiting > 0) return "waiting";
+  if (doneUnseen) return "done";
+  return working > 0 ? "working" : "idle";
+}
+
+/** The file in assets/icons for a state, in the look Settings picks; Auto follows whether the app shows dark now. */
+function dockIconFile(state: DockState, look: DockIcon, dark: boolean): string {
+  const latte = look === "latte" || (look === "auto" && !dark);
+  return `dock-${state}${latte ? "-latte" : ""}.png`;
+}
+
+const minutes = (hhmm: string) => {
+  const [h = 0, m = 0] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+
+/** Whether `at` (local time) falls in the quiet-hours span: from its start, up to but not at its end. */
+function inQuietHours(quiet: QuietHours, at: Date): boolean {
+  if (quiet === "off") return false;
+  const [from = "", to = ""] = quiet.split("-");
+  const now = at.getHours() * 60 + at.getMinutes();
+  const start = minutes(from);
+  const end = minutes(to);
+  return start <= end ? now >= start && now < end : now >= start || now < end;
+}
+
+export type WindowState = { visible: boolean; minimized: boolean; focused: boolean };
+
+/** A card or comment notifies unless the user is looking at the window, where it already shows. */
+function shouldNotify(w: WindowState): boolean {
+  return !w.visible || w.minimized || !w.focused;
+}
+
+export type NoticeSpec = {
+  title: string;
+  body: string;
+  silent: boolean;
+  actions?: string[];
+  onClick: () => void;
+  onAction?: (index: number) => void;
+};
+
+export type NoticeHandle = {
+  close(): void;
+};
+
+export type AlertSettings = Pick<
+  Settings,
+  "dockIcon" | "dockBadge" | "dockBounce" | "sound" | "quietHours" | "notifications"
+>;
+
+export type AlertsHost = {
+  showNotice(spec: NoticeSpec): NoticeHandle | null;
+  setBadge(count: number): void;
+  setDockIcon(file: string): void;
+  bounceDock(type: "informational" | "critical"): void;
+  chime(): void;
+  updateTray(count: number, entries: readonly TrayEntry[]): void;
+  showWindow(): void;
+  jumpTo(cardId: string | null): void;
+  windowState(): WindowState | null;
+  isAnyWindowFocused(): boolean;
+  isDark(): boolean;
+  readSettings(): AlertSettings;
+  sessionName(id: string): string;
+  card(sessionId: string, cardId: string): Card | undefined;
+  answerCard(sessionId: string, msg: AnswerMsg): boolean;
+  now?(): Date;
+};
+
+const cardKey = (sessionId: string, cardId: string) => `card:${sessionId}\0${cardId}`;
+const commentKey = (c: NewComment) => `comment:${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`;
+
+/**
+ * Turns Needs you's cards, reviewer PR comments and session turns into OS notifications, the Dock badge and icon,
+ * the Dock bounce, the chime and the Status ring menu. Keeps a single waiting count and one notices map across cards
+ * and PR comments so notices close whenever their card leaves, enters the outbox, its PR is seen, the main window
+ * focuses, or the app quits.
+ */
+export class Alerts {
+  private waiting: readonly Waiting[] = [];
+  private comments: readonly NewComment[] = [];
+  private notices = new Map<string, NoticeHandle>();
+  private working = new Set<string>();
+  private doneUnseen = false;
+  private dockShown = "";
+
+  constructor(private host: AlertsHost) {}
+
+  /** Everything Needs you holds: the cards and the new comments on your own pull requests. */
+  get waitingCount(): number {
+    return this.waiting.length + this.comments.length;
+  }
+
+  /** Shows a card notification while the window is out of sight; its buttons answer where one press can. */
+  onCardOpened({ sessionId, card }: Waiting, first: boolean): void {
+    // A comment already waiting means the queue wasn't empty: no second bounce.
+    if (!this.alert(first && this.comments.length === 0)) return;
+    const notice = noticeFor(card);
+    this.showNotice(cardKey(sessionId, card.id), {
+      title: notice.title,
+      body: notice.body,
+      silent: this.host.readSettings().sound === "chime",
+      actions: notice.actions,
+      onClick: () => this.host.showWindow(),
+      onAction: (index) => this.answerFromOutside(sessionId, card.id, index),
+    });
+  }
+
+  /** Closes the card's notification once it leaves the queue. */
+  onCardClosed({ sessionId, card }: Waiting): void {
+    this.closeNotice(cardKey(sessionId, card.id));
+  }
+
+  /** Applies a queue update: closes notices for cards now in the outbox and refreshes badge, Dock icon and tray. */
+  onQueueChanged(waiting: readonly Waiting[], sending: readonly Waiting[]): void {
+    this.waiting = waiting;
+    // An answered card's notice would offer a second, different answer while the first waits in the outbox.
+    for (const { sessionId, card } of sending) this.closeNotice(cardKey(sessionId, card.id));
+    this.syncChrome();
+  }
+
+  /**
+   * Applies a PR comments update: closes notices for comments no longer waiting, refreshes badge, Dock icon and tray,
+   * and alerts for each comment a sync just added (bouncing once on a 0 -> >0 transition).
+   */
+  onCommentsChanged(comments: readonly NewComment[], added: readonly NewComment[]): void {
+    const wasEmpty = this.waitingCount === 0;
+    this.comments = comments;
+    const active = new Set(comments.map(commentKey));
+    for (const key of [...this.notices.keys()]) {
+      if (key.startsWith("comment:") && !active.has(key)) this.closeNotice(key);
+    }
+    this.syncChrome();
+    for (const [i, c] of added.entries()) {
+      if (!this.alert(wasEmpty && i === 0)) continue;
+      this.showNotice(commentKey(c), {
+        title: `${c.author} commented on !${c.pull}`,
+        body: c.text,
+        silent: this.host.readSettings().sound === "chime",
+        onClick: () => this.host.jumpTo(null),
+      });
+    }
+  }
+
+  /** A session's turn started or ended, for the Dock icon. */
+  onTurn(sessionId: string, started: boolean): void {
+    if (started) this.working.add(sessionId);
+    // Green until any Klådler window is looked at; a turn that ends in front of the user needs no signal.
+    else if (this.working.delete(sessionId) && !this.host.isAnyWindowFocused()) this.doneUnseen = true;
+    this.applyDock();
+  }
+
+  /** Drops non-running sessions from `working` and refreshes the Dock icon and tray labels. */
+  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
+    for (const id of [...this.working]) {
+      if (!list.some((s) => s.id === id && s.state === "running")) this.working.delete(id);
+    }
+    this.applyDock();
+    this.refreshTray();
+  }
+
+  /** Showing the main window answers nothing; the user answers in the card there, so notices clear. */
+  onMainWindowFocused(): void {
+    this.clearNotices();
+  }
+
+  /** A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel. */
+  onAnyWindowFocused(): void {
+    this.doneUnseen = false;
+    this.applyDock();
+  }
+
+  /** Re-evaluates Auto's Dock icon when the OS appearance flips. */
+  onThemeUpdated(): void {
+    this.applyDock();
+  }
+
+  /** Applies changed alert settings to the Dock badge and icon. */
+  onSettingsChanged(): void {
+    this.applyBadge();
+    this.applyDock();
+  }
+
+  /** Pushes the current waiting count and card entries to the Status ring tray. */
+  refreshTray(): void {
+    this.host.updateTray(
+      this.waitingCount,
+      trayEntries(this.waiting, (id) => this.host.sessionName(id)),
+    );
+  }
+
+  /** Answers a card with one of its notice's buttons, from a notification or the menu bar; else the window answers. */
+  answerFromOutside(sessionId: string, cardId: string, index: number): void {
+    const open = this.host.card(sessionId, cardId);
+    const msg = open ? answerFor(open, index) : null;
+    if (!msg || !this.host.answerCard(sessionId, msg)) this.host.jumpTo(cardId);
+  }
+
+  /** Closes every open notification, card and PR comment alike (on quit). */
+  clearAll(): void {
+    this.clearNotices();
+  }
+
+  /**
+   * What a new item in Needs you sets off while the window is out of sight, by Settings › Needs you & alerts: the
+   * chime and one bounce when the queue fills (`first`), unless quiet hours keep it to the badge. True when a
+   * notification may show.
+   */
+  private alert(first: boolean): boolean {
+    const w = this.host.windowState();
+    if (!w || !shouldNotify(w)) return false;
+    const s = this.host.readSettings();
+    // Quiet hours: the badge only.
+    if (inQuietHours(s.quietHours, this.host.now ? this.host.now() : new Date())) return false;
+    if (s.sound === "chime") this.host.chime();
+    // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
+    // (UNErrorDomain error 1), so the bounce is what reaches the user there.
+    // A critical bounce goes on until the app is activated, which is what Until seen means.
+    if (first && s.dockBounce !== "never") {
+      this.host.bounceDock(s.dockBounce === "until-seen" ? "critical" : "informational");
+    }
+    return s.notifications;
+  }
+
+  private showNotice(key: string, spec: NoticeSpec): void {
+    this.closeNotice(key);
+    const handle = this.host.showNotice(spec);
+    if (handle) this.notices.set(key, handle);
+  }
+
+  private closeNotice(key: string): void {
+    const existing = this.notices.get(key);
+    if (!existing) return;
+    existing.close();
+    this.notices.delete(key);
+  }
+
+  private clearNotices(): void {
+    for (const n of this.notices.values()) n.close();
+    this.notices.clear();
+  }
+
+  private syncChrome(): void {
+    this.applyBadge();
+    this.applyDock();
+    this.refreshTray();
+  }
+
+  private applyBadge(): void {
+    this.host.setBadge(this.host.readSettings().dockBadge ? this.waitingCount : 0);
+  }
+
+  private applyDock(): void {
+    const state = dockState(this.waitingCount, this.doneUnseen, this.working.size);
+    const file = dockIconFile(state, this.host.readSettings().dockIcon, this.host.isDark());
+    if (file === this.dockShown) return;
+    this.dockShown = file;
+    this.host.setDockIcon(file);
+  }
+}

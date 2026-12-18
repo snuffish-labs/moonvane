@@ -8,8 +8,8 @@ import { join, resolve } from "node:path";
 import type { FileDiff } from "@kladler/core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
+import type { Waiting } from "../src/cards.ts";
 import type { KladlerBridge } from "../src/ipc.ts";
-import type { Waiting } from "../src/needs-you.ts";
 import type { SessionInfo } from "../src/sessions.ts";
 import { type BridgeData, installBridge } from "../tests/visual/bridge.ts";
 

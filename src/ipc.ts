@@ -30,12 +30,11 @@ import type {
   SessionPreview,
   StoredSession,
 } from "@kladler/core/protocol";
+import type { PastAsk, Waiting } from "./cards.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
-import type { Waiting } from "./needs-you.js";
-import type { PastAsk } from "./needs-you-history.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ReviewScope } from "./review.js";

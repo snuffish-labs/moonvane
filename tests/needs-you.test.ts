@@ -1,19 +1,24 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type AnswerMsg, type Card, type HostMsg, hostMsgOf, type WaitingScreen } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerFor } from "../src/cards.js";
-import { type Ask, type Closing, NeedsYou, type QueueRules, type Waiting } from "../src/needs-you.js";
+import { answerFor } from "../src/alerts.js";
+import { type Ask, type PastAsk, summaryOf, type Waiting } from "../src/cards.js";
+import { NeedsYou, type QueueRules } from "../src/needs-you.js";
 
 const OUTBOX_MS = 8000;
+const NOW = Date.UTC(2026, 11, 17, 9);
+const DAY = 86_400_000;
 
 /** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
 const VC_HOME = process.env.VC_HOME
   ? resolve(process.env.VC_HOME)
   : resolve(import.meta.dirname, "..", "packages", "vc");
 const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME, path)).href);
+
+const historyFile = () => join(mkdtempSync(join(tmpdir(), "kladler-needs-you-")), "needs-you-history.json");
 
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
 const screen = (id: string, confidence: WaitingScreen["confidence"] = null, openedAt = 1): WaitingScreen => ({
@@ -25,14 +30,33 @@ const screen = (id: string, confidence: WaitingScreen["confidence"] = null, open
 });
 const ids = (q: readonly Waiting[]) => q.map((w) => `${w.sessionId}/${w.card.id}`);
 
+const pastAsk = (id: string, at: number, claudeSession: string | null = "c1"): PastAsk => ({
+  id,
+  kind: "question",
+  asked: "Which layout?",
+  outcome: "answered",
+  said: "Rail right",
+  sessionName: "kladler",
+  cwd: "/w/kladler",
+  claudeSession,
+  since: at - 1000,
+  at,
+});
+
 function needsYou(
   outboxMs = OUTBOX_MS,
   rules: Partial<QueueRules> = {},
-  sendAnswer?: (sessionId: string, msg: AnswerMsg) => boolean,
+  options: {
+    sendAnswer?: (sessionId: string, msg: AnswerMsg) => boolean;
+    file?: string;
+    sessionMeta?: (sessionId: string) => { sessionName: string; cwd: string; claudeSession: string | null };
+  } = {},
 ) {
   const now: QueueRules = { outboxMs, screens: true, order: "least-sure", ...rules };
+  const file = options.file ?? historyFile();
   const log: string[] = [];
-  const left: [string, Closing][] = [];
+  const earlierEvents: (readonly PastAsk[])[] = [];
+  const errors: unknown[] = [];
   const sent: [string, AnswerMsg][] = [];
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
@@ -40,25 +64,74 @@ function needsYou(
     {
       opened: (w, first) => log.push(`+${w.sessionId}/${w.card.id}${first ? " first" : ""}`),
       closed: (w) => log.push(`-${w.sessionId}/${w.card.id}`),
-      left: (w, how) => left.push([`${w.sessionId}/${w.card.id}`, how]),
       changed: (waiting, held) => {
         queue = waiting;
         sending = held;
       },
+      earlierChanged: (asks) => earlierEvents.push(asks),
     },
-    sendAnswer ??
+    options.sendAnswer ??
       ((sessionId, msg) => {
         sent.push([sessionId, msg]);
         return true;
       }),
     () => now,
+    {
+      file,
+      sessionMeta:
+        options.sessionMeta ?? ((id) => ({ sessionName: `session-${id}`, cwd: `/w/${id}`, claudeSession: `c-${id}` })),
+      onError: (err) => errors.push(err),
+    },
   );
-  const openCard = (sessionId: string, id: string) => q.onHostMessage(sessionId, { type: "card", card: card(id) });
+  const openCard = (sessionId: string, id: string, custom?: Card) =>
+    q.onHostMessage(sessionId, { type: "card", card: custom ?? card(id) });
   const closeCard = (sessionId: string, id: string) => q.onHostMessage(sessionId, { type: "card-closed", id });
-  return { q, log, left, sent, now, openCard, closeCard, queue: () => ids(queue), sending: () => ids(sending) };
+  return {
+    q,
+    file,
+    log,
+    earlierEvents,
+    errors,
+    sent,
+    now,
+    openCard,
+    closeCard,
+    queue: () => ids(queue),
+    sending: () => ids(sending),
+  };
 }
 
+describe("cards.ts summaryOf", () => {
+  it("summarises each kind of ask without exposing an approval's command", () => {
+    expect(summaryOf({ id: "a", kind: "approval", tool: "Bash", detail: "curl -H TOKEN", rule: null })).toBe(
+      "Approve Bash?",
+    );
+    expect(
+      summaryOf({
+        id: "t",
+        kind: "trust",
+        cwd: "/repo",
+        settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
+      }),
+    ).toBe("Load this folder's settings?");
+    expect(summaryOf({ id: "c", kind: "compact" })).toBe("Hand off or compact?");
+    expect(summaryOf({ ...screen("s"), kind: "screen" })).toBe("s.html");
+    expect(
+      summaryOf({
+        id: "q",
+        kind: "question",
+        questions: [{ question: "Which layout?", header: "Layout", multiSelect: false, options: [] }],
+      }),
+    ).toBe("Which layout?");
+    expect(summaryOf({ id: "q0", kind: "question", questions: [] })).toBe("Question");
+  });
+});
+
 describe("needs-you.ts", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("keeps every session's cards in one queue, oldest first, and marks only the card that fills an empty queue", () => {
     const { log, queue, openCard, closeCard } = needsYou();
     openCard("s1", "x");
@@ -74,7 +147,7 @@ describe("needs-you.ts", () => {
   });
 
   it("follows cards and screens full-set resets, duplicate-id idempotency, and ignores other host messages", () => {
-    const { q, log, left, queue } = needsYou();
+    const { q, log, queue } = needsYou();
     q.onHostMessage("s1", { type: "cards", cards: [card("a")] });
     q.onHostMessage("s1", { type: "card", card: card("b") });
     // Duplicate card id in the same session is ignored.
@@ -99,10 +172,10 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s1/s2", "s1/c"]);
     expect(q.waiting.find((w) => w.card.id === "s2")?.card).toMatchObject({ kind: "screen", file: "s2.html" });
     expect(log).toEqual(["+s1/a first", "+s1/b", "+s1/s1", "+s1/s2", "-s1/a", "-s1/b", "+s1/c", "-s1/s1"]);
-    expect(left).toEqual([
-      ["s1/a", undefined],
-      ["s1/b", undefined],
-      ["s1/s1", undefined],
+    expect(q.earlier.map((a) => [a.id, a.outcome, a.said])).toEqual([
+      ["s1", "dismissed", "Closed in its session"],
+      ["b", "dismissed", "Closed in its session"],
+      ["a", "dismissed", "Closed in its session"],
     ]);
   });
 
@@ -118,7 +191,6 @@ describe("needs-you.ts", () => {
     openScreen("middle", "medium", 2000);
     openScreen("silent", null, 3000);
     expect(queue()).toEqual(["s1/unsure", "s1/middle", "s1/silent", "s1/ask", "s1/sure"]);
-    vi.useRealTimers();
   });
 
   it("sorts oldest first, or leaves screens out of the queue and its alerts, as the settings say", () => {
@@ -143,50 +215,15 @@ describe("needs-you.ts", () => {
     q.recount();
     expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask", "s1/later"]);
     expect(log.slice(5)).toEqual(["+s1/sure", "+s1/unsure", "+s1/later"]);
-    vi.useRealTimers();
   });
 
   it("stamps each card with when it joined the queue", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12) });
-    try {
-      const { q, openCard } = needsYou();
-      openCard("s1", "x");
-      vi.advanceTimersByTime(60_000);
-      openCard("s1", "y");
-      expect(q.waiting.map((w) => w.since)).toEqual([Date.UTC(2026, 11, 16, 12), Date.UTC(2026, 11, 16, 12, 1)]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("says how each card and screen left: its answer, its cancelling, or that its session ended", () => {
-    const { q, left, openCard } = needsYou();
+    const { q, openCard } = needsYou();
     openCard("s1", "x");
+    vi.advanceTimersByTime(60_000);
     openCard("s1", "y");
-    openCard("s1", "z");
-    q.onHostMessage("s1", { type: "screen", screen: screen("scr") });
-    q.onHostMessage("s1", { type: "card-closed", id: "x", outcome: { answer: { decision: "allow" } } });
-    q.onHostMessage("s1", { type: "card-closed", id: "y", outcome: { cancelled: "The session was stopped." } });
-    q.onSessionEnded("s1");
-    expect(left).toEqual([
-      ["s1/x", { answer: { decision: "allow" } }],
-      ["s1/y", { cancelled: "The session was stopped." }],
-      ["s1/z", "ended"],
-      ["s1/scr", "ended"],
-    ]);
-  });
-
-  it("keeps out of Earlier a screen that only stopped counting, or that never counted", () => {
-    const { q, left, now } = needsYou();
-    const openScreen = (id: string) => q.onHostMessage("s1", { type: "screen", screen: screen(id) });
-    openScreen("s");
-    now.screens = false;
-    q.recount();
-    q.onHostMessage("s1", { type: "screen-closed", id: "s", outcome: { status: "sent", choices: ["A"] } });
-    now.screens = true;
-    openScreen("t");
-    q.onHostMessage("s1", { type: "screen-closed", id: "t", outcome: { status: "sent", choices: ["B"] } });
-    expect(left).toEqual([["s1/t", { status: "sent", choices: ["B"] }]]);
+    expect(q.waiting.map((w) => w.since)).toEqual([Date.UTC(2026, 11, 16, 12), Date.UTC(2026, 11, 16, 12, 1)]);
   });
 
   it("drops a session's cards and screens when its session ends, and keeps the others", () => {
@@ -228,7 +265,7 @@ describe("needs-you.ts", () => {
   });
 
   it("returns false from answer when the session sender refuses the message", () => {
-    const { q, openCard } = needsYou(OUTBOX_MS, {}, () => false);
+    const { q, openCard } = needsYou(OUTBOX_MS, {}, { sendAnswer: () => false });
     openCard("s1", "y");
     expect(q.answer("s1", { type: "answer", id: "y", answer: { decision: "allow" } })).toBe(false);
   });
@@ -240,6 +277,7 @@ describe("the outbox", () => {
   });
 
   const msg = (id: string): AnswerMsg => ({ type: "answer", id, answer: { decision: "allow" } });
+  const deny = (id: string): AnswerMsg => ({ type: "answer", id, answer: { decision: "deny" } });
   function held(outboxMs = OUTBOX_MS) {
     vi.useFakeTimers();
     const n = needsYou(outboxMs);
@@ -258,6 +296,18 @@ describe("the outbox", () => {
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([["s1", msg("x")]]);
     expect(sending()).toEqual([]);
+  });
+
+  it("refuses direct card lookup and answer while a card is held in the outbox, and allows them after undo", () => {
+    const { q, sent } = held();
+    expect(q.hold("s1", msg("x"))).toBe(OUTBOX_MS);
+    expect(q.card("s1", "x")).toBeUndefined();
+    expect(q.answer("s1", deny("x"))).toBe(false);
+    expect(sent).toEqual([]);
+    expect(q.undo("x")).toBe(true);
+    expect(q.card("s1", "x")?.id).toBe("x");
+    expect(q.answer("s1", deny("x"))).toBe(true);
+    expect(sent).toEqual([["s1", deny("x")]]);
   });
 
   it("sends at once, with no undo, when the undo window is off", () => {
@@ -295,7 +345,7 @@ describe("the outbox", () => {
     expect(sent).toEqual([]);
   });
 
-  it("sends what is held at once for quitting, and waits until the sessions have closed those cards", async () => {
+  it("resolves flush immediately when flushed cards close, without waiting on a poll interval", async () => {
     const { q, sent, closeCard } = held();
     q.hold("s1", msg("x"));
     let done = false;
@@ -303,33 +353,247 @@ describe("the outbox", () => {
       done = true;
     });
     expect(sent).toEqual([["s1", msg("x")]]);
-    await vi.advanceTimersByTimeAsync(100);
+    await Promise.resolve();
     expect(done).toBe(false);
+    // Closing the card resolves flush on the very next microtask with zero timer advance.
     closeCard("s1", "x");
-    await vi.advanceTimersByTimeAsync(100);
     await flushed;
     expect(done).toBe(true);
   });
 
-  it("sends one session's held answers at once for archiving it, and holds the others'", async () => {
+  it("keys held answers by session and card id, and flushes only the named session for archiving", async () => {
     const { q, sent, openCard, closeCard } = held();
-    openCard("s2", "z");
+    openCard("s2", "x");
     q.hold("s1", msg("x"));
-    q.hold("s2", msg("z"));
+    q.hold("s2", deny("x"));
     const flushed = q.flush(3000, "s1");
     expect(sent).toEqual([["s1", msg("x")]]);
+    // Closing s2's card does not satisfy s1's flush; closing s1's card does.
     closeCard("s1", "x");
-    await vi.advanceTimersByTimeAsync(100);
     await flushed;
-    expect(q.sending.map((w) => w.card.id)).toEqual(["z"]);
+    expect(q.sending.map((w) => `${w.sessionId}/${w.card.id}`)).toEqual(["s2/x"]);
   });
 
-  it("gives up waiting on a session that doesn't close the card", async () => {
+  it("gives up waiting on a session that doesn't close the card after waitMs", async () => {
     const { q } = held();
     q.hold("s1", msg("x"));
-    const flushed = q.flush(3000);
-    await vi.advanceTimersByTimeAsync(3100);
+    let done = false;
+    const flushed = q.flush(3000).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(flushed).resolves.toBeUndefined();
+    expect(done).toBe(true);
+  });
+});
+
+describe("Earlier history inside NeedsYou", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("records how every kind of ask left, cutting long answers to 200 chars, and skips uncounted screens", () => {
+    const { q, now, openCard } = needsYou();
+    const cases: { open: () => void; close: () => void; outcome: PastAsk["outcome"]; said: string | null }[] = [
+      {
+        open: () => openCard("s1", "q1"),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "card-closed",
+            id: "q1",
+            outcome: { answer: { answers: { "A?": "Yes", "B?": "No" } } },
+          }),
+        outcome: "answered",
+        said: "Yes · No",
+      },
+      {
+        open: () => openCard("s1", "a1"),
+        close: () =>
+          q.onHostMessage("s1", { type: "card-closed", id: "a1", outcome: { answer: { decision: "allow" } } }),
+        outcome: "approved",
+        said: null,
+      },
+      {
+        open: () => openCard("s1", "a2"),
+        close: () =>
+          q.onHostMessage("s1", { type: "card-closed", id: "a2", outcome: { answer: { decision: "always" } } }),
+        outcome: "approved",
+        said: "Always",
+      },
+      {
+        open: () => openCard("s1", "a3"),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "card-closed",
+            id: "a3",
+            outcome: { answer: { decision: "deny", note: "use a temp dir" } },
+          }),
+        outcome: "denied",
+        said: "use a temp dir",
+      },
+      {
+        open: () => openCard("s1", "t1"),
+        close: () => q.onHostMessage("s1", { type: "card-closed", id: "t1", outcome: { answer: { trusted: false } } }),
+        outcome: "denied",
+        said: null,
+      },
+      {
+        open: () => openCard("s1", "c1", { id: "c1", kind: "compact" }),
+        close: () => q.onHostMessage("s1", { type: "card-closed", id: "c1", outcome: { answer: { compact: false } } }),
+        outcome: "answered",
+        said: "Hand off",
+      },
+      {
+        open: () => openCard("s1", "c2", { id: "c2", kind: "compact" }),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "card-closed",
+            id: "c2",
+            outcome: { cancelled: "The request was interrupted." },
+          }),
+        outcome: "answered",
+        said: "Compact",
+      },
+      {
+        open: () => openCard("s1", "x1"),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "card-closed",
+            id: "x1",
+            outcome: { cancelled: "The request was interrupted." },
+          }),
+        outcome: "dismissed",
+        said: "The request was interrupted.",
+      },
+      {
+        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc1") }),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "screen-closed",
+            id: "sc1",
+            outcome: { status: "sent", choices: ["Rail left"] },
+          }),
+        outcome: "answered",
+        said: "Rail left",
+      },
+      {
+        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc2") }),
+        close: () =>
+          q.onHostMessage("s1", { type: "screen-closed", id: "sc2", outcome: { status: "superseded", choices: [] } }),
+        outcome: "expired",
+        said: "A newer screen took its place",
+      },
+      {
+        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc3") }),
+        close: () =>
+          q.onHostMessage("s1", { type: "screen-closed", id: "sc3", outcome: { status: "cancelled", choices: [] } }),
+        outcome: "dismissed",
+        said: null,
+      },
+      {
+        open: () => openCard("s1", "end1"),
+        close: () => q.onSessionEnded("s1"),
+        outcome: "expired",
+        said: "Its session ended",
+      },
+      {
+        open: () => openCard("s1", "long"),
+        close: () =>
+          q.onHostMessage("s1", {
+            type: "card-closed",
+            id: "long",
+            outcome: { answer: { answers: { "Q?": "x".repeat(500) } } },
+          }),
+        outcome: "answered",
+        said: `${"x".repeat(199)}…`,
+      },
+    ];
+    for (const c of cases) {
+      c.open();
+      c.close();
+      expect(q.earlier[0]).toMatchObject({ outcome: c.outcome, said: c.said });
+    }
+    // A screen that stopped counting never enters Earlier.
+    q.onHostMessage("s1", { type: "screen", screen: screen("skip") });
+    now.screens = false;
+    q.recount();
+    q.onHostMessage("s1", { type: "screen-closed", id: "skip", outcome: { status: "sent", choices: ["A"] } });
+    expect(q.earlier.some((a) => a.id === "skip")).toBe(false);
+  });
+
+  it("persists asks newest first, forgets asks older than 30 days and keeps at most 300", async () => {
+    const file = historyFile();
+    const seed = [
+      pastAsk("old", NOW - 31 * DAY),
+      ...Array.from({ length: 305 }, (_, i) => pastAsk(`n${i}`, NOW - i - 10)),
+    ];
+    writeFileSync(file, JSON.stringify(seed));
+    vi.setSystemTime(NOW);
+    const { q, openCard } = needsYou(OUTBOX_MS, {}, { file });
+    const loaded = await q.loadHistory(NOW);
+    expect(loaded).toHaveLength(300);
+    expect(loaded.some((a) => a.id === "old")).toBe(false);
+
+    openCard("s1", "fresh");
+    q.onHostMessage("s1", { type: "card-closed", id: "fresh", outcome: { answer: { decision: "allow" } } });
+    await expect.poll(() => (JSON.parse(readFileSync(file, "utf8")) as PastAsk[])[0]?.id).toBe("fresh");
+    const saved = JSON.parse(readFileSync(file, "utf8")) as PastAsk[];
+    expect(saved).toHaveLength(300);
+
+    const next = needsYou(OUTBOX_MS, {}, { file }).q;
+    expect((await next.loadHistory(NOW))[0]?.id).toBe("fresh");
+  });
+
+  it("backfills claudeSession when a session learns it, and prunes evicted unopened asks past the 300 cap", async () => {
+    const file = historyFile();
+    const { q, earlierEvents, openCard } = needsYou(
+      OUTBOX_MS,
+      {},
+      {
+        file,
+        sessionMeta: (id) => ({ sessionName: `s-${id}`, cwd: `/w/${id}`, claudeSession: null }),
+      },
+    );
+    await q.loadHistory(NOW);
+    openCard("s3", "trust");
+    q.onHostMessage("s3", { type: "card-closed", id: "trust", outcome: { answer: { trusted: true } } });
+    openCard("s4", "other");
+    q.onHostMessage("s4", { type: "card-closed", id: "other", outcome: { answer: { trusted: true } } });
+
+    expect(await q.sessionLearned("s3", "c3")).toBe(true);
+    expect(await q.sessionLearned("s3", "c3")).toBe(false);
+    expect(q.earlier.map((a) => [a.id, a.claudeSession])).toEqual([
+      ["other", null],
+      ["trust", "c3"],
+    ]);
+    expect(earlierEvents.at(-1)?.find((a) => a.id === "trust")?.claudeSession).toBe("c3");
+    const saved = JSON.parse(readFileSync(file, "utf8")) as PastAsk[];
+    expect(saved.find((a) => a.id === "trust")?.claudeSession).toBe("c3");
+
+    // Evicting s4's unopened ask past 300 also drops it from the unopened index.
+    for (let i = 0; i < 305; i++) {
+      openCard("s5", `fill-${i}`);
+      q.onHostMessage("s5", { type: "card-closed", id: `fill-${i}`, outcome: { answer: { decision: "allow" } } });
+    }
+    expect(q.earlier).toHaveLength(300);
+    expect(await q.sessionLearned("s4", "c4")).toBe(false);
+  });
+
+  it("refuses a malformed history file naming it, and reports write errors without losing the list", async () => {
+    const file = historyFile();
+    writeFileSync(file, JSON.stringify([{ id: "x" }]));
+    await expect(needsYou(OUTBOX_MS, {}, { file }).q.loadHistory(NOW)).rejects.toThrow(file);
+
+    // Writing to a path whose parent is an existing file triggers an ENOTDIR write error.
+    const badPath = join(file, "nested.json");
+    const { q, errors, openCard } = needsYou(OUTBOX_MS, {}, { file: badPath });
+    openCard("s1", "a");
+    q.onHostMessage("s1", { type: "card-closed", id: "a", outcome: { answer: { decision: "allow" } } });
+    await expect.poll(() => errors.length).toBe(1);
+    expect(q.earlier[0]?.id).toBe("a");
+    expect(existsSync(badPath)).toBe(false);
   });
 });
 
@@ -353,14 +617,13 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
       graceMs: 30,
     });
     const opened: Ask[] = [];
-    const left: [string, Closing][] = [];
     let toHost: ((e: { data: unknown }) => void) | undefined;
     const queue = new NeedsYou(
       {
         opened: (w) => opened.push(w.card),
         closed: () => {},
-        left: (w, how) => left.push([w.card.id, how]),
         changed: () => {},
+        earlierChanged: () => {},
       },
       (_sessionId, msg) => {
         if (!toHost) return false;
@@ -368,6 +631,11 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
         return true;
       },
       () => ({ outboxMs: OUTBOX_MS, screens: true, order: "least-sure" }),
+      {
+        file: join(root, "needs-you-history.json"),
+        sessionMeta: () => ({ sessionName: "repo", cwd: "/repo", claudeSession: "c1" }),
+        onError: () => {},
+      },
     );
     connectHostPort(
       hub,
@@ -382,7 +650,7 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
       },
       () => {},
     );
-    return { hub, queue, opened, left };
+    return { hub, queue, opened };
   }
 
   const ask = (hub: VcHub) =>
@@ -404,7 +672,7 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
       { signal: new AbortController().signal, toolUseID: "t" },
     );
 
-  it("answers a question card from the main process, and hears the answer the session took", async () => {
+  it("answers a question card from the main process, and records the answer in Earlier", async () => {
     const s = await session();
     const result = ask(s.hub);
     await expect.poll(() => s.opened.length).toBe(1);
@@ -415,7 +683,13 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
       behavior: "allow",
       updatedInput: { answers: { "Which layout?": "Rail right" } },
     });
-    await expect.poll(() => s.left).toEqual([[first?.id, { answer: { answers: { "Which layout?": "Rail right" } } }]]);
+    await expect.poll(() => s.queue.earlier.length).toBe(1);
+    expect(s.queue.earlier[0]).toMatchObject({
+      id: first?.id,
+      asked: "Which layout?",
+      outcome: "answered",
+      said: "Rail right",
+    });
   });
 
   it("keeps a card open while only the main process is connected (window closed or hidden)", async () => {

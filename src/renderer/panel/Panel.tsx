@@ -1,6 +1,6 @@
 import type { CardAnswer } from "@kladler/core/protocol";
 import { useRef } from "react";
-import type { Waiting } from "../../needs-you.js";
+import type { Waiting } from "../../cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { CardView } from "../chat/Cards.js";
 

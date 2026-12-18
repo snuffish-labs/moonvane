@@ -4,8 +4,8 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PastAsk } from "../../src/cards.js";
 import type { PastSession } from "../../src/ipc.js";
-import type { PastAsk } from "../../src/needs-you-history.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 
 /**

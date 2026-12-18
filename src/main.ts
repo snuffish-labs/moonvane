@@ -23,7 +23,7 @@ import {
   signInFile,
   signInOf,
 } from "@kladler/azure-devops";
-import type { InboxPull, NewComment } from "@kladler/azure-devops/protocol";
+import type { InboxPull } from "@kladler/azure-devops/protocol";
 import { findTranscript } from "@kladler/core/cwd";
 import { claudeSources, defaultModel } from "@kladler/core/default-model";
 import { hunkOf } from "@kladler/core/diff";
@@ -62,7 +62,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { answerFor, noticeFor, summaryOf, trayEntries } from "./cards.js";
+import { Alerts, type TrayEntry } from "./alerts.js";
 import {
   claudeChangeOf,
   readClaudeDefaults,
@@ -72,7 +72,6 @@ import {
 } from "./claude-settings.js";
 import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
-import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
 import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
@@ -89,10 +88,8 @@ import {
 } from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
-import { type Closing, NeedsYou, type Waiting } from "./needs-you.js";
-import { needsYouHistory, resolutionOf } from "./needs-you-history.js";
+import { NeedsYou } from "./needs-you.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
-import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
 import { Sessions } from "./sessions.js";
@@ -127,7 +124,6 @@ import {
   readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
-  shouldNotify,
   staysInWindow,
   userPresses,
   vcHistory,
@@ -311,8 +307,6 @@ protocol.registerSchemesAsPrivileged([
 
 let win: BrowserWindow | null = null;
 let quitting = false;
-/** Notifications still on screen, by card id: closed when the card closes, and kept from garbage collection. */
-const notices = new Map<string, Notification>();
 
 /** `--dir <path>` or KLADLER_DIR. Everything after `--` goes to vc. */
 function projectDir(argv: string[]): string | null {
@@ -343,37 +337,15 @@ const workspaceStore = new WorkspaceStore({
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
-/** The asks that left Needs you, for its Earlier list (issue 518). */
-const earlier = needsYouHistory(join(app.getPath("userData"), "needs-you-history.json"));
-
-/** A session's earlier asks from before it had a Claude Code session can open it once it has one. */
-function earlierLearns({ id, claude }: { id: string; claude: string | null }): void {
-  if (!claude) return;
-  void earlier.learned(id, claude).then(
-    (changed) => changed && win?.webContents.send(NEEDS_YOU_EARLIER, earlier.list),
-    (err: unknown) => log.error("saving needs-you-history.json", err),
-  );
-}
-
-/** Tells the window and saves that an ask left Needs you; a failed save is shown in the log, the list stays. */
-function keepEarlier(item: Waiting, how: Closing): void {
-  const info = sessions?.list().find((s) => s.id === item.sessionId);
+/** Session display details for Needs you's Earlier history and the Status ring tray. */
+function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSession: string | null } {
+  const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
-  const now = Date.now();
-  const ask = {
-    id: item.card.id,
-    kind: item.card.kind,
-    asked: summaryOf(item.card),
-    ...resolutionOf(item.card.kind, how),
-    sessionName: info?.title ?? info?.task ?? (cwd ? basename(cwd) : `Session ${item.sessionId}`),
+  return {
+    sessionName: info?.title ?? info?.task ?? (cwd ? basename(cwd) : `Session ${id}`),
     cwd,
-    claudeSession: sessions && info ? sessions.claudeSession(item.sessionId) : null,
-    since: item.since,
-    at: now,
+    claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };
-  const saved = earlier.add(ask, item.sessionId, now);
-  win?.webContents.send(NEEDS_YOU_EARLIER, earlier.list);
-  saved.catch((err: unknown) => log.error("saving needs-you-history.json", err));
 }
 /** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
 const plans = new PlanRuns(
@@ -462,12 +434,13 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   // A host started again (a restart) hears again that its session runs a plan.
   if (msg.type === "ready" && plans.view(id)) all.send(id, { type: "plan" });
   if (msg.type === "turn") void reviews.turnStarted(id);
-  if (msg.type === "turn" || msg.type === "idle") followTurn(id, msg.type === "turn");
+  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
   if (msg.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
   // Only a session that runs a plan has a phase to check.
   if (msg.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "session") void needsYou.sessionLearned(id, msg.id);
   if (msg.type === "session" || msg.type === "spent") {
     const claude = all.claudeSession(id);
     if (claude) {
@@ -548,15 +521,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
-        // A stopped session is no longer at work, whatever its last message said.
-        for (const id of working) if (!list.some((s) => s.id === id && s.state === "running")) working.delete(id);
         for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
-        applyDock();
+        alerts.onSessionsChanged(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
-        claudeSessions.forEach(earlierLearns);
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -712,7 +682,7 @@ function createWindow(url: string): BrowserWindow {
     panel?.destroy();
   });
   // Showing the window answers nothing; the user answers in the card there.
-  w.on("focus", () => clearNotices());
+  w.on("focus", () => alerts.onMainWindowFocused());
   load(w, url, "Klådler's window didn't load", "loading the window's page");
   return w;
 }
@@ -732,44 +702,14 @@ function jumpTo(cardId: string | null): void {
   win?.webContents.send(NEEDS_YOU_JUMP, cardId);
 }
 
-/** Answers a card with one of its notice's buttons, from a notification or the menu bar; else the window answers. */
-function answerFromOutside(sessionId: string, cardId: string, index: number): void {
-  const open = needsYou.card(sessionId, cardId);
-  const msg = open ? answerFor(open, index) : null;
-  if (!msg || !needsYou.answer(sessionId, msg)) jumpTo(cardId);
-}
-
 let tray: Tray | null = null;
+/** Generation per session for transcript title reads, so a restart or newer read drops older results. */
+const describeGen = new Map<string, number>();
 
 /**
  * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
  * its black glyph as it is, so it gets the app icon, which reads on both.
  */
-/** Sessions in a turn, and whether one finished while the window was out of sight. */
-const working = new Set<string>();
-/** Generation per session for transcript title reads, so a restart or newer read drops older results. */
-const describeGen = new Map<string, number>();
-let doneUnseen = false;
-let dockShown = "";
-
-/** The Dock icon for what the sessions do now (macOS; the icon never animates). */
-function applyDock(): void {
-  const state = dockState(waitingCount(), doneUnseen, working.size);
-  const file = dockIconFile(state, settings.dockIcon, nativeTheme.shouldUseDarkColors);
-  if (!app.dock || file === dockShown) return;
-  dockShown = file;
-  app.dock.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", file)));
-}
-
-/** A session's turn started or ended, for the Dock icon. */
-function followTurn(id: string, started: boolean): void {
-  if (started) working.add(id);
-  // Green until the window is looked at; a turn that ends in front of the user needs no signal.
-  // Any of Klådler's windows counts: Settings and the answer panel are in front of the user too.
-  else if (working.delete(id) && !BrowserWindow.getFocusedWindow()) doneUnseen = true;
-  applyDock();
-}
-
 function trayIcon(): Electron.NativeImage {
   const icons = join(root, "assets", "icons");
   if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
@@ -777,22 +717,20 @@ function trayIcon(): Electron.NativeImage {
 }
 
 /** The menu-bar status ring: the Spark, the count of waiting cards, and a menu to answer them while minimised. */
-function showTray(waiting: readonly Waiting[]): void {
+function showTray(count: number, entries: readonly TrayEntry[]): void {
   if (!tray) return;
-  const name = (id: string) => {
-    const cwd = sessions?.list().find((s) => s.id === id)?.cwd;
-    return cwd ? basename(cwd) : `Session ${id}`;
-  };
   // macOS shows text beside the icon; elsewhere the count is in the tooltip only. New comments on your own pull
   // requests count too (YP10), though the menu lists only the cards it can answer.
-  const count = waiting.length + devOps.comments().length;
   tray.setTitle(count > 0 ? String(count) : "");
   tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
-  const cards = trayEntries(waiting, name).map((e) => ({
+  const cards = entries.map((e) => ({
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
     label: process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&"),
     submenu: [
-      ...e.answers.map((label, index) => ({ label, click: () => answerFromOutside(e.sessionId, e.cardId, index) })),
+      ...e.answers.map((label, index) => ({
+        label,
+        click: () => alerts.answerFromOutside(e.sessionId, e.cardId, index),
+      })),
       ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
       { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
     ],
@@ -818,7 +756,7 @@ function applyStatusRing(): void {
   tray = new Tray(trayIcon());
   tray.on("click", () => showPanel());
   if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
-  showTray(needsYou.waiting);
+  alerts.refreshTray();
 }
 
 let trayMenu: Menu | null = null;
@@ -890,72 +828,57 @@ function applyJump(): void {
     log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
 }
 
-function clearNotices(): void {
-  for (const n of notices.values()) n.close();
-  notices.clear();
-}
-
-/**
- * What a new item in Needs you sets off while the window is out of sight, by Settings › Needs you & alerts: the chime,
- * one bounce when the queue fills (`first`), unless quiet hours keep it to the badge. True when a notification may show.
- */
-function alert(first: boolean): boolean {
-  if (!win || !shouldNotify({ visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() }))
-    return false;
-  // Quiet hours: the badge only.
-  if (inQuietHours(settings.quietHours, new Date())) return false;
-  if (settings.sound === "chime") win.webContents.send(NEEDS_YOU_CHIME);
-  // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
-  // (UNErrorDomain error 1), so the bounce is what reaches the user there.
-  // A critical bounce goes on until the app is activated, which is what Until seen means.
-  if (first && settings.dockBounce !== "never") {
-    app.dock?.bounce(settings.dockBounce === "until-seen" ? "critical" : "informational");
-  }
-  return settings.notifications && Notification.isSupported();
-}
-
-/** Shows a card as a notification while the window is out of sight; its buttons answer it where one press can. */
-function notify({ sessionId, card }: Waiting, first: boolean): void {
-  // A comment already waiting means the queue wasn't empty: no second bounce.
-  if (!alert(first && devOps.comments().length === 0)) return;
-  const notice = noticeFor(card);
-  const n = new Notification({
-    // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
-    silent: settings.sound === "chime",
-    title: notice.title,
-    body: notice.body,
-    actions: notice.actions.map((text) => ({ type: "button" as const, text })),
-  });
-  n.on("failed", (_e, error) => log.error("notification failed", error));
-  n.on("click", () => showWindow());
-  n.on("action", (_e, index) => answerFromOutside(sessionId, card.id, index));
-  notices.set(card.id, n);
-  n.show();
-}
+const alerts = new Alerts({
+  showNotice(spec) {
+    if (!Notification.isSupported()) return null;
+    const n = new Notification({
+      // Settings' chime stands in for the system sound; with Sound off the system decides, as before.
+      silent: spec.silent,
+      title: spec.title,
+      body: spec.body,
+      ...(spec.actions ? { actions: spec.actions.map((text) => ({ type: "button" as const, text })) } : {}),
+    });
+    n.on("failed", (_e, error) => log.error("notification failed", error));
+    n.on("click", spec.onClick);
+    if (spec.onAction) n.on("action", (_e, index) => spec.onAction?.(index));
+    n.show();
+    return { close: () => n.close() };
+  },
+  setBadge: (count) => app.setBadgeCount(count),
+  setDockIcon: (file) => app.dock?.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", file))),
+  bounceDock: (type) => app.dock?.bounce(type),
+  chime: () => win?.webContents.send(NEEDS_YOU_CHIME),
+  updateTray: (count, entries) => showTray(count, entries),
+  showWindow,
+  jumpTo,
+  windowState: () =>
+    win ? { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() } : null,
+  isAnyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
+  isDark: () => nativeTheme.shouldUseDarkColors,
+  readSettings: () => settings,
+  sessionName: (id) => sessionMeta(id).sessionName,
+  card: (sessionId, cardId) => needsYou.card(sessionId, cardId),
+  answerCard: (sessionId, msg) => needsYou.answer(sessionId, msg),
+});
 
 const needsYou = new NeedsYou(
   {
-    opened: notify,
-    closed({ card }) {
-      notices.get(card.id)?.close();
-      notices.delete(card.id);
-    },
-    left: keepEarlier,
+    opened: (item, first) => alerts.onCardOpened(item, first),
+    closed: (item) => alerts.onCardClosed(item),
     changed(waiting, sending) {
-      app.setBadgeCount(settings.dockBadge ? waiting.length + devOps.comments().length : 0);
-      applyDock();
-      // An answered card's notice would offer a second, different answer while the first waits in the outbox.
-      for (const { card } of sending) {
-        notices.get(card.id)?.close();
-        notices.delete(card.id);
-      }
+      alerts.onQueueChanged(waiting, sending);
       win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
       panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
-      showTray(waiting);
     },
+    earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) => sessions?.send(sessionId, msg) ?? false,
   () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
+  {
+    file: join(app.getPath("userData"), "needs-you-history.json"),
+    sessionMeta,
+    onError: (err) => log.error("saving needs-you-history.json", err),
+  },
 );
 
 /** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
@@ -1228,7 +1151,7 @@ function serveNeedsYou(appUrl: string): void {
     return needsYou.hold(a.sessionId, a.answer);
   });
   ipcMain.handle(NEEDS_YOU_EARLIER_GET, (e) =>
-    fromPage(e, appUrl) ? earlier.list : refuse(e, "Needs you's earlier asks"),
+    fromPage(e, appUrl) ? needsYou.earlier : refuse(e, "Needs you's earlier asks"),
   );
   ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
     if (!fromPanel(e)) return refuse(e, "opening the window");
@@ -1441,7 +1364,7 @@ app.on("before-quit", (e) => {
   }
   quitting = true;
   workspaceStore.freezeForQuit();
-  clearNotices();
+  alerts.clearAll();
   sessions?.stopAll();
   sessionPool?.dispose();
   devOps.stop();
@@ -1504,10 +1427,7 @@ function reduceMotion(contents: Electron.WebContents): void {
     .catch((err: unknown) => log.error("setting reduced motion", err));
 }
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
-app.on("browser-window-focus", () => {
-  doneUnseen = false;
-  applyDock();
-});
+app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
 app.on("activate", () => showWindow());
 let logsFlushed = false;
 app.on("will-quit", (e) => {
@@ -1708,10 +1628,9 @@ async function saveSettings(change: Partial<Settings>): Promise<void> {
   settings = next;
   nativeTheme.themeSource = themeSource(settings.theme);
   if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
-  if (change.dockBadge !== undefined) app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
   if (change.statusRing !== undefined) applyStatusRing();
   // The theme can change what Auto shows too.
-  applyDock();
+  alerts.onSettingsChanged();
   applyToWindows(change);
   tellWindow(change);
   if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
@@ -1914,36 +1833,6 @@ async function readModelLabel(): Promise<string | null> {
   }
 }
 
-/** Everything Needs you holds: the cards and the new comments on your own pull requests (plan M6, YP10). */
-const waitingCount = () => needsYou.waiting.length + devOps.comments().length;
-
-/**
- * New comments after a sync or an open: to the window, into the badge, the Dock icon and the menu bar's count, and an
- * alert for each one a sync just added, by the same settings as a card.
- */
-function commentsChanged(added: NewComment[]): void {
-  // Only the first alert into an otherwise empty Needs you bounces, as for a card.
-  const empty = waitingCount() === added.length;
-  win?.webContents.send(PULLS_COMMENTS_CHANGED, devOps.comments());
-  app.setBadgeCount(settings.dockBadge ? waitingCount() : 0);
-  applyDock();
-  showTray(needsYou.waiting);
-  for (const [i, c] of added.entries()) notifyComment(c, empty && i === 0);
-}
-
-/** A reviewer's new comment as a notification while the window is out of sight; a click opens Needs you. */
-function notifyComment(c: NewComment, first: boolean): void {
-  if (!alert(first)) return;
-  const n = new Notification({
-    silent: settings.sound === "chime",
-    title: `${c.author} commented on !${c.pull}`,
-    body: c.text,
-  });
-  n.on("failed", (_e, error) => log.error("notification failed", error));
-  n.on("click", () => jumpTo(null));
-  n.show();
-}
-
 /** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
 const devOps = new AzureDevOps({
   profile: app.getPath("userData"),
@@ -1971,7 +1860,11 @@ const devOps = new AzureDevOps({
 devOps.onChange((inbox, added) => {
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.
-  if (added) commentsChanged(added);
+  if (added) {
+    const comments = devOps.comments();
+    win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
+    alerts.onCommentsChanged(comments, added);
+  }
 });
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
@@ -2071,7 +1964,7 @@ app.whenReady().then(async () => {
           withErrorId(err instanceof Error ? err.message : String(err), id),
         );
       }),
-      earlier.load(Date.now()).catch((err: unknown) => {
+      needsYou.loadHistory(Date.now()).catch((err: unknown) => {
         const id = log.error("reading needs-you-history.json", err);
         dialog.showErrorBox(
           "Klådler can't read Needs you's history",
@@ -2121,13 +2014,13 @@ app.whenReady().then(async () => {
     servePulls();
     win = createWindow(PAGE_URL);
     applyJump();
-    applyDock();
+    alerts.onSettingsChanged();
     // Auto follows the system's appearance while the theme is System.
-    nativeTheme.on("updated", () => applyDock());
+    nativeTheme.on("updated", () => alerts.onThemeUpdated());
     applyStatusRing();
-    // Made hidden once the window has its page, so the first click shows a page that has loaded.
+    // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
-      panel ??= createPanel();
+      if (settings.statusRing) panel ??= createPanel();
     });
   } catch (err) {
     const id = log.error("starting vc", err);

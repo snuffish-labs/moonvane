@@ -2,7 +2,6 @@
 // Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
-import { QUIET_HOURS, type QuietHours } from "./quiet-hours.js";
 import { SWITCHES, type Switch } from "./switches.js";
 
 export const THEMES = ["system", "mocha", "latte"] as const;
@@ -45,6 +44,10 @@ export type QueueOrder = (typeof QUEUE_ORDERS)[number];
 /** Settings' Sound: a soft chime when a card starts waiting, or none. */
 export const SOUNDS = ["off", "chime"] as const;
 export type Sound = (typeof SOUNDS)[number];
+
+/** The spans Settings › Needs you & alerts' Quiet hours offers, as "HH:MM-HH:MM" in local time; each crosses midnight. */
+export const QUIET_HOURS = ["off", "21:00-07:00", "22:00-08:00", "23:00-07:00"] as const;
+export type QuietHours = (typeof QUIET_HOURS)[number];
 
 /** How long an answer waits before it leaves, in seconds, so Undo can take it back; 0 sends at once. */
 /** Settings › Sessions' At the end of a phase (HO4a): start the next on its own, ask each time, or nothing. */

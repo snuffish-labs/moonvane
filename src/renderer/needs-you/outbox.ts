@@ -1,6 +1,6 @@
 import type { CardAnswer } from "@kladler/core/protocol";
 import { useCallback, useRef, useState } from "react";
-import type { Waiting } from "../../needs-you.js";
+import type { Waiting } from "../../cards.js";
 
 type Outbox = {
   /** Puts an answer in main's outbox; false when the card no longer waits. */
