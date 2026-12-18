@@ -1307,10 +1307,67 @@ describe("the pull request inbox", () => {
       "A add",
       "E edit",
       "X discard",
-      "⌘L ask Claude",
-      "⌘↵ post",
+      "CtrlL ask Claude",
+      "Ctrl↵ post",
       "Esc pull requests",
     ]);
+    expect(document.body.textContent).not.toContain("⌘");
+  });
+
+  it("counts all viewed PR files in Overview even when Files is narrowed to one chapter", async () => {
+    const second: FileDiff = { ...changed, path: "src/other.ts", blob: "b2" };
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "Splits payment retry from logging.",
+        order: [
+          { path: "src/pay.ts", why: "Retry logic." },
+          { path: "src/other.ts", why: "Logging helper." },
+        ],
+        comments: [],
+        signals: null,
+        chapters: [
+          { title: "Payments retry", story: "Adds retry.", note: "", paths: ["src/pay.ts"], minutes: 3 },
+          { title: "Logging", story: "Adds logs.", note: "", paths: ["src/other.ts"], minutes: 2 },
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(99, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed, second])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !99" });
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    // Mark Chapter 1's file viewed.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/pay.ts" }));
+    // Narrow Files to Chapter 2 (0 viewed in Chapter 2 alone).
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "Enter" });
+    await screen.findByRole("article", { name: "src/other.ts" });
+    expect(screen.getByText("0 of 1 files viewed")).toBeTruthy();
+    // Overview must still report 1 of 2 files viewed across the whole pull request.
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const overview = screen.getByRole("region", { name: "Overview tab" });
+    const yours = within(overview).getByRole("complementary", { name: "Your review" });
+    expect(yours.textContent).toContain("1 of 2 files viewed");
   });
 
   it("tells the window which pull request is open and how many drafts it has, until you go back", async () => {

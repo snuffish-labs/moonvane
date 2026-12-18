@@ -56,6 +56,9 @@ export function opensShortcuts(e: KeyboardEvent): boolean {
   return !typing(e.target);
 }
 
+/** Whether this window runs on macOS, where shortcuts use ⌘ instead of Ctrl. */
+export const isMac = () => typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false);
+
 /** The chip for a ⌘ (Ctrl) key: ⌘N and ⇧⌘R on a Mac, CtrlN and Ctrl⇧R elsewhere. */
 export function modKey(mac: boolean, key: string, shift = false): string {
   if (mac) return `${shift ? "⇧" : ""}⌘${key}`;

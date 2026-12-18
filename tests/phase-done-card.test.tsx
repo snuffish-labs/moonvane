@@ -58,12 +58,19 @@ describe("the Phase done card", () => {
 
   it("writes the handoff from its button or ⌘↵ inside it", () => {
     const onWrite = vi.fn();
-    render(<PhaseDoneCard done={done} now={NOW} onWrite={onWrite} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    render(<PhaseDoneCard done={done} now={NOW} mac={true} onWrite={onWrite} onKeep={vi.fn()} onCompact={vi.fn()} />);
     const write = screen.getByRole("button", { name: /^Write the handoff/ });
     expect(write.textContent).toBe("Write the handoff⌘↵");
     fireEvent.click(write);
     fireEvent.keyDown(screen.getByRole("button", { name: "Keep going here" }), { key: "Enter", metaKey: true });
     expect(onWrite).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows Ctrl↵ instead of ⌘↵ off macOS", () => {
+    render(<PhaseDoneCard done={done} now={NOW} mac={false} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    const write = screen.getByRole("button", { name: /^Write the handoff/ });
+    expect(write.textContent).toBe("Write the handoffCtrl↵");
+    expect(document.body.textContent).not.toContain("⌘");
   });
 
   it("comes when a phase ends and goes for Keep going here or Compact instead, until the next phase", () => {

@@ -3,7 +3,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { Zone } from "../../workspaces.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
-import type { DividerEntry, PaneEntry, WorkspaceEntry } from "./Window.js";
+import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** How far an arrow key moves a divider: a twentieth of the space its split shares. */
 const STEP = 0.05;
@@ -155,12 +155,18 @@ function Divider({ d, onResize }: { d: DividerEntry; onResize: PanesProps["onRes
   );
 }
 
+/** Whether `entry` is `session` or holds it as an earlier phase of its plan. */
+const holds = (entry: SessionEntry, session: string) =>
+  entry.id === session || entry.earlierPhases?.some((e) => e.id === session) === true;
+
 /**
  * The frames of a workspace laid out in panes (WS3, board *Workspace · A*), over the views the stage draws in them:
  * each pane's tab strip, the focused pane's outline, and the dividers between them.
  */
 export function Panes(props: PanesProps) {
-  const focused = props.row.panes.find((p) => p.active.id === props.shown)?.id;
+  const focused = props.row.panes.find(
+    (p) => holds(p.active, props.shown) || p.tabs.some((t) => holds(t, props.shown)),
+  )?.id;
   return (
     <div className="kd-workspace-panes">
       {props.row.panes.map((p) => (

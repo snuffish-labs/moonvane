@@ -160,7 +160,9 @@ describe("HandoffSheet", () => {
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Next steps" }), { key: "Enter", metaKey: true });
     expect(props.start).not.toHaveBeenCalled();
     // The footer's Close, beside the header's Esc.
-    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
-    expect(props.onClose).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close, Esc" }));
+    expect(props.onClose).toHaveBeenCalledTimes(2);
   });
 });

@@ -18,6 +18,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { isMac, modKey } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
@@ -53,13 +54,47 @@ function keyOf(e: KeyboardEvent): "viewed" | "filter" | Verdict | (typeof WALK)[
 }
 
 /** The review's keys, as its foot lists them (board V-Review). */
-const LEGEND: [string, string][] = [
+const legendOf = (mac: boolean): [string, string][] => [
   ["J K", "hunk"],
   ["[ ]", "file"],
   ["V", "viewed"],
-  ["⌘P", "find file"],
-  ["⌘L", "chat"],
+  [modKey(mac, "P"), "find file"],
+  [modKey(mac, "L"), "chat"],
 ];
+
+const DRAFT_STORE = "kladler.reviewDrafts";
+
+const isDraft = (v: unknown): v is DraftComment => {
+  if (typeof v !== "object" || v === null) return false;
+  const d = v as Record<string, unknown>;
+  return (
+    typeof d.path === "string" &&
+    typeof d.line === "number" &&
+    typeof d.removed === "boolean" &&
+    typeof d.text === "string"
+  );
+};
+
+function readAllDrafts(): Record<string, DraftComment[]> {
+  const text = localStorage.getItem(DRAFT_STORE);
+  if (text === null) return {};
+  const data: unknown = JSON.parse(text);
+  if (typeof data !== "object" || data === null) throw new Error("The saved drafts aren't a list by session");
+  const all: Record<string, DraftComment[]> = {};
+  for (const [key, list] of Object.entries(data)) if (Array.isArray(list)) all[key] = list.filter(isDraft);
+  return all;
+}
+
+function readSessionDrafts(sessionId: string): DraftComment[] {
+  return readAllDrafts()[sessionId] ?? [];
+}
+
+function writeSessionDrafts(sessionId: string, drafts: DraftComment[]): void {
+  const all = readAllDrafts();
+  if (drafts.length === 0) delete all[sessionId];
+  else all[sessionId] = drafts;
+  localStorage.setItem(DRAFT_STORE, JSON.stringify(all));
+}
 
 type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
 
@@ -82,6 +117,8 @@ type ReviewProps = {
   onTurnShown?: () => void;
   /** The tool an approval card in the chat waits on: the review's verdict is a message and doesn't answer it. */
   approvalWaiting?: string | null;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
+  mac?: boolean;
 };
 
 /** Where a comment goes: a file's line, on the new side unless the line was removed. */
@@ -98,7 +135,19 @@ export const isViewed = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && v
 export const isChanged = (viewed: Viewed, f: FileDiff) => viewed.has(f.path) && viewed.get(f.path) !== f.blob;
 
 export function ReviewView(props: ReviewProps) {
-  const { sessionId, diff, reviewed, send, lines, revert, open, askTurn, onTurnShown, approvalWaiting } = props;
+  const {
+    sessionId,
+    diff,
+    reviewed,
+    send,
+    lines,
+    revert,
+    open,
+    askTurn,
+    onTurnShown,
+    approvalWaiting,
+    mac = isMac(),
+  } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
   // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
@@ -109,7 +158,8 @@ export function ReviewView(props: ReviewProps) {
   }, [askTurn, onTurnShown]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
-  const [drafts, setDrafts] = useState<DraftComment[]>([]);
+  const [drafts, setDraftsNow] = useState<DraftComment[]>([]);
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriting] = useState<Spot | null>(null);
   // Bumped after a review is sent or a hunk reverted, so the diff reads again.
   const [round, setRound] = useState(0);
@@ -118,9 +168,26 @@ export function ReviewView(props: ReviewProps) {
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
     setViewedNow(viewedBySession.get(sessionId) ?? NONE);
-    setDrafts([]);
     setWriting(null);
+    try {
+      setDraftsNow(readSessionDrafts(sessionId));
+      setDraftError(null);
+    } catch (err) {
+      setDraftsNow([]);
+      setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
+    }
   }, [sessionId]);
+
+  const setDrafts = (next: DraftComment[]) => {
+    try {
+      writeSessionDrafts(sessionId, next);
+      setDraftError(null);
+    } catch (err) {
+      // Shown, and the drafts stay on screen so their text can be copied out.
+      setDraftError(`Couldn't keep your drafts: ${errorText(err)}`);
+    }
+    setDraftsNow(next);
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` is read only to load again after a review.
   useEffect(() => {
@@ -216,10 +283,15 @@ export function ReviewView(props: ReviewProps) {
           ))}
         </fieldset>
         <span className="kd-review-verdict">
-          <Button variant="secondary" kbd="⇧⌘↵" disabled={drafts.length === 0} onClick={() => finish("changes")}>
+          <Button
+            variant="secondary"
+            kbd={modKey(mac, "↵", true)}
+            disabled={drafts.length === 0}
+            onClick={() => finish("changes")}
+          >
             {drafts.length > 0 ? `Request changes · ${drafts.length}` : "Request changes"}
           </Button>
-          <Button variant="primary" kbd="⌘↵" onClick={() => finish("approve")}>
+          <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => finish("approve")}>
             Approve
           </Button>
         </span>
@@ -227,6 +299,11 @@ export function ReviewView(props: ReviewProps) {
       {sendError && (
         <p className="kd-review-error" role="alert">
           {sendError}
+        </p>
+      )}
+      {draftError && (
+        <p className="kd-review-error" role="alert">
+          {draftError}
         </p>
       )}
       {approvalWaiting && (
@@ -260,6 +337,7 @@ export function ReviewView(props: ReviewProps) {
             onToggleViewed={toggle}
             onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
             filter={filter}
+            mac={mac}
           />
           <div className="kd-review-main">
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
@@ -274,20 +352,21 @@ export function ReviewView(props: ReviewProps) {
                     writing: writing?.path === f.path ? writing : null,
                     onWrite: setWriting,
                     onAdd: (d) => {
-                      setDrafts((was) => [...was, d]);
+                      setDrafts([...drafts, d]);
                       setWriting(null);
                     },
-                    onDiscard: (d) => setDrafts((was) => was.filter((x) => x !== d)),
+                    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
                   }}
                   lines={() => lines(sessionId, f.blob ?? "")}
                   revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
                   onOpen={(line) => open(sessionId, f.path, line)}
                   split={split}
+                  mac={mac}
                 />
               ))}
             </section>
             <footer className="kd-review-legend">
-              {LEGEND.map(([keys, what]) => (
+              {legendOf(mac).map(([keys, what]) => (
                 <span key={what}>
                   {keys} {what}
                 </span>
@@ -327,6 +406,8 @@ type FileDiffProps = {
   head?: ReactNode;
   /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
+  mac?: boolean;
 };
 
 // Past this many rows a file's diff starts folded: a generated file can't stall the review.
@@ -373,7 +454,19 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
-  const { file, folded, comments, notesAt, keepDrawn = false, lines, revert, split, head, onOpen } = props;
+  const {
+    file,
+    folded,
+    comments,
+    notesAt,
+    keepDrawn = false,
+    lines,
+    revert,
+    split,
+    head,
+    onOpen,
+    mac = isMac(),
+  } = props;
   const { note, copy, open: opening } = useNote();
   // The file opens where its first change is.
   const firstLine = file.hunks[0]?.newStart ?? null;
@@ -448,7 +541,7 @@ export function FileDiffView(props: FileDiffProps) {
     return (
       <>
         {notesAt?.(spot)}
-        {comments && <Drafts comments={comments} spot={spot} />}
+        {comments && <Drafts comments={comments} spot={spot} mac={mac} />}
       </>
     );
   };
@@ -578,7 +671,7 @@ export function FileDiffView(props: FileDiffProps) {
 }
 
 /** A line's draft comments and the box being written on it. */
-function Drafts({ comments, spot }: { comments: FileComments; spot: Spot }) {
+function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; mac: boolean }) {
   const { drafts, writing, onWrite, onAdd, onDiscard } = comments;
   return (
     <>
@@ -594,7 +687,9 @@ function Drafts({ comments, spot }: { comments: FileComments; spot: Spot }) {
             </span>
           </Comment>
         ))}
-      {writing && same(writing, spot) && <CommentBox spot={spot} onAdd={onAdd} onCancel={() => onWrite(null)} />}
+      {writing && same(writing, spot) && (
+        <CommentBox spot={spot} mac={mac} onAdd={onAdd} onCancel={() => onWrite(null)} />
+      )}
     </>
   );
 }
@@ -638,7 +733,17 @@ function RevertHunk({
 }
 
 /** Writing one comment: ⌘↵ adds it as a draft, Escape drops it. */
-function CommentBox({ spot, onAdd, onCancel }: { spot: Spot; onAdd: (d: DraftComment) => void; onCancel: () => void }) {
+function CommentBox({
+  spot,
+  mac,
+  onAdd,
+  onCancel,
+}: {
+  spot: Spot;
+  mac: boolean;
+  onAdd: (d: DraftComment) => void;
+  onCancel: () => void;
+}) {
   const [text, setText] = useState("");
   const add = () => {
     if (text.trim()) onAdd({ ...spot, text });
@@ -666,7 +771,7 @@ function CommentBox({ spot, onAdd, onCancel }: { spot: Spot; onAdd: (d: DraftCom
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" kbd="⌘↵" disabled={!text.trim()} onClick={add}>
+        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!text.trim()} onClick={add}>
           Add comment
         </Button>
       </span>

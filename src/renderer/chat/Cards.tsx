@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
+import { isMac, modKey } from "../keys.js";
 
 /** An AskUserQuestion: its questions one at a time, sent together after the last. */
 export function Question(props: {
@@ -23,8 +24,9 @@ export function Question(props: {
   /** Needs you's Skip and Open, in the answer row. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
+  mac?: boolean;
 }) {
-  const { card, onAnswer, keys = false, onSkip, onOpen } = props;
+  const { card, onAnswer, keys = false, onSkip, onOpen, mac } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -50,6 +52,7 @@ export function Question(props: {
       onAnswer={answer}
       {...(onSkip ? { onSkip } : {})}
       {...(onOpen ? { onOpen } : {})}
+      {...(mac !== undefined ? { mac } : {})}
     />
   );
 }
@@ -123,7 +126,15 @@ export function Approval(props: {
 }
 
 /** A folder with project settings, before its hooks, skills and permissions load: what would load, then the answer. */
-export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (answer: TrustAnswer) => void }) {
+export function FolderTrust({
+  card,
+  onAnswer,
+  mac = isMac(),
+}: {
+  card: TrustCard;
+  onAnswer: (answer: TrustAnswer) => void;
+  mac?: boolean;
+}) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
   const box = useRef<HTMLDivElement>(null);
   const [remember, setRemember] = useState(false);
@@ -188,7 +199,7 @@ export function FolderTrust({ card, onAnswer }: { card: TrustCard; onAnswer: (an
           </Button>
           <Button
             variant="primary"
-            kbd="⌘↵"
+            kbd={modKey(mac, "↵")}
             onClick={() => onAnswer(remember ? { trusted: true, remember } : { trusted: true })}
           >
             Trust and load
@@ -252,12 +263,14 @@ export function CardView(props: {
   onOpen?: (() => void) | undefined;
   /** A held compact's Hand off: in the window, the answer and the handoff sheet for the card's session. */
   onHandOff: () => void;
+  mac?: boolean;
 }) {
-  const { card, answer } = props;
+  const { card, answer, mac } = props;
   if (card.kind === "compact") return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} />;
   if (card.kind === "approval")
     return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
-  if (card.kind === "trust") return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} />;
+  if (card.kind === "trust")
+    return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} {...(mac !== undefined ? { mac } : {})} />;
   return (
     <Question
       card={card}
@@ -265,6 +278,7 @@ export function CardView(props: {
       onSkip={props.onSkip}
       onOpen={props.onOpen}
       onAnswer={(a) => answer(card.id, a)}
+      {...(mac !== undefined ? { mac } : {})}
     />
   );
 }

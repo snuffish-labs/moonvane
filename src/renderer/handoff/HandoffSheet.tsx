@@ -319,7 +319,7 @@ export function HandoffSheet(props: {
                 : "Claude wrote this from this session. Edit anything; the new session reads it as its first message."}
             </p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={onClose}>
             <Kbd keys="Esc" />
           </button>
         </header>

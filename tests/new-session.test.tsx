@@ -54,13 +54,22 @@ describe("NewSessionSheet", () => {
 
   it("lists and picks a folder from the system picker, by its button or ⌘O", async () => {
     const pickFolder = vi.fn(async () => "/elsewhere/tool");
-    const { onStart } = sheet({ pickFolder });
+    const { onStart } = sheet({ pickFolder, mac: true });
     expect(screen.getByRole("button", { name: /^Choose another folder/ }).textContent).toBe("Choose another folder…⌘O");
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "o", metaKey: true });
     await waitFor(() => expect(radio(/tool/).getAttribute("aria-checked")).toBe("true"));
     expect(pickFolder).toHaveBeenCalledOnce();
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledWith("/elsewhere/tool", "", null, null));
+  });
+
+  it("shows Ctrl instead of ⌘ off macOS", () => {
+    sheet({ mac: false });
+    expect(screen.getByRole("button", { name: /^Choose another folder/ }).textContent).toBe(
+      "Choose another folder…CtrlO",
+    );
+    expect(start().textContent).toBe("StartCtrl↵");
+    expect(document.body.textContent).not.toContain("⌘");
   });
 
   it("starts in the mode and on the model picked, each mode saying what it changes, and Cancel closes", async () => {

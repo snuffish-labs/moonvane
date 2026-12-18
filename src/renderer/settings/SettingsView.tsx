@@ -155,8 +155,11 @@ const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults"
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations where it goes terms";
 
-const matches = (row: Row, query: string) =>
-  fuzzyMatches(query, `${row.label} ${row.note} ${row.options.map((o) => o.label).join(" ")}`);
+/** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
+const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));
+
+const matches = (row: Row, query: string, mac: boolean) =>
+  fuzzyMatches(query, `${row.label} ${noteText(row.note, mac)} ${row.options.map((o) => o.label).join(" ")}`);
 
 type ProjectKey = "model" | "defaultMode";
 
@@ -259,7 +262,7 @@ export function SettingsView({
   const sections = q
     ? SECTIONS.map((s) => ({
         ...s,
-        groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q)) })),
+        groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q, mac)) })),
       }))
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
         .filter(
@@ -343,7 +346,7 @@ export function SettingsView({
                 <h2 className="kd-settings-caps">{g.title}</h2>
                 <div className="kd-settings-rows">
                   {g.rows.map((r) => (
-                    <SettingRow key={r.key} row={r} current={rowValue(settings, r.key)} onPick={change} />
+                    <SettingRow key={r.key} row={r} current={rowValue(settings, r.key)} mac={mac} onPick={change} />
                   ))}
                 </div>
               </div>
@@ -387,11 +390,13 @@ export function SettingsView({
 function SettingRow({
   row,
   current,
+  mac = true,
   onPick,
   labelId = `kd-row-${row.key}`,
 }: {
   row: Row;
   current: { value: string | null } | { error: string };
+  mac?: boolean;
   onPick: (key: SettingKey, value: string) => void;
   /** Unique on the page: a project's rows repeat the Sessions rows' keys. */
   labelId?: string;
@@ -410,7 +415,7 @@ function SettingRow({
             </span>
           )}
         </span>
-        <span className="kd-settings-note">{row.note}</span>
+        <span className="kd-settings-note">{noteText(row.note, mac)}</span>
         {other && <span className="kd-settings-note">Set to “{value}” outside Klådler. A pick here replaces it.</span>}
         {"error" in current && (
           <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>

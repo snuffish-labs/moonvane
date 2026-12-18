@@ -1856,6 +1856,39 @@ describe("the sidebar's workspaces", () => {
       expect(container.querySelectorAll(".kd-workspace-pane")).toHaveLength(2);
     });
 
+    it("outlines the pane holding an earlier phase of a plan when that phase is shown", () => {
+      const split = stageOf(workspaceRows(layouts(), sessions), "d");
+      if (!split) throw new Error("d has no workspace laid out in panes");
+      const earlier: SessionEntry = { ...(sessions[3] as SessionEntry), id: "d0" };
+      const withEarlier: WorkspaceEntry = {
+        ...split,
+        sessions: split.sessions.map((s) => (s.id === "d" ? { ...s, earlierPhases: [earlier] } : s)),
+        panes: split.panes.map((p) => ({
+          ...p,
+          tabs: p.tabs.map((t) => (t.id === "d" ? { ...t, earlierPhases: [earlier] } : t)),
+          active: p.active.id === "d" ? { ...p.active, earlierPhases: [earlier] } : p.active,
+        })),
+      };
+      render(
+        <Stage
+          row={withEarlier}
+          shown="d0"
+          on={{
+            onSelect: vi.fn(),
+            onOwnRow: vi.fn(),
+            onResize: vi.fn(),
+            mac: true,
+            vimKeys: true,
+            actions: rowActions(),
+            onPlace: vi.fn(),
+          }}
+          onMove={vi.fn()}
+        />,
+      );
+      const panes = screen.getAllByRole("region");
+      expect(panes.map((p) => p.hasAttribute("data-focused"))).toEqual([false, true]);
+    });
+
     it("draws a group's tabs with the shown one selected, and no outline or divider for its one pane", () => {
       stage("a");
       const tabs = screen.getAllByRole("tab");

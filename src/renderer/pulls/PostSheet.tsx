@@ -6,6 +6,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -176,7 +177,7 @@ export function PostSheet<C extends PostComment>(props: {
             )}
           </div>
           <footer className="kd-sheet-actions">
-            <Button variant="primary" type="submit" kbd="⌘↵" disabled={vote === null || posting}>
+            <Button variant="primary" type="submit" kbd={modKey(isMac(), "↵")} disabled={vote === null || posting}>
               {posting ? "Posting…" : "Post"}
             </Button>
           </footer>

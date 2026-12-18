@@ -57,10 +57,10 @@ function ScreenView({ screen, onOpen }: { screen: ScreenAsk; onOpen: () => void 
 }
 
 /** Needs you's keys, as the row under the cards lists them. */
-const LEGEND: [string[], string][] = [
+const legendOf = (mac: boolean): [string[], string][] => [
   [["J", "K"], "move"],
   [["1–9"], "pick"],
-  [["⌘↵"], "answer"],
+  [[modKey(mac, "↵")], "answer"],
   [["S"], "skip"],
   [["↵"], "open session"],
   [["U"], "undo"],
@@ -351,6 +351,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 <CardView
                   card={item.card}
                   keys={!covered}
+                  mac={mac}
                   answer={(_, a) => answer(item, a)}
                   onSkip={shown.length > 1 ? skip : undefined}
                   onOpen={() => onShowSession(item.sessionId)}
@@ -428,7 +429,7 @@ export function NeedsYou(props: NeedsYouProps) {
       )}
       {shown.length > 0 && (
         <p className="kd-needs-legend">
-          {LEGEND.map(([keys, what]) => (
+          {legendOf(mac).map(([keys, what]) => (
             <span key={what}>
               {keys.map((k) => (
                 <Kbd key={k} keys={k} />

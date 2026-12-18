@@ -4,6 +4,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isMac, modKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
 import "./new-session.css";
 
@@ -52,13 +53,23 @@ export type NewSessionProps = {
    */
   onStart: (cwd: string, firstMessage: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
   onClose: () => void;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
+  mac?: boolean;
 };
 
 /**
  * The ⌘N sheet (plan step 5, board C-new): pick a project, from the recent ones (1–4) or any folder (⌘O), write the
  * first message if you like, pick a mode and a model, and start (⌘↵). Klådler's window mounts it and owns ⌘N.
  */
-export function NewSessionSheet({ open, recent, defaultModel, pickFolder, onStart, onClose }: NewSessionProps) {
+export function NewSessionSheet({
+  open,
+  recent,
+  defaultModel,
+  pickFolder,
+  onStart,
+  onClose,
+  mac = isMac(),
+}: NewSessionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<PermissionMode | null>(null);
@@ -138,7 +149,7 @@ export function NewSessionSheet({ open, recent, defaultModel, pickFolder, onStar
           {folders.length === 0 && <p className="kd-sheet-note">No recent projects yet. Choose a folder.</p>}
           <button type="button" className="kd-new-browse" onClick={() => void browse()}>
             Choose another folder…
-            <Kbd keys="⌘O" />
+            <Kbd keys={modKey(mac, "O")} />
           </button>
           <label className="kd-sheet-field">
             <span className="kd-new-caps">First message</span>
@@ -201,7 +212,7 @@ export function NewSessionSheet({ open, recent, defaultModel, pickFolder, onStar
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" kbd="⌘↵" disabled={!cwd || starting} onClick={() => void start()}>
+          <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!cwd || starting} onClick={() => void start()}>
             Start
           </Button>
         </footer>

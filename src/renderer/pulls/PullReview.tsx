@@ -18,7 +18,7 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { typing } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -253,7 +253,7 @@ function ReplyBox({
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" kbd="⌘↵" disabled={!text.trim()} onClick={add}>
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!text.trim()} onClick={add}>
           Add reply
         </Button>
       </span>
@@ -497,7 +497,10 @@ export function PullReview({
     else onKeyDown(e);
   };
 
+  const mac = isMac();
   const seen = listed.filter((f) => isViewed(viewed, f)).length;
+  // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
+  const totalSeen = files.filter((f) => isViewed(viewed, f)).length;
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
@@ -568,7 +571,7 @@ export function PullReview({
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
         <div className="kd-pull-post">
-          <Button variant="secondary" kbd="⌘↵" onClick={() => setPosting({ vote: null })}>
+          <Button variant="secondary" kbd={modKey(mac, "↵")} onClick={() => setPosting({ vote: null })}>
             {postLabel(sendable.length)}
           </Button>
           <HeadVotes onVote={(vote) => setPosting({ vote })} />
@@ -590,7 +593,7 @@ export function PullReview({
         />
       )}
       {tab === "overview" && (
-        <OverviewTab pull={pull} files={files} viewed={seen} drafts={drafts.length} onShow={show} />
+        <OverviewTab pull={pull} files={files} viewed={totalSeen} drafts={drafts.length} onShow={show} />
       )}
       {tab === "threads" && (
         <ThreadsTab
@@ -721,7 +724,7 @@ export function PullReview({
         settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
         onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
         refocus={refocus}
-        keys={keysOf(tab, chapters !== null, lens)}
+        keys={keysOf(tab, chapters !== null, lens, mac)}
       />
     </section>
   );
@@ -773,9 +776,9 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
 }
 
 /** The keys the Overview tab answers to (board PRD-Overview). */
-const OVERVIEW_KEYS: [string, string][] = [
+const overviewKeys = (mac: boolean): [string, string][] => [
   ["↵", "riskiest file"],
-  ["⌘↵", "post"],
+  [modKey(mac, "↵"), "post"],
   ["Esc", "pull requests"],
 ];
 
@@ -790,20 +793,20 @@ const ITERATION_KEYS: [string, string][] = [
 ];
 
 /** The keys the foot lists for the tab shown. */
-function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters"): [string, string][] {
-  if (tab === "overview") return OVERVIEW_KEYS;
-  if (tab === "threads") return THREAD_KEYS;
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens);
+function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters", mac: boolean): [string, string][] {
+  if (tab === "overview") return overviewKeys(mac);
+  if (tab === "threads") return threadKeys(mac);
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */
-const THREAD_KEYS: [string, string][] = [
+const threadKeys = (mac: boolean): [string, string][] => [
   ["J K", "move"],
   ["[ ]", "filter"],
   ["↵", "Files"],
   ["R", "reply"],
   ["X", "resolve"],
-  ["⌘↵", "post"],
+  [modKey(mac, "↵"), "post"],
   ["Esc", "pull requests"],
 ];
 
@@ -883,7 +886,7 @@ function goToFile(path: string) {
 }
 
 /** The keys the review answers to, as its foot lists them; with chapters, theirs too. */
-function keysFor(chapters: boolean, lens: "files" | "chapters"): [string, string][] {
+function keysFor(chapters: boolean, lens: "files" | "chapters", mac: boolean): [string, string][] {
   const lensKeys: [string, string][] =
     lens === "chapters"
       ? [
@@ -899,8 +902,8 @@ function keysFor(chapters: boolean, lens: "files" | "chapters"): [string, string
     ["E", "edit"],
     ["X", "discard"],
     ...(chapters ? lensKeys : []),
-    ["⌘L", "ask Claude"],
-    ["⌘↵", "post"],
+    [modKey(mac, "L"), "ask Claude"],
+    [modKey(mac, "↵"), "post"],
     ["Esc", "pull requests"],
   ];
 }

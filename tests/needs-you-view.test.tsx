@@ -70,6 +70,7 @@ function NeedsYou(
     onShowSession?: (id: string) => void;
     onHandOff?: (id: string) => void;
     onNewSession?: () => void;
+    mac?: boolean;
   },
 ) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -568,5 +569,24 @@ describe("a card's menu", () => {
     expect(labels()).toEqual(["UndoU", "Show session"]);
     fireEvent.click(item("Undo"));
     expect(undo).toHaveBeenLastCalledWith("t2");
+  });
+
+  it("shows Ctrl instead of ⌘ in the open card and legend off macOS", () => {
+    render(
+      <NeedsYou
+        queue={[question]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        mac={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Answer/ }).textContent).toBe("AnswerCtrl↵");
+    expect(document.querySelector(".kd-needs-legend")?.textContent).toContain("Ctrl↵ answer");
+    expect(document.body.textContent).not.toContain("⌘");
   });
 });

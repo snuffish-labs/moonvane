@@ -11,6 +11,7 @@ afterEach(cleanup);
 let sessions = 0;
 let sid = "";
 beforeEach(() => {
+  localStorage.clear();
   sessions++;
   sid = `s${sessions}`;
 });
@@ -560,6 +561,7 @@ describe("ReviewView", () => {
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([two, other])}
+        mac={true}
       />,
     );
     const first = await screen.findByRole("article", { name: "src/a.ts" });
@@ -578,5 +580,146 @@ describe("ReviewView", () => {
     fireEvent.keyDown(review, { key: "[" });
     expect(document.activeElement).toBe(first);
     expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
+  });
+
+  it("shows Ctrl instead of ⌘ in buttons, filter chip and legend off macOS", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+        mac={false}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    const review = screen.getByRole("region", { name: "Review changes" });
+    expect(review.querySelector(".kd-review-legend")?.textContent).toBe(
+      "J K hunk[ ] fileV viewedCtrlP find fileCtrlL chat",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    expect(review.textContent).not.toContain("⌘");
+  });
+
+  it("persists draft comments per session across session switches and restarts, and clears them when submitted or discarded", async () => {
+    const diff = () => Promise.resolve([changed]);
+    const send = vi.fn();
+    const { rerender, unmount } = render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={diff}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "Keep the retry bounded." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    expect(screen.getByText("Keep the retry bounded.")).toBeTruthy();
+
+    // Switching to another session shows no drafts from the first.
+    rerender(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={`${sid}-other`}
+        reviewed={done}
+        send={send}
+        diff={diff}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    expect(screen.queryByText("Keep the retry bounded.")).toBeNull();
+
+    // Full unmount + remount (simulating a window restart) restores the first session's drafts.
+    unmount();
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={diff}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    expect(screen.getByText("Keep the retry bounded.")).toBeTruthy();
+
+    // Submitting clears the persisted drafts so a subsequent mount starts empty.
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes · 1/ }));
+    expect(send).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Keep the retry bounded.")).toBeNull();
+    cleanup();
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={diff}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    expect(screen.queryByText("Keep the retry bounded.")).toBeNull();
+
+    // Discarding a draft also removes it from storage.
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "Drop me." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    cleanup();
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={diff}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    expect(screen.queryByText("Drop me.")).toBeNull();
+  });
+
+  it("shows a visible error when saved drafts can't be read or written, without losing in-memory drafts", async () => {
+    localStorage.setItem("kladler.reviewDrafts", "{broken");
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't read your drafts");
+    await screen.findByRole("article", { name: "src/a.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "Still on screen." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    expect(screen.getByText("Still on screen.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't keep your drafts");
   });
 });

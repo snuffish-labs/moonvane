@@ -879,7 +879,7 @@ function App({ views }: { views: SessionViews }) {
       }),
     [views, setPicked],
   );
-  // The session whose Review tab was last open: it stays mounted behind Session, so going back keeps its drafts.
+  // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
