@@ -866,7 +866,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: var(--plan-pane);
+  width: min(var(--plan-pane), 55%);
+  min-width: 0;
   min-height: 0;
   border-left: var(--rule) solid var(--line);
 }
@@ -970,4 +971,24 @@
 .kd-plan-row-handoff:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+
+/* Below 960px the Plan pane stacks beneath the chat instead of claiming a fixed 640px beside it. */
+@media (max-width: 959px) {
+  .kd-window-session > .kd-window-body:has(> .kd-plan-pane) {
+    flex-direction: column;
+  }
+  .kd-plan-pane {
+    width: auto;
+    max-width: none;
+    max-height: 45%;
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+  .kd-plan-strip {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--space-12);
+    padding: var(--space-2) var(--space-3);
+  }
 }

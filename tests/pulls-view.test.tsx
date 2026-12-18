@@ -366,6 +366,28 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
   });
 
+  it("surfaces SignInRefused with a Sign in again CTA on failed and synced-with-error inbox states", () => {
+    const onSignInFailed = view({
+      state: "failed",
+      error: "Azure DevOps refused the sign-in.",
+      signInRefused: true,
+    });
+    expect(screen.getByRole("alert").textContent).toContain("Azure DevOps sign-in expired or was refused");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(onSignInFailed).toHaveBeenCalledOnce();
+    cleanup();
+
+    const onSignInSynced = view(
+      synced([pull(1, "waiting")], {
+        error: "Azure DevOps refused the sign-in.",
+        signInRefused: true,
+      }),
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Azure DevOps sign-in expired or was refused");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(onSignInSynced).toHaveBeenCalledOnce();
+  });
+
   it("opens the picked pull request's changes read-only, and goes back to the inbox", async () => {
     const diff = vi.fn((_: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise.resolve([changed]));
     const lines = vi.fn((_: string) => Promise.resolve(["one", "two", "pay(card)", "four", "five"]));

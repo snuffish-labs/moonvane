@@ -1,21 +1,47 @@
 // @vitest-environment jsdom
+import type { NewComment } from "@kladler/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { Waiting } from "../src/cards.js";
-import { Panel } from "../src/renderer/panel/Panel.js";
+import { Panel, type PanelSession } from "../src/renderer/panel/Panel.js";
 
 afterEach(cleanup);
 
-const approval = (id: string): Waiting => ({
-  sessionId: "1",
+const approval = (id: string, sessionId = "1", detail = "npm test"): Waiting => ({
+  sessionId,
   since: 0,
-  card: { id, kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+  card: { id, kind: "approval", tool: "Bash", detail, rule: null },
 });
 
-function panel(waiting: Waiting[], problem = "", took = true) {
+const screenAsk = (id: string, file = "pick.html", sessionId = "1"): Waiting => ({
+  sessionId,
+  since: 0,
+  card: { kind: "screen", id, file, asker: "Main", confidence: null, openedAt: 0 },
+});
+
+const prComment = (id: number): NewComment => ({
+  organization: "acme",
+  repositoryId: "repo-1",
+  pull: 42,
+  title: "Fix billing",
+  thread: 7,
+  comment: id,
+  author: "Mina",
+  text: "Please handle empty input",
+  path: "src/billing.ts",
+  line: 19,
+  published: "2026-12-17T10:00:00Z",
+});
+
+function panel(
+  waiting: Waiting[],
+  problem = "",
+  took = true,
+  extra: { comments?: NewComment[]; sessionOf?: (id: string) => PanelSession | undefined } = {},
+) {
   const props = { answer: vi.fn(async () => took), onOpen: vi.fn() };
-  render(<Panel waiting={waiting} problem={problem} {...props} />);
+  render(<Panel waiting={waiting} problem={problem} {...extra} {...props} />);
   return props;
 }
 
@@ -52,5 +78,46 @@ describe("the menu-bar answer panel", () => {
   it("says why an answer didn't land", () => {
     panel([approval("a")], "That card was already answered or closed.");
     expect(screen.getByRole("alert").textContent).toBe("That card was already answered or closed.");
+  });
+
+  it("shows the session name and folder on approval cards so commands are never approved blindly", () => {
+    panel([approval("a", "s1", "rm -rf dist")], "", true, {
+      sessionOf: (id) => (id === "s1" ? { name: "Billing refactor", cwd: "~/work/billing" } : undefined),
+    });
+    expect(screen.getByText("Billing refactor")).toBeTruthy();
+    expect(screen.getByText("~/work/billing")).toBeTruthy();
+    expect(screen.getByText("rm -rf dist")).toBeTruthy();
+  });
+
+  it("lets Skip advance past a screen card or cycle through multiple waiting cards", () => {
+    const { answer } = panel([screenAsk("sc", "layout.html", "s1"), approval("a", "s2", "npm test")], "", true, {
+      sessionOf: (id) =>
+        id === "s1" ? { name: "UI polish", cwd: "~/work/ui" } : { name: "API tests", cwd: "~/work/api" },
+    });
+    expect(screen.getByText(/A screen waits for your pick: layout\.html/)).toBeTruthy();
+    expect(screen.getByText("UI polish")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.getByText("API tests")).toBeTruthy();
+    expect(screen.getByText("~/work/api")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith(approval("a", "s2", "npm test"), { decision: "allow" });
+    // Skip wraps back to the screen card.
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.getByText(/A screen waits for your pick: layout\.html/)).toBeTruthy();
+  });
+
+  it("shows waiting PR comments instead of 'Nothing needs you' and opens Needs you on click", () => {
+    const { onOpen } = panel([], "", true, { comments: [prComment(1)] });
+    expect(screen.queryByText("Nothing needs you.")).toBeNull();
+    expect(screen.getByRole("region", { name: "Your pull requests" })).toBeTruthy();
+    expect(screen.getByText("1 comment waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /!42 · Mina/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("includes waiting PR comments in the combined waiting count alongside cards", () => {
+    panel([approval("a")], "", true, { comments: [prComment(1), prComment(2)] });
+    expect(screen.getByText("2 more waiting")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Your pull requests" })).toBeTruthy();
   });
 });

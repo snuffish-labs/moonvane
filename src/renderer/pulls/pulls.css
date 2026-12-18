@@ -417,6 +417,7 @@
 /* An error is a banner at the top of the view (board F-States): a dot, what broke, then what still works. */
 .kd-pulls-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   align-self: stretch;
   gap: var(--space-3);
@@ -435,6 +436,7 @@
 }
 .kd-pulls-banner-text {
   display: flex;
+  flex: 1 1 240px;
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
@@ -443,6 +445,11 @@
 }
 .kd-pulls-banner-text > span {
   color: var(--fg-2);
+}
+.kd-pulls-banner-action {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
 }
 
 /* A teammate's pull request in the review (board V-PR): its id, title and author, then Post and the votes. */
@@ -1370,6 +1377,64 @@
 /* The review below 960px (board F-Narrow-pr): one column. The header keeps one row, the votes wait in the Post sheet,
    the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
 @media (max-width: 959px) {
+  .kd-pulls {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .kd-pulls-head {
+    flex-wrap: wrap;
+  }
+  .kd-pulls-preview {
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+  .kd-yours-body {
+    flex-direction: column;
+  }
+  .kd-yours-main {
+    padding: var(--space-4);
+  }
+  .kd-yours-side {
+    width: auto;
+    max-height: 40%;
+    overflow-y: auto;
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+  .kd-yours-card {
+    flex-wrap: wrap;
+  }
+  .kd-overview {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .kd-overview-main {
+    flex: none;
+    padding: var(--space-4);
+    overflow-y: visible;
+  }
+  .kd-overview-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-overview-side {
+    width: auto;
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+    overflow-y: visible;
+  }
+  .kd-threads {
+    flex-direction: column;
+  }
+  .kd-threads-list {
+    width: auto;
+    max-height: 45%;
+    border-right: 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-chapters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+  }
   .kd-pull-review .kd-pull-votes,
   .kd-pull-review .kd-pull-head .kd-pull-author {
     display: none;

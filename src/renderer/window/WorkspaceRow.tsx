@@ -171,7 +171,15 @@ export function WorkspaceRow({
   };
   return (
     <div ref={self} className="kd-workspace" {...takes}>
-      <div className="kd-workspace-row" aria-current={current || undefined}>
+      <RowMenu
+        className="kd-workspace-row"
+        aria-current={current || undefined}
+        session={row.focus}
+        mac={mac}
+        vimKeys={vimKeys}
+        actions={actions}
+        onPlace={onPlace}
+      >
         {split ? (
           <PaneMap row={row} onSelect={onSelect} />
         ) : (
@@ -199,7 +207,7 @@ export function WorkspaceRow({
             )}
           </span>
         </button>
-      </div>
+      </RowMenu>
       <div className="kd-workspace-fly" data-nav-list=".kd-workspace-member">
         <div className="kd-workspace-fly-head">
           <span className="kd-sidebar-caps">{`${row.focus.name} · ${row.sessions.length}`}</span>

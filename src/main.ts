@@ -319,11 +319,6 @@ function projectDir(argv: string[]): string | null {
   return (i >= 0 ? argv[i + 1] : undefined) ?? process.env.KLADLER_DIR ?? null;
 }
 
-async function askProjectDir(): Promise<string | null> {
-  const r = await dialog.showOpenDialog({ title: "Open a project in Klådler", properties: ["openDirectory"] });
-  return r.canceled ? null : (r.filePaths[0] ?? null);
-}
-
 /** In the profile, beside the logs' folder: the sessions open when Klådler last ran and their workspaces (plan M2, M8). */
 const workspaceStore = new WorkspaceStore({
   file: join(app.getPath("userData"), "open-sessions.json"),
@@ -503,6 +498,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
         alerts.onSessionsChanged(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
+        panel?.webContents.send(SESSIONS_CHANGED, list);
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
@@ -719,27 +715,32 @@ function trayIcon(): Electron.NativeImage {
   return nativeImage.createFromPath(join(icons, "icon.png")).resize({ height: 22 });
 }
 
-/** The menu-bar status ring: the Spark, the count of waiting cards, and a menu to answer them while minimised. */
+/** The menu-bar status ring: the Spark, the count of waiting items, and a menu to answer or open them while minimised. */
 function showTray(count: number, entries: readonly TrayEntry[]): void {
   if (!tray) return;
-  // macOS shows text beside the icon; elsewhere the count is in the tooltip only. New comments on your own pull
-  // requests count too (YP10), though the menu lists only the cards it can answer.
+  // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
   tray.setTitle(count > 0 ? String(count) : "");
   tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
-  const cards = entries.map((e) => ({
+  const items = entries.map((e) => {
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
-    label: process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&"),
-    submenu: [
-      ...e.answers.map((label, index) => ({
-        label,
-        click: () => alerts.answerFromOutside(e.sessionId, e.cardId, index),
-      })),
-      ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
-      { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
-    ],
-  }));
+    const label = process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
+    if (e.kind === "comment") {
+      return { label, click: () => jumpTo(null) };
+    }
+    return {
+      label,
+      submenu: [
+        ...e.answers.map((answer, index) => ({
+          label: answer,
+          click: () => alerts.answerFromOutside(e.sessionId, e.cardId, index),
+        })),
+        ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
+        { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
+      ],
+    };
+  });
   trayMenu = Menu.buildFromTemplate([
-    ...(cards.length > 0 ? cards : [{ label: "Nothing needs you", enabled: false }]),
+    ...(items.length > 0 ? items : [{ label: "Nothing needs you", enabled: false }]),
     { type: "separator" },
     { label: "Answer in a panel", click: () => showPanel() },
     { label: "Open Klådler", click: () => showWindow() },
@@ -924,7 +925,10 @@ function servePulls(): void {
     if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
     return devOps.reReview(key, text);
   });
-  handle(PULLS_COMMENTS, () => devOps.comments());
+  ipcMain.handle(PULLS_COMMENTS, (e) => {
+    if (!fromPage(e, PAGE_URL) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for Klådler's page`);
+    return devOps.comments();
+  });
   handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
   handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
@@ -1171,7 +1175,7 @@ function serveNeedsYou(appUrl: string): void {
  * Gives vc's page a port to a session (plan 0d3), the first one when it names none: main keeps neither end. Each
  * ask makes a new tab, so a reloaded page asks again.
  */
-function serveSessions(sessions: Sessions, first: string, appUrl: string): void {
+function serveSessions(sessions: Sessions, first: string | null, appUrl: string): void {
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
     const target = id === undefined ? first : typeof id === "string" ? id : null;
     if (target === null || !fromPage(e, appUrl)) {
@@ -1190,7 +1194,10 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     }
     e.sender.postMessage(SESSION_PORT, { sessionId: target }, [port2]);
   });
-  handle(SESSIONS_LIST, () => sessions.list());
+  ipcMain.handle(SESSIONS_LIST, (e) => {
+    if (!fromPage(e, appUrl) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for Klådler's page`);
+    return sessions.list();
+  });
   handle(SESSION_START, (arg) => {
     const { cwd, mode, model } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     return sessions.start(knownFolders.check(cwd, app.getPath("home")), modeOf(mode), null, null, modelOf(model));
@@ -1853,6 +1860,7 @@ devOps.onChange((inbox, added) => {
   if (added) {
     const comments = devOps.comments();
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
+    panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     alerts.onCommentsChanged(comments, added);
   }
 });
@@ -1968,19 +1976,14 @@ app.whenReady().then(async () => {
     const { first, failures } = await workspaceStore.restore(all, {
       dir: projectDir(argv),
       baseDir: process.env.INIT_CWD ?? process.cwd(),
-      askDir: askProjectDir,
     });
     const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
       dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
     };
-    if (!first) {
-      showFailures("Klådler could not start vc", await failures);
-      return app.quit();
-    }
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
-    // back it stays open, so a session can be started again or a new one started from it.
+    // back (including a clean install) it opens on Home, so a session can be started from there.
     void failures.then((list) =>
       showFailures(
         all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",

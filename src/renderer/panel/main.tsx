@@ -1,6 +1,7 @@
 // The menu-bar answer panel's page (plan M2, N3b2): a third entry of Klådler's renderer build, served as
 // app://kladler/panel.html.
 
+import type { NewComment } from "@kladler/azure-devops/protocol";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";
@@ -10,16 +11,31 @@ import "../chat/chat.css";
 import "./panel-page.css";
 import "./panel.css";
 import type { Waiting } from "../../cards.js";
+import type { SessionInfo } from "../../sessions.js";
 import { bridge } from "../bridge.js";
+import { nameOf, shortPath } from "../window/sessions.js";
 import { Panel } from "./Panel.js";
 
 function App() {
   const [waiting, setWaiting] = useState<readonly Waiting[]>([]);
+  const [comments, setComments] = useState<readonly NewComment[]>([]);
+  const [sessions, setSessions] = useState<readonly SessionInfo[]>([]);
   const [problem, setProblem] = useState("");
   useEffect(() => bridge().needsYou.onQueue(setWaiting), []);
+  useEffect(
+    () => bridge().pulls.onComments(setComments, (err) => setProblem(`Couldn't read PR comments: ${err.message}`)),
+    [],
+  );
+  useEffect(() => bridge().sessions(setSessions), []);
+  const sessionOf = (id: string) => {
+    const info = sessions.find((s) => s.id === id);
+    return info ? { name: nameOf(info), cwd: shortPath(info.cwd) } : undefined;
+  };
   return (
     <Panel
       waiting={waiting}
+      comments={comments}
+      sessionOf={sessionOf}
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.
       answer={(item, answer) =>
         bridge()

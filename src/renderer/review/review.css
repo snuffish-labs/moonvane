@@ -431,3 +431,19 @@
 .kd-review-rows-later {
   height: calc(var(--diff-row) * var(--rows));
 }
+
+/* Below 960px the session Review stacks its file list above the diffs so neither column overflows. */
+@media (max-width: 959px) {
+  .kd-review-body {
+    flex-direction: column;
+  }
+  .kd-review-files {
+    width: auto;
+    max-height: 40%;
+    border-right: 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-review-verdict {
+    margin-left: 0;
+  }
+}

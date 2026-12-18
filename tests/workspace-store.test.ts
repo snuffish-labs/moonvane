@@ -119,7 +119,7 @@ describe("WorkspaceStore", () => {
     const renameSpy = vi.mocked(fsPromises.rename);
     renameSpy.mockClear();
 
-    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
     await store.flushed();
 
     expect(first).toBe("1");
@@ -142,7 +142,7 @@ describe("WorkspaceStore", () => {
     writeFileSync(file, '[{"cwd":"/work/a","resume":null,"mode":null}]');
 
     const { store, sessions, forked } = harness(file);
-    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
     await store.flushed();
 
     expect(first).toBe("1");
@@ -175,7 +175,7 @@ describe("WorkspaceStore", () => {
       const renameSpy = vi.mocked(fsPromises.rename);
       renameSpy.mockClear();
 
-      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       await store.flushed();
 
       expect(first).toBeNull();
@@ -208,7 +208,7 @@ describe("WorkspaceStore", () => {
       writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces }));
       const { store, sessions, forked } = harness(file);
 
-      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       expect(first).toBe("1");
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
       for (const f of forked) f.proc.ready();
@@ -224,7 +224,7 @@ describe("WorkspaceStore", () => {
 
     // Case 1: restored session in --dir succeeds -> reused, no second process started.
     const ok = harness(fileOk);
-    const resOk = await ok.store.restore(ok.sessions, { dir: projectA, baseDir: tmpdir(), askDir: async () => null });
+    const resOk = await ok.store.restore(ok.sessions, { dir: projectA, baseDir: tmpdir() });
     expect(resOk.first).toBe("1");
     expect(ok.forked).toHaveLength(1);
     ok.forked[0]?.proc.ready();
@@ -239,7 +239,6 @@ describe("WorkspaceStore", () => {
     const resFail = await fail.store.restore(fail.sessions, {
       dir: projectA,
       baseDir: tmpdir(),
-      askDir: async () => null,
     });
     expect(resFail.first).toBe("1");
     expect(fail.forked).toHaveLength(1);
@@ -265,7 +264,7 @@ describe("WorkspaceStore", () => {
     writeFileSync(file, JSON.stringify({ sessions: [{ ...A, cwd: projectA }], workspaces: [] }));
 
     const { store, sessions, forked } = harness(file);
-    const restoring = store.restore(sessions, { dir: projectB, baseDir: tmpdir(), askDir: async () => null });
+    const restoring = store.restore(sessions, { dir: projectB, baseDir: tmpdir() });
     await vi.waitFor(() => expect(forked).toHaveLength(2));
     forked[1]?.proc.ready();
     const { first, failures } = await restoring;
@@ -276,33 +275,32 @@ describe("WorkspaceStore", () => {
     expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
   });
 
-  it("asks for a folder when nothing is saved, and writes nothing when the user cancels", async () => {
+  it("opens cleanly with no session on a clean install without --dir, and starts in --dir when provided", async () => {
     const file = join(tempDir(), "open-sessions.json");
     const renameSpy = vi.mocked(fsPromises.rename);
     renameSpy.mockClear();
 
-    const cancelled = harness(file);
-    const r1 = await cancelled.store.restore(cancelled.sessions, {
+    const clean = harness(file);
+    const r1 = await clean.store.restore(clean.sessions, {
       dir: null,
       baseDir: tmpdir(),
-      askDir: async () => null,
     });
-    await cancelled.store.flushed();
+    await clean.store.flushed();
     expect(r1.first).toBeNull();
+    expect(clean.forked).toEqual([]);
     expect(await r1.failures).toEqual([]);
     expect(renameSpy).not.toHaveBeenCalled();
 
     const project = tempDir("proj-pick-");
-    const picked = harness(file);
-    const restorePromise = picked.store.restore(picked.sessions, {
-      dir: null,
+    const withDir = harness(file);
+    const restorePromise = withDir.store.restore(withDir.sessions, {
+      dir: project,
       baseDir: tmpdir(),
-      askDir: async () => project,
     });
-    await vi.waitFor(() => expect(picked.forked).toHaveLength(1));
-    picked.forked[0]?.proc.ready();
+    await vi.waitFor(() => expect(withDir.forked).toHaveLength(1));
+    withDir.forked[0]?.proc.ready();
     const r2 = await restorePromise;
-    await picked.store.flushed();
+    await withDir.store.flushed();
     expect(r2.first).toBe("1");
     expect(await r2.failures).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
