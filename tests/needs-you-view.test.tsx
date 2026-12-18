@@ -5,10 +5,8 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { summaryOf } from "../src/cards.js";
+import { type PastAsk, summaryOf, type Waiting } from "../src/cards.js";
 import "./setup-ui-sdk.js";
-import type { Waiting } from "../src/needs-you.js";
-import type { PastAsk } from "../src/needs-you-history.js";
 import {
   type Filter,
   fits,

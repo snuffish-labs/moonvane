@@ -18,7 +18,6 @@ import {
   pullAskHost,
   readOnlyHost,
   sessionArgs,
-  shouldNotify,
   staysInWindow,
   userPresses,
   vcHistory,
@@ -191,13 +190,6 @@ describe("shell.ts", () => {
     expect(pageFile("/w", "app://kladler/index.html")).toBeNull();
     expect(pageFile("/w", "app://kladler/settings.html")?.path).toBe("/w/settings.html");
     expect(pageFile("/w", "app://other/")).toBeNull();
-  });
-
-  it("notifies unless the window is shown, restored and focused", () => {
-    expect(shouldNotify({ visible: true, minimized: false, focused: true })).toBe(false);
-    expect(shouldNotify({ visible: true, minimized: true, focused: false })).toBe(true);
-    expect(shouldNotify({ visible: false, minimized: false, focused: false })).toBe(true);
-    expect(shouldNotify({ visible: true, minimized: false, focused: false })).toBe(true);
   });
 
   it("closing hides on macOS until the app quits, and quits elsewhere", () => {

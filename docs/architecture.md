@@ -58,8 +58,8 @@ Each row is one concern, the files that own it, and the section below that expla
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
-| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
-| Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
+| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and screens; answers, undo and the Earlier list. [Needs you](#needs-you) |
+| Notifications | `src/alerts.ts`, `src/settings.ts` | Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
@@ -188,39 +188,48 @@ its system frame.
 
 Each host connects its parent port to vc's Hub as one more tab and posts its open cards and waiting screens to main
 as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
-`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and screens in one queue. When a session
-exits or restarts under the same id, `NeedsYou.onSessionEnded` closes its open cards and screens as ended.
+`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and screens in one queue. `src/cards.ts` holds
+only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and `summaryOf` shared with the
+renderer and IPC. When a session exits or restarts under the same id, `NeedsYou.onSessionEnded` closes its open cards
+and screens as ended.
 
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
 An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
-(`answerMsgOf`) and sends it through `Sessions.send`. A card that closes takes its held answer with it. Quitting
-sends what is held and waits up to 3 s for the sessions to take it. With Screens to review off, screens are followed
-but left out of the queue, the badge and the alerts.
+(`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
+`NeedsYou.answer` refuse direct answers to that card so a notification or menu-bar click can't send a second one. A
+card that closes takes its held answer with it. Quitting or archiving sends what is held and resolves `flush` as soon
+as those cards close, or after 3 s. With Screens to review off, screens are followed but left out of the queue, the
+badge and the alerts.
 
 A card closes with its outcome: the core's `CardBroker` reports the answer the session took, or why it was cancelled,
 and vc's host passes it on in `card-closed`, as it does a screen's status and picks in `screen-closed`. When a card
-that counted leaves the queue, main keeps it in `needs-you-history.json` for Needs you's Earlier list: what it asked
-(an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's name, folder
-and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before its session
-had a Claude Code session (a trust prompt comes first) gets it once the session learns it, in the same run.
+that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list: what it
+asked (an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's name,
+folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before its
+session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
+(`sessionLearned`), in the same run.
 
-Comments from reviewers on your own pull requests join the queue's counts and alerts too: main adds the
-`AzureDevOps` class's `comments()` to the cards; see [Azure DevOps](#azure-devops).
+Comments from reviewers on your own pull requests join the queue's counts and alerts too: main passes the
+`AzureDevOps` class's `comments()` to `Alerts`; see [Azure DevOps](#azure-devops).
 
 ### Alerts
 
-Main turns the queue into what the OS shows:
+`Alerts` (`src/alerts.ts`) turns the queue, reviewer PR comments and session turns into what the OS shows behind a
+narrow adapter from main:
 
-- **Notifications.** A card notifies unless the window is shown and focused. It gets buttons only where one press is
-  a whole answer: Allow and Deny on an approval, or the options of a single question with at most four. Clicking
-  opens the window; a card closed anywhere closes its notification; focusing the window clears them all.
-- **Dock.** The badge counts the queue. The Dock icon (`src/dock-state.ts`) shows the most urgent state: waiting,
-  then done (a turn ended out of sight), then working. The Dock bounces once when the queue fills while the window is
-  out of sight.
+- **Notifications.** A card or PR comment notifies unless the main window is shown and focused. A card gets buttons
+  only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
+  most four. Clicking opens the window (or Needs you for a PR comment); `Alerts` tracks card and comment notifications
+  together, closing a card's notice when it leaves or enters the outbox, a comment's notice once its pull request is
+  seen, and every notice on main-window focus or quit.
+- **Dock.** One waiting count (cards plus PR comments) drives the badge, the Dock icon and the Status ring. The Dock
+  icon shows the most urgent state: waiting, then done (a turn ended while no Klådler window was focused), then
+  working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
 - **Menu bar.** The Spark shows the waiting count and a menu that answers a card as its notification would, or opens
-  the answer panel. The panel gets only the queue and answering.
+  the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring
+  is on.
 - **Sound and quiet hours.** The chime plays in place of the system sound when Settings says so; it is made with Web
-  Audio, with no sound file. Inside quiet hours only the badge changes.
+  Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/settings.ts`) only the badge changes.
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
   on the next card.
 

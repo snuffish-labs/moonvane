@@ -9,7 +9,7 @@ import "../../ui/components.css";
 import "../chat/chat.css";
 import "./panel-page.css";
 import "./panel.css";
-import type { Waiting } from "../../needs-you.js";
+import type { Waiting } from "../../cards.js";
 import { bridge } from "../bridge.js";
 import { Panel } from "./Panel.js";
 

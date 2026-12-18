@@ -242,13 +242,6 @@ export function userPresses(): { input(e: Input): void; take(): boolean } {
   };
 }
 
-export type WindowState = { visible: boolean; minimized: boolean; focused: boolean };
-
-/** A card notifies unless the user is looking at the window, where the card already shows. */
-export function shouldNotify(w: WindowState): boolean {
-  return !w.visible || w.minimized || !w.focused;
-}
-
 /**
  * What closing the window does. On macOS it hides (vc and its cards keep running; the Dock icon shows
  * it again), unless the app is quitting. Elsewhere there is no Dock to come back from, so it quits.
