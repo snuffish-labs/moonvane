@@ -2,8 +2,6 @@ import type { FirstRead, PictureProp, Scene } from "@kladler/core";
 import type { ReactNode } from "react";
 import { MOON, SPARK_PATH } from "../spark-geometry.js";
 
-/** A scene word from the first read, or the empty states' pulls scene when there is none. */
-type PictureScene = Scene | "pulls";
 type Spot = PictureProp["spot"];
 
 /** The still Spark on its halo at the top centre of the 240 × 120 grid, as every scene has it. */
@@ -18,7 +16,7 @@ const TOP = (
 );
 
 /** The scenes of DESIGN.md › PR picture, in --line-frame strokes under the Spark. */
-const SCENES: Record<PictureScene, ReactNode> = {
+const SCENES: Record<Scene, ReactNode> = {
   // A path closed by a gate: a check that blocks.
   guard: (
     <>
@@ -114,14 +112,6 @@ const SCENES: Record<PictureScene, ReactNode> = {
       <circle className="kd-empty-dot" cx={176} cy={88} r={6} />
     </>
   ),
-  // The empty states' pulls scene on this grid: branches that meet at the Spark, their ends filled.
-  pulls: (
-    <>
-      <path className="kd-empty-stroke" d="M80 100C80 72 120 76 120 46M160 100C160 72 120 76 120 46" />
-      <circle className="kd-empty-dot" cx={80} cy={100} r={4} />
-      <circle className="kd-empty-dot" cx={160} cy={100} r={4} />
-    </>
-  ),
 };
 
 /** The kit's props on a 32 grid, in --accent strokes: the PR's own parts. */
@@ -178,7 +168,7 @@ const PROPS: Record<PictureProp["prop"], ReactNode> = {
 };
 
 /** Where a prop's centre goes in each scene, clear of the scene's own lines and of the Spark. */
-const SPOTS: Record<PictureScene, Record<Spot, [number, number]>> = {
+const SPOTS: Record<Scene, Record<Spot, [number, number]>> = {
   guard: { left: [40, 68], centre: [132, 58], right: [200, 50], above: [72, 32], below: [150, 108] },
   scope: { left: [32, 72], centre: [120, 80], right: [206, 70], above: [72, 32], below: [196, 106] },
   fix: { left: [40, 64], centre: [120, 60], right: [200, 64], above: [72, 32], below: [160, 108] },
@@ -190,7 +180,6 @@ const SPOTS: Record<PictureScene, Record<Spot, [number, number]>> = {
   docs: { left: [70, 84], centre: [142, 104], right: [174, 82], above: [72, 32], below: [174, 108] },
   config: { left: [60, 84], centre: [180, 66], right: [184, 92], above: [72, 32], below: [60, 108] },
   speed: { left: [40, 88], centre: [120, 64], right: [206, 88], above: [72, 32], below: [120, 108] },
-  pulls: { left: [44, 70], centre: [120, 84], right: [196, 70], above: [72, 32], below: [120, 108] },
 };
 
 /**
@@ -200,12 +189,13 @@ const SPOTS: Record<PictureScene, Record<Spot, [number, number]>> = {
 const STEP = 24;
 
 /**
- * The PR's picture on its Overview (DESIGN.md › PR picture): the first read's scene with its props at their spots,
- * or the pulls scene when there is no read or it has no scene. Decorative; the summary says what the PR does.
+ * The PR's picture on its Overview (DESIGN.md › PR picture): the first read's scene with its props at their spots.
+ * Nothing when there is no read or it has no scene: one fallback on every such PR would make them all look alike.
+ * Decorative; the summary says what the PR does.
  */
 export function PrPicture({ read }: { read: FirstRead | null }) {
-  const drawn = read?.scene ?? "pulls";
-  const props = read?.props ?? [];
+  if (!read?.scene) return null;
+  const { scene: drawn, props } = read;
   return (
     <svg
       id="ov-picture"
