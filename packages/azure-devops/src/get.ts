@@ -48,6 +48,20 @@ export function pullUrl(ref: PullRef): string {
   return `${repoUrl(ref)}/pullRequests/${ref.id}`;
 }
 
+/** Extracts Azure DevOps's error reason from a non-OK body (JSON `message`/`Message` or non-HTML plain text). */
+function errorDetailOf(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  try {
+    const body: unknown = JSON.parse(trimmed);
+    if (!isObject(body)) return "";
+    const msg = typeof body.message === "string" ? body.message : typeof body.Message === "string" ? body.Message : "";
+    return msg ? `: ${msg}` : "";
+  } catch {
+    return trimmed.startsWith("<") ? "" : `: ${trimmed.slice(0, 300)}`;
+  }
+}
+
 /** One request to Azure DevOps that answered OK; a refused sign-in or any error status throws `DevOpsRefused`. */
 export async function send(
   url: string,
@@ -70,10 +84,7 @@ export async function send(
   }
   if (!res.ok) {
     // Azure DevOps says why it refused in the body's message, such as which file the line diff couldn't find.
-    const why = await res.json().then(
-      (b: unknown) => (isObject(b) && typeof b.message === "string" && b.message !== "" ? `: ${b.message}` : ""),
-      () => "",
-    );
+    const why = await res.text().then(errorDetailOf, () => "");
     throw new DevOpsRefused(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`);
   }
   return res;

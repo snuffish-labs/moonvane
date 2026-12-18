@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { fileIssue, ghToken, sendFeedback } from "../src/feedback-issue.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DISABLE_FEEDBACK_ISSUE_ENV, fileIssue, ghToken, sendFeedback } from "../src/feedback-issue.js";
 import { openLog } from "../src/log.js";
 
 type Seen = { method: string; path: string; auth: string; body: Record<string, unknown> | null };
@@ -36,8 +36,11 @@ async function fakeGitHub(routes: Record<string, unknown>) {
   return { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
 }
 const servers: ReturnType<typeof createServer>[] = [];
+const originalDisable = process.env[DISABLE_FEEDBACK_ISSUE_ENV];
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
+  if (originalDisable === undefined) delete process.env[DISABLE_FEEDBACK_ISSUE_ENV];
+  else process.env[DISABLE_FEEDBACK_ISSUE_ENV] = originalDisable;
 });
 
 const parts = {
@@ -126,6 +129,15 @@ describe("fileIssue", () => {
     );
     expect(seen.map((s) => s.method)).toEqual(["GET", "PUT"]);
   });
+
+  it("refuses to call the GitHub API when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+    process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
+    const { api, seen } = await fakeGitHub({ [`POST ${R}/issues`]: issue });
+    await expect(fileIssue(api, "snuffish/kladler", "tok", parts)).rejects.toThrow(
+      `Filing feedback issues is disabled (${DISABLE_FEEDBACK_ISSUE_ENV}).`,
+    );
+    expect(seen).toEqual([]);
+  });
 });
 
 describe("ghToken", () => {
@@ -149,6 +161,13 @@ describe("ghToken", () => {
       throw Object.assign(new Error("not found"), { code: "ENOENT" });
     };
     await expect(ghToken(missing)).rejects.toThrow("can't find the GitHub CLI (gh)");
+  });
+
+  it("refuses to invoke gh when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+    process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
+    const runGh = vi.fn(async () => "gho_should_not_be_read");
+    await expect(ghToken(runGh)).rejects.toThrow(`Filing feedback issues is disabled (${DISABLE_FEEDBACK_ISSUE_ENV}).`);
+    expect(runGh).not.toHaveBeenCalled();
   });
 });
 
@@ -193,5 +212,19 @@ describe("sendFeedback", () => {
     const sent = await sendFeedback(report, deps);
     const id = /\[([0-9a-f]{6})\] filing feedback as an issue/.exec(readFileSync(log.path, "utf8"))?.[1];
     expect(sent.issue).toEqual({ error: `gh is not signed in (error id ${id})` });
+  });
+
+  it("saves the folder without calling file() when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+    process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
+    const file = vi.fn(async () => ({ number: 99, url: "https://github.com/o/r/issues/99" }));
+    const { dir, deps } = setup(file);
+    const sent = await sendFeedback(report, deps);
+    expect(file).not.toHaveBeenCalled();
+    expect(readdirSync(dir)).toHaveLength(1);
+    expect(sent.issue).toEqual({
+      error: expect.stringMatching(
+        /^Filing feedback issues is disabled \(KLADLER_DISABLE_FEEDBACK_ISSUE\)\. \(error id [0-9a-f]{6}\)$/,
+      ),
+    });
   });
 });

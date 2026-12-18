@@ -442,7 +442,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .history-group-toggle:disabled { cursor: default; }
 .history-group-toggle:focus-visible, .history-group-toggle.cursor { outline: 1px solid var(--focus); }
 .history-group-toggle i { font-style: normal; display: inline-block; width: 10px; }
-.history-group-toggle em { font-style: normal; text-transform: none; color: var(--fg-3); background: var(--surface-high); border-radius: var(--radius-full); padding: 0 var(--space-1); margin-left: var(--space-1); font-family: var(--font-mono); }
+.history-group-toggle em { font-style: normal; text-transform: none; color: var(--fg-2); background: var(--surface-high); border-radius: var(--radius-full); padding: 0 var(--space-1); margin-left: var(--space-1); font-family: var(--font-mono); }
 .history-title-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .history-title-row > :first-child { flex: 1; min-width: 0; }
 .history-screens { flex-shrink: 0; font: var(--text-xs)/16px var(--font-mono); padding: 0 var(--space-1); border-radius: var(--radius-1); color: var(--accent); border: var(--rule) solid var(--line-control); }
@@ -452,6 +452,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .history-item { display: flex; flex-direction: column; gap: var(--space-half); width: 100%; text-align: left; background: none; border: var(--rule) solid transparent; border-radius: var(--radius-0); color: inherit; padding: var(--space-1) var(--space-2); }
 .history-item:hover { background: var(--surface-raised); }
 .history-item.selected { background: var(--surface-high); border-left: 2px solid var(--accent); }
+.history-item:is(.selected, [data-selected]) :is(.history-time, .history-meta, .history-snippet) { color: var(--fg-2); }
 .history-item[aria-current="true"] .history-title { color: var(--accent); }
 .history-row { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .history-title { flex: 1; min-width: 0; font-size: var(--text-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -482,7 +483,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .record-status.active { color: var(--success); background: var(--success-surface); }
 .record-status.superseded { color: var(--warning); background: var(--warning-surface); }
 .record-status.revoked, .record-status.invalid { color: var(--error); background: var(--error-surface); }
-.record-status.legacy { color: var(--fg-3); background: var(--surface-high); }
+.record-status.legacy { color: var(--fg-2); background: var(--surface-high); }
 .record-status.skill { color: var(--info); background: var(--info-surface); text-transform: none; }
 .record-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); font-size: var(--text-xs); color: var(--fg-3); border-bottom: var(--rule) solid var(--line); }
 .record-links button { font-size: var(--text-xs); padding: 0 var(--space-2); height: var(--control-sm); border-radius: var(--radius-1); border: var(--rule) solid var(--line-control); background: transparent; color: var(--accent); cursor: pointer; }
@@ -662,6 +663,7 @@ button .kbd, [role="radio"] .kbd { margin: 0; color: var(--fg-3); border-color: 
 .bar-more-menu .bar-more-row { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin: 0; padding: 0 var(--space-3); border-bottom: var(--rule) solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font: 400 var(--text-base)/var(--leading-base) var(--font-ui); text-transform: none; letter-spacing: 0; }
 .bar-more-menu > .bar-more-row:last-child { border-bottom: none; }
 .bar-more-menu .bar-more-row[data-highlighted] { background: var(--surface-high); outline: none; }
+.bar-more-menu .bar-more-row[data-highlighted] .bar-more-val { color: var(--fg-2); }
 .bar-more-menu .bar-more-row[data-disabled] { color: var(--fg-disabled); }
 .bar-more-val { margin-left: auto; font: var(--text-xs)/1 var(--font-mono); color: var(--fg-3); white-space: nowrap; }
 .bar-more-val .badge { font-family: var(--font-ui); }

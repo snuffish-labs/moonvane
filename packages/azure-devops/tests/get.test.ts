@@ -60,6 +60,30 @@ describe("Azure DevOps HTTP helpers", () => {
     expect((err as Error).message).toBe(
       "Azure DevOps answered 404 Not Found for /shop/_apis/git/repositories/r1: TF401019: Git repository not found",
     );
+
+    const upper = (async () =>
+      new Response(JSON.stringify({ Message: "Invalid file diff parameter" }), {
+        status: 400,
+        statusText: "Bad Request",
+      })) as typeof fetch;
+    await expect(getJson("https://dev.azure.com/shop/_apis/git/FileDiffs", "Bearer t", upper)).rejects.toThrow(
+      "Azure DevOps answered 400 Bad Request for /shop/_apis/git/FileDiffs: Invalid file diff parameter",
+    );
+
+    const plain = (async () =>
+      new Response("Bad file path", { status: 400, statusText: "Bad Request" })) as typeof fetch;
+    await expect(getJson("https://dev.azure.com/shop/_apis/git/FileDiffs", "Bearer t", plain)).rejects.toThrow(
+      "Azure DevOps answered 400 Bad Request for /shop/_apis/git/FileDiffs: Bad file path",
+    );
+
+    const htmlErr = (async () =>
+      new Response("<html><body>Bad Request</body></html>", {
+        status: 400,
+        statusText: "Bad Request",
+      })) as typeof fetch;
+    await expect(getJson("https://dev.azure.com/shop/_apis/git/FileDiffs", "Bearer t", htmlErr)).rejects.toThrow(
+      /^Azure DevOps answered 400 Bad Request for \/shop\/_apis\/git\/FileDiffs$/,
+    );
   });
 
   it("paginates iterationChanges through nextSkip, stops on non-advancing nextSkip, and drops folders", async () => {
