@@ -184,7 +184,7 @@ export class AzureDevOps {
     await this.deps.signIns.clear();
   }
 
-  /** Drops the sync, inbox and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
+  /** Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
   private forget(next: Held): void {
     this.turn += 1;
     this.sync.stop();
@@ -192,6 +192,8 @@ export class AzureDevOps {
     this.me = null;
     this.fresh = [];
     this.workThrough = new Map();
+    this.nextSteps.clear();
+    this.pushReads.clear();
     this.set(next, false);
     this.firstReads.stop();
   }
@@ -343,6 +345,7 @@ export class AzureDevOps {
    * worktree of the PR like the first read. Asked again when the branch moves or a thread gets a comment.
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
+    const turn = this.turn;
     const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
@@ -351,6 +354,7 @@ export class AzureDevOps {
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
       (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
     );
+    if (this.turn !== turn) throw new Error("That pull request isn't in the inbox any more");
     if (threads.length === 0) return [];
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
     const known = this.nextSteps.get(at);
@@ -373,7 +377,9 @@ export class AzureDevOps {
     })();
     this.nextSteps.set(at, read);
     // A failed read can be asked again.
-    read.catch(() => this.nextSteps.delete(at));
+    read.catch(() => {
+      if (this.nextSteps.get(at) === read) this.nextSteps.delete(at);
+    });
     return read;
   }
 
@@ -391,7 +397,9 @@ export class AzureDevOps {
     const read = this.askPush(pull, range);
     this.pushReads.set(at, read);
     // A failed read can be asked again.
-    read.catch(() => this.pushReads.delete(at));
+    read.catch(() => {
+      if (this.pushReads.get(at) === read) this.pushReads.delete(at);
+    });
     return read;
   }
 

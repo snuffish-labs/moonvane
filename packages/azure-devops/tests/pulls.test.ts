@@ -152,6 +152,46 @@ describe("a sync", () => {
       .map((u) => (new URL(u).searchParams.get("descriptors") ?? "").split(",").length);
     expect(sizes).toEqual([15, 5]);
   });
+
+  it("reuses cached sizes for unchanged open PRs and drops closed PRs and older pushes", async () => {
+    const sha2 = "facade".padEnd(40, "0");
+    let open = [pr(1, "2026-12-14T10:00:00Z"), pr(2, "2026-12-16T09:00:00Z")];
+    let diffCalls = 0;
+    const base = devOps([], "ok", []);
+    const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/_apis/git/pullrequests?")) return json({ value: open });
+      if (url.includes("/iterations?"))
+        return json({ value: [{ id: 1, commonRefCommit: { commitId: "b" }, sourceRefCommit: { commitId: "h" } }] });
+      if (url.includes("/changes?")) return json({ changeEntries: [{ item: { path: "/a.ts" } }] });
+      if (url.includes("/FileDiffs")) {
+        diffCalls++;
+        return json([{ lineDiffBlocks: [{ changeType: "add", modifiedLinesCount: 3, originalLinesCount: 0 }] }]);
+      }
+      return base(input, init);
+    }) as typeof fetch;
+
+    const sizes = new Map();
+    await syncPulls({ type: "sync", auth: "Bearer t", organizations: ["shop"] }, fetcher, sizes);
+    expect(diffCalls).toBe(2);
+    expect([...sizes.keys()]).toEqual([`shop/r1/1@${SHA}`, `shop/r1/2@${SHA}`]);
+
+    // PR 1 stays at the same head (cache hit), PR 2 gets a new push, and a closed PR disappears.
+    open = [
+      pr(1, "2026-12-14T10:00:00Z"),
+      pr(2, "2026-12-16T09:00:00Z", { lastMergeSourceCommit: { commitId: sha2 } }),
+    ];
+    await syncPulls({ type: "sync", auth: "Bearer t", organizations: ["shop"] }, fetcher, sizes);
+    expect(diffCalls).toBe(3);
+    expect([...sizes.keys()]).toEqual([`shop/r1/1@${SHA}`, `shop/r1/2@${sha2}`]);
+
+    // Closing PR 2 prunes it; an org that fails keeps its cached sizes until it answers again.
+    sizes.set(`infra/r9/9@${SHA}`, { files: 1, added: 1, removed: 0 });
+    open = [pr(1, "2026-12-14T10:00:00Z")];
+    await syncPulls({ type: "sync", auth: "Bearer t", organizations: ["shop", "infra"] }, fetcher, sizes);
+    expect(diffCalls).toBe(3);
+    expect([...sizes.keys()]).toEqual([`shop/r1/1@${SHA}`, `infra/r9/9@${SHA}`]);
+  });
 });
 
 it("reads a pull request from Azure DevOps' answer, with its page's address", () => {
@@ -241,7 +281,8 @@ describe("a pull request's checks", () => {
 });
 
 describe("a pull request's size", () => {
-  const repo = "https://dev.azure.com/shop/p1/_apis/git/repositories/r1";
+  const ref = { organization: "shop", projectId: "p1", repositoryId: "r1", id: 7 };
+  const repoPath = "/shop/p1/_apis/git/repositories/r1";
   // As Azure DevOps sends a pull request's change entries: no gitObjectType on a file.
   const file = (path: string) => ({ item: { path } });
 
@@ -280,7 +321,7 @@ describe("a pull request's size", () => {
         ],
       });
     }) as typeof fetch;
-    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({ files: 2, added: 5, removed: 2 });
+    expect(await pullStats(ref, "Bearer t", get)).toEqual({ files: 2, added: 5, removed: 2 });
     expect(bodies).toEqual([
       {
         baseVersionCommit: "base",
@@ -304,13 +345,13 @@ describe("a pull request's size", () => {
       if (url.includes("/changes")) return json({ changeEntries: [file("/gone.ts")] });
       return json({ value: [{ id: 1, commonRefCommit: { commitId: "b" }, sourceRefCommit: { commitId: "h" } }] });
     }) as typeof fetch;
-    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({
-      error: `Azure DevOps answered 400 Bad Request for ${new URL(repo).pathname}/FileDiffs: TF401174: The item '/gone.ts' could not be found.`,
+    expect(await pullStats(ref, "Bearer t", get)).toEqual({
+      error: `Azure DevOps answered 400 Bad Request for ${repoPath}/FileDiffs: TF401174: The item '/gone.ts' could not be found.`,
     });
   });
 
   it("keeps a failure as the pull request's size", async () => {
     const get = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
-    expect(await pullStats(repo, 7, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
+    expect(await pullStats(ref, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
   });
 });

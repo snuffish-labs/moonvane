@@ -653,6 +653,44 @@ describe("Claude's reads of a pull request", () => {
     expect(await whole).toEqual(answer);
   });
 
+  it("clears cached next steps and push reads on sign-out so the next account asks fresh", async () => {
+    const { head } = origin();
+    const t = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => [thread(1)]),
+      { readCode: true, neverRead: {} },
+    );
+    const step = { thread: 5, step: "answer", why: "A question.", reply: "Because." };
+    const pushAnswer = { summary: "Answers Ana.", threads: [] };
+
+    const firstSuggest = t.d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(1));
+    t.hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: { suggestions: [step] } });
+    expect(await firstSuggest).toEqual([step]);
+
+    const firstPush = t.d.readPush(keyOf(1), { from: 1, to: 2 });
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(2));
+    t.hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: pushAnswer });
+    expect(await firstPush).toEqual(pushAnswer);
+
+    await t.d.signOut();
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    child.reply(synced([{ ...yourPull(1), head }]));
+    await vi.waitFor(() => expect(t.d.state().state).toBe("synced"));
+
+    const secondSuggest = t.d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(3));
+    t.hosts[2]?.child.reply({ type: "done", result: "", structuredOutput: { suggestions: [] } });
+    expect(await secondSuggest).toEqual([]);
+
+    const secondPush = t.d.readPush(keyOf(1), { from: 1, to: 2 });
+    await vi.waitFor(() => expect(t.hosts).toHaveLength(4));
+    const freshPush = { summary: "Fresh read.", threads: [] };
+    t.hosts[3]?.child.reply({ type: "done", result: "", structuredOutput: freshPush });
+    expect(await secondPush).toEqual(freshPush);
+  });
+
   it("answers a question through the unified read-only host and rejects host failures", async () => {
     const { head } = origin();
     const { d, hosts } = await syncedWith(
