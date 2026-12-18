@@ -2,6 +2,7 @@
 // yours. Azure DevOps keeps no time for a vote, so main remembers the source branch's head at your vote, in
 // pull-reviews.json in the profile. No Electron import, so tests use real files.
 
+import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { InboxGroup, Pull } from "./protocol.js";
 
@@ -54,17 +55,34 @@ export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls
   return { pulls: grouped, seen: next };
 }
 
+async function quarantine(file: string, reason: string): Promise<Seen> {
+  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  await rename(file, `${file}.corrupt`).catch(() => undefined);
+  return {};
+}
+
+function seenEntry(value: unknown): { vote: number; head: string | null } | null {
+  if (!isObject(value)) return null;
+  const { vote, head } = value;
+  if (typeof vote !== "number" || (typeof head !== "string" && head !== null)) return null;
+  return { vote, head };
+}
+
 export async function readSeen(file: string): Promise<Seen> {
-  const data = await readJsonFile(file);
+  let data: unknown;
+  try {
+    data = await readJsonFile(file);
+  } catch (err) {
+    if (err instanceof Error && "code" in err) throw err;
+    return quarantine(file, err instanceof Error ? err.message : String(err));
+  }
   if (data === undefined) return {};
-  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  if (!isObject(data)) return quarantine(file, `${file} is not an object`);
   const seen: Seen = {};
   for (const [key, value] of Object.entries(data)) {
-    const { vote, head } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-    if (typeof vote !== "number" || (typeof head !== "string" && head !== null)) {
-      throw new Error(`${file}: ${key} is not a vote and a commit`);
-    }
-    seen[key] = { vote, head };
+    const entry = seenEntry(value);
+    if (!entry) return quarantine(file, `${file}: ${key} is not a vote and a commit`);
+    seen[key] = entry;
   }
   return seen;
 }

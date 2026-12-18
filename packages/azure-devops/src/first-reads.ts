@@ -3,6 +3,7 @@
 // same way once you open its review. A read that failed is not tried
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
+import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 import type { GroupedPull as Grouped } from "./inbox.js";
@@ -26,18 +27,32 @@ export function askOf(value: unknown): { question: string; history: { question: 
   return { question: question.trim(), history: kept.map(({ question, answer }) => ({ question, answer })) };
 }
 
+async function quarantine(file: string, reason: string): Promise<Kept> {
+  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  await rename(file, `${file}.corrupt`).catch(() => undefined);
+  return {};
+}
+
 async function readKept(file: string): Promise<Kept> {
-  const data = await readJsonFile(file);
+  let data: unknown;
+  try {
+    data = await readJsonFile(file);
+  } catch (err) {
+    if (err instanceof Error && "code" in err) throw err;
+    return quarantine(file, err instanceof Error ? err.message : String(err));
+  }
   if (data === undefined) return {};
-  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  if (!isObject(data)) return quarantine(file, `${file} is not an object`);
   const kept: Kept = {};
   for (const [key, value] of Object.entries(data)) {
-    if (!isObject(value) || typeof value.head !== "string") throw new Error(`${file}: ${key} is not a read`);
+    if (!isObject(value) || typeof value.head !== "string") {
+      return quarantine(file, `${file}: ${key} is not a read`);
+    }
     let read: FirstRead;
     try {
       read = firstReadOf(value.read);
     } catch {
-      throw new Error(`${file}: ${key} is not a read`);
+      return quarantine(file, `${file}: ${key} is not a read`);
     }
     kept[key] = { head: value.head, read };
   }
