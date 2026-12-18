@@ -76,15 +76,27 @@ Each row is one concern, the files that own it, and the section below that expla
 ## Sessions
 
 `Sessions` (`src/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
-stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it.
+stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it. It owns
+the single-parse `HostMsg` seam (`hostMsgOf` in `@kladler/core/protocol`), drops messages from replaced processes after
+a restart, and exposes `send` and `connectTab` so `src/main.ts` never attaches raw host message listeners or handles a
+session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
 **Starting.** Main lazily forks vc's host module (`dist/server/cli/host.js --pool`, in `$VC_HOME` or `packages/vc`) with the
-service name "vc session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process over its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)). A session is ready once its host posts `ready` on its session port. A session that exits first
+service name "vc session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process over
+a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
+A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
 so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an error dialog. A missing vc build is an error
 that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every spawned session.
 
-**Stopping.** Stop, Archive and the ready timeout ask the pool to stop that session gracefully (and kill the shared process + descendants only if the session ignores `stop` past 5 s); quitting disposes the shared pool process. The logs note each step. Quitting denies the cards still open,
+**Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
+control protocol (`PoolMainMsg` and `PoolHostMsg` in `@kladler/core/protocol`). Inside the pool process, `attachPoolPort`
+(`packages/vc/src/server/cli/main.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
+port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
+pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
+detaches the hung handle and warns in the log so sibling sessions stay alive
+([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). Quitting disposes the shared pool process.
+The logs note each step. Quitting denies the cards still open,
 since vc's shutdown denies them. On macOS, closing the window only hides it: sessions and their cards keep running,
 and the Dock icon shows the window again. Elsewhere, closing quits.
 
