@@ -37,11 +37,18 @@ export const KLADLER_LIVE_HEADER = "x-kladler-live";
 
 /**
  * Who may use the live port. Host must name it (no DNS rebinding); a browser request from another
- * site (Origin not the live origin, or Sec-Fetch-Site cross-site) is refused, so no page can reach the
- * user's app through vc with the app's own Origin. Klådler's page (`app://`) is cross-site to it, so its frame load
- * is let in by `kladlerKey` in KLADLER_LIVE_HEADER.
+ * origin (Origin not the live origin, or Sec-Fetch-Site cross-site or same-site from another loopback port) is
+ * refused, so no other page or local server can reach the user's app through vc with the app's own Origin.
+ * Klådler's page (`app://`) is cross-site to it, so its frame load is let in by `kladlerKey` in KLADLER_LIVE_HEADER.
+ * When run standalone without `kladlerKey` (e.g. vc's own e2e harness over HTTP loopback), only an iframe load whose
+ * Referer matches `appOrigins` is accepted as `same-site`.
  */
-export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: number, kladlerKey?: string): boolean {
+export function liveRequestAllowed(
+  headers: IncomingHttpHeaders,
+  livePort: number,
+  kladlerKey?: string,
+  appOrigins?: readonly string[],
+): boolean {
   const host = headers.host;
   if (host !== `127.0.0.1:${livePort}` && host !== `localhost:${livePort}`) return false;
   const origin = headers.origin;
@@ -49,7 +56,19 @@ export function liveRequestAllowed(headers: IncomingHttpHeaders, livePort: numbe
   const key = headers[KLADLER_LIVE_HEADER];
   if (kladlerKey !== undefined && typeof key === "string" && safeEqual(key, kladlerKey)) return true;
   const site = headers["sec-fetch-site"];
-  return site === undefined || site === "same-origin" || site === "same-site" || site === "none";
+  if (site === undefined || site === "same-origin" || site === "none") return true;
+  if (site === "same-site" && kladlerKey === undefined && appOrigins && appOrigins.length > 0) {
+    const dest = headers["sec-fetch-dest"];
+    const referer = headers.referer;
+    if (dest === "iframe" && typeof referer === "string") {
+      try {
+        return appOrigins.includes(new URL(referer).origin);
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -294,7 +313,7 @@ export class LiveProxy {
   }
 
   private async onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey)) {
+    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey, this.opts.appOrigins())) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
       return void res.end("Forbidden");
     }

@@ -35,12 +35,38 @@ describe("live-proxy: the rules", () => {
     expect(() => checkLiveUrl("not a url", [])).toThrow(/not a URL/);
   });
 
-  it("lets in only its own Host, its own Origin and same-site fetches", () => {
+  it("lets in only its own Host, its own Origin and same-origin/direct fetches (rejecting same-site loopback ports)", () => {
     const h = (x: IncomingHttpHeaders) => liveRequestAllowed(x, 7000);
     expect(h({ host: "127.0.0.1:7000" })).toBe(true);
     expect(h({ host: "localhost:7000", origin: "http://localhost:7000", "sec-fetch-site": "same-origin" })).toBe(true);
-    // The pane frames it from vc's app port: same host, another port, so same-site.
-    expect(h({ host: "127.0.0.1:7000", "sec-fetch-site": "same-site" })).toBe(true);
+    expect(h({ host: "127.0.0.1:7000", "sec-fetch-site": "none" })).toBe(true);
+    // Arbitrary other loopback ports send same-site and must be refused.
+    expect(h({ host: "127.0.0.1:7000", "sec-fetch-site": "same-site" })).toBe(false);
+    // Standalone vc (no kladlerKey) allows same-site only for an iframe whose Referer matches appOrigins.
+    expect(
+      liveRequestAllowed(
+        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:4000/" },
+        7000,
+        undefined,
+        APP,
+      ),
+    ).toBe(true);
+    expect(
+      liveRequestAllowed(
+        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:9999/" },
+        7000,
+        undefined,
+        APP,
+      ),
+    ).toBe(false);
+    expect(
+      liveRequestAllowed(
+        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "empty", referer: "http://127.0.0.1:4000/" },
+        7000,
+        undefined,
+        APP,
+      ),
+    ).toBe(false);
     expect(h({ host: "evil.example:7000" })).toBe(false);
     expect(h({ host: "127.0.0.1:7001" })).toBe(false);
     expect(h({ host: "127.0.0.1:7000", origin: "https://evil.example" })).toBe(false);
@@ -58,11 +84,15 @@ describe("live-proxy: the rules", () => {
     expect(rewriteSetCookie("sid=1; SameSite=Lax")).toBe("sid=1; SameSite=Lax");
   });
 
-  it("lets in Klådler's cross-site frame load only with the key it gave vc", () => {
+  it("lets in Klådler's cross-site and same-site frame loads only with the key it gave vc", () => {
     const frame = { host: "127.0.0.1:7000", "sec-fetch-site": "cross-site", "sec-fetch-dest": "iframe" };
+    const sameSite = { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:4000/" };
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000, "k1")).toBe(true);
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k2" }, 7000, "k1")).toBe(false);
     expect(liveRequestAllowed(frame, 7000, "k1")).toBe(false);
+    // Under Klådler, same-site from another loopback port is rejected without the key even if Referer matches appOrigins.
+    expect(liveRequestAllowed(sameSite, 7000, "k1", APP)).toBe(false);
+    expect(liveRequestAllowed({ ...sameSite, "x-kladler-live": "k1" }, 7000, "k1", APP)).toBe(true);
     // Run as vc on its own, the header counts for nothing.
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000)).toBe(false);
     // The key never lets in another site's Origin or another Host.
@@ -197,6 +227,7 @@ describe("live-proxy: forwarding", () => {
     proxy.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
     const host = `127.0.0.1:${proxy.livePort}`;
     expect((await raw("/", { host, "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await raw("/", { host, "sec-fetch-site": "same-site" })).status).toBe(403);
     expect((await raw("/", { host, "sec-fetch-site": "cross-site", "x-kladler-live": "k1" })).status).toBe(200);
     expect(app.seen).toHaveLength(1);
     expect(app.seen[0]).not.toHaveProperty("x-kladler-live");
