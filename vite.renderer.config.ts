@@ -19,7 +19,7 @@ export default defineConfig({
       },
       // React has its own chunk so Settings and the Answer panel can share it with the main window cleanly.
       output: {
-        // Shiki and its grammars load only when code is first coloured (decisions 0024, 0029): their own folder, so the
+        // Shiki and its grammars load only when code is first coloured (decisions 0024, 0032): their own folder, so the
         // bundle budget counts them apart from what the window loads.
         chunkFileNames: (chunk) =>
           chunk.moduleIds.some((id) =>
