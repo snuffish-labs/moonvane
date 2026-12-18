@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isMac, modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
 /** "612k": tokens in thousands, as the strip's meter writes them. */
@@ -48,8 +49,9 @@ export function PhaseDoneCard(props: {
   onWrite: () => void;
   onKeep: () => void;
   onCompact: () => void;
+  mac?: boolean;
 }) {
-  const { done, now, onWrite } = props;
+  const { done, now, onWrite, mac = isMac() } = props;
   const box = useRef<HTMLElement>(null);
   // ⌘↵ only while focus is in the card: in the message box it adds a line.
   useEffect(() => {
@@ -86,7 +88,7 @@ export function PhaseDoneCard(props: {
         </p>
       )}
       <footer className="kd-phase-done-actions">
-        <Button variant="primary" kbd="⌘↵" onClick={onWrite}>
+        <Button variant="primary" kbd={modKey(mac, "↵")} onClick={onWrite}>
           Write the handoff
         </Button>
         <Button variant="secondary" onClick={props.onKeep}>

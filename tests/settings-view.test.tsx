@@ -616,4 +616,26 @@ describe("the Settings window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Done with shop-api" }));
     expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
   });
+
+  it("shows Ctrl instead of ⌘ in Settings off macOS", () => {
+    render(
+      <SettingsView
+        settings={snapshot}
+        onChange={vi.fn(async () => undefined)}
+        onRemoveRule={vi.fn(async () => undefined)}
+        onForgetFolder={vi.fn(async () => undefined)}
+        onAction={vi.fn(async () => undefined)}
+        accounts={null}
+        optOut={noOptOut}
+        projects={[]}
+        onSetProject={vi.fn(async () => undefined)}
+        onAbout={vi.fn(async () => undefined)}
+        mac={false}
+        find=""
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(screen.getByText(/Off leaves the Ctrl keys, the arrows and Esc\./)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("⌘");
+  });
 });

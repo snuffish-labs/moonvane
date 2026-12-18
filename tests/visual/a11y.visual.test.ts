@@ -140,12 +140,10 @@ const planData: BridgeData = {
   },
 };
 
-async function runAxe(page: Page, label: string, disabledRules: string[] = []): Promise<string[]> {
+async function runAxe(page: Page, label: string): Promise<string[]> {
   await page.addScriptTag({ content: axe.source });
-  const rules = Object.fromEntries(disabledRules.map((id) => [id, { enabled: false }]));
-  const opts = disabledRules.length > 0 ? { rules } : {};
   // A string script: tests typecheck without the DOM lib's window.axe.
-  const results = (await page.evaluate(`axe.run(document, ${JSON.stringify(opts)})`)) as axe.AxeResults;
+  const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
   return results.violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .flatMap((v) =>
@@ -234,8 +232,7 @@ describe.each([
     // 2. HandoffSheet
     await page.keyboard.press("Meta+Shift+h");
     await page.getByRole("dialog", { name: /Hand off/ }).waitFor();
-    // Known issue in src/renderer/handoff/HandoffSheet.tsx: .kd-handoff-close has aria-label="Close" with visible <Kbd keys="Esc" />.
-    issues.push(...(await runAxe(page, "HandoffSheet", ["label-content-name-mismatch"])));
+    issues.push(...(await runAxe(page, "HandoffSheet")));
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: /Hand off/ }).waitFor({ state: "detached" });
 

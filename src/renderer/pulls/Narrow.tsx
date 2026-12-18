@@ -3,6 +3,7 @@
 
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
 
 const NARROW = "(max-width: 959px)";
 
@@ -62,8 +63,10 @@ export function NarrowBar(props: {
   files: number;
   onFiles: () => void;
   onAsk: () => void;
+  mac?: boolean;
 }) {
   if (!props.narrow) return null;
+  const mac = props.mac ?? isMac();
   return (
     <div className="kd-pull-narrow-bar">
       <span className="kd-pull-narrow-count">
@@ -72,7 +75,7 @@ export function NarrowBar(props: {
       <Button variant="secondary" onClick={props.onFiles}>
         Files
       </Button>
-      <Button variant="secondary" kbd="⌘L" onClick={props.onAsk}>
+      <Button variant="secondary" kbd={modKey(mac, "L")} onClick={props.onAsk}>
         Ask
       </Button>
     </div>

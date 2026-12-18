@@ -3,6 +3,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -80,7 +81,7 @@ export function ReReviewSheet(props: {
             )}
           </div>
           <footer className="kd-sheet-actions">
-            <Button variant="primary" type="submit" kbd="⌘↵" disabled={posting || !text.trim()}>
+            <Button variant="primary" type="submit" kbd={modKey(isMac(), "↵")} disabled={posting || !text.trim()}>
               {posting ? "Posting…" : "Post"}
             </Button>
           </footer>

@@ -12,12 +12,11 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { modKey } from "../keys.js";
+import { isMac, modKey } from "../keys.js";
 import { FileDiffView } from "../review/ReviewView.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 
-const mac = navigator.userAgent.includes("Macintosh");
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
 const typingOrChord = (e: KeyboardEvent) =>
@@ -381,7 +380,7 @@ export function YourPull(props: {
           <PushFixes pull={pull} actions={actions} />
           <Button
             variant="secondary"
-            kbd={modKey(mac, "R", true)}
+            kbd={modKey(isMac(), "R", true)}
             disabled={loaded.state !== "ready"}
             onClick={() => setAsking(true)}
           >
@@ -629,7 +628,12 @@ function ReplyBox(props: {
             Reply and resolve
           </Button>
         )}
-        <Button variant="primary" kbd="⌘↵" disabled={!text.trim() || posting} onClick={() => send(false)}>
+        <Button
+          variant="primary"
+          kbd={modKey(isMac(), "↵")}
+          disabled={!text.trim() || posting}
+          onClick={() => send(false)}
+        >
           {posting ? "Posting…" : pushBack ? "Push back" : "Reply"}
         </Button>
       </span>

@@ -94,4 +94,31 @@ describe("the pane keys", () => {
     expect(placeKey("v", "e", all, null)).toEqual({ say: "Show a session first, then place another beside it" });
     expect(placeKey("t", "c", all, "c")).toEqual({ say: "That is the session shown: pick another to place beside it" });
   });
+
+  it("handles Space w and place keys when the shown session is an earlier phase of a plan", () => {
+    const { all, split, pane } = rows();
+    const withEarlier = all.map((r) =>
+      r.id !== split.id
+        ? r
+        : {
+            ...r,
+            sessions: r.sessions.map((s) => (s.id === "a" ? { ...s, earlierPhases: [entry("a0")] } : s)),
+            panes: r.panes.map((p) => ({
+              ...p,
+              tabs: p.tabs.map((t) => (t.id === "a" ? { ...t, earlierPhases: [entry("a0")] } : t)),
+              active: p.active.id === "a" ? { ...p.active, earlierPhases: [entry("a0")] } : p.active,
+            })),
+          },
+    );
+    expect(paneKeys("l", withEarlier, "a0")).toEqual({ show: "b" });
+    expect(paneKeys("H", withEarlier, "a0")).toEqual({ move: "a", to: { row: split.id, side: "left" } });
+    expect(paneKeys("ml", withEarlier, "a0")).toEqual({ move: "a", to: { pane: pane("b"), zone: "centre" } });
+    expect(paneKeys("v", withEarlier, "a0")).toEqual({ move: "a", to: { pane: pane("a"), zone: "right" } });
+    expect(paneKeys("x", withEarlier, "a0")).toEqual({ move: "a", to: "own" });
+    expect(paneKeys("=", withEarlier, "a0")).toEqual({ even: split.id });
+    expect(placeKey("v", "e", withEarlier, "a0")).toEqual({ move: "e", to: { pane: pane("a"), zone: "right" } });
+    expect(placeKey("v", "a", withEarlier, "a0")).toEqual({
+      say: "That is the session shown: pick another to place beside it",
+    });
+  });
 });

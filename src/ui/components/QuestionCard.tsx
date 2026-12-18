@@ -32,6 +32,8 @@ interface QuestionCardProps {
    * ⌘↵ answers. Off in the chat, where the message box takes the keys.
    */
   keys?: boolean;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
+  mac?: boolean;
 }
 
 /** A key typed into a text field is text, not a shortcut; one pressed on an option still is. */
@@ -79,6 +81,7 @@ export function QuestionCard({
   onSkip,
   onOpen,
   keys = false,
+  mac,
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [own, setOwn] = useState("");
@@ -180,7 +183,16 @@ export function QuestionCard({
             Skip
           </Button>
         )}
-        <Button variant="primary" kbd="⌘↵" disabled={answer.length === 0} onClick={submit}>
+        <Button
+          variant="primary"
+          kbd={
+            (mac ?? (typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false)))
+              ? "⌘↵"
+              : "Ctrl↵"
+          }
+          disabled={answer.length === 0}
+          onClick={submit}
+        >
           Answer
         </Button>
       </footer>

@@ -1,7 +1,7 @@
 // The pane keys (plan M8 WS5, board *Workspace · A*): Space w and a key acts on the shown session's workspace, and v,
 // s and t in the sidebar place a session beside the shown one. Each key becomes what to ask main for, or why not.
 import type { Side, Target } from "../../workspaces.js";
-import type { PaneEntry, WorkspaceEntry } from "./Window.js";
+import type { PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What a pane key asks for: show a session, move one, even a row's dividers, or say why it can't. */
 export type PaneIntent = { show: string } | { move: string; to: Target } | { even: string } | { say: string };
@@ -36,11 +36,16 @@ export function neighbour(panes: readonly PaneEntry[], from: PaneEntry, way: Way
     .sort((a, b) => gap(a) - gap(b) || across(b) - across(a))[0];
 }
 
-/** The row and pane holding `session`. */
+/** Whether `entry` is `session` or holds it as an earlier phase of its plan. */
+const holds = (entry: SessionEntry, session: string) =>
+  entry.id === session || entry.earlierPhases?.some((e) => e.id === session) === true;
+
+/** The row, pane and tab holding `session` (including a plan's earlier phase, whose tab is its newest phase). */
 function placeOf(rows: readonly WorkspaceEntry[], session: string) {
-  const row = rows.find((r) => r.sessions.some((s) => s.id === session));
-  const pane = row?.panes.find((p) => p.tabs.some((t) => t.id === session));
-  return row && pane ? { row, pane } : undefined;
+  const row = rows.find((r) => r.sessions.some((s) => holds(s, session)));
+  const pane = row?.panes.find((p) => p.tabs.some((t) => holds(t, session)));
+  const tab = pane?.tabs.find((t) => holds(t, session));
+  return row && pane && tab ? { row, pane, tab } : undefined;
 }
 
 const NO_WAY = { say: "No pane that way" };
@@ -57,9 +62,9 @@ export function paneKeys(keys: string, rows: readonly WorkspaceEntry[], shown: s
   if (way) {
     const next = neighbour(at.row.panes, at.pane, way);
     if (!next) return NO_WAY;
-    return keys.length === 2 ? { move: shown, to: { pane: next.id, zone: "centre" } } : { show: next.active.id };
+    return keys.length === 2 ? { move: at.tab.id, to: { pane: next.id, zone: "centre" } } : { show: next.active.id };
   }
-  return layoutKey(keys, at.row, at.pane, shown);
+  return layoutKey(keys, at.row, at.pane, at.tab.id);
 }
 
 /** The keys after Space w that reshape the layout around the shown session: H/J/K/L, v, s, x and =. */
@@ -94,6 +99,7 @@ export function placeKey(
   if (session === null) return { say: "This row has several sessions: step in with l and pick one" };
   const at = shown === null ? undefined : placeOf(rows, shown);
   if (!at) return { say: "Show a session first, then place another beside it" };
-  if (session === shown) return { say: "That is the session shown: pick another to place beside it" };
+  if (session === shown || holds(at.tab, session))
+    return { say: "That is the session shown: pick another to place beside it" };
   return { move: session, to: { pane: at.pane.id, zone: PLACES[key] } };
 }

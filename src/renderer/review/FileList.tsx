@@ -4,6 +4,7 @@ import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { fuzzyMatches } from "../fuzzy.js";
+import { isMac, modKey } from "../keys.js";
 import { fileMenu, useNote } from "./menus.js";
 
 export const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
@@ -27,13 +28,15 @@ type Props = {
   onOpen: (f: FileDiff) => Promise<void>;
   /** The filter box, which ⌘P focuses. */
   filter: RefObject<HTMLInputElement | null>;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
+  mac?: boolean;
 };
 
 /**
  * The review's file column (board V-Review): how many are viewed, a filter, and the files by folder, with Hide viewed
  * and Group by folder at its foot.
  */
-export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, filter }: Props) {
+export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, filter, mac = isMac() }: Props) {
   const [query, setQuery] = useState("");
   const [hideViewed, setHideViewed] = useState(false);
   const [grouped, setGrouped] = useState(true);
@@ -91,7 +94,7 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, f
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <Kbd keys="⌘P" />
+          <Kbd keys={modKey(mac, "P")} />
         </label>
       </div>
       <div className="kd-review-files-list">

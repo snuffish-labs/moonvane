@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { isMac, modKey } from "../keys.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -115,7 +116,7 @@ export function AskClaude(props: {
             }
           }}
         />
-        <Kbd keys="⌘L" />
+        <Kbd keys={modKey(isMac(), "L")} />
       </label>
     </section>
   );
