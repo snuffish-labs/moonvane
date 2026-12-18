@@ -6,6 +6,9 @@
   "type": "module",
   "description": "Klådler: a desktop window around Visual Companion (vc), with its cards as notifications.",
   "main": "dist/main.js",
+  "bin": {
+    "kladler": "bin/kladler.mjs"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome ci . && knip && npm run lint:docs",

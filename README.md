@@ -59,6 +59,17 @@ npm start -- --dir ~/Projects/my-app
 npm start -- --dir ~/Projects/my-app -- --continue
 ```
 
+To open a folder from any terminal, link the `kladler` command (`npm link`) after `npm run build` and run it with a
+folder path:
+
+```sh
+kladler .
+kladler ~/Projects/my-app -- --continue
+```
+
+You can also drop a folder onto the window (at any time, even with sessions open), onto the macOS Dock icon, or pick a
+recent folder from the Dock menu's **New session in** submenu.
+
 ## Install a build
 
 Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage. Download them from the artifacts of the

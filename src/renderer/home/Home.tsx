@@ -104,18 +104,25 @@ export function Home(props: HomeProps) {
   };
 
   // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
-  // is left to the box.
+  // is left to the box; stopPropagation keeps the window-wide drop handler from starting a session immediately.
+  const dragOver = (e: DragEvent) => {
+    e.preventDefault();
+    if (Array.from(e.dataTransfer.types ?? []).includes("Files") || e.dataTransfer.files.length > 0) {
+      e.stopPropagation();
+    }
+  };
   const drop = (e: DragEvent) => {
     const dropped = e.dataTransfer.files[0];
     if (!dropped) return;
     e.preventDefault();
+    e.stopPropagation();
     const path = pathOf(dropped);
     if (path) setFolder(path);
     else setError("That isn't a folder on this computer.");
   };
 
   return (
-    <section className="kd-home" aria-label="Home" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+    <section className="kd-home" aria-label="Home" onDragOver={dragOver} onDrop={drop}>
       <div className="kd-home-column">
         <div className="kd-home-head">
           <Spark size={56} label="Klådler" />

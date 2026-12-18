@@ -23,7 +23,7 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
-import { listHistory, sessionTitle } from "@kladler/core/history";
+import { listHistory, recentFolders, sessionTitle } from "@kladler/core/history";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import { answerMsgOf, type HostMsg } from "@kladler/core/protocol";
 import {
@@ -51,8 +51,17 @@ import {
   utilityProcess,
 } from "electron";
 import { Alerts, type TrayEntry } from "./alerts.js";
+import { dirFromArgv } from "./cli-launch.js";
 import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
+import {
+  createOpenFileQueue,
+  DOCK_RECENT_FOLDERS,
+  type DockMenuItem,
+  dockFolders,
+  dockMenuFor,
+  folderFromSecondInstance,
+} from "./dock.js";
 import { ErrorBannerQueue } from "./error-banner.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
@@ -224,10 +233,71 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow | null = null;
 let quitting = false;
 
+// Single-instance lock is scoped per userData dir, so isolated --user-data-dir / test launches still run in parallel.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
+
 /** `--dir <path>` or KLADLER_DIR. Everything after `--` goes to vc. */
 function projectDir(argv: string[]): string | null {
-  const i = argv.indexOf("--dir");
-  return (i >= 0 ? argv[i + 1] : undefined) ?? process.env.KLADLER_DIR ?? null;
+  return dirFromArgv(argv, process.env.KLADLER_DIR);
+}
+
+/** Starts a session in `dir` from an OS entry point (Dock drop, Dock menu, or `kladler .` second instance). */
+function openFolderInSession(dir: string): void {
+  knownFolders.hand([dir]);
+  if (process.platform === "darwin") app.focus({ steal: true });
+  showWindow();
+  if (!sessions) return;
+  sessions
+    .start(dir, null)
+    .then(() => showWindow(), showFailure("Klådler couldn't start a session", `starting a session in ${dir}`));
+}
+
+const openFiles = createOpenFileQueue(openFolderInSession);
+
+app.on("open-file", (e, filePath) => {
+  e.preventDefault();
+  const dir = openFiles.receive(filePath);
+  if (!dir) log.warn(`ignored dropped item: ${filePath}`);
+});
+
+app.on("second-instance", (_e, argv, workingDirectory) => {
+  if (process.platform === "darwin") app.focus({ steal: true });
+  showWindow();
+  const parsed = folderFromSecondInstance(argv, workingDirectory);
+  if (!parsed) return;
+  if ("error" in parsed) {
+    reportError("Klådler couldn't open the folder", parsed.error);
+    return;
+  }
+  openFiles.receive(parsed.dir);
+});
+
+function dockMenuTemplate(items: readonly DockMenuItem[]): MenuItemConstructorOptions[] {
+  return items.map((item): MenuItemConstructorOptions => {
+    if ("submenu" in item) return { label: item.label, submenu: dockMenuTemplate(item.submenu) };
+    if (item.action === "start") {
+      return { label: item.label, enabled: item.enabled, click: () => openFolderInSession(item.folder) };
+    }
+    return { label: item.label, enabled: item.enabled };
+  });
+}
+
+let dockMenuGen = 0;
+
+/** Refreshes the macOS Dock menu ("New session in ▸") from active sessions and recent Claude Code folders. */
+async function refreshDockMenu(): Promise<void> {
+  if (process.platform !== "darwin" || !app.dock) return;
+  const gen = ++dockMenuGen;
+  try {
+    const recent = recentFolders(await listHistory(), existsSync, DOCK_RECENT_FOLDERS);
+    if (gen !== dockMenuGen) return;
+    knownFolders.hand(recent.map((f) => f.path));
+    const folders = dockFolders(sessions?.list().map((s) => s.cwd) ?? [], recent, DOCK_RECENT_FOLDERS);
+    app.dock.setMenu(Menu.buildFromTemplate(dockMenuTemplate(dockMenuFor(folders))));
+  } catch (err) {
+    log.warn(`couldn't refresh the Dock menu: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /** In the profile, beside the logs' folder: the sessions open when Klådler last ran and their workspaces (plan M2, M8). */
@@ -424,6 +494,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
+        void refreshDockMenu();
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
@@ -1395,6 +1466,7 @@ function setMenu(): void {
 }
 
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
   // Every window, frame and screen shares the default session: what isn't on the list is refused.
   session.defaultSession.setPermissionRequestHandler((_w, permission, done, d) =>
     done(allowsPermission(permission, d.requestingUrl)),
@@ -1432,10 +1504,16 @@ app.whenReady().then(async () => {
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
+    const pendingOpenFiles = openFiles.ready();
+    const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
+    if (launchDir) knownFolders.hand([launchDir]);
     const { first, failures } = await workspaceStore.restore(all, {
-      dir: projectDir(argv),
+      dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),
     });
+    for (const extraDir of pendingOpenFiles) {
+      if (extraDir !== launchDir) openFolderInSession(extraDir);
+    }
     const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
@@ -1505,6 +1583,7 @@ app.whenReady().then(async () => {
     // Auto follows the system's appearance while the theme is System.
     nativeTheme.on("updated", () => alerts.onThemeUpdated());
     applyStatusRing();
+    void refreshDockMenu();
     // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
       if (settingsStore.current.statusRing) panel ??= createPanel();
