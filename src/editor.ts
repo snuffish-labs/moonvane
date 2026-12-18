@@ -1,17 +1,68 @@
 // Opening a file in Antigravity (issue 543). It answers `antigravity-ide://file<absolute path>:<line>`, as Snuffish checked
 // on their Mac on 2026-12-17; its docs name no scheme.
 
-import { isAbsolute, relative, resolve } from "node:path";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
+const MAX_SYMLINK_HOPS = 16;
+
+function tryRealpath(p: string): string | null {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves `target` on disk as far as it exists, following dangling symlinks too so a symlink inside `folder`
+ * pointing to a not-yet-created path outside `folder` is still caught.
+ */
+function resolveRealTarget(target: string, hops = 0): string {
+  if (hops > MAX_SYMLINK_HOPS) throw new Error("Too many symbolic links");
+  const direct = tryRealpath(target);
+  if (direct !== null) return direct;
+  let cur = target;
+  const tail: string[] = [];
+  for (;;) {
+    const link = lstatSync(cur, { throwIfNoEntry: false });
+    if (link?.isSymbolicLink()) {
+      const next = resolve(dirname(cur), readlinkSync(cur));
+      const full = tail.length > 0 ? join(next, ...tail.reverse()) : next;
+      return resolveRealTarget(full, hops + 1);
+    }
+    const real = tryRealpath(cur);
+    if (real !== null) return tail.length > 0 ? join(real, ...tail.reverse()) : real;
+    const parent = dirname(cur);
+    if (parent === cur) return target;
+    tail.push(relative(parent, cur));
+    cur = parent;
+  }
+}
 
 /**
  * The link that opens `path`, relative to `folder`, in Antigravity at `line` (none: the file's top). Refuses a path
- * that leads out of `folder`, so a diff can't open a file elsewhere on the disk.
+ * (including via symlinks when the folder exists on disk) that leads out of `folder`, so a diff can't open a file
+ * elsewhere on the disk.
  */
 export function editorLink(folder: string, path: string, line: number | null): string {
-  const file = resolve(folder, path);
-  const inside = relative(folder, file);
+  const base = resolve(folder);
+  const file = resolve(base, path);
+  const inside = relative(base, file);
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
     throw new Error(`${path} isn't a file in ${folder}`);
+  const realFolder = tryRealpath(base);
+  if (realFolder !== null) {
+    let realTarget: string;
+    try {
+      realTarget = resolveRealTarget(file);
+    } catch {
+      throw new Error(`${path} isn't a file in ${folder}`);
+    }
+    const realInside = relative(realFolder, realTarget);
+    if (realInside === "" || realInside.startsWith("..") || isAbsolute(realInside))
+      throw new Error(`${path} isn't a file in ${folder}`);
+  }
   // Windows paths take forward slashes and a leading slash, as file URLs do.
   const slashed = file.replaceAll("\\", "/");
   const at = line !== null && line > 0 ? `:${line}` : "";
