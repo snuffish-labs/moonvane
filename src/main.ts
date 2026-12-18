@@ -96,6 +96,7 @@ import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
+import { SessionPool } from "./session-pool.js";
 import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
 import {
   archiveChange,
@@ -503,21 +504,33 @@ function fromHost(id: string, child: SessionProcess, data: unknown): void {
 }
 
 function sessionsFor(host: string, extra: string[]): Sessions {
-  const all: Sessions = new Sessions(
-    (cwd, start) => {
+  sessionPool ??= new SessionPool({
+    fork: () => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
-      return utilityProcess.fork(host, sessionArgs(extra, start), {
-        cwd,
+      return utilityProcess.fork(host, ["--pool"], {
         stdio: "pipe",
         serviceName: "vc session",
         env: {
           ...process.env,
           KLADLER_PAGE_ORIGIN: PAGE_ORIGIN,
           KLADLER_LIVE_KEY: liveKey,
-          KLADLER_TRUSTED: JSON.stringify(settings.trustedFolders),
         },
       });
     },
+    makeChannel: () => new MessageChannelMain(),
+    onPoolLog: (stream, chunk) => {
+      const text = chunk.toString();
+      if (stream === "stderr") {
+        process.stderr.write(text);
+        if (text.trim()) log.warn(`vc session pool: ${text.trimEnd()}`);
+      } else {
+        process.stdout.write(text);
+      }
+    },
+  });
+  const pool = sessionPool;
+  const all: Sessions = new Sessions(
+    (cwd, start) => pool.spawn(cwd, sessionArgs(extra, start), JSON.stringify(settings.trustedFolders)),
     {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
@@ -1491,6 +1504,7 @@ async function phaseTokens(sessionId: string): Promise<number | null> {
 }
 
 let sessions: Sessions | null = null;
+let sessionPool: SessionPool | null = null;
 /** The page's handoff channels, made with the sessions; a phase's end writes and starts from handoffs through them. */
 let handoffs: Handoffs | null = null;
 
@@ -1510,6 +1524,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   clearNotices();
   sessions?.stopAll();
+  sessionPool?.dispose();
   devOps.stop();
 });
 

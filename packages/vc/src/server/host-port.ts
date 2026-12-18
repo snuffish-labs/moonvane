@@ -10,10 +10,12 @@ export type TabPort = {
   start(): void;
 };
 
-/** The parent port of an Electron utilityProcess (`process.parentPort`), or a test's stand-in. */
+/** The parent port of an Electron utilityProcess (`process.parentPort`), or a per-session MessagePort in `--pool`. */
 export type HostPort = {
   postMessage(msg: HostMsg): void;
   on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
+  start?: () => void;
+  close?: () => void;
 };
 
 /** A screen that waits for the user, as Needs you lists it; null for one shown without waiting (no asker). */
