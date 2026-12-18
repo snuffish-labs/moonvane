@@ -1,10 +1,10 @@
 // Claude's other reads of a pull request: what one push of a teammate's changed and whether it answers each open thread,
-// and the answer to a question you ask about it (plan M3 PC3, PC4); and, on your own pull request, a next step for each
-// reviewer's thread (plan M6 YP5). Like the first read, they run read-only in
-// Klådler's worktree of the PR (decision 0012) and hand back data; nothing reaches Azure DevOps unless you post it.
+// the answer to a question you ask about it (plan M3 PC3, PC4), and on your own pull request a next step for each
+// reviewer's thread (plan M6 YP5). Builds ReadOnlyRequests and checks their structured output. Browser-safe: no Node
+// or Agent SDK runtime imports.
 
-import type { FirstReadAsk, ReadConfig, SuggestedComment } from "./first-read.js";
-import { readOnce } from "./first-read.js";
+import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS, type SuggestedComment } from "./first-read.js";
 
 /** An open thread as Claude is told it: where it is and what was said, oldest first. */
 export type AskThread = { id: number; path: string | null; line: number | null; said: string[] };
@@ -42,16 +42,7 @@ export type NextStep = (typeof NEXT_STEPS)[number];
 /** Claude's next step for one thread: why, in a line, and for answer and push back a reply you could post. */
 export type ThreadSuggestion = { thread: number; step: NextStep; why: string; reply: string };
 
-/** Main's message to this read's process, and its one answer. */
-export type PullAskRequest =
-  | { cwd: string; kind: "push"; ask: PushReadAsk }
-  | { cwd: string; kind: "question"; ask: QuestionAsk }
-  | { cwd: string; kind: "threads"; ask: ThreadsAsk };
-export type PullAskReply =
-  | { type: "push"; read: PushRead }
-  | { type: "answer"; answer: Answer }
-  | { type: "suggestions"; suggestions: ThreadSuggestion[] }
-  | { type: "failed"; error: string };
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const PUSH_SCHEMA = {
   type: "object",
@@ -97,15 +88,27 @@ function pushPrompt(ask: PushReadAsk): string {
   ].join("\n");
 }
 
-/** A push's read from the query's structured result, checked where it leaves the SDK: notes only on threads asked. */
+/** Builds the read-only request for Claude's read of one push in `cwd`. */
+export function pushReadRequest(cwd: string, ask: PushReadAsk): ReadOnlyRequest {
+  return {
+    cwd,
+    prompt: pushPrompt(ask),
+    schema: PUSH_SCHEMA,
+    maxTurns: READ_MAX_TURNS,
+    timeoutMs: READ_TIMEOUT_MS,
+    what: "Claude's read of the push",
+  };
+}
+
+/** A push's read from the query's structured result, checked where it enters main: notes only on threads asked. */
 export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
-  const { summary, threads } = (typeof output === "object" && output !== null ? output : {}) as Record<string, unknown>;
+  const { summary, threads } = isObject(output) ? output : {};
   if (typeof summary !== "string") throw new Error("Claude's read of the push came back without a summary");
   const asked = new Set(ask.threads.map((t) => t.id));
   const notes = (Array.isArray(threads) ? threads : [])
-    .map((n: unknown) => (typeof n === "object" && n !== null ? (n as Record<string, unknown>) : {}))
     .filter(
       (n): n is ThreadNote =>
+        isObject(n) &&
         typeof n.thread === "number" &&
         asked.delete(n.thread) &&
         (n.answered === "yes" || n.answered === "no" || n.answered === "partly") &&
@@ -114,11 +117,6 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
     )
     .map(({ thread, answered, note, reply }) => ({ thread, answered, note: note.trim(), reply: reply.trim() }));
   return { summary: summary.trim(), threads: notes };
-}
-
-/** Claude's read of one push, run in `cfg.cwd`; throws with why when it fails or isn't on the subscription. */
-export function pushRead(ask: PushReadAsk, cfg: ReadConfig): Promise<PushRead> {
-  return readOnce(pushPrompt(ask), PUSH_SCHEMA, cfg, "Claude's read of the push", (o) => pushReadOf(o, ask));
 }
 
 const ANSWER_SCHEMA = {
@@ -149,12 +147,24 @@ function questionPrompt(ask: QuestionAsk): string {
   ].join("\n");
 }
 
-/** An answer from the query's structured result, checked where it leaves the SDK: a comment only on a kept file. */
+/** Builds the read-only request for one question about a pull request in `cwd`. */
+export function questionReadRequest(cwd: string, ask: QuestionAsk): ReadOnlyRequest {
+  return {
+    cwd,
+    prompt: questionPrompt(ask),
+    schema: ANSWER_SCHEMA,
+    maxTurns: READ_MAX_TURNS,
+    timeoutMs: READ_TIMEOUT_MS,
+    what: "Claude's answer",
+  };
+}
+
+/** An answer from the query's structured result, checked where it enters main: a comment only on a kept file. */
 export function answerOf(output: unknown, ask: QuestionAsk): Answer {
-  const { answer, comment } = (typeof output === "object" && output !== null ? output : {}) as Record<string, unknown>;
+  const { answer, comment } = isObject(output) ? output : {};
   if (typeof answer !== "string" || answer.trim() === "") throw new Error("Claude's answer came back empty");
   const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
-  const c = typeof comment === "object" && comment !== null ? (comment as Record<string, unknown>) : null;
+  const c = isObject(comment) ? comment : null;
   const fits =
     c !== null &&
     typeof c.path === "string" &&
@@ -167,11 +177,6 @@ export function answerOf(output: unknown, ask: QuestionAsk): Answer {
     answer: answer.trim(),
     comment: fits ? { path: String(c.path), line: Number(c.line), text: String(c.text).trim() } : null,
   };
-}
-
-/** Claude's answer to one question about the pull request, run in `cfg.cwd`; throws with why when it fails. */
-export function askAboutPull(ask: QuestionAsk, cfg: ReadConfig): Promise<Answer> {
-  return readOnce(questionPrompt(ask), ANSWER_SCHEMA, cfg, "Claude's answer", (o) => answerOf(o, ask));
 }
 
 const THREADS_SCHEMA = {
@@ -224,15 +229,27 @@ function threadsPrompt(ask: ThreadsAsk): string {
 
 const isStep = (v: unknown): v is NextStep => typeof v === "string" && (NEXT_STEPS as readonly string[]).includes(v);
 
-/** Suggestions from the query's structured result, checked where they leave the SDK: one per thread asked, at most. */
+/** Builds the read-only request for next steps on your own pull request (YP5) in `cwd`. */
+export function threadsReadRequest(cwd: string, ask: ThreadsAsk): ReadOnlyRequest {
+  return {
+    cwd,
+    prompt: threadsPrompt(ask),
+    schema: THREADS_SCHEMA,
+    maxTurns: READ_MAX_TURNS,
+    timeoutMs: READ_TIMEOUT_MS,
+    what: "Claude's next steps",
+  };
+}
+
+/** Suggestions from the query's structured result, checked where it enters main: one per thread asked, at most. */
 export function suggestionsOf(output: unknown, ask: ThreadsAsk): ThreadSuggestion[] {
-  const { suggestions } = (typeof output === "object" && output !== null ? output : {}) as Record<string, unknown>;
+  const { suggestions } = isObject(output) ? output : {};
   if (!Array.isArray(suggestions)) throw new Error("Claude's next steps came back without a list");
   const asked = new Set(ask.threads.map((t) => t.id));
   return suggestions
-    .map((n: unknown) => (typeof n === "object" && n !== null ? (n as Record<string, unknown>) : {}))
     .filter(
       (n): n is ThreadSuggestion =>
+        isObject(n) &&
         typeof n.thread === "number" &&
         asked.delete(n.thread) &&
         isStep(n.step) &&
@@ -240,9 +257,4 @@ export function suggestionsOf(output: unknown, ask: ThreadsAsk): ThreadSuggestio
         typeof n.reply === "string",
     )
     .map(({ thread, step, why, reply }) => ({ thread, step, why: why.trim(), reply: reply.trim() }));
-}
-
-/** Claude's next step for each reviewer's thread on your own pull request (YP5), run in `cfg.cwd`. */
-export function suggestNextSteps(ask: ThreadsAsk, cfg: ReadConfig): Promise<ThreadSuggestion[]> {
-  return readOnce(threadsPrompt(ask), THREADS_SCHEMA, cfg, "Claude's next steps", (o) => suggestionsOf(o, ask));
 }

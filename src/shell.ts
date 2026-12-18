@@ -1,7 +1,7 @@
 // Klådler: how the shell starts vc and treats the window. No Electron import here.
 
 import { statSync } from "node:fs";
-import { dirname, extname, join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
@@ -41,16 +41,6 @@ export function readOnlyHost(kladlerRoot: string, packagedResources: string | nu
     ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
     : resolve(kladlerRoot, "packages", "core");
   return join(core, "dist", "read-only-host.js");
-}
-
-/** Claude's first read process (plan M3, F2): from the same core as the read-only host. */
-export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "first-read-host.js");
-}
-
-/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the read-only host. */
-export function pullAskHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
 }
 
 /**

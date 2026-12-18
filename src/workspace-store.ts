@@ -1,0 +1,272 @@
+// Main's live workspaces and open-sessions persistence (plan M2, plan M8, decision 0026): owns the sidebar's
+// workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
+// against real temp folders.
+
+import { SESSION_ID } from "@kladler/core/history";
+import { readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import type { HandoffLink } from "./handoffs.js";
+import type { OpenSession, Sessions } from "./sessions.js";
+import { modelOf, modeOf, projectFolder } from "./shell.js";
+import {
+  activate,
+  counter,
+  even,
+  fromSaved,
+  move,
+  resize,
+  type SavedWorkspace,
+  savedWorkspacesOf,
+  sync,
+  type Target,
+  toSaved,
+  type Workspace,
+} from "./workspaces.js";
+
+/** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026). */
+type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
+
+/** What a launch reads: the file, and why its workspaces were left out, when they were. */
+type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
+
+export type WorkspaceStoreDeps = {
+  file: string;
+  onChange: (workspaces: Workspace[]) => void;
+  onSaveError: (err: unknown) => void;
+  onError?: (what: string, err: unknown) => string;
+};
+
+export type RestoreOptions = {
+  dir: string | null;
+  baseDir: string;
+  askDir: () => Promise<string | null>;
+};
+
+export type RestoreResult = {
+  first: string | null;
+  failures: Promise<string[]>;
+};
+
+/**
+ * Owns the live sidebar workspaces, their serialized persistence in `open-sessions.json`, and launch restore.
+ * Call `freezeForQuit()` before `sessions.stopAll()` so quitting keeps the last open set intact on disk.
+ */
+export class WorkspaceStore {
+  private workspaces: Workspace[] = [];
+  private newId = counter();
+  private sessions: Sessions | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private saveFailed = false;
+  private frozen = false;
+  private restoring = false;
+
+  constructor(private readonly deps: WorkspaceStoreDeps) {}
+
+  list(): Workspace[] {
+    return this.workspaces;
+  }
+
+  /** Resolves once every queued save so far has settled. */
+  flushed(): Promise<void> {
+    return this.saving;
+  }
+
+  /** Freezes persistence for quitting, so stopping every session leaves the last open set intact on disk. */
+  freezeForQuit(): void {
+    this.frozen = true;
+  }
+
+  move(sessionId: string, target: Target): void {
+    this.mutate(move(this.workspaces, sessionId, target, this.newId));
+  }
+
+  activate(sessionId: string): void {
+    this.mutate(activate(this.workspaces, sessionId));
+  }
+
+  resize(split: string, ratio: number): void {
+    this.mutate(resize(this.workspaces, split, ratio));
+  }
+
+  even(row: string): void {
+    this.mutate(even(this.workspaces, row));
+  }
+
+  /** Keeps workspaces in step with `sessions`, notifying listeners and persisting unless frozen or mid-restore. */
+  syncSessions(sessions: Sessions): void {
+    this.sessions = sessions;
+    if (this.restoring) return;
+    this.update(
+      sessions,
+      sync(
+        this.workspaces,
+        sessions.list().map((s) => s.id),
+        this.newId,
+      ),
+    );
+  }
+
+  /**
+   * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in
+   * `opts.dir` unless one of those works there; with neither, asks for a folder. Resolves with the session the page
+   * shows first, or null when there is none, and `failures`, which resolves once every session has started or failed,
+   * with why each one that didn't come back failed.
+   */
+  async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
+    this.sessions = sessions;
+    const failures: string[] = [];
+    const fail = (what: string, err: unknown) => {
+      failures.push(this.formatError(what, err));
+    };
+    const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
+      fail("Reading the open sessions", err);
+      return { sessions: [], workspaces: [], layoutError: null };
+    });
+    if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
+    this.restoring = true;
+    let started: { id: string; cwd: string; ready: Promise<string> }[];
+    try {
+      started = sessions.bringBack(saved.sessions);
+    } finally {
+      this.restoring = false;
+    }
+    // Saved rows replace the defaults in one update and one write; with none back, nothing is saved so a file that
+    // couldn't be read stays as it was until a session starts.
+    if (started.length > 0) {
+      this.update(
+        sessions,
+        sync(
+          fromSaved(
+            saved.workspaces,
+            started.map((s) => s.id),
+            this.newId,
+          ),
+          sessions.list().map((s) => s.id),
+          this.newId,
+        ),
+      );
+    }
+    const back = started.map((s) => ({
+      ...s,
+      back: s.ready.then(
+        () => true,
+        (err: unknown) => {
+          fail(`Resuming the session in ${s.cwd}`, err);
+          return false;
+        },
+      ),
+    }));
+    const settled = (...more: Promise<unknown>[]) =>
+      Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
+    const dir = opts.dir ?? (back.length > 0 ? null : await opts.askDir());
+    if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
+    const cwd = projectFolder(dir, opts.baseDir);
+    const there = back.find((s) => s.cwd === cwd);
+    if (there) {
+      // Should it not come back, the launch folder gets a new session all the same.
+      const fresh = there.back.then((ok) =>
+        ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
+      );
+      return { first: there.id, failures: settled(fresh) };
+    }
+    try {
+      return { first: await sessions.start(cwd, null), failures: settled() };
+    } catch (err) {
+      fail(`Starting a session in ${cwd}`, err);
+      return { first: back[0]?.id ?? null, failures: settled() };
+    }
+  }
+
+  private formatError(what: string, err: unknown): string {
+    if (this.deps.onError) return this.deps.onError(what, err);
+    return `${what}: ${err instanceof Error ? err.message : String(err)}`;
+  }
+
+  private update(sessions: Sessions, next: Workspace[]): void {
+    this.sessions = sessions;
+    this.mutate(next);
+  }
+
+  private mutate(next: Workspace[]): void {
+    this.workspaces = next;
+    this.deps.onChange(next);
+    if (!this.frozen && this.sessions) this.save(this.sessions);
+  }
+
+  private save(sessions: Sessions): void {
+    const open: OpenSessions = { sessions: sessions.open(), workspaces: toSaved(this.workspaces, sessions.openIds()) };
+    this.saving = this.saving
+      .then(() => writeOpenSessions(this.deps.file, open))
+      .catch((err: unknown) => {
+        // Once: it fails the same way on every change, and the sessions themselves still work.
+        if (this.saveFailed) return;
+        this.saveFailed = true;
+        this.deps.onSaveError(err);
+      });
+  }
+}
+
+/**
+ * What was saved; none when the file isn't there yet. Throws on a file that isn't one. Workspaces that aren't ones
+ * are left out with their error, so the sessions still come back, each in a row of its own.
+ */
+async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
+  const data = await readJsonFile(file);
+  if (data === undefined) return { sessions: [], workspaces: [], layoutError: null };
+  // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
+  const { sessions, workspaces = [] } = Array.isArray(data)
+    ? { sessions: data }
+    : typeof data === "object" && data !== null
+      ? (data as Record<string, unknown>)
+      : {};
+  if (!Array.isArray(sessions)) throw new Error(`${file} is not a list of sessions`);
+  const list = sessions.map((item: unknown) => openSessionOf(item, file));
+  try {
+    return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), layoutError: null };
+  } catch (err) {
+    return { sessions: list, workspaces: [], layoutError: err instanceof Error ? err : new Error(String(err)) };
+  }
+}
+
+/** Replaces what was saved in one step, so a crash mid-write leaves the old file, not half a file. */
+async function writeOpenSessions(file: string, open: OpenSessions): Promise<void> {
+  await writeJsonAtomic(file, open);
+}
+
+function openSessionOf(item: unknown, file: string): OpenSession {
+  const {
+    cwd,
+    resume,
+    mode,
+    model = null,
+    title = null,
+    handoff = null,
+    done = false,
+  } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
+  if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
+  if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
+    throw new Error(`${file}: "${String(resume)}" is not a session id`);
+  }
+  // Files written before Rename have no title.
+  if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
+  // Files written before Mark done have no done.
+  if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
+  // Files written before the New session sheet's model picker have no model.
+  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title, handoff: linkOf(handoff, file), done };
+}
+
+/** A session's handoff link; files written before handoffs (HO1d) have none. */
+function linkOf(value: unknown, file: string): HandoffLink | null {
+  if (value === null) return null;
+  const {
+    file: path,
+    phase,
+    tokens,
+    from,
+    at,
+  } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  if (typeof path !== "string" || !count(phase) || !count(tokens) || !count(at) || typeof from !== "string") {
+    throw new Error(`${file}: a session's handoff is not one`);
+  }
+  return { file: path, phase, tokens, from, at };
+}

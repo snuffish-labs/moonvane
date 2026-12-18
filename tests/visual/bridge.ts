@@ -1,5 +1,5 @@
-import type { Inbox, PullIteration, PullThread } from "@kladler/azure-devops/protocol";
-import type { FileDiff, PushRead, ThreadSuggestion } from "@kladler/core";
+import type { Inbox, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@kladler/azure-devops/protocol";
+import type { FileDiff } from "@kladler/core";
 import type { SessionPreview } from "@kladler/core/protocol";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";

@@ -1,11 +1,10 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FirstRead } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
-import { FirstReads, pullAskReplyOf, replyOf } from "../src/first-reads.js";
+import { FirstReads } from "../src/first-reads.js";
 import type { GroupedPull } from "../src/inbox.js";
-import type { Pull } from "../src/protocol.js";
+import type { FirstRead, Pull } from "../src/protocol.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   organization: "shop",
@@ -183,47 +182,17 @@ describe("Claude's first reads", () => {
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
 
-  it("takes only a push's read, an answer or a failure from that process", () => {
-    const read = { summary: "s", threads: [{ thread: 4, answered: "partly", note: "n", reply: "r" }] };
-    expect(pullAskReplyOf({ type: "push", read })).toEqual({ type: "push", read });
-    expect(pullAskReplyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
-    const bad = { summary: "s", threads: [{ thread: 4, answered: "maybe", note: "n", reply: "r" }] };
-    expect(() => pullAskReplyOf({ type: "push", read: bad })).toThrow(/not a read/);
-    const answer = { answer: "No.", comment: { path: "a.ts", line: 2, text: "Why?" } };
-    const suggestions = [{ thread: 1, step: "fix", why: "Pin it.", reply: "" }];
-    expect(pullAskReplyOf({ type: "suggestions", suggestions })).toEqual({ type: "suggestions", suggestions });
-    expect(() =>
-      pullAskReplyOf({ type: "suggestions", suggestions: [{ thread: 1, step: "ignore", why: "", reply: "" }] }),
-    ).toThrow(/not a list of them/);
-    expect(pullAskReplyOf({ type: "answer", answer })).toEqual({ type: "answer", answer });
-    expect(pullAskReplyOf({ type: "answer", answer: { answer: "No.", comment: null } })).toMatchObject({
-      type: "answer",
-    });
-    expect(() => pullAskReplyOf({ type: "answer", answer: { answer: "No.", comment: { path: 1 } } })).toThrow(
-      /not an answer/,
-    );
-  });
-
-  it("takes only a read or a failure from the read's process", () => {
-    expect(replyOf({ type: "failed", error: "no" })).toEqual({ type: "failed", error: "no" });
-    const comments = [{ path: "a", line: 3, text: "Why?" }];
-    expect(replyOf({ type: "read", read: { summary: "s", order: [{ path: "a", why: "b" }], comments } })).toEqual({
-      type: "read",
-      read: {
-        summary: "s",
-        order: [{ path: "a", why: "b" }],
-        comments,
-        signals: null,
-        chapters: null,
-        scene: null,
-        props: [],
-      },
-    });
-    const badChapter = { summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] };
-    expect(() => replyOf({ type: "read", read: badChapter })).toThrow(/not a read/);
-    expect(() => replyOf({ type: "read", read: { summary: "s", order: [{ path: 1 }] } })).toThrow(/not a read/);
-    const badComment = { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] };
-    expect(() => replyOf({ type: "read", read: badComment })).toThrow(/not a read/);
+  it("rejects corrupt kept reads when loading first-reads.json", async () => {
+    for (const bad of [
+      { summary: "s", order: [{ path: 1 }] },
+      { summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] },
+      { summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] },
+    ]) {
+      const at = file();
+      writeFileSync(at, JSON.stringify({ "shop/r1/1": { head: "c1", read: bad } }));
+      const reads = new FirstReads(at, reader().read, () => undefined);
+      await expect(reads.load()).rejects.toThrow(/is not a read/);
+    }
   });
 
   it("reads kept before suggested comments, tags, chapters and the picture as reads with none, and keeps those of newer ones", async () => {

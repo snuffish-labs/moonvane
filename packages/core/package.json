@@ -25,10 +25,6 @@
       "@kladler/source": "./src/env.ts",
       "default": "./dist/env.js"
     },
-    "./first-read": {
-      "@kladler/source": "./src/first-read.ts",
-      "default": "./dist/first-read.js"
-    },
     "./handoff": {
       "@kladler/source": "./src/handoff.ts",
       "default": "./dist/handoff.js"
@@ -52,10 +48,6 @@
     "./protocol": {
       "@kladler/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"
-    },
-    "./pull-ask": {
-      "@kladler/source": "./src/pull-ask.ts",
-      "default": "./dist/pull-ask.js"
     },
     "./read-only": {
       "@kladler/source": "./src/read-only.ts",

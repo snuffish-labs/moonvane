@@ -22,7 +22,7 @@ flowchart LR
   end
   Host["Shared session host (pool)<br/>vc's host on @kladler/core"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
-  Ask["Read-only hosts<br/>first read, PR questions, handoffs"]
+  Ask["Read-only host<br/>first read, PR questions, handoffs"]
   Main --> Win
   Main --> Set
   Main --> Panel
@@ -42,7 +42,7 @@ flowchart LR
 | Answer panel | While open | The menu-bar panel that answers cards while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with vc as its feature. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
-| Read-only hosts | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
+| Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.
@@ -53,8 +53,8 @@ Each row is one concern, the files that own it, and the section below that expla
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
-| Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
+| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
+| Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
@@ -67,7 +67,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
 | Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
-| Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-reads.ts`); core's `host-ask.ts`, `first-read.ts`, `pull-ask.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
+| Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
@@ -103,15 +103,18 @@ and the Dock icon shows the window again. Elsewhere, closing quits.
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
 
-**Bringing sessions back.** Main keeps the open sessions in `open-sessions.json`: folder, Claude Code session, mode,
-model, a name the user gave and whether it is marked done. The file is replaced in one rename on every change, but
-not while quitting, since quitting stops them all. At launch the window opens at once and each session joins the
-sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one dialog once all have started or
-failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
+**Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
+folder, Claude Code session, mode, model, a name the user gave and whether it is marked done. The file is replaced in
+one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
+stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
+applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
+disk. Sessions that fail are listed in one dialog once all have started or failed. The launch folder (`--dir` or
+`KLADLER_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
-session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). Main owns them: the window asks to
-move a session, show a tab or set a divider, and main applies it and sends the new list. A new session gets a row of
+session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
+(`src/workspace-store.ts`) owns the live list in main: the window asks to move a session, show a tab or set a divider,
+and the store applies it, notifies the window and writes `open-sessions.json`. A new session gets a row of
 its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
@@ -326,15 +329,15 @@ week, from the cost each host reports after each turn.
 ## Azure DevOps
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
-is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only the
-inbox's types (`@kladler/azure-devops/protocol`). Main, through its `AzureDevOps`, is the only process that writes to
+is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only
+`@kladler/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
 Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
 operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
 operation takes a pull key (organization, repository and id), and the class finds the pull request in the inbox,
 checks it is yours where only yours may be, and makes the Authorization header from the kept sign-in. Main passes in what needs Electron: the profile folder, the kept
-sign-in over `safeStorage`, the sync's fork, the forks of Claude's read-only hosts (`forkHost(kind, cwd)`), the
+sign-in over `safeStorage`, the sync's fork, the fork of Claude's read-only host (`forkHost(cwd)`), the
 settings (`readSettings()`), `fetch` and the log. Main's `servePulls` checks each value from the window with the
 package's parsers (`pullKeyOf`, `rangeOf`, `postOf`, `readReply`, `askOf`) and makes one call. It reacts to the
 class's changes (`onChange`) by pushing the inbox to the window and, when the new comments change, by updating the
@@ -394,12 +397,13 @@ fix branch lacks (Bring them in merges them first, undoing a conflict), and push
 
 ### Claude on pull requests
 
-Every Claude query on a pull request runs in a read-only host forked in that pull request's worktree: Read, Grep and
-Glob, no settings (`readOnlyOptions` in core). The `AzureDevOps` class runs them all: it checks the pull request out,
-lists its changed files, and asks the host through core's `askHost`, stopping it after 10 minutes. Main forks the host
-(the first read's, or the one for the other three) in Electron's `utilityProcess`. Settings › Accounts can turn code
-reading off, or opt out a repository (`neverRead`), and then none of these run; the class reads those settings
-through `readSettings()` at each read, and drops the queued first reads when they change.
+Every Claude query on a pull request runs in core's read-only host (`read-only-host`, `runReadOnly` in core) forked in
+that pull request's worktree: Read, Grep and Glob, no persisted session, no settings, with a 10-minute child limit and
+`askHost`'s watchdog behind it. The `AzureDevOps` class runs them all: it checks the pull request out, lists its
+changed files, builds the `ReadOnlyRequest` (`first-read.ts`, `pull-ask.ts`), asks the host through core's `askHost`,
+and checks the structured output once. Main forks the read-only host in Electron's `utilityProcess`. Settings › Accounts
+can turn code reading off, or opt out a repository (`neverRead`), and then none of these run; the class reads those
+settings through `readSettings()` at each read, and drops the queued first reads when they change.
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
@@ -435,11 +439,11 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 
 `packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
 subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
-transcripts, plans and handoffs, the read-only hosts, the review's git diffs (`diff.ts`) and the profile's JSON files
+transcripts, plans and handoffs, the read-only host, the review's git diffs (`diff.ts`) and the profile's JSON files
 (`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
 imports, read them; through the index they would pull all of core into the window's bundle). Main and
-`@kladler/azure-devops` import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `first-read`, `handoff`,
-`history`, `host-ask`, `json-file`, `plan`, `protocol`, `pull-ask`, `read-only`) so main never pulls the Agent SDK at launch. It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
+`@kladler/azure-devops` import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `handoff`, `history`,
+`host-ask`, `json-file`, `plan`, `protocol`, `read-only`) so main never pulls the Agent SDK at launch. It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
 typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of `npm run build` and
 `npm run vc:build`). vc's own code moves into core one area at a time.
 

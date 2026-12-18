@@ -1,14 +1,37 @@
-// What main and the Azure DevOps sync process say to each other (plan M3, R2), and the PR inbox as the window gets it.
-// Types only, so the sync process, main and the window can each import it without loading the others' code.
+// What main and the Azure DevOps sync process say to each other (plan M3, R2), and the PR inbox and read shapes as the
+// window gets them. Browser-safe (no Node imports), so the sync process, main and the window can each import it without
+// pulling main-only or Node code.
 
-import type { FirstRead } from "@kladler/core";
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
+import type { FirstRead } from "./first-read.js";
 
 export type { NewComment } from "./comments.js";
 export type { PushRange } from "./diff.js";
+export type {
+  Chapter,
+  FirstRead,
+  FirstReadAsk,
+  PictureProp,
+  ReadSignals,
+  Scene,
+  SuggestedComment,
+} from "./first-read.js";
+export { pictureOf, signalsOf } from "./first-read.js";
 export type { PullIteration } from "./iterations.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
+export type {
+  Answer,
+  AskThread,
+  NextStep,
+  PushRead,
+  PushReadAsk,
+  QuestionAsk,
+  ThreadNote,
+  ThreadSuggestion,
+  ThreadsAsk,
+} from "./pull-ask.js";
+export { NEXT_STEPS } from "./pull-ask.js";
 export type { FixState } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { DevOpsAccount, DevOpsSignIn };

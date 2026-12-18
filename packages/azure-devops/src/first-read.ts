@@ -1,9 +1,7 @@
-// Claude's first read of a teammate's pull request (plan M3, F2; decision 0012): one read-only query in Klådler's
-// worktree of the PR, which hands back a summary and the order to read the files in, as data.
+// Claude's first read of a pull request (plan M3, F2; decision 0012): builds a ReadOnlyRequest for the PR's worktree
+// and checks the structured output into a FirstRead. Browser-safe: no Node or Agent SDK runtime imports.
 
-import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { assertSubscription } from "./env.js";
-import { isObject } from "./json-file.js";
+import type { ReadOnlyRequest } from "@kladler/core/read-only";
 
 /** What Claude is told about the pull request; the files are read from the worktree it runs in. */
 export type FirstReadAsk = {
@@ -77,57 +75,12 @@ export type FirstRead = {
   props: PictureProp[];
 };
 
-/** Main's message to the first read's process: the worktree to read in, and what to tell Claude. */
-export type FirstReadRequest = { cwd: string; ask: FirstReadAsk };
-/** The process's one answer. */
-export type FirstReadReply = { type: "read"; read: FirstRead } | { type: "failed"; error: string };
+/** A read of a pull request that runs longer than this is stopped and shown as failed. */
+export const READ_TIMEOUT_MS = 10 * 60_000;
+/** Turn limit for Claude's read-only queries on a pull request. */
+export const READ_MAX_TURNS = 40;
 
-export type ReadQuery = (params: { prompt: string; options: Options }) => AsyncIterable<SDKMessage>;
-
-/** Only tools that read: the branch is someone else's code, so nothing in it runs and nothing changes. */
-const READ_TOOLS = ["Read", "Grep", "Glob"];
-
-/** Where Claude reads a teammate's pull request, and how it is started. */
-export type ReadConfig = { cwd: string; claudePath: string; env: Record<string, string | undefined>; query: ReadQuery };
-
-/**
- * A query on a teammate's pull request (the first read, a push's read, a question): read tools only, neither the
- * branch's settings nor the user's, nothing asked of anyone, and the answer as data in `schema`'s shape.
- */
-export function readOnlyOptions(cfg: ReadConfig, schema: Record<string, unknown>): Options {
-  return {
-    pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
-    cwd: cfg.cwd,
-    // Neither the branch's settings nor the user's: no hook, MCP server or allow rule runs here.
-    settingSources: [],
-    tools: READ_TOOLS,
-    allowedTools: READ_TOOLS,
-    // Anything not allowed above is refused, never asked: nobody is there to answer.
-    permissionMode: "dontAsk",
-    maxTurns: 40,
-    systemPrompt: { type: "preset", preset: "claude_code" },
-    outputFormat: { type: "json_schema", schema },
-  };
-}
-
-/** Runs one read-only query and returns its checked answer; throws when it fails or isn't on the subscription. */
-export async function readOnce<T>(
-  prompt: string,
-  schema: Record<string, unknown>,
-  cfg: ReadConfig,
-  what: string,
-  parse: (output: unknown) => T,
-): Promise<T> {
-  for await (const msg of cfg.query({ prompt, options: readOnlyOptions(cfg, schema) })) {
-    if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
-    if (msg.type === "result") {
-      if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
-      return parse(msg.structured_output);
-    }
-  }
-  throw new Error(`${what} ended without a result`);
-}
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const SCHEMA = {
   type: "object",
@@ -211,29 +164,15 @@ function promptFor(ask: FirstReadAsk): string {
   ].join("\n");
 }
 
-/** A first read from the query's structured result, checked where it leaves the SDK. */
-export function firstReadOf(output: unknown, ask: FirstReadAsk): FirstRead {
-  const { summary, order, comments, minutes, likelyBugs, testsAdded, chapters, scene, props } = (
-    typeof output === "object" && output !== null ? output : {}
-  ) as Record<string, unknown>;
-  if (typeof summary !== "string" || !Array.isArray(order))
-    throw new Error("Claude's first read came back without a summary");
-  const changed = new Set(ask.files.map((f) => f.path));
-  const listed = order
-    .map((o: unknown) => (typeof o === "object" && o !== null ? (o as Record<string, unknown>) : {}))
-    .filter((o): o is { path: string; why: string } => typeof o.path === "string" && typeof o.why === "string")
-    // Each changed file once, at its first place.
-    .filter((o) => changed.delete(o.path));
-  // Files Claude left out still get reviewed, after the ones it ordered.
-  const seen = new Set(listed.map((o) => o.path));
-  const rest = ask.files.filter((f) => !seen.has(f.path)).map((f) => ({ path: f.path, why: "" }));
+/** Builds the read-only request for a first read of a pull request in `cwd`. */
+export function firstReadRequest(cwd: string, ask: FirstReadAsk): ReadOnlyRequest {
   return {
-    summary,
-    order: [...listed, ...rest],
-    comments: commentsOf(comments, ask),
-    signals: signalsOf({ minutes, likelyBugs, testsAdded }),
-    chapters: chaptersOf(chapters, ask),
-    ...pictureOf(scene, props),
+    cwd,
+    prompt: promptFor(ask),
+    schema: SCHEMA,
+    maxTurns: READ_MAX_TURNS,
+    timeoutMs: READ_TIMEOUT_MS,
+    what: "Claude's first read",
   };
 }
 
@@ -253,16 +192,61 @@ export function pictureOf(scene: unknown, props: unknown): { scene: Scene | null
   return { scene: scene as Scene, props: kept };
 }
 
+/** The tags, or null when one is missing or out of range: a wrong tag is worse than none. */
+export function signalsOf(v: Record<string, unknown>): ReadSignals | null {
+  const { minutes, likelyBugs, testsAdded } = v;
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  if (!count(minutes) || !count(likelyBugs) || typeof testsAdded !== "boolean") return null;
+  return { minutes, likelyBugs, testsAdded };
+}
+
+function orderOf(order: unknown[], ask?: FirstReadAsk): { path: string; why: string }[] {
+  const valid = order
+    .filter(
+      (o): o is { path: string; why: string } => isObject(o) && typeof o.path === "string" && typeof o.why === "string",
+    )
+    .map(({ path, why }) => ({ path, why }));
+  if (!ask) {
+    if (valid.length !== order.length) throw new Error("Claude's first read has an order entry it can't read");
+    return valid;
+  }
+  const changed = new Set(ask.files.map((f) => f.path));
+  // Each changed file once, at its first place.
+  const listed = valid.filter((o) => changed.delete(o.path));
+  // Files Claude left out still get reviewed, after the ones it ordered.
+  const seen = new Set(listed.map((o) => o.path));
+  const rest = ask.files.filter((f) => !seen.has(f.path)).map((f) => ({ path: f.path, why: "" }));
+  return [...listed, ...rest];
+}
+
 /**
- * The chapters, each changed file in the first one that names it; paths that aren't changed are dropped, a chapter
- * left with no file goes, and files no chapter names go in a last one. None when Claude gave no chapter.
+ * Chapters from Claude (deduped against `ask.files` with remaining files gathered last) or kept on disk (where every
+ * chapter must already be well-formed).
  */
-function chaptersOf(chapters: unknown, ask: FirstReadAsk): Chapter[] | null {
+function chaptersOf(chapters: unknown, ask?: FirstReadAsk): Chapter[] | null {
+  if (!ask) {
+    if (chapters === undefined || chapters === null) return null;
+    if (!Array.isArray(chapters)) throw new Error("Claude's first read has chapters it can't read");
+    const valid = chapters.filter(
+      (c): c is Chapter =>
+        isObject(c) &&
+        typeof c.title === "string" &&
+        typeof c.story === "string" &&
+        typeof c.note === "string" &&
+        Number.isInteger(c.minutes) &&
+        Array.isArray(c.paths) &&
+        c.paths.every((p) => typeof p === "string"),
+    );
+    if (valid.length !== chapters.length) throw new Error("Claude's first read has a chapter it can't read");
+    return valid.map(({ title, story, note, paths, minutes }) => ({ title, story, note, paths: [...paths], minutes }));
+  }
   if (!Array.isArray(chapters)) return null;
   const left = new Set(ask.files.map((f) => f.path));
   const named = chapters
-    .map((c: unknown) => (typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {}))
-    .filter((c) => typeof c.title === "string" && c.title.trim() !== "" && Array.isArray(c.paths))
+    .filter(
+      (c): c is Record<string, unknown> =>
+        isObject(c) && typeof c.title === "string" && c.title.trim() !== "" && Array.isArray(c.paths),
+    )
     .map((c) => ({
       title: String(c.title).trim(),
       story: typeof c.story === "string" ? c.story.trim() : "",
@@ -277,21 +261,23 @@ function chaptersOf(chapters: unknown, ask: FirstReadAsk): Chapter[] | null {
   return [...named, { title: "Other files", story: "The files no chapter took.", note: "", paths: rest, minutes: 0 }];
 }
 
-/** The tags, or null when one is missing or out of range: a wrong tag is worse than none. */
-export function signalsOf(v: Record<string, unknown>): ReadSignals | null {
-  const { minutes, likelyBugs, testsAdded } = v;
-  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
-  if (!count(minutes) || !count(likelyBugs) || typeof testsAdded !== "boolean") return null;
-  return { minutes, likelyBugs, testsAdded };
-}
-
-/** Comments on lines of files the pull request keeps; a deleted file has no line to comment on. */
-function commentsOf(comments: unknown, ask: FirstReadAsk): SuggestedComment[] {
+/** Comments on lines of files the pull request keeps (when `ask` is given), or kept comments read from disk. */
+function commentsOf(comments: unknown, ask?: FirstReadAsk): SuggestedComment[] {
+  if (!ask) {
+    if (comments === undefined) return [];
+    if (!Array.isArray(comments)) throw new Error("Claude's first read has comments it can't read");
+    const valid = comments.filter(
+      (c): c is SuggestedComment =>
+        isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
+    );
+    if (valid.length !== comments.length) throw new Error("Claude's first read has a comment it can't read");
+    return valid.map(({ path, line, text }) => ({ path, line, text }));
+  }
   const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
   return (Array.isArray(comments) ? comments : [])
-    .map((c: unknown) => (typeof c === "object" && c !== null ? (c as Record<string, unknown>) : {}))
     .filter(
       (c): c is SuggestedComment =>
+        isObject(c) &&
         typeof c.path === "string" &&
         kept.has(c.path) &&
         Number.isInteger(c.line) &&
@@ -302,7 +288,23 @@ function commentsOf(comments: unknown, ask: FirstReadAsk): SuggestedComment[] {
     .map(({ path, line, text }) => ({ path, line, text: text.trim() }));
 }
 
-/** Runs one first read in `cwd` and returns it; throws with why when the query fails or isn't on the subscription. */
-export async function firstRead(ask: FirstReadAsk, cfg: ReadConfig): Promise<FirstRead> {
-  return readOnce(promptFor(ask), SCHEMA, cfg, "Claude's first read", (output) => firstReadOf(output, ask));
+/**
+ * A first read checked at the boundary: from the read-only host's structured output (with `ask`, filtering against
+ * the PR's changed files), or from `first-reads.json` on disk (without `ask`, rejecting malformed entries).
+ */
+export function firstReadOf(output: unknown, ask?: FirstReadAsk): FirstRead {
+  const o = isObject(output) ? output : {};
+  if (typeof o.summary !== "string" || !Array.isArray(o.order))
+    throw new Error("Claude's first read came back without a summary");
+  const signals = isObject(o.signals)
+    ? signalsOf(o.signals)
+    : signalsOf({ minutes: o.minutes, likelyBugs: o.likelyBugs, testsAdded: o.testsAdded });
+  return {
+    summary: o.summary,
+    order: orderOf(o.order, ask),
+    comments: commentsOf(o.comments, ask),
+    signals,
+    chapters: chaptersOf(o.chapters, ask),
+    ...pictureOf(o.scene, o.props),
+  };
 }

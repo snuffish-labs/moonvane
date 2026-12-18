@@ -20,14 +20,12 @@ const LEAN_SUBPATHS = [
   "default-model",
   "diff",
   "env",
-  "first-read",
   "handoff",
   "history",
   "host-ask",
   "json-file",
   "plan",
   "protocol",
-  "pull-ask",
   "read-only",
 ] as const;
 
@@ -50,14 +48,12 @@ describe("@kladler/core lean subpath isolation", () => {
       import("../src/default-model.js"),
       import("../src/diff.js"),
       import("../src/env.js"),
-      import("../src/first-read.js"),
       import("../src/handoff.js"),
       import("../src/history.js"),
       import("../src/host-ask.js"),
       import("../src/json-file.js"),
       import("../src/plan.js"),
       import("../src/protocol.js"),
-      import("../src/pull-ask.js"),
       import("../src/read-only.js"),
     ]);
     expect(mods).toHaveLength(LEAN_SUBPATHS.length);
