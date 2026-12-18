@@ -12,8 +12,8 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 
 ## What it does
 
-- **Many sessions, one window.** Start a session from home with a task and a folder. Each runs in a process of its
-  own, keeps working while you look at another, and comes back where it was after a restart.
+- **Many sessions, one window.** Start a session from home with a task and a folder. Sessions run in a shared host
+  process apart from the window, keep working while you look at another, and come back where they were after a restart.
 - **Needs you.** Questions, approvals and screens from every session wait in one queue (⌘0). Answer with a number
   key, take an answer back with U within a few seconds, and jump to the next with ⌘J. With the window hidden, the
   Dock badge, the menu-bar ring and, in a packaged build, a notification tell you something waits.
