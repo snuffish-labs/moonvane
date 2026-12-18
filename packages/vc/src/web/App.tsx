@@ -175,6 +175,17 @@ function useStarting(start: "starting" | "failed" | null, connected: boolean, su
 /** Keys a screen passes up that belong to Klådler's window, not to the session view. */
 const WINDOW_KEYS = ["?", ":", "f"];
 
+/** True inside Klådler's Electron window (`app://`), where main owns alerts/dock badges and desktop chrome. */
+export function isEmbeddedInKladler(loc: Pick<Location, "protocol"> | undefined = typeof window !== "undefined" ? window.location : undefined): boolean {
+  return loc?.protocol === "app:";
+}
+
+/** Browser tab-title and Notification alerts; mounted only outside Klådler so main's Alerts isn't duplicated. */
+function AttentionEffects({ state, ready }: { state: State; ready: boolean }) {
+  useAttention(state, ready);
+  return null;
+}
+
 /**
  * vc's session view. Klådler's renderer hands it the window's `session`, which it opens and owns. Klådler keeps a
  * view per session in the page and shows one: a hidden view (`shown` false) takes no keys and raises no alerts.
@@ -185,6 +196,7 @@ export function App({
   starting,
   visible = true,
   backAsked = 0,
+  embedded = isEmbeddedInKladler(),
 }: {
   session: Session;
   chat: ChatSlot;
@@ -193,10 +205,12 @@ export function App({
   visible?: boolean;
   /** How many times Klådler's session menu asked for Back to CLI; each new ask opens its confirmation. */
   backAsked?: number;
+  /** True inside Klådler's Electron window, where main owns notifications/title alerts and desktop chrome (no PhoneBar). */
+  embedded?: boolean;
 }) {
   return (
     <AppHotkeysRoot>
-      <AppBody session={session} chat={chat} starting={starting} visible={visible} backAsked={backAsked} />
+      <AppBody session={session} chat={chat} starting={starting} visible={visible} backAsked={backAsked} embedded={embedded} />
     </AppHotkeysRoot>
   );
 }
@@ -230,12 +244,14 @@ function AppBody({
   starting,
   visible,
   backAsked,
+  embedded,
 }: {
   session: Session;
   chat: ChatSlot;
   starting: StartingSlot;
   visible: boolean;
   backAsked: number;
+  embedded: boolean;
 }) {
   const { state, chat: chatConn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
@@ -245,8 +261,6 @@ function AppBody({
   const [toaster] = useState(() => createToaster());
   useEffect(() => () => toaster.dismiss(), [toaster]);
   const pane = useRef<ScreenPaneHandle>(null);
-  // Alerts start after the first hello; each hello (reconnects too) reseeds what was already seen.
-  useAttention(state, visible && state.hellos > 0);
 
   // The composer's text survives a reload: kept per session in this tab's sessionStorage.
   const draftThread = useRef("");
@@ -324,8 +338,9 @@ function AppBody({
   }, [state.error, toaster]);
 
   const [quote, setQuote] = useState<QuoteSelection | null>(null);
-  /** Below 768px the rail and the pane are tabs; `tab` lives here so it survives crossing 768px both ways. */
-  const phone = useMediaQuery(PHONE_QUERY);
+  /** Below 768px standalone vc uses phone tabs; suppressed inside Klådler's desktop window where chrome is owned by Klådler. */
+  const narrowPhone = useMediaQuery(PHONE_QUERY);
+  const phone = !embedded && narrowPhone;
   const [tab, setTab] = useState<PhoneTab>("chat");
   /** The screen fills the window: the chat rail is hidden until restored. Never on the phone, where tabs do it. */
   const [maximizedWish, setMaximized] = useState(false);
@@ -551,6 +566,8 @@ function AppBody({
     { enabled: inApp && (maximized || (sheetOpen && screenView)), preventDefault: false },
   );
   useHotkey(hotkeys["app.back"], () => setConfirming(true), { enabled: visible && !state.handover && !state.stopped });
+  // Session shortcut rebinding dialog (⌘/ or Ctrl+/); `?` remains Klådler's window shortcuts sheet.
+  useHotkey("Mod+/", () => setShowShortcuts((open) => !open), { enabled: inApp });
   useEffect(() => {
     if (backAsked > 0) setConfirming(true);
   }, [backAsked]);
@@ -634,6 +651,7 @@ function AppBody({
 
   return (
     <div className="app" ref={root}>
+      {!embedded && <AttentionEffects state={state} ready={visible && state.hellos > 0} />}
       {phone ? (
         <PhoneBar
           tab={tab}

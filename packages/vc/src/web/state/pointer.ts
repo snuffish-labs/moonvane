@@ -29,5 +29,10 @@ export function initPointer(root: HTMLElement = document.documentElement, win: W
   };
   apply();
   list.addEventListener("change", apply);
-  return () => list.removeEventListener("change", apply);
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    list.removeEventListener("change", apply);
+  };
 }

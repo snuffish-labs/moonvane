@@ -387,6 +387,57 @@ describe("the outbox", () => {
     await expect(flushed).resolves.toBeUndefined();
     expect(done).toBe(true);
   });
+
+  it("awaits an in-flight flush on a second flush (double-⌘Q) even though sending is now empty", async () => {
+    const { q, sent, closeCard } = held();
+    q.hold("s1", msg("x"));
+    expect(q.flushing).toBe(false);
+    let firstDone = false;
+    let secondDone = false;
+    const first = q.flush(3000).then(() => {
+      firstDone = true;
+    });
+    expect(q.sending).toEqual([]);
+    expect(q.flushing).toBe(true);
+    // Second ⌘Q while the first flush still waits for s1/x to close: must wait for the same in-flight flush.
+    const second = q.flush(3000).then(() => {
+      secondDone = true;
+    });
+    expect(sent).toEqual([["s1", msg("x")]]);
+    await Promise.resolve();
+    expect([firstDone, secondDone]).toEqual([false, false]);
+    closeCard("s1", "x");
+    await Promise.all([first, second]);
+    expect([firstDone, secondDone]).toEqual([true, true]);
+    expect(q.flushing).toBe(false);
+  });
+
+  it("awaits both an in-flight flush and any newly held answer, while isolating unrelated sessions", async () => {
+    const { q, openCard, closeCard } = held();
+    openCard("s2", "z");
+    q.hold("s1", msg("x"));
+    const first = q.flush(3000, "s1");
+    // Unrelated session s2 has nothing held or in flight: its flush settles immediately.
+    let s2Done = false;
+    await q.flush(3000, "s2").then(() => {
+      s2Done = true;
+    });
+    expect(s2Done).toBe(true);
+    // A new answer held on s1 plus a global quit flush waits for both the earlier s1/x and the new s1/y.
+    q.hold("s1", msg("y"));
+    let allDone = false;
+    const all = q.flush(3000).then(() => {
+      allDone = true;
+    });
+    closeCard("s1", "x");
+    await first;
+    await Promise.resolve();
+    expect(allDone).toBe(false);
+    closeCard("s1", "y");
+    await all;
+    expect(allDone).toBe(true);
+    expect(q.flushing).toBe(false);
+  });
 });
 
 describe("Earlier history inside NeedsYou", () => {

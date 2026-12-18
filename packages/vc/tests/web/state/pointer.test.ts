@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { act, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mountSessionView } from "../../../src/web/session-view";
 import { initPointer, pointerOverride } from "../../../src/web/state/pointer";
+import "../setup-ui-sdk";
 import { stubMatchMedia } from "../match-media";
+import { testChat, testSession, testStarting } from "../session";
 
 const COARSE = "(pointer: coarse)";
 
@@ -10,6 +14,7 @@ const win = (search = "") => ({ location: { search }, matchMedia: window.matchMe
 
 describe("data-pointer", () => {
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     delete document.documentElement.dataset.pointer;
   });
@@ -22,7 +27,19 @@ describe("data-pointer", () => {
     mm.set(COARSE, false);
     expect(root.dataset.pointer).toBe("fine");
     stop();
+    stop();
     expect(mm.listeners(COARSE)).toBe(0);
+  });
+
+  it("mountSessionView removes its initPointer matchMedia listener on unmount", async () => {
+    const mm = stubMatchMedia();
+    const el = document.body.appendChild(document.createElement("div"));
+    const view = mountSessionView(el, testSession(), testChat, testStarting);
+    await act(async () => {});
+    expect(mm.listeners(COARSE)).toBe(1);
+    act(() => view.unmount());
+    expect(mm.listeners(COARSE)).toBe(0);
+    el.remove();
   });
 
   it("?pointer=coarse forces the touch density on a fine pointer", () => {
