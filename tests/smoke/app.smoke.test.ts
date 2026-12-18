@@ -154,7 +154,7 @@ describe("the built app", () => {
     await expect(page.evaluate("window.kladler.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
   });
 
-  it("lists the sessions to the page, starts another one in its own process and stops it", async () => {
+  it("lists the sessions to the page, starts another one in the shared host process and stops it", async () => {
     const page = await app.firstWindow();
     const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
     expect(await list()).toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
@@ -172,16 +172,22 @@ describe("the built app", () => {
     await expect(page.evaluate(`kladler.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
       /must be one of/,
     );
+    const t0 = performance.now();
     expect(await page.evaluate(`kladler.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
+    process.stdout.write(`Second session start (warm pool): ${Math.round(performance.now() - t0)} ms\n`);
     const processes = () =>
       app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "vc session").length);
-    expect(await processes()).toBe(2);
+    expect(await processes()).toBe(1);
+    expect(await list()).toMatchObject([
+      { id: "1", state: "running" },
+      { id: "2", state: "running" },
+    ]);
     await page.evaluate(`kladler.stop("2")`);
     expect(await list()).toMatchObject([
       { state: "running" },
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
     ]);
-    await expect.poll(processes).toBe(1);
+    expect(await processes()).toBe(1);
     await page.evaluate(`kladler.archive("2")`);
     await page.evaluate(`kladler.rename("1", "Fix the login")`);
     expect(await list()).toMatchObject([{ id: "1", title: "Fix the login" }]);

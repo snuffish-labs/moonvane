@@ -23,7 +23,7 @@ vc's code splits along that line. Roughly a quarter of it (about 6,000 of 25,000
 
 ## Decision
 
-1. **Klådler owns every Claude Code session.** It runs the SDK, one session per Electron `utilityProcess` so a stuck
+1. **Klådler owns every Claude Code session.** It runs the SDK inside an Electron `utilityProcess` (originally one process per session; later multiplexed in a shared session host in [decision 0030](0030-shared-session-host.md)) so a stuck
    or crashed session never takes down the window. Main coordinates sessions, Needs you, the Dock, menus and
    settings. The renderer is Klådler's React app: sidebar, Needs you, palette, chat, cards and the panes.
 2. **A feature plugs in through the SDK's own extension points, nothing more.** A feature gives a session:

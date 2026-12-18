@@ -1,9 +1,9 @@
 # Architecture
 
-Klådler is an Electron app. Its main process runs every Claude Code session, each in a process of its own, and owns
-the window, the chat, the Needs you queue and everything that talks to the operating system
-([decision 0002](decisions/0002-kladler-orchestrates.md)). Visual Companion (vc, in `packages/vc`) is a feature of a
-session: it runs inside the session's process and brings screens, compare, Live and decisions to the window beside
+Klådler is an Electron app. Its main process runs every Claude Code session inside a shared `utilityProcess` host
+([decision 0002](decisions/0002-kladler-orchestrates.md), [decision 0030](decisions/0030-shared-session-host.md)), and owns
+the window, the chat, the Needs you queue and everything that talks to the operating system. Visual Companion (vc, in `packages/vc`) is a feature of a
+session: it runs inside the session host and brings screens, compare, Live and decisions to the window beside
 the chat.
 
 This page explains how the parts fit and why. The exact channels, settings and files are reference pages, each
@@ -20,7 +20,7 @@ flowchart LR
     Set["Settings window<br/>settings.html"]
     Panel["Answer panel<br/>panel.html"]
   end
-  Host["Session host, one per session<br/>vc's host on @kladler/core"]
+  Host["Shared session host (pool)<br/>vc's host on @kladler/core"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only hosts<br/>first read, PR questions, handoffs"]
   Main --> Win
@@ -40,7 +40,7 @@ flowchart LR
 | Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a vc session view per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards while the main window is hidden. |
-| Session host | From start until stop, archive or quit | Runs one Claude Code session through the Agent SDK, with vc as its feature. Claude Code runs as its child. |
+| Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with vc as its feature. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
 | Read-only hosts | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
@@ -53,7 +53,7 @@ Each row is one concern, the files that own it, and the section below that expla
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Sessions | `src/sessions.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts. [Sessions](#sessions) |
+| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
 | Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
@@ -78,15 +78,13 @@ Each row is one concern, the files that own it, and the section below that expla
 `Sessions` (`src/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
 stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it.
 
-**Starting.** Main forks vc's host module (`dist/server/cli/host.js`, in `$VC_HOME` or `packages/vc`) with the
-service name "vc session". A session is ready once its host posts `ready` on its parent port. A host that exits first
+**Starting.** Main lazily forks vc's host module (`dist/server/cli/host.js --pool`, in `$VC_HOME` or `packages/vc`) with the
+service name "vc session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process over its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)). A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
-so. A host that dies later stays listed as stopped and is shown in an error dialog. A missing vc build is an error
-that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every host.
+so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an error dialog. A missing vc build is an error
+that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every spawned session.
 
-**Stopping.** Stop, Archive, the ready timeout and quitting all end a host the same way: SIGTERM, then SIGKILL if it
-hasn't exited within 5 s. SIGKILL skips vc's shutdown, which is what ends Claude Code, so main first lists the
-processes under the host with `ps` and kills them too. The logs note each step. Quitting denies the cards still open,
+**Stopping.** Stop, Archive and the ready timeout ask the pool to stop that session gracefully (and kill the shared process + descendants only if the session ignores `stop` past 5 s); quitting disposes the shared pool process. The logs note each step. Quitting denies the cards still open,
 since vc's shutdown denies them. On macOS, closing the window only hides it: sessions and their cards keep running,
 and the Dock icon shows the window again. Elsewhere, closing quits.
 
