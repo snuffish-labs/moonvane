@@ -200,6 +200,13 @@ export function installBridge(data: BridgeData): void {
       });
       return () => {};
     },
+    errors: {
+      onChange: (fn) => {
+        fn([]);
+        return () => {};
+      },
+      dismiss: async () => {},
+    },
     settings: {
       onChange: off,
       onFind: off,

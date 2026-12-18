@@ -63,6 +63,7 @@ import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
+import { ErrorBanner } from "./window/ErrorBanner.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type PaneIntent, placeKey } from "./window/pane-keys.js";
@@ -100,6 +101,7 @@ const reviewLines = bridge().review.lines;
 const reviewRevert = bridge().review.revert;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
+const appErrors = bridge().errors;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -1078,7 +1080,12 @@ function App({ views }: { views: SessionViews }) {
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
       messages={messages}
-      banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
+      banner={
+        <div className="kd-window-banners">
+          <ErrorBanner errors={appErrors} />
+          <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
+        </div>
+      }
       sessionMenu={
         shown?.settings && (
           <SessionMenu

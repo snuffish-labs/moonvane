@@ -32,6 +32,7 @@ import type {
 } from "@kladler/core/protocol";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
+import type { AppError } from "./error-banner.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
@@ -301,6 +302,14 @@ export type WorkspacesBridge = {
   even(row: string): Promise<void>;
 };
 
+/** Non-modal runtime error banners pushed from main, buffered until the window mounts. */
+export type ErrorsBridge = {
+  /** Calls `fn` with the active runtime errors now, then after each change, until unsubscribed. */
+  onChange(fn: (errors: AppError[]) => void): () => void;
+  /** Dismisses one error banner by id. */
+  dismiss(id: string): Promise<void>;
+};
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -366,6 +375,7 @@ export type KladlerBridge = {
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
+  errors: ErrorsBridge;
   settings: SettingsBridge;
   pulls: PullsBridge;
   feedback: FeedbackBridge;
