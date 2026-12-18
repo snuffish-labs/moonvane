@@ -13,6 +13,7 @@ describe("packaging configuration and release gate", () => {
     expect(builder).toMatch(/^productName:\s+Kladler$/m);
     expect(builder).toMatch(/^\s+CFBundleDisplayName:\s+Klådler$/m);
     expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
+    expect(builder).toContain("- dist/**");
     expect(builder).toContain('- "!dist/**/*.map"');
     expect(builder).toContain("- src/server/agent/prompt.md");
     expect(builder).toContain("- src/plugin/**");
@@ -20,6 +21,22 @@ describe("packaging configuration and release gate", () => {
     expect(builder).toMatch(
       /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@kladler\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+"!dist\/\*\*\/\*\.map"\s*\n\s+-\s+package\.json/m,
     );
+  });
+
+  it("builds and packages minimal per-window preloads (preload-settings.cjs and preload-panel.cjs) under dist/**", () => {
+    const builder = read("electron-builder.yml");
+    expect(builder).toMatch(/^files:\s*\n\s+-\s+dist\/\*\*/m);
+    const tsconfig = JSON.parse(read("tsconfig.build.json")) as {
+      include?: string[];
+      compilerOptions?: { outDir?: string };
+    };
+    expect(tsconfig.include).toContain("src/**/*.cts");
+    expect(tsconfig.compilerOptions?.outDir).toBe("dist");
+    const main = read("src/main.ts");
+    expect(main).toContain('join(root, "dist", "preload-settings.cjs")');
+    expect(main).toContain('join(root, "dist", "preload-panel.cjs")');
+    expect(existsSync(join(root, "src", "preload-settings.cts"))).toBe(true);
+    expect(existsSync(join(root, "src", "preload-panel.cts"))).toBe(true);
   });
 
   it("cleans dist before building, builds Klådler/vc/vc-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
