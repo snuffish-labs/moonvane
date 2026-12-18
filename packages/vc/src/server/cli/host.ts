@@ -1,5 +1,6 @@
-// Klådler's entry for a session (plan 0d5a): its main process forks this module in a utilityProcess and waits for
-// the host port's `ready`, so a session needs neither the `vc` launcher nor its URL line.
-import { run } from "./main.js";
+// Klådler's entry for session hosts (plan 0d5a, decision 0030): forks this module in a utilityProcess
+// (with `--pool` for multiplexed sessions over per-session ports, or standalone for one session).
+import { run, runPool } from "./main.js";
 
-run();
+if (process.argv.includes("--pool")) runPool();
+else run();
