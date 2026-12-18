@@ -3,9 +3,11 @@ import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../../src/web/App";
+import { App, isEmbeddedInKladler } from "../../../src/web/App";
 import { AppHotkeysRoot, ShortcutsDialog, sessionShortcuts, useKeyLabel } from "../../../src/web/chrome/Hotkeys";
+import { PHONE_QUERY } from "../../../src/web/state/useMediaQuery";
 import "../setup-ui-sdk";
+import { stubMatchMedia } from "../match-media";
 import { stubSocket, testSession, testChat, testStarting } from "../session";
 
 const mac = detectPlatform() === "mac";
@@ -55,6 +57,76 @@ describe("keyboard shortcuts", () => {
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     pressQuestion();
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+  });
+
+  it("Mod+/ opens ShortcutsDialog in a live session (and ignores hidden views), while ? stays Klådler's", async () => {
+    let push: (m: unknown) => void = () => {};
+    stubSocket(
+      vi.fn(function (this: Record<string, unknown>) {
+        this.readyState = 1;
+        this.send = () => {};
+        this.close = () => {};
+        push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
+      }),
+    );
+    const session = testSession();
+    const { rerender } = render(<App session={session} chat={testChat} starting={testStarting} embedded visible={false} />);
+    await act(async () =>
+      push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], screens: [], busy: false, handover: null, stopped: false }),
+    );
+    // Hidden session ignores Mod+/.
+    press("/", "Slash", mod);
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+
+    // Visible live session opens ShortcutsDialog on Mod+/ and closes on Escape; ? still opens nothing here.
+    rerender(<App session={session} chat={testChat} starting={testStarting} embedded visible />);
+    pressQuestion();
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    press("/", "Slash", mod);
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    press("Escape", "Escape");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+  });
+
+  it("embedded Klådler mode suppresses PhoneBar below 768px and duplicate useAttention alerts", async () => {
+    expect(isEmbeddedInKladler({ protocol: "app:" })).toBe(true);
+    expect(isEmbeddedInKladler({ protocol: "http:" })).toBe(false);
+
+    stubMatchMedia([PHONE_QUERY]);
+    let push: (m: unknown) => void = () => {};
+    stubSocket(
+      vi.fn(function (this: Record<string, unknown>) {
+        this.readyState = 1;
+        this.send = () => {};
+        this.close = () => {};
+        push = (m) => (this.onmessage as (e: { data: string }) => void)({ data: JSON.stringify(m) });
+      }),
+    );
+    document.title = "Klådler";
+    const hiddenProp = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    try {
+      const session = testSession();
+      const { container, rerender } = render(<App session={session} chat={testChat} starting={testStarting} embedded />);
+      await act(async () =>
+        push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], screens: [], busy: true, handover: null, stopped: false }),
+      );
+      expect(container.querySelector(".phone-bar")).toBeNull();
+      // Finishing a turn while hidden must NOT mutate document.title in embedded Klådler mode.
+      await act(async () => push({ type: "busy", busy: false }));
+      expect(document.title).toBe("Klådler");
+
+      // Standalone (embedded=false) preserves PhoneBar below 768px and attention title alerts.
+      rerender(<App session={session} chat={testChat} starting={testStarting} embedded={false} />);
+      expect(container.querySelector(".phone-bar")).not.toBeNull();
+      await act(async () => push({ type: "busy", busy: true }));
+      await act(async () => push({ type: "busy", busy: false }));
+      expect(document.title).toBe("(1) Klådler");
+    } finally {
+      if (hiddenProp) Object.defineProperty(document, "hidden", hiddenProp);
+      else delete (document as { hidden?: boolean }).hidden;
+      document.title = "";
+    }
   });
 
   it("lists the session's keys for Klådler's sheet, as the user bound them", () => {

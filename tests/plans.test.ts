@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HandoffLink, PhaseNext } from "../src/handoffs.js";
 import { openLog } from "../src/log.js";
 import type { PhaseDone } from "../src/phase-checks.js";
-import { Plans, type PlansDeps, type PlanView } from "../src/plans.js";
+import { MAX_ASK_QUESTION, Plans, type PlansDeps, type PlanView } from "../src/plans.js";
 import type { SessionInfo } from "../src/sessions.js";
 import type { PhaseEnd } from "../src/settings.js";
 
@@ -644,9 +644,36 @@ describe("Plans", () => {
       // Ask phase N validates inputs and resolves cwd from the real transcript.
       await expect(fresh.askPhase("../etc", "Why?")).rejects.toThrow("Ask phase N needs a Claude Code session id.");
       await expect(fresh.askPhase(CLAUDE, "  ")).rejects.toThrow("Ask phase N needs a question.");
+      await expect(fresh.askPhase(CLAUDE, "a".repeat(MAX_ASK_QUESTION + 1))).rejects.toThrow(
+        `Ask phase N's question is longer than ${MAX_ASK_QUESTION} characters.`,
+      );
+      // Arbitrary UUIDs from ~/.claude/projects that belong to no plan run, handoff or live session are refused.
+      writeTranscript(h.projects, THIRD, h.cwd, 50_000);
+      const asksBefore = h.asked.length;
+      await expect(fresh.askPhase(THIRD, "Read secrets?")).rejects.toThrow(
+        "Klådler asks only sessions from a plan run or handoff.",
+      );
+      expect(h.asked).toHaveLength(asksBefore);
       expect(await fresh.askPhase(CLAUDE, "  Which errors retry?  ")).toBe("Only network errors are retried.");
       expect(h.asked.at(-1)).toMatchObject({ cwd: h.cwd, resume: CLAUDE, forkSession: true });
+      // Exact cap length succeeds.
+      expect(await fresh.askPhase(CLAUDE, "q".repeat(MAX_ASK_QUESTION))).toBe("Only network errors are retried.");
       await h.cleanup();
+    });
+
+    it("allows askPhase for a past plan run session reloaded from plans.json even with no live sessions", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE, 200_000);
+      await h.cleanup();
+      h.live.clear();
+
+      const reloaded = h.makePlans();
+      await reloaded.load();
+      expect(await reloaded.askPhase(CLAUDE, "Why did phase 2 choose this?")).toBe("Only network errors are retried.");
+      await expect(reloaded.askPhase(OTHER, "Foreign session?")).rejects.toThrow(
+        "Klådler asks only sessions from a plan run or handoff.",
+      );
     });
   });
 

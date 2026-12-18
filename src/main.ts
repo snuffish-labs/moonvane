@@ -88,6 +88,7 @@ import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./lo
 import { setAutostart } from "./login-item.js";
 import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
+import { HostRegistry, QuitSequence } from "./quit.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
 import { Sessions } from "./sessions.js";
@@ -1040,10 +1041,13 @@ function serveReview(): void {
   });
 }
 
+/** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
+const readOnlyHosts = new HostRegistry();
+
 /** Forks a host module of Klådler's build in `cwd`, for one ask. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
-  return utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd });
+  return readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
 }
 
 /**
@@ -1327,26 +1331,47 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
 let sessions: Sessions | null = null;
 let sessionPool: SessionPool | null = null;
 
-app.on("before-quit", (e) => {
-  // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
-  if (needsYou.sending.length > 0) {
-    e.preventDefault();
-    // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
-    // Quits anyway once it has said so: a failed send must not keep the app from quitting.
-    void needsYou
+/** How long quitting waits for sessions to exit cleanly before killing the shared pool process. */
+const QUIT_DRAIN_MS = 3_000;
+/** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
+const STORE_FLUSH_MS = 2_000;
+
+const quitSequence = new QuitSequence({
+  hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
+  // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+  // Quits anyway once it has said so: a failed send must not keep the app from quitting.
+  flushAnswers: () =>
+    needsYou
       .flush(QUIT_FLUSH_MS)
       .then(() => settingsQueue)
       .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
-      .then(() => app.quit());
-    return;
-  }
-  quitting = true;
-  workspaceStore.freezeForQuit();
-  alerts.clearAll();
-  sessions?.stopAll();
-  sessionPool?.dispose();
-  devOps.stop();
+      .then(() => undefined),
+  beginShutdown: () => {
+    quitting = true;
+    workspaceStore.freezeForQuit();
+    alerts.clearAll();
+    readOnlyHosts.dispose();
+    devOps.stop();
+  },
+  drainSessions: () => {
+    const active = sessions;
+    if (!active) return Promise.resolve();
+    return Promise.allSettled(active.list().map((s) => Promise.resolve().then(() => active.stop(s.id)))).then(
+      () => undefined,
+    );
+  },
+  disposePool: () => sessionPool?.dispose(),
+  flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsQueue]).then(() => undefined),
+  flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
+  // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
+  retriggerQuit: () => setImmediate(() => app.quit()),
+  unregisterShortcuts: () => globalShortcut.unregisterAll(),
+  drainTimeoutMs: QUIT_DRAIN_MS,
+  storeTimeoutMs: STORE_FLUSH_MS,
+  logTimeoutMs: LOG_FLUSH_MS,
 });
+
+app.on("before-quit", (e) => quitSequence.onBeforeQuit(e));
 
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
@@ -1407,20 +1432,7 @@ function reduceMotion(contents: Electron.WebContents): void {
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
 app.on("activate", () => showWindow());
-let logsFlushed = false;
-app.on("will-quit", (e) => {
-  globalShortcut.unregisterAll();
-  if (logsFlushed) return;
-  // The sessions' last lines, often the ones that say why one stopped, reach their logs before the app ends.
-  e.preventDefault();
-  logsFlushed = true;
-  const flushed = Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed()));
-  // On the next turn, not in a microtask: Electron ignores a quit until its will-quit handling has finished, and logs
-  // with nothing left to write settle before then.
-  void Promise.race([flushed, new Promise((r) => setTimeout(r, LOG_FLUSH_MS))]).then(() =>
-    setImmediate(() => app.quit()),
-  );
-});
+app.on("will-quit", (e) => quitSequence.onWillQuit(e));
 app.on("window-all-closed", () => app.quit());
 
 function currentVersions(): Versions {

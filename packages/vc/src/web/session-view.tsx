@@ -32,7 +32,7 @@ export function mountSessionView(
   starting: StartingSlot,
 ): { show(visible: boolean): void; backToCli(): void; unmount(): void } {
   // Before the first render, so a touch screen never paints the fine density first.
-  initPointer();
+  const stopPointer = initPointer();
   const root = createRoot(el);
   let visible = true;
   // A new number for each ask, so the view opens the confirmation once per ask, not on every render.
@@ -58,6 +58,9 @@ export function mountSessionView(
       backAsked += 1;
       render();
     },
-    unmount: () => root.unmount(),
+    unmount: () => {
+      stopPointer();
+      root.unmount();
+    },
   };
 }
