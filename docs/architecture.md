@@ -61,7 +61,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
-| Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
+| Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
@@ -249,9 +249,10 @@ from the branch (Azure DevOps when `origin` is there and you're signed in, else 
 happens next follows Settings › Sessions' `phaseEnd`: nothing, the handoff sheet, or the handoff written and the next
 phase started (`afterPhase` in `src/handoffs.ts`).
 
-**Writing a handoff.** Main forks core's `handoff-host` in the session's folder. It resumes the session's Claude Code
+**Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
-Read, Grep and Glob only, no settings, and a JSON schema for the outline. It is stopped after 5 minutes. Main adds its
+Read, Grep and Glob only, no settings, and a JSON schema for the outline. The child stops itself after 5 minutes, and
+`askHost` kills a wedged process 10 seconds past that limit. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
 repository's `.git/info/exclude`. A handoff written mid-phase puts the phase's open boxes first in its next steps.
@@ -417,7 +418,7 @@ transcripts, plans and handoffs, the read-only hosts, the review's git diffs (`d
 (`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
 imports, read them; through the index they would pull all of core into the window's bundle). Main and
 `@kladler/azure-devops` import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `first-read`, `handoff`,
-`history`, `host-ask`, `json-file`, `plan`, `protocol`, `pull-ask`) so main never pulls the Agent SDK at launch. It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
+`history`, `host-ask`, `json-file`, `plan`, `protocol`, `pull-ask`, `read-only`) so main never pulls the Agent SDK at launch. It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
 typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of `npm run build` and
 `npm run vc:build`). vc's own code moves into core one area at a time.
 

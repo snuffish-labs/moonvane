@@ -6,7 +6,6 @@ import {
   allowsPermission,
   devOpsSyncPath,
   firstReadHost,
-  handoffHost,
   KnownFolders,
   modelOf,
   modeOf,
@@ -17,6 +16,7 @@ import {
   pageFile,
   projectFolder,
   pullAskHost,
+  readOnlyHost,
   sessionArgs,
   shouldNotify,
   staysInWindow,
@@ -42,10 +42,11 @@ describe("shell.ts", () => {
     expect(devOpsSyncPath("/p/kladler", "/R")).toBe("/R/azure-devops/dist/sync.js");
   });
 
-  it("finds Claude's first read in the core package vc carries when packaged, else in this repository's build", () => {
+  it("finds Claude's read-only hosts in the core package vc carries when packaged, else in this repository's build", () => {
+    expect(readOnlyHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/read-only-host.js");
+    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/read-only-host.js");
     expect(firstReadHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/first-read-host.js");
     expect(firstReadHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/first-read-host.js");
-    expect(handoffHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/handoff-host.js");
     expect(pullAskHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/pull-ask-host.js");
   });
 

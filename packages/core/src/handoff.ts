@@ -2,9 +2,7 @@
 // outline as data, Klådler adds what it checks itself, and the whole is kept as Markdown in the repository, where
 // the next session reads it.
 
-import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import { assertSubscription } from "./env.js";
-import type { ReadQuery } from "./first-read.js";
+import type { ReadOnlyRequest } from "./read-only.js";
 
 /** What Claude writes, to the outline on canvas page I, board 2. */
 export type HandoffOutline = {
@@ -39,18 +37,13 @@ export type HandoffChecks = {
 /** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to`), the outline and the checks. */
 export type Handoff = { title: string; from: number; to: number; outline: HandoffOutline; checks: HandoffChecks };
 
-/** Main's message to the handoff's process: the Claude Code session to fork, and its folder. */
+/** Main's input to build a handoff query: the Claude Code session to fork, and its folder. */
 export type HandoffRequest = { cwd: string; sessionId: string };
 /** Ask phase N (HO3c): the same, with the question to ask the fork. */
 export type AskRequest = HandoffRequest & { question: string };
-/** The process's one answer. */
-export type HandoffReply =
-  | { type: "written"; outline: HandoffOutline }
-  | { type: "answered"; answer: string }
-  | { type: "failed"; error: string };
 
-/** Only tools that read: the fork writes no file, so the ending session's folder stays as it was. */
-const READ_TOOLS = ["Read", "Grep", "Glob"];
+/** A handoff or Ask phase N query that runs longer than this is stopped and shown as failed. */
+export const HANDOFF_TIMEOUT_MS = 5 * 60_000;
 
 const list = (description: string) => ({ type: "array", description, items: { type: "string" } });
 
@@ -102,78 +95,42 @@ export function outlineOf(output: unknown): HandoffOutline {
   };
 }
 
-/** How a fork runs: where Claude Code is, its environment, the SDK's query, and how long it may take. */
-type ForkConfig = { claudePath: string; env: Record<string, string | undefined>; query: ReadQuery; timeoutMs: number };
-
-/**
- * Forks the Claude Code session `sessionId` in `cwd` read-only and asks it `prompt`; the session itself, its transcript
- * included, stays as it was. Resolves with the result; throws with why (naming `what`) when the fork fails, isn't on
- * the subscription or runs past its time limit.
- */
-async function askFork(
-  { cwd, sessionId }: HandoffRequest,
-  prompt: string,
-  outputFormat: Options["outputFormat"],
-  what: string,
-  cfg: ForkConfig,
-): Promise<{ result: string; structured_output?: unknown }> {
-  const abortController = new AbortController();
-  const timer = setTimeout(() => abortController.abort(), cfg.timeoutMs);
-  const options: Options = {
-    pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
+/** Builds the read-only request that forks a session and asks it for the handoff outline (HO1a). */
+export function handoffReadRequest({ cwd, sessionId }: HandoffRequest): ReadOnlyRequest {
+  return {
     cwd,
+    prompt: PROMPT,
+    schema: SCHEMA,
     resume: sessionId,
     forkSession: true,
-    // The fork is not a session of its own: nothing in History, nothing to resume.
-    persistSession: false,
-    // No hook, MCP server or allow rule runs in the fork.
-    settingSources: [],
-    tools: READ_TOOLS,
-    allowedTools: READ_TOOLS,
-    // Anything not allowed above is refused, never asked: nobody is there to answer.
-    permissionMode: "dontAsk",
     maxTurns: 20,
-    systemPrompt: { type: "preset", preset: "claude_code" },
-    ...(outputFormat ? { outputFormat } : {}),
-    abortController,
+    timeoutMs: HANDOFF_TIMEOUT_MS,
+    what: "Claude's handoff",
   };
-  try {
-    for await (const msg of cfg.query({ prompt, options })) {
-      if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
-      if (msg.type === "result") {
-        if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
-        return msg;
-      }
-    }
-  } catch (err) {
-    if (abortController.signal.aborted)
-      throw new Error(`${what} took longer than ${cfg.timeoutMs / 60_000} minutes and was stopped`);
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-  throw new Error(`${what} ended without a result`);
 }
 
-/** Forks the session and asks it for the outline (HO1a). */
-export async function writeHandoff(request: HandoffRequest, cfg: ForkConfig): Promise<HandoffOutline> {
-  const done = await askFork(request, PROMPT, { type: "json_schema", schema: SCHEMA }, "Claude's handoff", cfg);
-  return outlineOf(done.structured_output);
-}
-
-/**
- * Ask phase N (HO3c): forks an earlier phase's session and asks it one question, without changing it. Resolves with
- * its answer as it wrote it.
- */
-export async function askSession(request: HandoffRequest, question: string, cfg: ForkConfig): Promise<string> {
+/** Builds the read-only request for Ask phase N (HO3c): forks an earlier phase's session and asks one question. */
+export function askSessionReadRequest({ cwd, sessionId, question }: AskRequest): ReadOnlyRequest {
   const prompt = [
     "A later session that carries on this work asks you a question. Answer it from what happened in this session,",
     "short and specific. Change nothing; read a file only to check a detail. The question:",
     "",
     question,
   ].join("\n");
-  const answer = (await askFork(request, prompt, undefined, "The earlier phase's answer", cfg)).result.trim();
+  return {
+    cwd,
+    prompt,
+    resume: sessionId,
+    forkSession: true,
+    maxTurns: 20,
+    timeoutMs: HANDOFF_TIMEOUT_MS,
+    what: "The earlier phase's answer",
+  };
+}
+
+/** The trimmed plain-text answer from Ask phase N, rejecting an empty reply. */
+export function askAnswerOf(result: string): string {
+  const answer = result.trim();
   if (!answer) throw new Error("The earlier phase answered with nothing");
   return answer;
 }

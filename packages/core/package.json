@@ -56,6 +56,10 @@
     "./pull-ask": {
       "@kladler/source": "./src/pull-ask.ts",
       "default": "./dist/pull-ask.js"
+    },
+    "./read-only": {
+      "@kladler/source": "./src/read-only.ts",
+      "default": "./dist/read-only.js"
     }
   },
   "scripts": {

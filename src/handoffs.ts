@@ -8,17 +8,19 @@ import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
 import { findTranscript, sessionCwd } from "@kladler/core/cwd";
 import {
-  type AskRequest,
+  askAnswerOf,
+  askSessionReadRequest,
   type Handoff,
   type HandoffChecks,
   type HandoffOutline,
-  type HandoffRequest,
   handoffMarkdown,
+  handoffReadRequest,
   outlineOf,
   readHandoff,
 } from "@kladler/core/handoff";
 import { SESSION_ID } from "@kladler/core/history";
 import type { PermissionMode } from "@kladler/core/protocol";
+import { type ReadOnlyRequest, readOnlyReplyOf } from "@kladler/core/read-only";
 import type { Log } from "./log.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
 import type { PlanRuns } from "./plans.js";
@@ -39,20 +41,14 @@ export type HandoffLink = { file: string; phase: number; tokens: number; from: s
 const FOLDER = join("docs", "handoffs");
 const EXCLUDE = "/docs/handoffs/";
 
-/** The handoff process's answer, checked where it enters main: the outline, or its error thrown. */
+/** The read-only host's answer to a handoff request, checked where it enters main: the outline, or its error thrown. */
 export function handoffReplyOf(value: unknown): HandoffOutline {
-  const v = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  if (v.type === "failed" && typeof v.error === "string") throw new Error(v.error);
-  if (v.type !== "written") throw new Error("Claude's handoff answered with something that is not one");
-  return outlineOf(v.outline);
+  return outlineOf(readOnlyReplyOf(value).structuredOutput);
 }
 
-/** The fork's answer to Ask phase N, checked where it enters main; its error thrown. */
+/** The read-only host's answer to Ask phase N, checked where it enters main; its error thrown. */
 export function answerOf(value: unknown): string {
-  const v = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  if (v.type === "failed" && typeof v.error === "string") throw new Error(v.error);
-  if (v.type !== "answered" || typeof v.answer !== "string") throw new Error("The earlier phase didn't answer");
-  return v.answer;
+  return askAnswerOf(readOnlyReplyOf(value).result);
 }
 
 /** Runs git in `cwd`: its output, or null when it exits 1 (git's "there is none"); any other failure throws. */
@@ -196,7 +192,7 @@ type HandoffDeps = {
   sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
   plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link" | "openSteps">;
   /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
-  ask<T>(request: HandoffRequest | AskRequest, parse: (value: unknown) => T): Promise<T>;
+  ask<T>(request: ReadOnlyRequest, parse: (value: unknown) => T): Promise<T>;
   /** The user's own pull requests in Azure DevOps; null while signed out. */
   yourPulls(): readonly Pull[] | null;
   log: Log;
@@ -229,7 +225,10 @@ export class Handoffs {
     if (!info) throw new Error(`No session ${id}`);
     const sessionId = sessions.claudeSession(id);
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-    const outline = midPhase(await ask({ cwd: info.cwd, sessionId }, handoffReplyOf), await plans.openSteps(id));
+    const outline = midPhase(
+      await ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf),
+      await plans.openSteps(id),
+    );
     const transcript = await readFile(findTranscript(sessionId), "utf8");
     const checks = await handoffChecks(info.cwd, transcript, this.deps.yourPulls());
     const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
@@ -290,7 +289,10 @@ export class Handoffs {
     if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
     // The folder comes from the session's own transcript, never from the page.
     try {
-      return await this.deps.ask({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }, answerOf);
+      return await this.deps.ask(
+        askSessionReadRequest({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }),
+        answerOf,
+      );
     } catch (err) {
       this.deps.log.error(`asking session ${from}`, err);
       throw err;
