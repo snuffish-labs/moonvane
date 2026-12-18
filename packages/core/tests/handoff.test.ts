@@ -1,7 +1,16 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import type { ReadQuery } from "../src/first-read.js";
-import { askSession, type Handoff, handoffMarkdown, readHandoff, writeHandoff } from "../src/handoff.js";
+import {
+  askAnswerOf,
+  askSessionReadRequest,
+  HANDOFF_TIMEOUT_MS,
+  type Handoff,
+  handoffMarkdown,
+  handoffReadRequest,
+  outlineOf,
+  readHandoff,
+} from "../src/handoff.js";
+import { type ReadQuery, runReadOnly } from "../src/read-only.js";
 
 const init = { type: "system", subtype: "init", apiKeySource: "none" } as unknown as SDKMessage;
 const result = (extra: Record<string, unknown>) =>
@@ -30,13 +39,16 @@ function fake(messages: SDKMessage[], hang = false) {
   return { query, asked };
 }
 
-const cfg = (query: ReadQuery) => ({ claudePath: "claude", env: {}, query, timeoutMs: 60_000 });
+const cfg = (query: ReadQuery) => ({ claudePath: "claude", env: {}, query });
 const request = { cwd: "/work/shop-web", sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
 
-describe("writeHandoff", () => {
+describe("handoffReadRequest", () => {
   it("forks the session read-only, keeps no session of its own, and asks for the outline as data", async () => {
     const { query, asked } = fake([init, result({ structured_output: outline })]);
-    expect(await writeHandoff(request, cfg(query))).toEqual(outline);
+    const readReq = handoffReadRequest(request);
+    expect(readReq.timeoutMs).toBe(HANDOFF_TIMEOUT_MS);
+    const done = await runReadOnly(readReq, cfg(query));
+    expect(outlineOf(done.structuredOutput)).toEqual(outline);
     expect(asked[0]?.options).toMatchObject({
       cwd: "/work/shop-web",
       resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
@@ -54,30 +66,39 @@ describe("writeHandoff", () => {
   it("puts each item on one line, so the file can hold it", async () => {
     const messy = { ...outline, goal: "Two\nlines", next: ["  First\n  step ", ""] };
     const { query } = fake([init, result({ structured_output: messy })]);
-    const got = await writeHandoff(request, cfg(query));
+    const done = await runReadOnly(handoffReadRequest(request), cfg(query));
+    const got = outlineOf(done.structuredOutput);
     expect([got.goal, got.next]).toEqual(["Two lines", ["First step"]]);
   });
 
   it("is an error the caller sees when the fork fails, answers without the outline, or never answers", async () => {
     const failed = fake([init, { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
-    await expect(writeHandoff(request, cfg(failed.query))).rejects.toThrow("stopped: error_max_turns");
+    await expect(runReadOnly(handoffReadRequest(request), cfg(failed.query))).rejects.toThrow(
+      "stopped: error_max_turns",
+    );
     const empty = fake([init, result({ structured_output: { goal: "g" } })]);
-    await expect(writeHandoff(request, cfg(empty.query))).rejects.toThrow("without its outline");
+    const done = await runReadOnly(handoffReadRequest(request), cfg(empty.query));
+    expect(() => outlineOf(done.structuredOutput)).toThrow("without its outline");
     const none = fake([init]);
-    await expect(writeHandoff(request, cfg(none.query))).rejects.toThrow("without a result");
+    await expect(runReadOnly(handoffReadRequest(request), cfg(none.query))).rejects.toThrow("without a result");
   });
 
   it("stops a fork that runs past its time limit", async () => {
     const { query } = fake([init], true);
-    await expect(writeHandoff(request, { ...cfg(query), timeoutMs: 20 })).rejects.toThrow("took longer than");
+    await expect(runReadOnly({ ...handoffReadRequest(request), timeoutMs: 20 }, cfg(query))).rejects.toThrow(
+      "took longer than",
+    );
   });
 });
 
-describe("askSession", () => {
+describe("askSessionReadRequest", () => {
   it("asks a read-only fork that keeps no session, so the earlier session's transcript stays as it was", async () => {
     const { query, asked } = fake([init, result({ result: "  Three: card_declined, requires_action and network.\n" })]);
-    const answer = await askSession(request, "Which error kinds can confirm() throw?", cfg(query));
-    expect(answer).toBe("Three: card_declined, requires_action and network.");
+    const done = await runReadOnly(
+      askSessionReadRequest({ ...request, question: "Which error kinds can confirm() throw?" }),
+      cfg(query),
+    );
+    expect(askAnswerOf(done.result)).toBe("Three: card_declined, requires_action and network.");
     expect(asked[0]?.options).toMatchObject({
       cwd: "/work/shop-web",
       resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
@@ -93,9 +114,12 @@ describe("askSession", () => {
 
   it("is an error when the fork answers with nothing or fails", async () => {
     const empty = fake([init, result({ result: " " })]);
-    await expect(askSession(request, "Why?", cfg(empty.query))).rejects.toThrow("answered with nothing");
+    const done = await runReadOnly(askSessionReadRequest({ ...request, question: "Why?" }), cfg(empty.query));
+    expect(() => askAnswerOf(done.result)).toThrow("answered with nothing");
     const failed = fake([init, { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
-    await expect(askSession(request, "Why?", cfg(failed.query))).rejects.toThrow("stopped: error_max_turns");
+    await expect(
+      runReadOnly(askSessionReadRequest({ ...request, question: "Why?" }), cfg(failed.query)),
+    ).rejects.toThrow("stopped: error_max_turns");
   });
 });
 

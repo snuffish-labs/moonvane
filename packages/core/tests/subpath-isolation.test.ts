@@ -28,6 +28,7 @@ const LEAN_SUBPATHS = [
   "plan",
   "protocol",
   "pull-ask",
+  "read-only",
 ] as const;
 
 describe("@kladler/core lean subpath isolation", () => {
@@ -57,6 +58,7 @@ describe("@kladler/core lean subpath isolation", () => {
       import("../src/plan.js"),
       import("../src/protocol.js"),
       import("../src/pull-ask.js"),
+      import("../src/read-only.js"),
     ]);
     expect(mods).toHaveLength(LEAN_SUBPATHS.length);
     for (const mod of mods) expect(mod).toBeTypeOf("object");

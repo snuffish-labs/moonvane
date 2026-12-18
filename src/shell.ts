@@ -33,24 +33,24 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
 }
 
 /**
- * Claude's first read process (plan M3, F2): in a packaged app, in the core package that vc's folder carries; else this
+ * Claude's read-only host process: in a packaged app, in the core package that vc's folder carries; else this
  * repository's build of core (`npm run vc:build` builds it).
  */
-export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
+export function readOnlyHost(kladlerRoot: string, packagedResources: string | null): string {
   const core = packagedResources
     ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
     : resolve(kladlerRoot, "packages", "core");
-  return join(core, "dist", "first-read-host.js");
+  return join(core, "dist", "read-only-host.js");
 }
 
-/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the first read's. */
+/** Claude's first read process (plan M3, F2): from the same core as the read-only host. */
+export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
+  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "first-read-host.js");
+}
+
+/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the read-only host. */
 export function pullAskHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
-}
-
-/** Claude's handoff process (plan M4, HO1a): from the same core as the first read's. */
-export function handoffHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "handoff-host.js");
+  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
 }
 
 /**

@@ -116,7 +116,6 @@ import {
   allowsPermission,
   devOpsSyncPath,
   firstReadHost,
-  handoffHost,
   KnownFolders,
   modelOf,
   modeOf,
@@ -129,6 +128,7 @@ import {
   pageFile,
   projectFolder,
   pullAskHost,
+  readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
   shouldNotify,
@@ -1223,11 +1223,11 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
 
 /**
  * A read-only fork of a session in its own process: it answers once, with the outline (a handoff) or the answer to a
- * question (Ask phase N), and stops itself after 5 minutes.
+ * question (Ask phase N), and stops itself after 5 minutes (with main's watchdog behind it).
  */
 const handoffHostOf = (): Host => ({
   name: "Claude's handoff",
-  fork: (cwd) => forkHost(handoffHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
+  fork: (cwd) => forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
   log,
 });
 
