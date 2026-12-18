@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,6 +15,8 @@ import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/feedback-issue.js";
 const root = resolve(import.meta.dirname, "..", "..");
 const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
 let app: ElectronApplication;
+let warmSessionMs = 0;
+let multiSessionBytes = 0;
 // Disable issue filing and strip GitHub CLI / keyring env so local smoke runs never read OS-keyring gh auth or file live issues.
 const {
   GH_TOKEN: _gh,
@@ -160,9 +163,20 @@ describe("the built app", () => {
   it("keeps the menu-bar answer panel ready, showing the waiting card, and lets only the panel open the window", async () => {
     const panel = app.windows().find((w) => w.url() === "app://kladler/panel.html");
     expect(panel).toBeDefined();
-    await panel?.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+    if (!panel) throw new Error("No panel window");
+    const panelErrors: string[] = [];
+    panel.on("pageerror", (err) => panelErrors.push(err.message));
+    await panel.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+    expect(await panel.evaluate("[typeof require, typeof process, typeof window.kladler.needsYou.answer]")).toEqual([
+      "undefined",
+      "undefined",
+      "function",
+    ]);
+    await panel.getByRole("button", { name: "Open Klådler" }).click();
     const page = await app.firstWindow();
+    await page.getByRole("heading", { name: "Needs you" }).waitFor();
     await expect(page.evaluate("window.kladler.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
+    expect(panelErrors).toEqual([]);
   });
 
   it("lists the sessions to the page, starts another one in the shared host process and stops it", async () => {
@@ -185,7 +199,8 @@ describe("the built app", () => {
     );
     const t0 = performance.now();
     expect(await page.evaluate(`kladler.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
-    process.stdout.write(`Second session start (warm pool): ${Math.round(performance.now() - t0)} ms\n`);
+    warmSessionMs = performance.now() - t0;
+    process.stdout.write(`Second session start (warm pool): ${Math.round(warmSessionMs)} ms\n`);
     const processes = () =>
       app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "vc session").length);
     expect(await processes()).toBe(1);
@@ -193,7 +208,43 @@ describe("the built app", () => {
       { id: "1", state: "running" },
       { id: "2", state: "running" },
     ]);
-    await page.evaluate(`kladler.stop("2")`);
+    // Measure two-session shared pool RSS while both sessions are live.
+    const twoSessionKib = await app.evaluate(({ app }) =>
+      Math.max(
+        ...app
+          .getAppMetrics()
+          .filter((m) => m.name === "vc session")
+          .map((m) => m.memory.workingSetSize),
+      ),
+    );
+    multiSessionBytes = twoSessionKib * 1024;
+    expect(multiSessionBytes).toBeGreaterThan(0);
+    process.stdout.write(`Two-session pool memory: ${Math.round(multiSessionBytes / 1_000_000)} MB\n`);
+    // Workspaces split/move: move session 2 beside session 1 in a row split, resize, even, then move back to its own row.
+    const workspaces = () =>
+      page.evaluate("new Promise((r) => { const off = kladler.workspaces.on((w) => { off(); r(w); }); })");
+    try {
+      const beforeWs = (await workspaces()) as { id: string; root: { kind: string; id: string } }[];
+      const pane1 = beforeWs[0]?.root.id;
+      if (!pane1) throw new Error("Expected workspace 1 root pane");
+      await page.evaluate(`kladler.workspaces.move("2", { pane: ${JSON.stringify(pane1)}, zone: "right" })`);
+      await page.keyboard.press("ControlOrMeta+1");
+      await expect.poll(() => page.evaluate("document.querySelectorAll('.kd-workspace-pane').length")).toBe(2);
+      const splitWs = (await workspaces()) as { id: string; root: { kind: string; id: string; dir?: string } }[];
+      expect(splitWs).toHaveLength(1);
+      expect(splitWs[0]?.root.kind).toBe("split");
+      expect(splitWs[0]?.root.dir).toBe("row");
+      const splitId = splitWs[0]?.root.id;
+      const rowId = splitWs[0]?.id;
+      if (splitId && rowId) {
+        await page.evaluate(`kladler.workspaces.resize(${JSON.stringify(splitId)}, 0.4)`);
+        await page.evaluate(`kladler.workspaces.even(${JSON.stringify(rowId)})`);
+      }
+      await page.evaluate(`kladler.workspaces.move("2", "own")`);
+      await expect.poll(async () => ((await workspaces()) as unknown[]).length).toBe(2);
+    } finally {
+      await page.evaluate(`kladler.stop("2")`);
+    }
     expect(await list()).toMatchObject([
       { state: "running" },
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
@@ -297,6 +348,134 @@ describe("the built app", () => {
     await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
     await expect(page.evaluate(`window.kladler.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
   });
+
+  it("renders a real git diff in the Review tab without errors", async () => {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    const onError = (err: Error) => errors.push(err.message);
+    page.on("pageerror", onError);
+    const repo = join(home, "git-repo");
+    mkdirSync(repo);
+    execFileSync("git", ["init"], { cwd: repo });
+    execFileSync("git", ["config", "user.email", "smoke@example.com"], { cwd: repo });
+    execFileSync("git", ["config", "user.name", "Smoke"], { cwd: repo });
+    writeFileSync(join(repo, "hello.txt"), "line one\n");
+    execFileSync("git", ["add", "hello.txt"], { cwd: repo });
+    execFileSync("git", ["commit", "-m", "init"], { cwd: repo });
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, repo);
+    expect(await page.evaluate("kladler.pickFolder()")).toBe(repo);
+    const id = (await page.evaluate(`kladler.start(${JSON.stringify(repo)}, "plan")`)) as string;
+    try {
+      // Wait for Reviews' start snapshot of the clean commit before modifying hello.txt.
+      await expect
+        .poll(() => page.evaluate(`window.kladler.review.diff(${JSON.stringify(id)}, "session")`))
+        .toEqual([]);
+      writeFileSync(join(repo, "hello.txt"), "line one\nline two\n");
+      await page
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /git-repo/ })
+        .click({ timeout: 5_000 });
+      await page.getByRole("button", { name: /^Review/ }).click({ timeout: 5_000 });
+      await page.getByRole("region", { name: "Review changes" }).waitFor({ timeout: 5_000 });
+      await page.getByRole("article", { name: "hello.txt" }).waitFor({ timeout: 5_000 });
+      await page.getByText("line two").waitFor({ timeout: 5_000 });
+      expect(errors).toEqual([]);
+      await page.locator(".kd-crumb-back").click({ timeout: 5_000 });
+    } finally {
+      page.off("pageerror", onError);
+      await page.evaluate(`kladler.stop(${JSON.stringify(id)})`);
+      await page.evaluate(`kladler.archive(${JSON.stringify(id)})`);
+    }
+  }, 30_000);
+
+  it("runs a plan, renders its Plan pane, and reads a handoff without errors", async () => {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    const onError = (err: Error) => errors.push(err.message);
+    page.on("pageerror", onError);
+    const planRepo = join(home, "plan-repo");
+    mkdirSync(join(planRepo, "docs", "handoffs", "smoke-plan"), { recursive: true });
+    writeFileSync(
+      join(planRepo, "docs", "plan.md"),
+      "# Smoke Plan\n\n## Phase 1: Setup\n\n- [ ] Step one\n\n## Phase 2: Build\n\n- [ ] Step two\n",
+    );
+    const handoffFile = join(planRepo, "docs", "handoffs", "smoke-plan", "1-to-2.md");
+    writeFileSync(
+      handoffFile,
+      [
+        "# Handoff 1 → 2 · Smoke Plan",
+        "",
+        "## Goal of the plan",
+        "",
+        "Verify plans and handoffs in smoke tests.",
+        "",
+        "## Done in this phase",
+        "",
+        "Created the initial fixture.",
+        "",
+        "## Decisions and why",
+        "",
+        "- None",
+        "",
+        "## What didn't work",
+        "",
+        "- None",
+        "",
+        "## Next steps",
+        "",
+        "- Run phase 2",
+        "",
+        "## Read first",
+        "",
+        "- docs/plan.md",
+        "",
+        "## Open questions",
+        "",
+        "- None",
+        "",
+        "## Checks (Klådler)",
+        "",
+        "- Branch: main",
+        "- Last commit: none",
+        "- Uncommitted: none",
+        "- Tokens used: unknown",
+        "- Tests: none",
+        "- Pull request: none",
+        "",
+      ].join("\n"),
+    );
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, planRepo);
+    expect(await page.evaluate("kladler.pickFolder()")).toBe(planRepo);
+    const run = (await page.evaluate(`kladler.plan.run(${JSON.stringify(planRepo)}, "plan")`)) as {
+      id: string;
+      message: string;
+    };
+    try {
+      expect(run.id).toBeTruthy();
+      await page.locator(".kd-sidebar").getByText("plan-repo").click({ timeout: 5_000 });
+      await page.getByText("Smoke Plan · 2 phases").waitFor({ timeout: 5_000 });
+      await page.getByRole("region", { name: "Plan pane" }).getByText("Setup").waitFor({ timeout: 5_000 });
+      // Main refuses to read arbitrary handoff paths it didn't write or start from.
+      await expect(page.evaluate(`kladler.handoff.read(${JSON.stringify(handoffFile)})`)).rejects.toThrow(
+        /reads only handoffs it wrote or started from/,
+      );
+      // Opening Review from the Plan pane switches cleanly without page errors.
+      await page.getByRole("region", { name: "Plan pane" }).getByRole("button", { name: "Review" }).click({
+        timeout: 5_000,
+      });
+      await page.getByRole("region", { name: "Review changes" }).waitFor({ timeout: 5_000 });
+      await page.locator(".kd-crumb-back").click({ timeout: 5_000 });
+      expect(errors).toEqual([]);
+    } finally {
+      page.off("pageerror", onError);
+      await page.evaluate(`kladler.stop(${JSON.stringify(run.id)})`);
+      await page.evaluate(`kladler.archive(${JSON.stringify(run.id)})`);
+    }
+  }, 30_000);
 
   it("posts a review only for a pull request in the inbox", async () => {
     const page = await app.firstWindow();
@@ -651,10 +830,14 @@ describe("the built app, launched again", () => {
       .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
     const sessionsReady = performance.now() - launched;
-    const startup = { windowShownMs: Math.round(windowShown), sessionsReadyMs: Math.round(sessionsReady) };
+    const startup = {
+      windowShownMs: Math.round(windowShown),
+      sessionsReadyMs: Math.round(sessionsReady),
+      warmSessionMs: Math.round(warmSessionMs),
+    };
     // Straight to stdout: Vitest hides a passing test's console, and CI's log should show these.
     process.stdout.write(
-      `Startup: window shown in ${startup.windowShownMs} ms, resumed sessions ready in ${startup.sessionsReadyMs} ms\n`,
+      `Startup: window shown in ${startup.windowShownMs} ms, resumed sessions ready in ${startup.sessionsReadyMs} ms, warm session in ${startup.warmSessionMs} ms\n`,
     );
     // CI checks these against perf-budgets.json (scripts/startup-budget.ts) and keeps them as the perf artifact.
     mkdirSync(join(root, "dist", "perf"), { recursive: true });
@@ -690,11 +873,12 @@ describe("the built app, launched again", () => {
       mainBytes: kib.main * 1024,
       rendererBytes: kib.renderer * 1024,
       perSessionBytes: Math.max(...kib.sessions) * 1024,
+      multiSessionBytes,
     };
     expect(Object.values(memory).every((bytes) => bytes > 0)).toBe(true);
     const mb = (bytes: number) => Math.round(bytes / 1_000_000);
     process.stdout.write(
-      `Memory: main ${mb(memory.mainBytes)} MB, window ${mb(memory.rendererBytes)} MB, session ${mb(memory.perSessionBytes)} MB\n`,
+      `Memory: main ${mb(memory.mainBytes)} MB, window ${mb(memory.rendererBytes)} MB, session ${mb(memory.perSessionBytes)} MB, two sessions ${mb(memory.multiSessionBytes)} MB\n`,
     );
     // CI checks these against perf-budgets.json (scripts/memory-budget.ts) and keeps them as the perf artifact.
     writeFileSync(join(root, "dist", "perf", "memory.json"), `${JSON.stringify(memory, null, 2)}\n`);
