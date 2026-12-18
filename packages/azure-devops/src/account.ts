@@ -15,9 +15,9 @@ export type DevOpsAccount = { id: string; name: string; email: string; organizat
 
 /** The part of Electron's `safeStorage` the file uses. */
 export type Crypt = {
-  isEncryptionAvailable(): boolean;
-  encryptString(text: string): Buffer;
-  decryptString(data: Buffer): string;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
+  encryptStringAsync(text: string): Promise<Buffer>;
+  decryptStringAsync(data: Buffer): Promise<{ shouldReEncrypt: boolean; result: string }>;
 };
 
 /** The sign-in kept in `file`: the token encrypted with `crypt`, so the file alone gives nothing away. */
@@ -31,17 +31,18 @@ export function signInFile(file: string, crypt: Crypt) {
       const { kind, token } = data;
       if (kind === "cli") return { kind };
       if (kind === "token" && typeof token === "string") {
-        return { kind, token: crypt.decryptString(Buffer.from(token, "base64")) };
+        const { result } = await crypt.decryptStringAsync(Buffer.from(token, "base64"));
+        return { kind, token: result };
       }
       throw new Error(`${file} is not an Azure DevOps sign-in`);
     },
     async write(signIn: DevOpsSignIn): Promise<void> {
-      if (signIn.kind === "token" && !crypt.isEncryptionAvailable()) {
+      if (signIn.kind === "token" && !(await crypt.isAsyncEncryptionAvailable())) {
         throw new Error("This system has no keychain Klådler can keep a token in. Sign in with the Azure CLI instead.");
       }
       const data =
         signIn.kind === "token"
-          ? { kind: "token", token: crypt.encryptString(signIn.token).toString("base64") }
+          ? { kind: "token", token: (await crypt.encryptStringAsync(signIn.token)).toString("base64") }
           : { kind: "cli" };
       // Readable by this user only.
       await writeJsonAtomic(file, data, 0o600);

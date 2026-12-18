@@ -6,9 +6,9 @@ import { authHeader, type Crypt, cliToken, signInFile, signInOf, whoAmI } from "
 
 // Stands in for safeStorage: reversible, and never the plain text.
 const crypt = (available = true): Crypt => ({
-  isEncryptionAvailable: () => available,
-  encryptString: (s) => Buffer.from([...s].reverse().join("")),
-  decryptString: (b) => [...b.toString()].reverse().join(""),
+  isAsyncEncryptionAvailable: async () => available,
+  encryptStringAsync: async (s) => Buffer.from([...s].reverse().join("")),
+  decryptStringAsync: async (b) => ({ shouldReEncrypt: false, result: [...b.toString()].reverse().join("") }),
 });
 
 const file = () => join(mkdtempSync(join(tmpdir(), "kd-devops-")), "devops.json");
