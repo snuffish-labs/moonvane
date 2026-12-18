@@ -78,6 +78,29 @@ describe("trendReport", () => {
     );
   });
 
+  it("handles new metrics that earlier runs did not record yet", () => {
+    const dir = root();
+    const current = save(join(dir, "current"), {
+      "startup.json": { windowShownMs: 900, sessionsReadyMs: 1100, warmSessionMs: 45 },
+      "memory.json": {
+        mainBytes: 200_000_000,
+        rendererBytes: 160_000_000,
+        perSessionBytes: 170_000_000,
+        multiSessionBytes: 210_000_000,
+      },
+    });
+    save(join(dir, "history", "old-run"), {
+      "startup.json": { windowShownMs: 800, sessionsReadyMs: 1000 },
+      "memory.json": { mainBytes: 200_000_000, rendererBytes: 160_000_000, perSessionBytes: 170_000_000 },
+    });
+    expect(trendReport(current, join(dir, "history")).split("\n")).toEqual(
+      expect.arrayContaining([
+        "| startup.warmSessionMs | 45 ms | none yet | |",
+        "| memory.multiSessionBytes | 210.0 MB | none yet | |",
+      ]),
+    );
+  });
+
   it("fails loudly on a saved file that is not a JSON object", () => {
     const dir = root();
     const current = save(join(dir, "current"), { "startup.json": { windowShownMs: 829 } });
