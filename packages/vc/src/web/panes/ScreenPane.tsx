@@ -72,8 +72,6 @@ type Props = {
   onCompare?: () => void;
   /** Opens the Live pane (the user's running app). */
   onLive?: () => void;
-  /** Opens the surfaces pane (A2UI, experimental); absent while no surface is open. */
-  onSurfaces?: () => void;
   /** Set while the screen waits for the user: picks and the note are saved under it and put back after a reload. */
   draftKey?: string;
   /** Hides the chat so the screen fills the window, or brings it back; absent hides the button. */
@@ -177,7 +175,7 @@ const themePick = (): boolean | null => {
   return theme === "app" ? null : theme === "dark";
 };
 
-export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPane({ screen, sent, disabled, onSend, onEvent, onSelection, nav, preview, hidden, draftKey, onCompare, onLive, onSurfaces, onMaximize, maximized, onFrameKey, inbox, onAccept, contract, offline, exportButton }, ref) {
+export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPane({ screen, sent, disabled, onSend, onEvent, onSelection, nav, preview, hidden, draftKey, onCompare, onLive, onMaximize, maximized, onFrameKey, inbox, onAccept, contract, offline, exportButton }, ref) {
   const frame = useRef<HTMLIFrameElement>(null);
   /** The scrolling stage: a zoomed fixed-width frame is bigger than it, and Space+drag in the frame pans it once the frame's own page has scrolled as far as it goes. */
   const stage = useRef<HTMLDivElement>(null);
@@ -384,11 +382,6 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
                   </button>
                 )}
                 {!preview && inbox}
-                {onSurfaces && (
-                  <button className="mode-off" title="The surfaces Claude showed (experimental)" onClick={onSurfaces}>
-                    ◧ Surfaces
-                  </button>
-                )}
                 {!preview && tokens.length > 0 && !sent && <TokensPanel tokens={tokens} onSet={setToken} />}
                 {/* The board's stage has nothing floating over the screen: how it is shown sits behind View. */}
                 {!preview && (
@@ -595,11 +588,6 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
             <button className="mode-off" title="Your running app, to use and leave notes on" onClick={onLive}>
               ● Live
               <Kbd hotkey={LIVE_KEY} />
-            </button>
-          )}
-          {onSurfaces && (
-            <button className="mode-off" title="The surfaces Claude showed (experimental)" onClick={onSurfaces}>
-              ◧ Surfaces
             </button>
           )}
           {maximizeButton}
