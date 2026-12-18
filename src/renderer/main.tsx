@@ -18,7 +18,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { sessionShortcuts } from "visual-companion/session-view";
+import { sessionShortcuts } from "visual-companion/shortcuts";
+import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
