@@ -53,12 +53,12 @@ Each row is one concern, the files that own it, and the section below that expla
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
-| Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
+| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
+| Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
-| Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
+| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
@@ -103,15 +103,18 @@ and the Dock icon shows the window again. Elsewhere, closing quits.
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
 
-**Bringing sessions back.** Main keeps the open sessions in `open-sessions.json`: folder, Claude Code session, mode,
-model, a name the user gave and whether it is marked done. The file is replaced in one rename on every change, but
-not while quitting, since quitting stops them all. At launch the window opens at once and each session joins the
-sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one dialog once all have started or
-failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
+**Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
+folder, Claude Code session, mode, model, a name the user gave and whether it is marked done. The file is replaced in
+one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
+stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
+applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
+disk. Sessions that fail are listed in one dialog once all have started or failed. The launch folder (`--dir` or
+`KLADLER_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
-session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). Main owns them: the window asks to
-move a session, show a tab or set a divider, and main applies it and sends the new list. A new session gets a row of
+session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
+(`src/workspace-store.ts`) owns the live list in main: the window asks to move a session, show a tab or set a divider,
+and the store applies it, notifies the window and writes `open-sessions.json`. A new session gets a row of
 its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
@@ -187,15 +190,15 @@ its system frame.
 ## Needs you
 
 Each host connects its parent port to vc's Hub as one more tab and posts its open cards and waiting screens to main
-as typed `HostMsg`s (`@kladler/core/protocol`). A `CardWatcher` per session checks each message where it enters and
-keeps that session's cards. When the host exits, its cards close; a restarted session under the same id drops the
-old process's cards.
+as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
+`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and screens in one queue. When a session
+exits or restarts under the same id, `NeedsYou.onSessionEnded` closes its open cards and screens as ended.
 
-`NeedsYou` keeps one queue of every session's cards and screens, ordered as Settings › Needs you & alerts says (least
-sure first, then oldest; or oldest first). An answer from the window waits in an outbox for the undo window (8 s by
-default) before main sends it to the card's session, checked first (`answerMsgOf`). A card that closes takes its held
-answer with it. Quitting sends what is held and waits up to 3 s for the sessions to take it. With Screens to review
-off, screens are followed but left out of the queue, the badge and the alerts.
+`NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
+An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
+(`answerMsgOf`) and sends it through `Sessions.send`. A card that closes takes its held answer with it. Quitting
+sends what is held and waits up to 3 s for the sessions to take it. With Screens to review off, screens are followed
+but left out of the queue, the badge and the alerts.
 
 A card closes with its outcome: the core's `CardBroker` reports the answer the session took, or why it was cancelled,
 and vc's host passes it on in `card-closed`, as it does a screen's status and picks in `screen-closed`. When a card
@@ -450,7 +453,7 @@ general one waits for a second caller.
 ## Tests
 
 `npm test` runs Vitest. Klådler's tests that cross into vc start vc's real `Hub` from source and talk to it through
-the same port a host uses; `tests/card-watcher.test.ts` answers a real `AskUserQuestion` card that way. Only what
+the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
 size to their budgets. The full list is in [Development › What CI checks](development.md#what-ci-checks).

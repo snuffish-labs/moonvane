@@ -40,6 +40,7 @@ function setup() {
   const starts: { resume: string | null; mode: string | null; from: string | null }[] = [];
   const lists: SessionInfo[][] = [];
   const died: SessionInfo[] = [];
+  const exited: string[] = [];
   const messages: [string, HostMsg][] = [];
   const badMessages: [string, unknown][] = [];
   const sessions = new Sessions(
@@ -53,11 +54,22 @@ function setup() {
       forked: () => {},
       message: (id, msg) => messages.push([id, msg]),
       badMessage: (id, data) => badMessages.push([id, data]),
+      exited: (id) => exited.push(id),
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
     },
   );
-  return { sessions, forked, starts, lists, died, messages, badMessages, last: () => forked.at(-1) as FakeProcess };
+  return {
+    sessions,
+    forked,
+    starts,
+    lists,
+    died,
+    exited,
+    messages,
+    badMessages,
+    last: () => forked.at(-1) as FakeProcess,
+  };
 }
 
 class FakePort extends EventEmitter implements PoolPort {
@@ -189,7 +201,7 @@ describe("Sessions", () => {
   });
 
   it("parses HostMsg once per message, reports badMessage for malformed payloads, and drops stale-child messages", async () => {
-    const { sessions, forked, messages, badMessages } = setup();
+    const { sessions, forked, exited, messages, badMessages } = setup();
     const started = sessions.start("/work/a", null);
     const first = forked[0] as FakeProcess;
     expect(first.listenerCount("message")).toBe(1);
@@ -214,10 +226,13 @@ describe("Sessions", () => {
     second.ready();
     await restarted;
 
-    // Late valid and invalid messages from the replaced child are dropped silently.
+    // Late valid and invalid messages and exit from the replaced child are dropped silently.
     first.emit("message", { type: "idle" });
     first.emit("message", { type: "session", id: "stale-id" });
     first.emit("message", "stale-bad");
+    const exitedBefore = exited.length;
+    first.exit(0);
+    expect(exited).toHaveLength(exitedBefore);
     expect(messages).toEqual([
       ["1", { type: "ready" }],
       ["1", { type: "turn" }],
@@ -225,6 +240,28 @@ describe("Sessions", () => {
     ]);
     expect(badMessages).toHaveLength(2);
     expect(sessions.claudeSession("1")).toBeNull();
+  });
+
+  it("notifies exited when an active host stops, restarts, archives or dies", async () => {
+    const { sessions, forked, exited } = setup();
+    const a = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await a;
+    await sessions.stop("1");
+    expect(exited).toEqual(["1"]);
+
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    forked[1]?.ready();
+    await restarted;
+    forked[1]?.exit(134);
+    expect(exited).toEqual(["1", "1"]);
+
+    const b = sessions.start("/work/b", null);
+    forked[2]?.ready();
+    await b;
+    await sessions.archive("2");
+    expect(exited).toEqual(["1", "1", "2"]);
   });
 
   it("runs several sessions side by side", async () => {
@@ -529,7 +566,7 @@ describe("Sessions", () => {
   });
 
   it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
-    const { sessions, forked } = setup();
+    const { sessions, forked, lists } = setup();
     const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
       cwd,
       resume: `claude-${cwd}`,
@@ -540,6 +577,9 @@ describe("Sessions", () => {
       done: false,
     }));
     const back = sessions.bringBack(saved);
+    // One batched changed event for all N restored sessions, not N separate notifications.
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.map((s) => s.id)).toEqual(["1", "2", "3"]);
     // At once, while none is ready yet: the window shows them starting.
     expect(back.map((s) => [s.id, s.cwd])).toEqual([
       ["1", "/work/a"],
@@ -552,6 +592,44 @@ describe("Sessions", () => {
     expect(await back[0]?.ready).toBe("1");
     await expect(back[2]?.ready).rejects.toThrow("vc exited (1) before it was ready");
     expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
+  });
+
+  it("emits no changed event for an empty bringBack and still finishes the batch when one fork throws", async () => {
+    const forked: FakeProcess[] = [];
+    const lists: SessionInfo[][] = [];
+    const sessions = new Sessions(
+      (cwd) => {
+        if (cwd === "/work/bad") throw new Error("spawn failed");
+        const p = new FakeProcess();
+        forked.push(p);
+        return p;
+      },
+      { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
+    );
+    expect(sessions.bringBack([])).toEqual([]);
+    expect(lists).toEqual([]);
+
+    const saved = ["/work/a", "/work/bad", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: null,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+      done: false,
+    }));
+    const back = sessions.bringBack(saved);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]).toMatchObject([
+      { id: "1", cwd: "/work/a", state: "starting" },
+      { id: "2", cwd: "/work/bad", state: "stopped", error: "spawn failed" },
+      { id: "3", cwd: "/work/c", state: "starting" },
+    ]);
+    forked[0]?.ready();
+    forked[1]?.ready();
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[1]?.ready).rejects.toThrow("spawn failed");
+    expect(await back[2]?.ready).toBe("3");
   });
 
   it("errors on a session it doesn't know", async () => {

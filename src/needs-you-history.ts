@@ -4,7 +4,7 @@
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
 import type { CardAnswer, ScreenOutcome } from "@kladler/core/protocol";
-import type { Ask, Closing } from "./card-watcher.js";
+import type { Ask, Closing } from "./needs-you.js";
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
 export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expired";

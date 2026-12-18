@@ -4,7 +4,22 @@
 
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@kladler/core/protocol";
 import type { HandoffLink } from "./handoffs.js";
-import type { OpenSession } from "./open-sessions.js";
+
+/** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
+export type OpenSession = {
+  cwd: string;
+  /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
+  resume: string | null;
+  mode: PermissionMode | null;
+  /** The model it was started on; null is the user's own. */
+  model: string | null;
+  /** The name the user gave it; null names it after what it is about, else its folder. */
+  title: string | null;
+  /** The handoff it started from (plan M4, HO1d); null for any other start. */
+  handoff: HandoffLink | null;
+  /** The user marked its work finished (Mark done). */
+  done: boolean;
+};
 
 export type SessionInfo = {
   id: string;
@@ -48,12 +63,14 @@ export type SessionProcess = {
 };
 
 export type SessionEvents = {
-  /** Its process was forked: main follows its cards and log here, before the first message. */
+  /** Its process was forked: main clears lingering cards and follows its log here, before the first message. */
   forked(id: string, child: SessionProcess): void;
   /** A valid message from the session's active host, parsed once at the seam. */
   message?(id: string, msg: HostMsg): void;
   /** A payload from the session's active host that didn't parse as a `HostMsg`. */
   badMessage?(id: string, data: unknown): void;
+  /** The session's active host process exited (stopped, archived, restarted, timed out or died). */
+  exited?(id: string): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
@@ -102,6 +119,7 @@ export const READY_MS = 60_000;
 export class Sessions {
   private entries = new Map<string, Entry>();
   private nextId = 1;
+  private batching = false;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
@@ -146,12 +164,24 @@ export class Sessions {
   }
 
   /**
-   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: answers at once with
-   * each one's id and folder, so the window can show them as they start, and `ready`, which resolves once it is ready
-   * and rejects as `start` does.
+   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: registers and spawns
+   * every entry before emitting one `changed` event, answering at once with each one's id and folder and `ready`,
+   * which resolves once it is ready and rejects as `start` does.
    */
   bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
-    return saved.map((s) => ({ cwd: s.cwd, ...this.begin(s.cwd, s, s.resume, null, s.title, s.handoff, s.done) }));
+    if (saved.length === 0) return [];
+    const batch = saved.map((s) => this.register(s.cwd, s, s.resume, null, s.title, s.handoff, s.done));
+    this.batching = true;
+    try {
+      return batch.map((entry) => ({
+        id: entry.info.id,
+        cwd: entry.info.cwd,
+        ready: this.spawn(entry).then(() => entry.info.id),
+      }));
+    } finally {
+      this.batching = false;
+      this.changed();
+    }
   }
 
   /**
@@ -162,7 +192,7 @@ export class Sessions {
     return this.begin(cwd, { mode: null, model: null }, null, from, null, null, false).ready;
   }
 
-  private begin(
+  private register(
     cwd: string,
     { mode, model }: Pick<SessionStart, "mode" | "model">,
     resume: string | null,
@@ -170,7 +200,7 @@ export class Sessions {
     title: string | null,
     handoff: HandoffLink | null,
     done: boolean,
-  ): { id: string; ready: Promise<string> } {
+  ): Entry {
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -190,7 +220,20 @@ export class Sessions {
       model,
     };
     this.entries.set(id, entry);
-    return { id, ready: this.spawn(entry).then(() => id) };
+    return entry;
+  }
+
+  private begin(
+    cwd: string,
+    start: Pick<SessionStart, "mode" | "model">,
+    resume: string | null,
+    from: string | null,
+    title: string | null,
+    handoff: HandoffLink | null,
+    done: boolean,
+  ): { id: string; ready: Promise<string> } {
+    const entry = this.register(cwd, start, resume, from, title, handoff, done);
+    return { id: entry.info.id, ready: this.spawn(entry).then(() => entry.info.id) };
   }
 
   /** The sessions still starting or running, as a launch would bring them back. */
@@ -374,6 +417,7 @@ export class Sessions {
         entry.info = { ...entry.info, state: "stopped", exitCode: code };
         if (!entry.stopping) entry.info.error = err.trim() || `vc exited (${code})`;
         this.changed();
+        this.events.exited?.(id);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
@@ -403,6 +447,7 @@ export class Sessions {
   }
 
   private changed(): void {
+    if (this.batching) return;
     this.events.changed(this.list());
   }
 }
