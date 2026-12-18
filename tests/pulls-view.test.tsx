@@ -1023,7 +1023,7 @@ describe("the pull request inbox", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
   });
 
-  it("draws the PR's picture in the Overview: the read's scene and props, the pulls scene without a read", async () => {
+  it("draws the PR's picture in the Overview: the read's scene and props, nothing without a scene", async () => {
     const read: FirstRead = {
       summary: "Stops a closed ticket from moving.",
       order: [],
@@ -1077,11 +1077,13 @@ describe("the pull request inbox", () => {
     );
     expect(lefts).toEqual([56, 32, 8]);
     expect(picture()?.getAttribute("overflow")).toBe("visible");
-
-    rerender(view(null));
-    expect(picture()?.getAttribute("data-scene")).toBe("pulls");
-    expect(drawn()).toEqual([]);
     expect(picture()?.getAttribute("aria-hidden")).toBe("true");
+
+    // A read saved before the picture has no scene, and a PR not read yet has no read: neither draws a picture.
+    rerender(view({ state: "read", read: { ...read, scene: null, props: [] } }));
+    expect(picture()).toBeNull();
+    rerender(view(null));
+    expect(picture()).toBeNull();
   });
 
   it("still asks Claude with ⌘L when the changes couldn't be read", async () => {
