@@ -155,6 +155,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
     expect(Object.keys(settings).sort()).toEqual(
       [
         "about",
+        "clearRepoCheckout",
         "copyDiagnostics",
         "devOps",
         "forgetFolder",
@@ -162,6 +163,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
         "onChange",
         "onFind",
         "openKeyMap",
+        "pickRepoCheckout",
         "projects",
         "readAgain",
         "removeRule",
@@ -229,6 +231,10 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["neverRead", "org/proj/repo"] });
     void env.bridge.settings.readAgain("org/proj/repo");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["readAgain", "org/proj/repo"] });
+    void env.bridge.settings.pickRepoCheckout("org/r1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:pick-repo-checkout", args: ["org/r1"] });
+    void env.bridge.settings.clearRepoCheckout("org/r1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["clearRepoCheckout", "org/r1"] });
     void env.bridge.settings.openKeyMap();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:open-keys", args: [] });
     void env.bridge.settings.resetKeyMap();
