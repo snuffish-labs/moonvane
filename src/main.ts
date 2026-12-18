@@ -109,6 +109,7 @@ import {
   allowsPermission,
   appLogsDir,
   devOpsSyncPath,
+  droppedFolder,
   hasUserDataDirSwitch,
   KnownFolders,
   modelOf,
@@ -125,6 +126,8 @@ import {
   readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
+  shouldAttachLiveKey,
+  staysInSubframe,
   staysInWindow,
   userPresses,
   vcHistory,
@@ -533,16 +536,22 @@ function servePage(webDist: string): void {
       });
     }
   });
-  // Only the page's own frames: not a frame inside the Live pane (an app's embed), nor a fetch. A frame inside the
-  // pane can't navigate the pane's frame to load it with the key: a browser lets only the pane's origin or the page's
-  // do that. (The referrer can't tell: Chromium sends none from the app: scheme.)
+  // Only direct subframe loads initiated by Klådler's own page onto a loopback Live port: never nested frames,
+  // fetches, vc's `/cap/` screen routes, or an iframe navigating itself to another loopback port.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
-    const fromPage =
-      d.resourceType === "subFrame" &&
-      win !== null &&
-      d.webContents === win.webContents &&
-      d.frame?.parent === win.webContents.mainFrame;
-    done({ requestHeaders: fromPage ? { ...d.requestHeaders, "x-kladler-live": liveKey } : d.requestHeaders });
+    const attach = shouldAttachLiveKey({
+      url: d.url,
+      resourceType: d.resourceType,
+      fromMainWindow: win !== null && d.webContents === win.webContents,
+      isDirectChild: win !== null && d.frame?.parent === win.webContents.mainFrame,
+      initiatorOrigin: d.initiatorOrigin,
+    });
+    if (attach) return done({ requestHeaders: { ...d.requestHeaders, "x-kladler-live": liveKey } });
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.requestHeaders)) {
+      if (k.toLowerCase() !== "x-kladler-live") headers[k] = v;
+    }
+    done({ requestHeaders: headers });
   });
 }
 
@@ -619,6 +628,24 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
     if (staysIn(target)) return;
     e.preventDefault();
     open(target);
+  });
+  w.webContents.on("will-frame-navigate", (e) => {
+    if (e.isMainFrame) return;
+    const current = e.frame?.url ?? "";
+    if (
+      staysInSubframe({
+        target: e.url,
+        current,
+        parentUrl: e.frame?.parent?.url ?? null,
+        initiatorUrl: e.initiator?.url ?? null,
+        isDirectChild: e.frame?.parent === w.webContents.mainFrame,
+        staysIn,
+      })
+    )
+      return;
+    e.preventDefault();
+    // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
+    if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
   });
 }
 
@@ -902,7 +929,11 @@ function servePulls(): void {
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
-  handle(PULLS_FIX, (value) => devOps.fix(pullKeyOf(value)));
+  handle(PULLS_FIX, async (value) => {
+    const cwd = await devOps.fix(pullKeyOf(value));
+    knownFolders.hand([cwd]);
+    return cwd;
+  });
   handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
   handle(PULLS_PUSH_READ, (value) => {
     const key = pullKeyOf(value);
@@ -1203,7 +1234,8 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     return picked;
   });
   ipcMain.on(FOLDERS_DROPPED, (e, path: unknown) => {
-    if (fromPage(e, PAGE_URL) && typeof path === "string") return knownFolders.hand([path]);
+    const dir = fromPage(e, PAGE_URL) ? droppedFolder(path) : null;
+    if (dir) return knownFolders.hand([dir]);
     log.warn(`refused ${FOLDERS_DROPPED} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
   handle(LAUNCH_OPEN_AT, () => settings.openAt);

@@ -16,14 +16,39 @@ export type PullCheckout = Pick<
 >;
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
+/** Caps a hung git fetch/push/merge so one stalled remote can't wedge sync or first reads forever. */
+const GIT_TIMEOUT_MS = 120_000;
+
+/** Serializes git operations touching the same clone directory so concurrent fetches, worktrees and pushes never race. */
+const repoQueues = new Map<string, Promise<void>>();
+
+function inRepo<T>(repo: string, fn: () => Promise<T>): Promise<T> {
+  const prev = repoQueues.get(repo) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  repoQueues.set(repo, tail);
+  void tail.then(() => {
+    if (repoQueues.get(repo) === tail) repoQueues.delete(repo);
+  });
+  return run;
+}
 
 function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       "git",
-      ["-C", cwd, ...args],
+      // Disable hooks on every invocation: fix sessions can write `.git/hooks`, which must never run with Azure DevOps auth.
+      ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
       // Never asks on a terminal for a password: a refused sign-in fails here and says so.
-      { encoding: "utf8", maxBuffer: MAX_OUTPUT, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env } },
+      {
+        encoding: "utf8",
+        maxBuffer: MAX_OUTPUT,
+        timeout: GIT_TIMEOUT_MS,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env },
+      },
       (err, out, stderr) => {
         if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
         else resolve(out);
@@ -34,13 +59,23 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<
 
 /**
  * The sign-in for one git command, in its environment: never on the command line, where other users' `ps` would
- * see it, and never in the clone's config.
+ * see it, and never in the clone's config. Scoped to the HTTP(S) remote's origin so credentials cannot leak to
+ * cross-origin redirects or unrelated hosts, and omitted for local/file remotes.
  */
-const signedIn = (auth: string): NodeJS.ProcessEnv => ({
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "http.extraHeader",
-  GIT_CONFIG_VALUE_0: `Authorization: ${auth}`,
-});
+export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
+  let u: URL;
+  try {
+    u = new URL(remote);
+  } catch {
+    return {};
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return {};
+  return {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `http.${u.origin}/.extraHeader`,
+    GIT_CONFIG_VALUE_0: `Authorization: ${auth}`,
+  };
+}
 
 const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
 const worktreeDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
@@ -54,12 +89,14 @@ export const remoteOf = (p: PullCheckout) =>
  * The pull request's source branch checked out in a worktree of its own, at the commit the inbox saw (or the branch's
  * tip when Azure DevOps sent none); returns the worktree's folder. `remote` is the repository to fetch from.
  */
-export async function checkoutPull(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
-  const { repo, commit } = await fetchPull(root, p, auth, remote);
-  const tree = worktreeDir(root, p);
-  if (existsSync(tree)) await git(tree, ["checkout", "--quiet", "--detach", "--force", commit]);
-  else await git(repo, ["worktree", "add", "--quiet", "--detach", "--force", tree, commit]);
-  return tree;
+export function checkoutPull(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+  return inRepo(repoDir(root, p), async () => {
+    const { repo, commit } = await fetchPull(root, p, auth, remote);
+    const tree = worktreeDir(root, p);
+    if (existsSync(tree)) await git(tree, ["checkout", "--quiet", "--detach", "--force", commit]);
+    else await git(repo, ["worktree", "add", "--quiet", "--detach", "--force", tree, commit]);
+    return tree;
+  });
 }
 
 /**
@@ -67,32 +104,25 @@ export async function checkoutPull(root: string, p: PullCheckout, auth: string, 
  * the same name at the PR's head, which a fix session commits on. A second fix reuses the worktree as it is, so commits
  * not pushed yet stay. The clone has no remote, so nothing in the worktree can push.
  */
-export async function checkoutFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
-  const tree = fixDir(root, p);
-  if (existsSync(tree)) return tree;
-  const { repo, commit } = await fetchPull(root, p, auth, remote);
-  // A fix worktree deleted by hand still holds its branch until git forgets it.
-  await git(repo, ["worktree", "prune"]);
-  const branch = (await git(repo, ["branch", "--list", p.source])).trim() !== "";
-  // A branch left by an earlier fix worktree keeps its commits; a new one starts at the PR's head.
-  if (branch) await git(repo, ["worktree", "add", "--quiet", tree, p.source]);
-  else await git(repo, ["worktree", "add", "--quiet", "-b", p.source, tree, commit]);
-  return tree;
+export function checkoutFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+  return inRepo(repoDir(root, p), async () => {
+    const tree = fixDir(root, p);
+    if (existsSync(tree)) return tree;
+    const { repo, commit } = await fetchPull(root, p, auth, remote);
+    // A fix worktree deleted by hand still holds its branch until git forgets it.
+    await git(repo, ["worktree", "prune"]);
+    const branch = (await git(repo, ["branch", "--list", p.source])).trim() !== "";
+    // A branch left by an earlier fix worktree keeps its commits; a new one starts at the PR's head.
+    if (branch) await git(repo, ["worktree", "add", "--quiet", tree, p.source]);
+    else await git(repo, ["worktree", "add", "--quiet", "-b", p.source, tree, commit]);
+    return tree;
+  });
 }
 
 /** What the fix branch holds that Azure DevOps doesn't (subject lines, oldest first), and how many commits it lacks. */
 export type FixState = { ahead: string[]; behind: number };
 
-/**
- * The fix branch against the PR's branch on Azure DevOps, fetched afresh (YP4); null when no fix has started. Commits
- * the fix sessions made are `ahead`; commits pushed from elsewhere since are `behind`.
- */
-export async function fixState(
-  root: string,
-  p: PullCheckout,
-  auth: string,
-  remote = remoteOf(p),
-): Promise<FixState | null> {
+async function readFixState(root: string, p: PullCheckout, auth: string, remote: string): Promise<FixState | null> {
   const tree = fixDir(root, p);
   if (!existsSync(tree)) return null;
   await fetchPull(root, p, auth, remote);
@@ -103,41 +133,53 @@ export async function fixState(
 }
 
 /**
+ * The fix branch against the PR's branch on Azure DevOps, fetched afresh (YP4); null when no fix has started. Commits
+ * the fix sessions made are `ahead`; commits pushed from elsewhere since are `behind`.
+ */
+export function fixState(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<FixState | null> {
+  return inRepo(repoDir(root, p), () => readFixState(root, p, auth, remote));
+}
+
+/**
  * Pushes the fix branch to the PR's branch on Azure DevOps (YP4, decision 0023): only on the user's Push, with the
  * sign-in for that one command, and never forced. Refused when Azure DevOps has commits the fix branch lacks.
  */
-export async function pushFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
-  const state = await fixState(root, p, auth, remote);
-  if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
-  if (state.behind > 0)
-    throw new Error(
-      `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
-    );
-  await git(fixDir(root, p), ["push", "--quiet", remote, `HEAD:refs/heads/${p.source}`], signedIn(auth));
+export function pushFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+  return inRepo(repoDir(root, p), async () => {
+    const state = await readFixState(root, p, auth, remote);
+    if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
+    if (state.behind > 0)
+      throw new Error(
+        `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
+      );
+    await git(fixDir(root, p), ["push", "--quiet", remote, `HEAD:refs/heads/${p.source}`], signedIn(auth, remote));
+  });
 }
 
 /**
  * Brings commits pushed to the PR's branch from elsewhere into the fix branch (YP4): a merge, so the fix sessions'
  * commits stay as they are. One that conflicts is undone and says so.
  */
-export async function bringInFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
-  const tree = fixDir(root, p);
-  if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
-  await fetchPull(root, p, auth, remote);
-  const ref = `refs/kladler/pulls/${p.id}`;
-  try {
-    await git(tree, ["merge", "--quiet", "--no-edit", ref]);
-  } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
-    // A merge stopped by a conflict is undone; one that never started (uncommitted changes) left nothing to undo.
-    const stopped = await git(tree, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).then(
-      () => true,
-      () => false,
-    );
-    if (!stopped) throw new Error(`Nothing was brought in: ${why}`);
-    await git(tree, ["merge", "--abort"]);
-    throw new Error(`The new commits conflict with the fixes, so nothing was brought in: ${why}`);
-  }
+export function bringInFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+  return inRepo(repoDir(root, p), async () => {
+    const tree = fixDir(root, p);
+    if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
+    await fetchPull(root, p, auth, remote);
+    const ref = `refs/kladler/pulls/${p.id}`;
+    try {
+      await git(tree, ["merge", "--quiet", "--no-edit", ref]);
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      // A merge stopped by a conflict is undone; one that never started (uncommitted changes) left nothing to undo.
+      const stopped = await git(tree, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).then(
+        () => true,
+        () => false,
+      );
+      if (!stopped) throw new Error(`Nothing was brought in: ${why}`);
+      await git(tree, ["merge", "--abort"]);
+      throw new Error(`The new commits conflict with the fixes, so nothing was brought in: ${why}`);
+    }
+  });
 }
 
 /** The pull request's source branch fetched into the clone (made on first use): the clone, and the commit to use. */
@@ -149,7 +191,7 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
   }
   const ref = `refs/kladler/pulls/${p.id}`;
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
-  await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${p.source}:${ref}`], signedIn(auth));
+  await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${p.source}:${ref}`], signedIn(auth, remote));
   // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.
   const seen =
     p.head &&
@@ -173,7 +215,8 @@ export async function pruneCheckouts(root: string, open: PullCheckout[]): Promis
       const match = /^(.+)-pr-\d+$/.exec(name);
       const tree = join(root, org, name);
       if (match?.[1] && !keep.has(tree)) {
-        await git(join(root, org, match[1]), ["worktree", "remove", "--force", tree]);
+        const repo = join(root, org, match[1]);
+        await inRepo(repo, () => git(repo, ["worktree", "remove", "--force", tree]));
       }
     }
   }

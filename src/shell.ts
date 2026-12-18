@@ -1,7 +1,7 @@
 // Klådler: how the shell starts vc and treats the window. No Electron import here.
 
-import { statSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { realpathSync, statSync } from "node:fs";
+import { extname, isAbsolute, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
 import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
@@ -57,9 +57,24 @@ export function projectFolder(dir: string, base: string): string {
 }
 
 /**
- * The folders main handed the page (picked, dropped, recent or from History) and the ones its sessions run in: the
- * only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page that names any
- * other folder is refused, even one that exists.
+ * A folder path from `folders:dropped`, checked where it enters main: must be an absolute path with no NUL bytes or
+ * `..` traversal segments that resolves via `realpathSync` to an existing directory on disk.
+ */
+export function droppedFolder(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.includes("\0") || !isAbsolute(raw)) return null;
+  if (raw.split(/[/\\]/).includes("..")) return null;
+  try {
+    const real = realpathSync(raw);
+    return statSync(real).isDirectory() ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The folders main handed the page (picked, dropped, recent, fix worktrees or from History) and the ones its sessions
+ * run in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
+ * that names any other folder is refused, even one that exists.
  */
 export class KnownFolders {
   private handed = new Set<string>();
@@ -76,6 +91,9 @@ export class KnownFolders {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     const path = projectFolder(cwd, base);
     if (this.handed.has(path) || this.running().includes(path)) return path;
+    // A dropped symlink is canonicalized via realpathSync before `hand`: match its real directory too.
+    const real = realpathSync(path);
+    if (this.handed.has(real) || this.running().includes(real)) return real;
     throw new Error(`${path} isn't a folder you picked, dropped or worked in, so Klådler won't start Claude there.`);
   }
 }
@@ -184,6 +202,65 @@ export function staysInWindow(target: string, pageUrl: string): boolean {
   }
 }
 
+const BLANK_URLS = new Set(["", "about:blank", "about:srcdoc"]);
+
+function isLoopbackHttp(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" && u.hostname === "127.0.0.1" && u.port !== "";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a subframe navigation may proceed inside its frame (`will-frame-navigate`):
+ * - `about:blank` / `about:srcdoc`, or a URL that stays in the window itself
+ * - Same-origin navigation within an already loaded subframe
+ * - A direct child frame of the main window loaded by Klådler's own page onto a loopback port (screens and Live)
+ * - Initial load of a nested iframe staying on its parent frame's origin
+ * Off-origin external URLs, `file:`, and unauthorized `127.0.0.1:*` ports are refused.
+ */
+export function staysInSubframe(nav: {
+  target: string;
+  current: string;
+  parentUrl: string | null;
+  initiatorUrl: string | null;
+  isDirectChild: boolean;
+  staysIn: (url: string) => boolean;
+}): boolean {
+  if (BLANK_URLS.has(nav.target) || nav.staysIn(nav.target)) return true;
+  const pageInitiated = nav.initiatorUrl !== null && nav.staysIn(nav.initiatorUrl);
+  if (nav.isDirectChild && isLoopbackHttp(nav.target)) {
+    // The page itself may load or switch its screen/Live iframes; on initial mount Chromium may omit `initiator`.
+    if (pageInitiated || (BLANK_URLS.has(nav.current) && nav.initiatorUrl === null)) return true;
+  }
+  if (!BLANK_URLS.has(nav.current)) return staysInWindow(nav.target, nav.current);
+  if (nav.parentUrl !== null && !BLANK_URLS.has(nav.parentUrl)) return staysInWindow(nav.target, nav.parentUrl);
+  return false;
+}
+
+/**
+ * Whether a loopback request gets Klådler's Live key (`x-kladler-live`): only a direct subframe load of the main
+ * window initiated by Klådler's own page, and never vc's `/cap/` screen routes or an iframe navigating itself.
+ */
+export function shouldAttachLiveKey(req: {
+  url: string;
+  resourceType: string;
+  fromMainWindow: boolean;
+  isDirectChild: boolean;
+  initiatorOrigin: string | undefined;
+}): boolean {
+  if (!req.fromMainWindow || !req.isDirectChild || req.resourceType !== "subFrame") return false;
+  if (req.initiatorOrigin !== PAGE_ORIGIN) return false;
+  if (!isLoopbackHttp(req.url)) return false;
+  try {
+    return !new URL(req.url).pathname.startsWith("/cap/");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Links the shell hands to the system: web pages, and the Claude app's `claude:` links (vc's hand-over page, issue
  * 590). Never file:, javascript: or any other scheme.
@@ -213,15 +290,15 @@ const PRESS_MS = 5000;
 type Input = { type: string; key?: string; isAutoRepeat?: boolean };
 
 /**
- * A window's presses, for opening links: a mouse button going down, or Enter or Space (which follow a focused link),
- * in the page or in any of its frames. `take` says whether one came in the last few seconds and uses it up, so a
- * press opens one link at most, and typing other keys opens none.
+ * A window's presses, for opening links: a mouse button going down, or Enter (which follows a focused link),
+ * in the page or in any of its frames. Space is excluded so typing prose in chat does not arm `window.open`.
+ * `take` says whether one came in the last few seconds and uses it up, so a press opens one link at most.
  */
 export function userPresses(): { input(e: Input): void; take(): boolean } {
   let at = Number.NEGATIVE_INFINITY;
   return {
     input(e) {
-      const key = e.type === "keyDown" && !e.isAutoRepeat && (e.key === "Enter" || e.key === " ");
+      const key = e.type === "keyDown" && !e.isAutoRepeat && e.key === "Enter";
       if (e.type === "mouseDown" || key) at = Date.now();
     },
     take() {
