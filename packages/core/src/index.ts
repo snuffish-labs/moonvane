@@ -64,12 +64,19 @@ export type {
   Handoff,
   HandoffChecks,
   HandoffOutline,
-  HandoffReply,
   HandoffRequest,
   OpenPull,
   TestRun,
 } from "./handoff.js";
-export { handoffMarkdown, outlineOf, readHandoff } from "./handoff.js";
+export {
+  askAnswerOf,
+  askSessionReadRequest,
+  HANDOFF_TIMEOUT_MS,
+  handoffMarkdown,
+  handoffReadRequest,
+  outlineOf,
+  readHandoff,
+} from "./handoff.js";
 export {
   findInTranscript,
   historyMessages,
@@ -88,7 +95,7 @@ export {
   storedMessages,
   toUIMessages,
 } from "./history.js";
-export { askHost, type Host, type HostProcess } from "./host-ask.js";
+export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./host-ask.js";
 export { type Plan, type PlanPhase, readPlan } from "./plan.js";
 export type {
   AnswerMsg,
@@ -133,6 +140,8 @@ export type {
   ThreadsAsk,
 } from "./pull-ask.js";
 export { NEXT_STEPS } from "./pull-ask.js";
+export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only.js";
+export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
 export { SubagentTracker } from "./subagents.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";
