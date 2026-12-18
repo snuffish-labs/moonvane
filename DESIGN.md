@@ -386,9 +386,10 @@ A card for an `AskUserQuestion` or an approval.
   another; *rework*, a tangle that comes out straight; *tests*, a row of ticked rings; *docs*, a page of lines;
   *config*, sliders; *speed*, a dot with streaks.
 - Props: lock, key, card, person, people, arrow back, check, cross, gear, shield, page, eye off.
-- A PR not read yet, or a read saved before the picture, shows the empty states' *pulls* scene with no props. The
-  words are checked where the read comes in (`firstReadOf`): an unknown prop or spot is dropped and the scene stays,
-  an unknown scene word gives *pulls*. Nothing is shown as an error, since the picture is decorative.
+- A PR not read yet, or a read saved before the picture, shows no picture: one fallback on every such PR would make
+  them all look alike. The words are checked where the read comes in (`firstReadOf`): an unknown prop or spot is
+  dropped and the scene stays, an unknown scene word gives no picture. Nothing is shown as an error, since the picture
+  is decorative.
 
 ### Message box
 
