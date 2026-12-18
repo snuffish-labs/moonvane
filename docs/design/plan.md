@@ -397,7 +397,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K4a. vc's maximize moves from F to Z.
     - [x] K4b. f shows hints.
   - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
-  - [ ] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
+  - [x] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
     [#332](https://github.com/snuffish/kladler/issues/332)).
     - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
       ([#327](https://github.com/snuffish/kladler/issues/327)).
@@ -461,16 +461,16 @@ Post.
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
-4. **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish/kladler/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
+4. ✓ **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish/kladler/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
    - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish/kladler/issues/456)).
    - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish/kladler/issues/457)).
-5. **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish/kladler/issues/460)): the review gets tabs Files, Threads and Iterations.
+5. ✓ **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish/kladler/issues/460)): the review gets tabs Files, Threads and Iterations.
    - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
    - [x] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post, then sent after the comments and before the vote.
    - [x] **IT1.** The pull request's pushes for the window: who and when, the commits, files changed since the push before, and the one your vote was on.
    - [x] **IT2.** The Iterations tab: pushes newest first with FROM and TO (F, T), the picked push's commits, the files changed from FROM to TO and the threads on them.
    - [x] **IT3.** Open FROM → TO in Files (↵), or every change (A).
-6. **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish/kladler/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
+6. ✓ **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish/kladler/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
    - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
    - [x] **PC2.** The Overview tab: Claude's first read and tags, where to look (its suggested comments), what changed by chapter, your review so far, Start with the riskiest file ↵, policies and reviewers.
    - [x] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread (Iterations; Threads with Turn into a reply), asked once per range.
@@ -488,7 +488,7 @@ here they are HO, since H1 and H2 are History. Each step is one PR, and its issu
 first.
 
 - ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish/kladler/issues/293)).
-- **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
+- ✓ **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
   - ✓ **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
     goes in `docs/handoffs/` ([#294](https://github.com/snuffish/kladler/issues/294)).
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish/kladler/issues/295)).
@@ -496,19 +496,19 @@ first.
   - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
     only ([#296](https://github.com/snuffish/kladler/issues/296)). Start and the next session's settings come with HO1d.
   - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish/kladler/issues/297)).
-- **HO2 · Plans and phases.**
+- ✓ **HO2 · Plans and phases.**
   - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
   - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
     A done phase's row says Done; its session's tokens and its handoff link come with HO2c, which links handoffs to phases.
   - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
     The note says what a fresh session starts with, not the board's "about 14k": Klådler can't know the handoff's size
     before it is written.
-- **HO3 · The chain.**
+- ✓ **HO3 · The chain.**
   - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
   - ✓ **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)).
   - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
     From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
-- **HO4 · Hands off on its own.**
+- ✓ **HO4 · Hands off on its own.**
   - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish/kladler/issues/304)).
   - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
@@ -669,7 +669,7 @@ Snuffish on 2026-12-16. Each item is one PR.
   README that says they describe the retired standalone vc.
 - ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
   outgrows a few words.
-- D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish/kladler/issues/495)).
+- ✓ D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish/kladler/issues/495)).
   - ✓ D9a. The README as the front door: what Klådler does, requirements, get started, install and a docs map
     ([#496](https://github.com/snuffish/kladler/issues/496)).
   - ✓ D9b. `architecture.md` rewritten: an overview, a diagram with every process, a *Pieces* table of one-line rows
@@ -701,8 +701,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Visual PR review**, drawn on page *D · Review a teammate's PR* of the [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC):
   - 1–4: the journey in depth (first read, walking a file with Ask Claude, posting, after the author pushes).
-  - 5 · the lenses: change map (5a), flow step by step (5b), contracts and who relies on them (5c), chapters for a
-    huge PR (5d), test overlay (5e), draw a picture of a selection (5f).
+  - 5 · the lenses: change map (5a), flow step by step (5b), contracts and who relies on them (5c), test overlay (5e),
+    draw a picture of a selection (5f). (Chapters, 5d, moved into M3 slice 4.)
   - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
     coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
     stacked PRs; 6h a summary that follows your scroll.
@@ -710,14 +710,14 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
   palette, and the narrow window.
-- **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command, Back to CLI
-  (⇧⌘E). (Setup checks, the sidebar and home drop targets and ⇧⌘O moved into MM2 and MM4 with board *First run*.)
+- **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
+  (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
-  submenus, ⌥⌘J system-wide.
-- **Layout:** the docked inspector, breakpoints (inspector sheet below 1200, rail below 960). Split view moved into
-  M8 as workspaces.
+  submenus. (⌥⌘J system-wide moved into M2 N3a.)
+- **Layout:** breakpoints (inspector sheet below 1200, rail below 960). (The docked inspector moved into MM3; split
+  view moved into M8 as workspaces.)
 - **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
-- **Update notice and About.**
+- **Update notice.** (About moved into MM6a.)
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.
 - **Two machines:** whether settings and history sync between the Mac and Snuffish-PC, or stay per machine on purpose.

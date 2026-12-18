@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@kladler/core";
@@ -27,9 +27,9 @@ class FakeChild extends EventEmitter {
 
 // Stands in for safeStorage: reversible, and never the plain text.
 const crypt: Crypt = {
-  isEncryptionAvailable: () => true,
-  encryptString: (s) => Buffer.from([...s].reverse().join("")),
-  decryptString: (b) => [...b.toString()].reverse().join(""),
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (s) => Buffer.from([...s].reverse().join("")),
+  decryptStringAsync: async (b) => ({ shouldReEncrypt: false, result: [...b.toString()].reverse().join("") }),
 };
 
 const basic = (token: string) => `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
@@ -257,13 +257,29 @@ describe("the Azure DevOps feature", () => {
 
   it("shows why a sync couldn't be grouped, with its error id", async () => {
     const { d, profile, states, asked } = devOps();
-    writeFileSync(join(profile, "pull-reviews.json"), '"not votes"');
+    mkdirSync(join(profile, "pull-reviews.json"));
     await d.signIn({ kind: "token", token: "good" });
     const child = await asked();
     child.reply(synced([pull(1)]));
     await vi.waitFor(() => expect(d.state().state).toBe("failed"));
-    expect(d.state()).toEqual({ state: "failed", error: expect.stringMatching(/is not an object \(error id 1\)$/) });
+    expect(d.state()).toEqual({ state: "failed", error: expect.stringMatching(/EISDIR.*\(error id 1\)$/) });
     expect(states.at(-1)).toEqual(["failed", null]);
+  });
+
+  it("recovers automatically when pull-reviews.json is corrupt", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const { d, profile, asked } = devOps();
+      writeFileSync(join(profile, "pull-reviews.json"), '{"shop/": ');
+      await d.signIn({ kind: "token", token: "good" });
+      const child = await asked();
+      child.reply(synced([pull(1)]));
+      await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+      expect(existsSync(join(profile, "pull-reviews.json.corrupt"))).toBe(true);
+      expect(existsSync(join(profile, "pull-reviews.json"))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("stays signed out after a sign-out while a sync is being grouped", async () => {

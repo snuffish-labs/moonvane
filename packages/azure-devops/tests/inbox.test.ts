@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { groupPulls, pullKeyOf, readSeen, writeSeen } from "../src/inbox.js";
 import type { Pull, Vote } from "../src/protocol.js";
 
@@ -102,10 +102,20 @@ describe("pull-reviews.json", () => {
     expect(await readSeen(f)).toEqual({ [KEY]: { vote: 10, head: null } });
   });
 
-  it("throws on a file that isn't one", async () => {
-    const f = file();
-    writeFileSync(f, '{"a":"c1"}');
-    await expect(readSeen(f)).rejects.toThrow("a is not a vote and a commit");
+  it("quarantines truncated or wrong-shape JSON and returns an empty map", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const bad of ['{"a":', "[]", '{"a":"c1"}']) {
+        const f = file();
+        writeFileSync(f, bad);
+        expect(await readSeen(f)).toEqual({});
+        expect(existsSync(f)).toBe(false);
+        expect(readFileSync(`${f}.corrupt`, "utf8")).toBe(bad);
+      }
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
