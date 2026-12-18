@@ -236,7 +236,7 @@ export class Sessions {
     return { id: entry.info.id, ready: this.spawn(entry).then(() => entry.info.id) };
   }
 
-  /** The sessions still starting or running, as a launch would bring them back. */
+  /** The sessions a launch would bring back: starting, running, or stopped unexpectedly (crashed). */
   open(): OpenSession[] {
     return this.opened().map((e) => ({
       cwd: e.info.cwd,
@@ -254,9 +254,12 @@ export class Sessions {
     return this.opened().map((e) => e.info.id);
   }
 
-  /** The entries a launch would bring back, in the list's order: `open` and `openIds` both read them. */
+  /**
+   * The entries a launch would bring back, in the list's order: `open` and `openIds` both read them.
+   * Crashed sessions (`!stopping`) stay open so an unexpected pool exit does not wipe `open-sessions.json`.
+   */
   private opened(): Entry[] {
-    return [...this.entries.values()].filter((e) => e.info.state !== "stopped");
+    return [...this.entries.values()].filter((e) => e.info.state !== "stopped" || !e.stopping);
   }
 
   /** The Claude Code session a session goes on with; null until its first turn has made one. */
@@ -294,7 +297,7 @@ export class Sessions {
    */
   async archive(id: string): Promise<void> {
     const entry = this.entry(id);
-    await this.stop(id);
+    if (entry.child) await this.stop(id);
     this.entries.delete(id);
     // A restart waiting on the same exit may have forked again first; that process goes too.
     entry.stopping = true;
@@ -317,7 +320,13 @@ export class Sessions {
   stop(id: string): Promise<void> {
     const entry = this.entry(id);
     const child = entry.child;
-    if (!child) return Promise.resolve();
+    if (!child) {
+      if (!entry.stopping) {
+        entry.stopping = true;
+        this.changed();
+      }
+      return Promise.resolve();
+    }
     entry.stopping = true;
     const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
     child.kill();
@@ -330,7 +339,7 @@ export class Sessions {
    */
   async restart(id: string): Promise<void> {
     const entry = this.entry(id);
-    await this.stop(id);
+    if (entry.child) await this.stop(id);
     if (this.entries.get(id) !== entry) throw new Error(`Session ${id} was archived`);
     await this.spawn(entry);
   }

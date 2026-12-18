@@ -33,11 +33,78 @@ import { artifactRoots } from "../util/artifact-base.js";
 import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
 import { vcFeature } from "../feature.js";
-import { connectHostPort, type HostPort, rememberedTrustOf } from "../host-port.js";
+import { connectHostPort, type HostPort, rememberedTrustOf, type TabPort } from "../host-port.js";
 import type { CompareBrowser, ShootFn } from "../screens/browser.js";
 import type { DrawingShape } from "../screens/drawings.js";
 import { gitCommonDir, headSha } from "../util/git.js";
 import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarget, writeLastSession, type ContinueTarget } from "../session/last-session.js";
+
+type CloseableTabPort = TabPort & { close?: () => void };
+
+/**
+ * Wraps a `HostPort` so every transferred `TabPort` is tracked and closed when the session ends or stops,
+ * and late tabs arriving after teardown are closed immediately instead of leaking inside the shared pool.
+ */
+function trackTabPorts(raw: HostPort): { host: HostPort; closeTabs: () => void } {
+  const openTabs = new Set<CloseableTabPort>();
+  let closed = false;
+  const closeOne = (tab: CloseableTabPort) => {
+    if (!openTabs.delete(tab)) return;
+    tab.close?.();
+  };
+  const wrapTab = (tab: CloseableTabPort): CloseableTabPort => {
+    openTabs.add(tab);
+    let closeListener: (() => void) | null = null;
+    let listening = false;
+    const onClosed = () => {
+      openTabs.delete(tab);
+      closeListener?.();
+    };
+    const ensureCloseListener = () => {
+      if (listening) return;
+      listening = true;
+      tab.on("close", onClosed);
+    };
+    return {
+      postMessage: (text) => tab.postMessage(text),
+      on: ((event: "message" | "close", fn: (...args: unknown[]) => void) => {
+        if (event === "close") {
+          closeListener = fn as () => void;
+          ensureCloseListener();
+          return;
+        }
+        return tab.on("message", fn as (e: { data: unknown }) => void);
+      }) as TabPort["on"],
+      start: () => {
+        ensureCloseListener();
+        tab.start();
+      },
+      close: () => closeOne(tab),
+    };
+  };
+  const host: HostPort = {
+    postMessage: (msg) => raw.postMessage(msg),
+    on: (event, fn) =>
+      raw.on(event, (e) => {
+        if (!e.ports?.length) {
+          fn(e);
+          return;
+        }
+        if (closed) {
+          for (const tab of e.ports as CloseableTabPort[]) tab.close?.();
+          return;
+        }
+        fn({ data: e.data, ports: (e.ports as CloseableTabPort[]).map(wrapTab) });
+      }),
+    ...(raw.start ? { start: () => raw.start?.() } : {}),
+    ...(raw.close ? { close: () => raw.close?.() } : {}),
+  };
+  const closeTabs = () => {
+    closed = true;
+    for (const tab of [...openTabs]) closeOne(tab);
+  };
+  return { host, closeTabs };
+}
 
 /** Project root: the nearest folder above this file with a package.json (works from src and dist). */
 export function projectRoot(from = dirname(fileURLToPath(import.meta.url))): string {
@@ -78,19 +145,40 @@ export type SessionRunOpts = {
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
   installProcessHandlers?: boolean;
+  signal?: AbortSignal;
   onStopReady?: (stop: (reason: string) => void) => void;
   onExit: (code: number) => void;
 };
 
 /** Runs one vc session host over `opts.host`, reporting exit through `opts.onExit` instead of killing the process. */
 export async function runSession(opts: SessionRunOpts): Promise<void> {
-  const host = opts.host;
+  const { host, closeTabs } = trackTabPorts(opts.host);
+  const locks = new Set<() => void>();
+  const acquireLock = (rootDir: string, id: string): (() => void) => {
+    const release = lockFork(rootDir, id);
+    const tracked = () => {
+      locks.delete(tracked);
+      release();
+    };
+    locks.add(tracked);
+    return tracked;
+  };
+  const releaseLocks = () => {
+    for (const release of [...locks]) release();
+  };
+  const cleanup = () => {
+    closeTabs();
+    releaseLocks();
+  };
+  opts.signal?.addEventListener("abort", cleanup, { once: true });
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
   const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
   let finished = false;
   const finish = (code: number) => {
     if (finished) return;
     finished = true;
+    opts.signal?.removeEventListener("abort", cleanup);
+    cleanup();
     opts.onExit(code);
   };
   let args: ReturnType<typeof parseArgs>;
@@ -151,7 +239,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
   const lockId = startFork ?? startResume;
   if (lockId) {
     try {
-      startLock = { id: lockId, release: lockFork(artifacts, lockId) };
+      startLock = { id: lockId, release: acquireLock(artifacts, lockId) };
     } catch (e) {
       errOut(`vc: ${(e as Error).message}\n`);
       finish(1);
@@ -159,8 +247,15 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
     }
   }
 
-  const files = new SessionFiles(artifacts, randomUUID());
-  const appendPrompt = readFileSync(join(root, "src", "server", "agent", "prompt.md"), "utf8").replaceAll("{{CONTENT_DIR}}", files.content);
+  let files: SessionFiles;
+  let appendPrompt: string;
+  try {
+    files = new SessionFiles(artifacts, randomUUID());
+    appendPrompt = readFileSync(join(root, "src", "server", "agent", "prompt.md"), "utf8").replaceAll("{{CONTENT_DIR}}", files.content);
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
   /** vc's own plugin: its skills show as /vc:<name> in vc sessions only. Read from src/, like prompt.md. */
   const pluginDir = join(root, "src", "plugin");
   /** The missing-plugin warning prints once per run, not once per session switch. */
@@ -253,7 +348,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
       hub,
       files,
       newAgent,
-      lock: (sessionCwdNow, id) => lockFork(artifactRoot(sessionCwdNow), id),
+      lock: (sessionCwdNow, id) => acquireLock(artifactRoot(sessionCwdNow), id),
       artifactRoot: (c) => artifactRoot(c),
       sessionCwd: (id) => sessionCwd(id),
       historyMessages: (id) => historyMessages(id),
@@ -283,17 +378,33 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
     // After Back to CLI the hand-over message already printed the command.
     if (reason !== "handed over") printResume(runner.agent?.sessionId ?? hub.context.sessionId, hub.context.cwd);
     runner.agent?.close();
-    if (browserPromise) void browserPromise.then((b) => b.close());
+    const closingBrowser = browserPromise
+      ? browserPromise.then((b) => b.close()).catch((e: unknown) => {
+          errOut(`vc: browser close failed: ${e instanceof Error ? e.message : String(e)}\n`);
+        })
+      : Promise.resolve();
     hub.stop(true);
+    closeTabs();
     idle.stop();
     runner.release();
-    const timer = setTimeout(() => finish(exitCode), 3000);
-    timer.unref();
+    releaseLocks();
+    const closingServer = server
+      ? server.close().catch((e: unknown) => {
+          errOut(`vc: server close failed: ${e instanceof Error ? e.message : String(e)}\n`);
+        })
+      : Promise.resolve();
+    // Standalone mode owns the OS process, so a fallback timer bounds exit; in --pool mode,
+    // letting SessionPool's KILL_MS escalate a hung shutdown avoids masking it as exit code 0.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (opts.installProcessHandlers) {
+      timer = setTimeout(() => finish(exitCode || 1), 3000);
+      timer.unref();
+    }
     const done = () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       finish(exitCode);
     };
-    void server?.close().then(done, done);
+    void Promise.all([closingServer, closingBrowser]).then(done, done);
   };
   const idle = new IdleWatch(() => shutdown("idle for 4 hours"));
   /** Origins the user allowed compare_screen to screenshot in this run. */
@@ -332,7 +443,18 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
   if (opts.installProcessHandlers) installStopHandlers(process, shutdown);
 
   server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey });
-  await server.listen();
+  try {
+    await server.listen();
+  } catch (e) {
+    await server.close().catch(() => undefined);
+    cleanup();
+    throw e;
+  }
+  if (opts.signal?.aborted) {
+    await server.close().catch(() => undefined);
+    cleanup();
+    return;
+  }
   out(`Visual Companion: screens on ${server.screenOrigin}\n`);
   // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
   const hold = compactHold((signal) => hub.cards.askCompact(signal));
@@ -481,16 +603,21 @@ type PoolEntry = {
   stop: ((reason: string) => void) | null;
   stopped: boolean;
   requestStop: (reason: string) => void;
+  forceTimeout: () => void;
 };
 
-/** How long `runPool` waits for a session's `shutdown` after `stop` before closing its port and reporting exit. */
-export const POOL_STOP_MS = 3_500;
+/**
+ * How long `runPool` waits for a session's `shutdown` after `stop` before force-cleaning its ports and reporting a
+ * non-zero exit. Strictly greater than `SessionPool`'s `KILL_MS` (5 s) so main's escalation fires first instead of
+ * being masked by a premature pool exit, while still reaping a hung session when siblings keep the pool alive.
+ */
+export const POOL_STOP_MS = 6_000;
 
 export type PoolRuntime = {
   pageOrigin: string;
   liveKey: string;
   runSession?: (opts: SessionRunOpts) => Promise<void>;
-  onDrainExit: () => void;
+  onDrainExit: (code?: number) => void;
 };
 
 /**
@@ -501,17 +628,18 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
   const startSession = runtime.runSession ?? runSession;
   const active = new Map<string, PoolEntry>();
   let draining = false;
+  let drainCode = 0;
   let exited = false;
   let drainTimer: ReturnType<typeof setTimeout> | null = null;
-  const exitPool = () => {
+  const exitPool = (code: number) => {
     if (exited) return;
     exited = true;
     if (drainTimer) clearTimeout(drainTimer);
     drainTimer = null;
-    runtime.onDrainExit();
+    runtime.onDrainExit(code);
   };
   const finishPoolIfDrained = () => {
-    if (draining && active.size === 0) exitPool();
+    if (draining && active.size === 0) exitPool(drainCode);
   };
 
   parentPort.on("message", (e) => {
@@ -528,6 +656,8 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
       parentPort.postMessage({ type: "exit", id, code: 1 });
       return;
     }
+    const tracked = trackTabPorts(port);
+    const abort = new AbortController();
     port.start?.();
     let closed = false;
     let stopTimer: ReturnType<typeof setTimeout> | null = null;
@@ -537,9 +667,17 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
       if (stopTimer) clearTimeout(stopTimer);
       stopTimer = null;
       active.delete(id);
+      tracked.closeTabs();
       port.close?.();
       parentPort.postMessage({ type: "exit", id, code });
       finishPoolIfDrained();
+    };
+    const forceTimeout = () => {
+      if (closed) return;
+      if (draining) drainCode = 1;
+      abort.abort();
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: session timed out while stopping\n" });
+      done(1);
     };
     const invokeStop = (stop: (reason: string) => void, reason: string) => {
       try {
@@ -552,12 +690,12 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
     const requestStop = (reason: string) => {
       if (entry.stopped) return;
       entry.stopped = true;
-      // Even if `runSession` hangs before `onStopReady` or stalls inside `shutdown`, main still hears exit.
-      stopTimer = setTimeout(() => done(0), POOL_STOP_MS);
+      // Past KILL_MS: if siblings kept this pool alive after a hung stop, tear down ports/locks and report non-zero.
+      stopTimer = setTimeout(forceTimeout, POOL_STOP_MS);
       stopTimer.unref();
       if (entry.stop) invokeStop(entry.stop, reason);
     };
-    const entry: PoolEntry = { stop: null, stopped: false, requestStop };
+    const entry: PoolEntry = { stop: null, stopped: false, requestStop, forceTimeout };
     active.set(id, entry);
     void startSession({
       argv: msg.args,
@@ -565,10 +703,11 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
       pageOrigin: runtime.pageOrigin,
       liveKey: runtime.liveKey,
       trustedEnv: msg.trusted || undefined,
-      host: port,
+      host: tracked.host,
       stdout: (text) => parentPort.postMessage({ type: "log", id, stream: "stdout", text }),
       stderr: (text) => parentPort.postMessage({ type: "log", id, stream: "stderr", text }),
       installProcessHandlers: false,
+      signal: abort.signal,
       onStopReady: (stop) => {
         entry.stop = stop;
         if (entry.stopped) invokeStop(stop, "stopped");
@@ -583,7 +722,11 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
   return (reason) => {
     if (draining) return;
     draining = true;
-    drainTimer = setTimeout(exitPool, POOL_STOP_MS);
+    drainTimer = setTimeout(() => {
+      drainCode = 1;
+      for (const entry of [...active.values()]) entry.forceTimeout();
+      exitPool(1);
+    }, POOL_STOP_MS);
     drainTimer.unref();
     for (const entry of active.values()) entry.requestStop(reason);
     finishPoolIfDrained();
@@ -612,7 +755,7 @@ export function runPool(): void {
   const drain = attachPoolPort(parentPort, {
     pageOrigin,
     liveKey,
-    onDrainExit: () => process.exit(process.exitCode ?? 0),
+    onDrainExit: (code = 0) => process.exit(process.exitCode ?? code),
   });
   installStopHandlers(process, drain);
 }

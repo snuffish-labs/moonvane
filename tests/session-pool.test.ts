@@ -214,7 +214,7 @@ describe("SessionPool", () => {
     s1.kill();
     await vi.advanceTimersByTimeAsync(KILL_MS);
 
-    expect(s1ExitCode).toBe(0);
+    expect(s1ExitCode).toBe(1);
     expect(s2Exited).toBe(false);
     expect(proc.killed).toBe(false);
     expect(killTree).not.toHaveBeenCalled();
@@ -302,5 +302,36 @@ describe("SessionPool", () => {
     await vi.advanceTimersByTimeAsync(KILL_MS + 100);
     expect(killTree).not.toHaveBeenCalled();
     expect(onHung).not.toHaveBeenCalled();
+  });
+
+  it("closes transferred tab ports posted to an already-ended session handle", () => {
+    const proc = new FakePoolProcess();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    proc.emit("message", { type: "exit", id: "1", code: 0 });
+
+    const lateTab = new FakePort();
+    s1.postMessage({ type: "tab" }, [lateTab]);
+    expect(lateTab.closed).toBe(true);
+  });
+
+  it("reports non-zero exit code when hung escalation cannot SIGKILL (missing pid or killTree error)", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const killTree = vi.fn(async () => {
+      throw new Error("ps unavailable");
+    });
+    const onKilled = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled });
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    let exitCode: number | null = null;
+    s1.on("exit", (code) => {
+      exitCode = code;
+    });
+
+    s1.kill();
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    expect(exitCode).toBe(1);
+    expect(onKilled).toHaveBeenCalledWith("1", 4242, expect.any(Error));
   });
 });

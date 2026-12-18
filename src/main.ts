@@ -1142,7 +1142,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     if (target === null || !fromPage(e, appUrl)) {
       log.warn(`refused a port to session ${String(target)} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
-      e.sender.postMessage(SESSION_PORT, null);
+      e.sender.postMessage(SESSION_PORT, { sessionId: target });
       return;
     }
     const { port1, port2 } = new MessageChannelMain();
@@ -1150,10 +1150,10 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
       port1.close();
       port2.close();
       log.warn(`refused a port to session ${target} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
-      e.sender.postMessage(SESSION_PORT, null);
+      e.sender.postMessage(SESSION_PORT, { sessionId: target });
       return;
     }
-    e.sender.postMessage(SESSION_PORT, null, [port2]);
+    e.sender.postMessage(SESSION_PORT, { sessionId: target }, [port2]);
   });
   handle(SESSIONS_LIST, () => sessions.list());
   handle(SESSION_START, (arg) => {

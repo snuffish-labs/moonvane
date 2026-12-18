@@ -4,17 +4,29 @@ import { join } from "node:path";
 import { alive, processStart } from "../util/process.js";
 import { VC_DIR } from "../session/session-store.js";
 
-/** The lock file's text: the owner's pid and its start time, so a pid reused after a crash is not taken for it. */
-const lockText = (pid: number) => `${pid} ${processStart(pid) ?? ""}`.trim();
+/** Live lock handles owned by this process, so a shared `--pool` PID never deadlocks on a leaked or released lock. */
+const liveTokens = new Set<string>();
 
-/** Whether the process a lock file names still runs: same pid and, when recorded, same start time. */
-function ownerAlive(text: string): number | null {
-  const [pidPart, ...start] = text.trim().split(" ");
+/** The lock file's text: owner pid + start time on line 1, and an in-process handle token on line 2. */
+const lockText = (pid: number, token: string) => `${`${pid} ${processStart(pid) ?? ""}`.trim()}\n${token}`;
+
+function parseLock(text: string): { pid: number; start: string; token: string | null } | null {
+  const [firstLine = "", secondLine = ""] = text.trim().split(/\r?\n/);
+  const [pidPart, ...start] = firstLine.trim().split(" ");
   const pid = Number(pidPart);
-  if (!Number.isInteger(pid) || pid <= 0 || !alive(pid)) return null;
-  const recorded = start.join(" ");
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  return { pid, start: start.join(" "), token: secondLine.trim() || null };
+}
+
+/** Whether the process a lock file names still runs: same pid, start time, and (within this process) active handle. */
+function ownerAlive(text: string): number | null {
+  const parsed = parseLock(text);
+  if (!parsed || !alive(parsed.pid)) return null;
   // A lock written before start times were kept names only a pid: trust it.
-  return !recorded || processStart(pid) === recorded ? pid : null;
+  if (parsed.start && processStart(parsed.pid) !== parsed.start) return null;
+  // Within the same pool process, a tokened lock is live only while its handle has not been released.
+  if (parsed.pid === process.pid && parsed.token !== null && !liveTokens.has(parsed.token)) return null;
+  return parsed.pid;
 }
 
 /** Creates `file` with `text` in one step, never over an existing one: written beside it, then hard-linked in. */
@@ -42,10 +54,28 @@ export function lockFork(root: string, id: string, pid = process.pid): () => voi
   const dir = join(root, VC_DIR, "locks");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${id}.pid`);
-  const text = lockText(pid);
+  const token = randomBytes(12).toString("hex");
+  const text = lockText(pid, token);
   const busy = (owner: number) => new Error(`Session ${id} is already open in vc (pid ${owner}). Use that browser tab, or stop it first.`);
+  const makeRelease = (): (() => void) => {
+    if (pid === process.pid) liveTokens.add(token);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      try {
+        if (readFileSync(file, "utf8") === text) rmSync(file, { force: true });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+          process.stderr.write(`vc: could not remove lock ${file}: ${(e as Error).message}\n`);
+        }
+      } finally {
+        liveTokens.delete(token);
+      }
+    };
+  };
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (claim(file, text)) return () => rmSync(file, { force: true });
+    if (claim(file, text)) return makeRelease();
     let seen: string;
     try {
       seen = readFileSync(file, "utf8");

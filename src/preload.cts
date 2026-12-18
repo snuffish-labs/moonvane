@@ -250,9 +250,13 @@ const bridge: KladlerBridge = {
 electron.contextBridge.exposeInMainWorld("kladler", bridge);
 
 // No port means main refused; the page then counts a failed connect and tries again.
-ipcRenderer.on("session:port", (e) => {
+ipcRenderer.on("session:port", (e, meta: unknown) => {
   const [port] = e.ports;
+  const sessionId =
+    typeof meta === "object" && meta !== null && typeof (meta as { sessionId?: unknown }).sessionId === "string"
+      ? (meta as { sessionId: string }).sessionId
+      : null;
   // To this page's origin only: vc's screens run in frames on other loopback ports.
-  if (port) window.postMessage({ type: "kladler:session-port", port }, location.origin, [port]);
-  else window.postMessage({ type: "kladler:session-port", port: null }, location.origin);
+  if (port) window.postMessage({ type: "kladler:session-port", sessionId, port }, location.origin, [port]);
+  else window.postMessage({ type: "kladler:session-port", sessionId, port: null }, location.origin);
 });

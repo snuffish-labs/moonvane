@@ -385,4 +385,36 @@ describe("WorkspaceStore", () => {
     expect(saveErrors).toHaveLength(1);
     expect(saveErrors[0]).toBeInstanceOf(Error);
   });
+
+  it("preserves open sessions and split workspaces on disk when running sessions crash unexpectedly", async () => {
+    const { file, store, sessions, forked } = harness();
+    const started = ["/work/a", "/work/b"].map((cwd) => sessions.start(cwd, null));
+    for (const f of forked) f.proc.ready();
+    await Promise.all(started);
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
+    await store.flushed();
+
+    const beforeCrash = JSON.parse(readFileSync(file, "utf8"));
+    expect(beforeCrash).toEqual({
+      sessions: [A, { ...A, cwd: "/work/b" }],
+      workspaces: [
+        { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
+      ],
+    });
+
+    // Simulate an unexpected shared-pool crash taking every running session down together.
+    for (const f of forked) f.proc.exit(137);
+    await store.flushed();
+
+    expect(sessions.list().every((s) => s.state === "stopped")).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(beforeCrash);
+
+    // Archiving one of the crashed sessions updates open-sessions.json to keep only the remaining one.
+    await sessions.archive("1");
+    await store.flushed();
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      sessions: [{ ...A, cwd: "/work/b" }],
+      workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+    });
+  });
 });
