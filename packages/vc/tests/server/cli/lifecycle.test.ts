@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { IdleWatch, installStopHandlers } from "../../../src/server/cli/lifecycle.js";
+import { IdleWatch, installStopHandlers, runInSessionContext, writeStderr } from "../../../src/server/cli/lifecycle.js";
 import { FakeClock } from "../helpers.js";
 
 describe("server/lifecycle.ts IdleWatch", () => {
@@ -50,5 +50,50 @@ describe("server/lifecycle.ts installStopHandlers", () => {
     handlers.uncaughtException!(new Error("boom"));
     expect(stop).toHaveBeenCalledOnce();
     expect(stop).toHaveBeenCalledWith("SIGTERM");
+  });
+
+  it("isolates session-attributed uncaughtException and unhandledRejection without stopping the pool, while unattributed crashes still stop it", () => {
+    const handlers: Record<string, (...a: unknown[]) => void> = {};
+    const proc = {
+      once: (ev: string, fn: (...a: unknown[]) => void) => ((handlers[ev] = fn), proc),
+      on: (ev: string, fn: (...a: unknown[]) => void) => ((handlers[ev] = fn), proc),
+      exitCode: undefined as unknown,
+    };
+    const stop = vi.fn();
+    installStopHandlers(proc as never, stop);
+    const rawStderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const sessionStderr: string[] = [];
+    const sessionErrors: string[] = [];
+
+    try {
+      runInSessionContext(
+        {
+          stderr: (text) => void sessionStderr.push(text),
+          onError: (err) => {
+            sessionErrors.push(err.message);
+            return true;
+          },
+        },
+        () => {
+          writeStderr("vc: scoped warning\n");
+          handlers.unhandledRejection!(new Error("scoped rej"));
+          handlers.uncaughtException!(new Error("session boom"));
+        },
+      );
+
+      expect(sessionStderr).toEqual(["vc: scoped warning\n", "vc: unhandled rejection: scoped rej\n"]);
+      expect(sessionErrors).toEqual(["session boom"]);
+      expect(rawStderr).not.toHaveBeenCalled();
+      expect(stop).not.toHaveBeenCalled();
+      expect(proc.exitCode).toBeUndefined();
+
+      // Handler stays registered for a subsequent unattributed fatal crash.
+      handlers.uncaughtException!(new Error("pool fatal"));
+      expect(stop).toHaveBeenCalledOnce();
+      expect(stop).toHaveBeenCalledWith("crash: pool fatal");
+      expect(proc.exitCode).toBe(1);
+    } finally {
+      rawStderr.mockRestore();
+    }
   });
 });

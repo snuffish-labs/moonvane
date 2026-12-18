@@ -1,0 +1,467 @@
+// Main-process controller for Klådler's settings, key map, Claude Code defaults and window look (plan M2, Settings).
+// No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise real files directly.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { neverReadChange } from "@kladler/azure-devops";
+import type { InboxPull } from "@kladler/azure-devops/protocol";
+import { recentFolders } from "@kladler/core/history";
+import type { StoredSession } from "@kladler/core/protocol";
+import {
+  claudeChangeOf,
+  readClaudeDefaults,
+  readDefaultMode,
+  readProjectOverrides,
+  writeClaudeDefault,
+} from "./claude-settings.js";
+import type { Project, SettingsSnapshot } from "./ipc.js";
+import {
+  DEFAULT_KEY_MAP,
+  KEY_ROWS,
+  type KeyMap,
+  readKeyMap,
+  rebind,
+  type VimKeys,
+  watchKeyMap,
+  writeKeyMap,
+} from "./key-map.js";
+import { type Log, withErrorId } from "./log.js";
+import { setAutostart } from "./login-item.js";
+import {
+  archiveChange,
+  changeOf,
+  DEFAULT_SETTINGS,
+  lookCss,
+  otherTheme,
+  readSettings,
+  type Settings,
+  themeSource,
+  vimOf,
+  type WorkingSpinner,
+  writeSettings,
+  zoomFactor,
+} from "./settings.js";
+
+/** Maximum length accepted for a Settings search query from the palette. */
+export const FIND_MAX = 200;
+
+/** How many projects Settings › Projects lists. */
+const PROJECTS = 30;
+
+/** Minimal surface of an Electron WebContents needed to apply zoom, look CSS and reduced motion. */
+export interface LookTarget {
+  setZoomFactor(factor: number): void;
+  insertCSS(css: string): Promise<string>;
+  removeInsertedCSS(key: string): Promise<void>;
+  readonly debugger: {
+    isAttached(): boolean;
+    attach(version?: string): void;
+    sendCommand(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  };
+}
+
+export interface MainSettingsDeps {
+  settingsFile: string;
+  keysFile: string;
+  home: string;
+  appData: string;
+  platform: NodeJS.Platform;
+  isPackaged: boolean;
+  /** Executable path written to the Linux autostart desktop entry (AppImage path when running from one). */
+  linuxExecPath: string;
+  log: Log;
+  onError: (title: string, detail: string) => void;
+  setThemeSource: (source: "system" | "dark" | "light") => void;
+  isDark: () => boolean;
+  holdJump: () => boolean;
+  unregisterJump: () => void;
+  applyStatusRing: () => void;
+  windows: () => readonly LookTarget[];
+  sendSettingsChanged: (snapshot: SettingsSnapshot) => void;
+  hasSettingsWindow: () => boolean;
+  notifyMain: {
+    usageWarning: (percent: number | null) => void;
+    handoffAt: (percent: number) => void;
+    workingSpinner: (spinner: WorkingSpinner) => void;
+    vimKeys: (vim: VimKeys) => void;
+  };
+  onSettingsChanged: () => void;
+  onQueueSettingsChanged: () => void;
+  onReadSettingsChanged: () => void;
+  syncedPulls: () => InboxPull[];
+  loginItem: {
+    get: () => boolean;
+    set: (openAtLogin: boolean) => void;
+  };
+  openPath: (file: string) => Promise<string>;
+  listHistory: () => Promise<StoredSession[]>;
+}
+
+/**
+ * Owns Klådler's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
+ * per-window look/zoom/reduced-motion state.
+ */
+export class MainSettings {
+  private readonly deps: MainSettingsDeps;
+  private settings: Settings = DEFAULT_SETTINGS;
+  private keyMap: KeyMap = DEFAULT_KEY_MAP;
+  /** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
+  private keysBroken: string | null = null;
+  private stopKeyWatch: (() => void) | null = null;
+  /** A search the palette asked Settings to open at, until the Settings page takes it. */
+  private pendingFind: string | null = null;
+  // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
+  private queue: Promise<unknown> = Promise.resolve();
+  /** Inserted CSS key per window for Settings' Density, Code font and Accent, removed on the next change. */
+  private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
+
+  constructor(deps: MainSettingsDeps) {
+    this.deps = deps;
+  }
+
+  get current(): Settings {
+    return this.settings;
+  }
+
+  private settingsFile(): string {
+    return this.deps.settingsFile;
+  }
+
+  private keysFile(): string {
+    return this.deps.keysFile;
+  }
+
+  private claudeSettingsFile(): string {
+    return join(this.deps.home, ".claude", "settings.json");
+  }
+
+  private autostartFile(): string {
+    return join(this.deps.appData, "autostart", "kladler.desktop");
+  }
+
+  /** Settings › Vim's settings and the key map, as the main window reads them. */
+  vimKeys(): VimKeys {
+    return { ...vimOf(this.settings), keys: this.keyMap };
+  }
+
+  /** Resolves once every queued settings or key-map write has settled. */
+  flushed(): Promise<void> {
+    return this.queue.then(() => undefined);
+  }
+
+  /** Stops watching keys.json (called on quit and in tests). */
+  dispose(): void {
+    this.stopKeyWatch?.();
+    this.stopKeyWatch = null;
+  }
+
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.queue.then(work);
+    // The caller gets the failure through `done`; the queue only needs to go on.
+    this.queue = done.catch(() => undefined);
+    return done;
+  }
+
+  /** Reads Klådler's settings at launch; an unreadable file is reported, and the defaults hold until the next change. */
+  async loadSettings(): Promise<void> {
+    try {
+      this.settings = await readSettings(this.settingsFile());
+    } catch (err) {
+      const id = this.deps.log.error("reading the settings", err);
+      this.deps.onError(
+        "Klådler could not read its settings",
+        withErrorId(
+          `It uses the defaults, and saves over the file at your next change. ${err instanceof Error ? err.message : String(err)}`,
+          id,
+        ),
+      );
+    }
+    this.deps.setThemeSource(themeSource(this.settings.theme));
+  }
+
+  /** Reads the key map; one that can't be read, or gives a key something else holds, is reported and the last holds. */
+  async loadKeyMap(): Promise<void> {
+    try {
+      this.keyMap = await readKeyMap(this.keysFile());
+      this.keysBroken = null;
+    } catch (err) {
+      this.keysBroken = err instanceof Error ? err.message : String(err);
+      const id = this.deps.log.error("reading the key map", err);
+      const keys = Object.values(this.keyMap).join(", ");
+      this.deps.onError(
+        "Klådler could not use your key map",
+        withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
+      );
+    }
+  }
+
+  /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
+  async followKeyMap(): Promise<void> {
+    await this.loadKeyMap();
+    try {
+      this.stopKeyWatch?.();
+      this.stopKeyWatch = watchKeyMap(
+        this.keysFile(),
+        () =>
+          void this.loadKeyMap().then(() => {
+            this.deps.notifyMain.vimKeys(this.vimKeys());
+            return this.pushSettings();
+          }),
+        (err) => this.deps.log.error("watching the key map", err),
+      );
+    } catch (err) {
+      const id = this.deps.log.error("watching the key map", err);
+      this.deps.onError(
+        "Klådler can't follow your key map",
+        withErrorId(
+          `Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`,
+          id,
+        ),
+      );
+    }
+  }
+
+  /** Applies zoom and look CSS once a window's page finishes loading (a load drops inserted styles). */
+  onWindowLoaded(target: LookTarget): void {
+    target.setZoomFactor(zoomFactor(this.settings.textSize));
+    const pending = this.lookStyles.get(target) ?? Promise.resolve(null);
+    this.lookStyles.set(
+      target,
+      pending.then(() => null),
+    );
+    this.applyLook(target);
+  }
+
+  /** Chained per window, so a quick change and change back never leaves the first insert behind. */
+  applyLook(target: LookTarget): void {
+    const before = this.lookStyles.get(target) ?? Promise.resolve(null);
+    const next = before
+      .then(async (old) => {
+        if (old) await target.removeInsertedCSS(old);
+        const css = lookCss(this.settings);
+        return css ? target.insertCSS(css) : null;
+      })
+      .catch((err: unknown) => {
+        this.deps.log.error("setting the density, code font and accent", err);
+        return null;
+      });
+    this.lookStyles.set(target, next);
+  }
+
+  /**
+   * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window through Chromium's media
+   * emulation; System clears it.
+   */
+  reduceMotion(target: LookTarget): void {
+    const on = this.settings.reduceMotion === "on";
+    if (!on && !target.debugger.isAttached()) return;
+    try {
+      if (!target.debugger.isAttached()) target.debugger.attach("1.3");
+    } catch (err) {
+      // Another DevTools client can hold the window; motion then follows the system there.
+      this.deps.log.error("attaching for reduced motion", err);
+      return;
+    }
+    target.debugger
+      .sendCommand("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
+      })
+      .catch((err: unknown) => this.deps.log.error("setting reduced motion", err));
+  }
+
+  setPendingFind(find: string): void {
+    this.pendingFind = find;
+  }
+
+  takePendingFind(): string | null {
+    const find = this.pendingFind;
+    this.pendingFind = null;
+    return find;
+  }
+
+  clearPendingFind(): void {
+    this.pendingFind = null;
+  }
+
+  /** Writes Klådler's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */
+  private async saveSettings(change: Partial<Settings>): Promise<void> {
+    const next = { ...this.settings, ...change };
+    // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
+    if (change.systemJump === true && !this.deps.holdJump()) {
+      throw new Error("Another app holds this key, so Klådler can't take it. Free it there, then turn this on again.");
+    }
+    await writeSettings(this.settingsFile(), next);
+    this.settings = next;
+    this.deps.setThemeSource(themeSource(this.settings.theme));
+    if (change.systemJump === false) this.deps.unregisterJump();
+    if (change.statusRing !== undefined) this.deps.applyStatusRing();
+    this.deps.onSettingsChanged();
+    this.applyToWindows(change);
+    this.tellMain(change);
+    if ("countScreens" in change || "queueOrder" in change) this.deps.onQueueSettingsChanged();
+    if ("readCode" in change || "neverRead" in change) this.deps.onReadSettingsChanged();
+  }
+
+  /** Pushes the individual settings the main window subscribes to. */
+  private tellMain(change: Partial<Settings>): void {
+    if ("usageWarning" in change) this.deps.notifyMain.usageWarning(this.settings.usageWarning);
+    if ("handoffAt" in change) this.deps.notifyMain.handoffAt(this.settings.handoffAt);
+    if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
+    if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
+  }
+
+  /** Applies window-wide appearance settings (text size, reduced motion, density, code font, accent). */
+  private applyToWindows(change: Partial<Settings>): void {
+    for (const target of this.deps.windows()) {
+      if (change.textSize) target.setZoomFactor(zoomFactor(this.settings.textSize));
+      if (change.reduceMotion) this.reduceMotion(target);
+      if (change.density || change.codeFont || change.accent) this.applyLook(target);
+    }
+  }
+
+  /** Saves a key map Settings › Vim changed, and tells the window at once rather than waiting for the watcher. */
+  private async saveKeyMap(map: KeyMap): Promise<void> {
+    await writeKeyMap(this.keysFile(), map);
+    this.keyMap = map;
+    this.keysBroken = null;
+    this.deps.notifyMain.vimKeys(this.vimKeys());
+  }
+
+  /** The key map a Settings change asks for: a key rebound, or the defaults back; null for any other setting. */
+  private keyMapChange(key: unknown, value: unknown): KeyMap | null {
+    const row = (Object.keys(KEY_ROWS) as (keyof typeof KEY_ROWS)[]).find((k) => k === key);
+    // Writing the older map in use over a file that can't be read would lose the edit in it; Reset is meant to.
+    if (row && this.keysBroken)
+      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${this.keysBroken}`);
+    if (row) return rebind(this.keyMap, row, value);
+    return key === "resetKeys" ? DEFAULT_KEY_MAP : null;
+  }
+
+  /** Settings › General's Launch at login, as the system has it now. */
+  private launchAtLogin(): boolean {
+    return this.deps.platform === "linux" ? existsSync(this.autostartFile()) : this.deps.loginItem.get();
+  }
+
+  private async setLaunchAtLogin(value: unknown): Promise<void> {
+    if (value !== "on" && value !== "off") throw new Error(`launchAtLogin must be on or off, not ${String(value)}`);
+    // A development build would register the bare Electron binary, which opens no app at login.
+    if (!this.deps.isPackaged) {
+      throw new Error("Launch at login works only in the installed app, not a development build.");
+    }
+    if (this.deps.platform !== "linux") return this.deps.loginItem.set(value === "on");
+    await setAutostart(this.autostartFile(), this.deps.linuxExecPath, value === "on");
+  }
+
+  /** What the Settings window shows; Claude Code's file is read each time, since the CLI may have changed it. */
+  async snapshot(): Promise<SettingsSnapshot> {
+    const claude = await readClaudeDefaults(this.claudeSettingsFile()).catch((err: unknown) => {
+      this.deps.log.error("reading Claude Code's settings", err);
+      return { error: err instanceof Error ? err.message : String(err) };
+    });
+    const { home } = this.deps;
+    const tilde = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
+    return {
+      ...this.settings,
+      claude,
+      file: tilde(this.settingsFile()),
+      launchAtLogin: this.launchAtLogin(),
+      keyMap: this.keyMap,
+      keysFile: tilde(this.keysFile()),
+    };
+  }
+
+  /** Sends a fresh snapshot to the Settings window while it is open. */
+  async pushSettings(): Promise<void> {
+    if (!this.deps.hasSettingsWindow()) return;
+    this.deps.sendSettingsChanged(await this.snapshot());
+  }
+
+  /** Title bar's light/dark switch: flips to the other theme and saves it. */
+  toggleTheme(): Promise<void> {
+    return this.inTurn(async () => {
+      await this.saveSettings({ theme: otherTheme(this.deps.isDark()) });
+      await this.pushSettings();
+    });
+  }
+
+  /** Archives or restores a past session in History and returns the updated archived ids. */
+  async archivePastSession(id: string, archived: boolean): Promise<string[]> {
+    await this.inTurn(() => this.saveSettings(archiveChange(id, archived, this.settings)));
+    return this.settings.archivedSessions;
+  }
+
+  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
+  rememberTrust(cwd: string, fingerprint: string): void {
+    this.inTurn(async () => {
+      await this.saveSettings({ trustedFolders: { ...this.settings.trustedFolders, [cwd]: fingerprint } });
+      await this.pushSettings();
+    }).catch((err: unknown) => {
+      const id = this.deps.log.error(`remembering trust in ${cwd}`, err);
+      this.deps.onError(
+        "Klådler could not remember this folder",
+        withErrorId(
+          `It trusts it this time, and asks again next time. ${err instanceof Error ? err.message : String(err)}`,
+          id,
+        ),
+      );
+    });
+  }
+
+  /** Reads the default permission mode Claude Code starts a session in `cwd` with. */
+  defaultMode(cwd: string): Promise<string | null> {
+    return readDefaultMode(this.claudeSettingsFile(), cwd);
+  }
+
+  /** Opens `keys.json` in the system's editor, writing the current keys first if the file doesn't exist yet. */
+  async openKeyMap(): Promise<void> {
+    await this.inTurn(async () => {
+      if (!existsSync(this.keysFile())) await writeKeyMap(this.keysFile(), this.keyMap);
+    });
+    const failed = await this.deps.openPath(this.keysFile());
+    if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
+  }
+
+  /** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
+  async projects(): Promise<Project[]> {
+    const folders = recentFolders(await this.deps.listHistory(), existsSync, PROJECTS);
+    return Promise.all(
+      folders.map(async (f) => ({
+        ...f,
+        overrides: await readProjectOverrides(f.path).catch((err: unknown) => {
+          this.deps.log.error(`reading ${f.path}'s Claude Code settings`, err);
+          return { error: err instanceof Error ? err.message : String(err) };
+        }),
+      })),
+    );
+  }
+
+  /** Sets or removes a project's own model or mode in `.claude/settings.local.json`, then lists projects again. */
+  async setProject(arg: unknown): Promise<Project[]> {
+    const { path, key, value } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (key !== "model" && key !== "defaultMode") throw new Error("A project sets only its model and mode here");
+    const change = claudeChangeOf(key, value);
+    return this.inTurn(async () => {
+      // Only a folder Claude Code worked in: the window can't name any other folder to write into.
+      const project = (await this.projects()).find((p) => p.path === path);
+      if (!project || !change) throw new Error(`${String(path)} is not one of your projects`);
+      await writeClaudeDefault(join(project.path, ".claude", "settings.local.json"), change);
+      return this.projects();
+    });
+  }
+
+  /** Applies one setting change from the Settings window, serialized with other writes. */
+  set(key: unknown, value: unknown): Promise<void> {
+    const claude = claudeChangeOf(key, value);
+    return this.inTurn(async () => {
+      // Against the settings when its turn comes, so two quick changes don't undo each other.
+      const keys = this.keyMapChange(key, value);
+      if (claude) await writeClaudeDefault(this.claudeSettingsFile(), claude);
+      else if (key === "launchAtLogin") await this.setLaunchAtLogin(value);
+      else if (keys) await this.saveKeyMap(keys);
+      else if (key === "neverRead") {
+        await this.saveSettings(neverReadChange(value, this.deps.syncedPulls(), this.settings.neverRead));
+      } else await this.saveSettings(changeOf(key, value, this.settings));
+      await this.pushSettings();
+    });
+  }
+}

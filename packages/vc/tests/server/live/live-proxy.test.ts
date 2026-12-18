@@ -452,4 +452,44 @@ describe("live-proxy: forwarding", () => {
     });
     expect(line).toContain("403");
   });
+
+  it("AppServer refuses forwarding or routing to sibling pool ports supplied via reservedPorts", async () => {
+    const { AppServer } = await import("../../../src/server/http/http.js");
+    const fakeHub = { screens: { html: () => null, filesDir: () => null }, records: { mockup: () => null } };
+    const sibling = new AppServer({
+      hub: fakeHub as never,
+      screenCap: "cap-sibling",
+      runtimeDist: "/nonexistent",
+      pageOrigin: "app://kladler",
+    });
+    let poolPorts: number[] = [];
+    const current = new AppServer({
+      hub: fakeHub as never,
+      screenCap: "cap-current",
+      runtimeDist: "/nonexistent",
+      pageOrigin: "app://kladler",
+      reservedPorts: () => poolPorts,
+    });
+    try {
+      await sibling.listen();
+      await current.listen();
+      poolPorts = [...sibling.ports, ...current.ports];
+
+      // Pointing Live target directly at a sibling screen or live port is refused with 503.
+      current.live.setTarget(new URL(sibling.screenOrigin));
+      expect((await fetch(`${current.live.origin}/`)).status).toBe(503);
+      current.live.setTarget(new URL(sibling.live.origin));
+      expect((await fetch(`${current.live.origin}/`)).status).toBe(503);
+
+      // Routing from a legitimate app to a sibling's screen or live port is refused with 403 even if routeGate allows.
+      current.live.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
+      current.live.setRouteGate(async () => true);
+      for (const port of sibling.ports) {
+        expect((await fetch(`${current.live.origin}/__vc/to/http/127.0.0.1/${port}/`)).status).toBe(403);
+      }
+    } finally {
+      await current.close();
+      await sibling.close();
+    }
+  });
 });

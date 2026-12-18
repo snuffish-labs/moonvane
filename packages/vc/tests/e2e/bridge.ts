@@ -138,6 +138,13 @@ export function installKladler(cwd: string): void {
       });
       return () => {};
     },
+    errors: {
+      onChange(fn) {
+        fn([]);
+        return () => {};
+      },
+      dismiss: async () => {},
+    },
     settings: {
       onChange: off,
       onFind: off,

@@ -4,6 +4,7 @@ import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import type { ClientMsg, ScreenDiffResult, ServerMsg } from "../../shared/protocol.js";
 import { insideProject, writeTargets, type EditInput } from "../agent/hooks.js";
 import type { CardBroker } from "@kladler/core";
+import { writeStderr } from "../cli/lifecycle.js";
 import { GENERATED_SCREEN, type ContractStore } from "../decisions/contract.js";
 import { saveDecision } from "../decisions/decision-record.js";
 import { decisionLog } from "../decisions/decision-log.js";
@@ -55,7 +56,7 @@ export class ScreenController {
       if (!mix || !targets.some((t) => insideProject(t, context.cwd, [files.root]))) return {};
       return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: mixGateReason(mix, (name) => files.hasScreen(name)) } };
     } catch (e) {
-      process.stderr.write(`vc: the mixed-pick check failed, so the edit goes through: ${(e as Error).message}\n`);
+      writeStderr(`vc: the mixed-pick check failed, so the edit goes through: ${(e as Error).message}\n`);
       return {};
     }
   }

@@ -35,6 +35,13 @@ export class Reviews {
     await start;
   }
 
+  /** Drops snapshots for sessions no longer in `activeIds` (archived or removed) so they do not accumulate in memory. */
+  prune(activeIds: ReadonlySet<string>): void {
+    for (const id of this.sessions.keys()) {
+      if (!activeIds.has(id)) this.sessions.delete(id);
+    }
+  }
+
   /** Keeps the folder as it is when a turn starts, for This turn. Resolves once it is kept, and never rejects. */
   async turnStarted(id: string): Promise<void> {
     const session = this.sessions.get(id);

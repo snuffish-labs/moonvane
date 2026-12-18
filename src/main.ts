@@ -15,7 +15,6 @@ import {
   AzureDevOps,
   askOf,
   inboxRepos,
-  neverReadChange,
   postOf,
   pullKeyOf,
   rangeOf,
@@ -62,49 +61,20 @@ import {
   utilityProcess,
 } from "electron";
 import { Alerts, type TrayEntry } from "./alerts.js";
-import {
-  claudeChangeOf,
-  readClaudeDefaults,
-  readDefaultMode,
-  readProjectOverrides,
-  writeClaudeDefault,
-} from "./claude-settings.js";
 import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
+import { ErrorBannerQueue } from "./error-banner.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
-import type { PastDecision, PastScreen, PastSession, Project, SettingsSnapshot } from "./ipc.js";
-import {
-  DEFAULT_KEY_MAP,
-  KEY_ROWS,
-  type KeyMap,
-  readKeyMap,
-  rebind,
-  type VimKeys,
-  watchKeyMap,
-  writeKeyMap,
-} from "./key-map.js";
+import type { PastDecision, PastScreen, PastSession } from "./ipc.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
-import { setAutostart } from "./login-item.js";
+import { FIND_MAX, MainSettings } from "./main-settings.js";
 import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
 import { HostRegistry, QuitSequence } from "./quit.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
 import { Sessions } from "./sessions.js";
-import {
-  archiveChange,
-  changeOf,
-  DEFAULT_SETTINGS,
-  lookCss,
-  otherTheme,
-  readSettings,
-  type Settings,
-  themeSource,
-  vimOf,
-  writeSettings,
-  zoomFactor,
-} from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
 import {
   allowsPermission,
@@ -156,15 +126,35 @@ app.setAppLogsPath(
 const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
 
+/** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
+const ERRORS_GET = "errors:get";
+const ERRORS_CHANGED = "errors:changed";
+const ERRORS_DISMISS = "errors:dismiss";
+
+const errorBanners = new ErrorBannerQueue((list) => {
+  if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
+});
+
+/**
+ * Reports a runtime error in the main window's non-modal inline banner (buffering until the window mounts),
+ * falling back to `dialog.showErrorBox` only before Electron is ready or on a fatal startup error when no window
+ * can open. While quitting, non-fatal errors are only logged.
+ */
+function reportError(title: string, detail: string, options?: { fatal?: boolean }): void {
+  if (options?.fatal || !app.isReady()) {
+    dialog.showErrorBox(title, detail);
+    return;
+  }
+  if (quitting) return;
+  errorBanners.push(title, detail);
+}
+
 // An error nothing else caught still reaches the user, with an id they can find in the log.
 /**
- * A catch for a promise nothing waits on: logs the error and shows it in a dialog titled `title`, with its id. While
- * quitting it is only logged: closing a window aborts its load, and a dialog then would hold the quit up.
+ * A catch for a promise nothing waits on: logs the error and shows it in an inline banner titled `title`, with its id.
+ * While quitting it is only logged: closing a window aborts its load.
  */
-const showFailure = (title: string, context: string) =>
-  shownWith(log, context, (text) => {
-    if (!quitting) dialog.showErrorBox(title, text);
-  });
+const showFailure = (title: string, context: string) => shownWith(log, context, (text) => reportError(title, text));
 
 /** Loads `url` in `w`: a failure is shown, unless the window closed meanwhile, which aborts its load, and is logged. */
 function load(w: BrowserWindow, url: string, title: string, context: string): void {
@@ -177,7 +167,7 @@ function load(w: BrowserWindow, url: string, title: string, context: string): vo
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(event, (err: unknown) => {
     const id = log.error(event, err);
-    dialog.showErrorBox("Klådler hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
+    reportError("Klådler hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
   });
 }
 
@@ -325,7 +315,7 @@ const workspaceStore = new WorkspaceStore({
   onChange: (next) => win?.webContents.send(WORKSPACES_CHANGED, next),
   onSaveError: (err) => {
     const id = log.error("saving the open sessions", err);
-    dialog.showErrorBox(
+    reportError(
       "Klådler can't remember its sessions",
       withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
     );
@@ -355,16 +345,13 @@ const plans = new Plans({
   pickPlan: pickPlanFile,
   folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
   yourPulls: () => yourPulls(),
-  phaseEnd: () => settings.phaseEnd,
+  phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
     const id = log.error("following a plan run", err);
-    dialog.showErrorBox(
-      "Klådler lost track of a plan run",
-      withErrorId(err instanceof Error ? err.message : String(err), id),
-    );
+    reportError("Klådler lost track of a plan run", withErrorId(err instanceof Error ? err.message : String(err), id));
   },
   log,
 });
@@ -389,13 +376,23 @@ function sessionLogOf(id: string): LineLog {
     // Once per session: a full disk fails every batch the same way.
     if (failedOnce) return;
     failedOnce = true;
-    dialog.showErrorBox(
+    reportError(
       "Klådler can't write a session's log",
       withErrorId(err instanceof Error ? err.message : String(err), errorId),
     );
   });
   sessionLogs.set(id, made);
   return made;
+}
+
+/** Flushes any final queued lines of a removed session's log, then drops its map entry so archived sessions don't leak. */
+function dropSessionLog(id: string): void {
+  const entry = sessionLogs.get(id);
+  if (!entry) return;
+  const remove = () => {
+    if (sessionLogs.get(id) === entry) sessionLogs.delete(id);
+  };
+  void entry.flushed().then(remove, remove);
 }
 
 /** The folders the page may name: those main handed it, and its sessions' own. */
@@ -410,7 +407,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "ready") plans.onHostReady(id);
   if (msg.type === "turn") void reviews.turnStarted(id);
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
-  if (msg.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
   if (msg.type === "phase-done") plans.calledDone(id);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
@@ -468,7 +465,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   });
   const pool = sessionPool;
   const all: Sessions = new Sessions(
-    (cwd, start, id) => pool.spawn(id, cwd, sessionArgs(extra, start), JSON.stringify(settings.trustedFolders)),
+    (cwd, start, id) =>
+      pool.spawn(id, cwd, sessionArgs(extra, start), JSON.stringify(settingsStore.current.trustedFolders)),
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
@@ -494,8 +492,11 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onSessionEnded(id);
       },
       changed(list) {
+        const activeIds = new Set(list.map((s) => s.id));
         for (const s of list) void reviews.track(s.id, s.cwd);
-        for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
+        reviews.prune(activeIds);
+        for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
+        for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
@@ -505,7 +506,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
-        if (!quitting) dialog.showErrorBox("A session stopped", withErrorId(info.error ?? "", id));
+        reportError("A session stopped", withErrorId(info.error ?? "", id));
       },
     },
   );
@@ -751,7 +752,7 @@ function showTray(count: number, entries: readonly TrayEntry[]): void {
 
 /** Puts the Spark in the menu bar, or takes it out, as Settings › Needs you & alerts has it. */
 function applyStatusRing(): void {
-  if (!settings.statusRing) {
+  if (!settingsStore.current.statusRing) {
     tray?.destroy();
     tray = null;
     return;
@@ -828,7 +829,7 @@ function holdJump(): boolean {
 
 /** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
 function applyJump(): void {
-  if (settings.systemJump && !holdJump())
+  if (settingsStore.current.systemJump && !holdJump())
     log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
 }
 
@@ -859,7 +860,7 @@ const alerts = new Alerts({
     win ? { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() } : null,
   isAnyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
   isDark: () => nativeTheme.shouldUseDarkColors,
-  readSettings: () => settings,
+  readSettings: () => settingsStore.current,
   sessionName: (id) => sessionMeta(id).sessionName,
   card: (sessionId, cardId) => needsYou.card(sessionId, cardId),
   answerCard: (sessionId, msg) => needsYou.answer(sessionId, msg),
@@ -871,13 +872,17 @@ const needsYou = new NeedsYou(
     closed: (item) => alerts.onCardClosed(item),
     changed(waiting, sending) {
       alerts.onQueueChanged(waiting, sending);
-      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
-      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
+      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
+      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
     },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) => sessions?.send(sessionId, msg) ?? false,
-  () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
+  () => ({
+    outboxMs: settingsStore.current.undoWindow * 1000,
+    screens: settingsStore.current.countScreens,
+    order: settingsStore.current.queueOrder,
+  }),
   {
     file: join(app.getPath("userData"), "needs-you-history.json"),
     sessionMeta,
@@ -956,11 +961,20 @@ function servePulls(): void {
 
 function serveUsage(): void {
   // The Klådler settings the window reads; the Settings window owns the rest.
-  handle(USAGE_WARNING, () => settings.usageWarning);
-  handle(HANDOFF_AT, () => settings.handoffAt);
-  handle(SPINNER, () => settings.workingSpinner);
-  handle(VIM, vimKeys);
+  handle(USAGE_WARNING, () => settingsStore.current.usageWarning);
+  handle(HANDOFF_AT, () => settingsStore.current.handoffAt);
+  handle(SPINNER, () => settingsStore.current.workingSpinner);
+  handle(VIM, () => settingsStore.vimKeys());
   handle(USAGE_DAYS, () => spend.days(Date.now()));
+}
+
+/** Non-modal runtime error banners for the main window: buffered initial list and dismissal. */
+function serveErrors(): void {
+  handle(ERRORS_GET, () => errorBanners.list());
+  handle(ERRORS_DISMISS, (id) => {
+    if (typeof id !== "string") throw new Error("An error id must be a string");
+    errorBanners.dismiss(id);
+  });
 }
 
 /** Where sent feedback is kept on this computer (decision 0014). */
@@ -974,7 +988,7 @@ async function openFeedback(): Promise<void> {
     win.webContents.send(FEEDBACK_OPEN, shot.toDataURL(), redact(feedbackDir(), homedir()), FEEDBACK_REPO);
   } catch (err) {
     const id = log.error("taking the window's screenshot for feedback", err);
-    dialog.showErrorBox(
+    reportError(
       "Klådler could not take a screenshot",
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
@@ -1133,7 +1147,7 @@ function serveNeedsYou(appUrl: string): void {
   };
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
     fromPage(e, appUrl) || fromPanel(e)
-      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: settings.queueOrder }
+      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: settingsStore.current.queueOrder }
       : refuse(e, "the Needs you queue"),
   );
   const answerOf = (sessionId: unknown, msg: unknown) => {
@@ -1249,7 +1263,7 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
     if (dir) return knownFolders.hand([dir]);
     log.warn(`refused ${FOLDERS_DROPPED} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
-  handle(LAUNCH_OPEN_AT, () => settings.openAt);
+  handle(LAUNCH_OPEN_AT, () => settingsStore.current.openAt);
   handle(FOLDERS_RECENT, async () => {
     const recent = recentFolders(await listHistory(), existsSync, RECENT_FOLDERS);
     knownFolders.hand(recent.map((f) => f.path));
@@ -1264,9 +1278,9 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
       exists: existsSync,
       loadToken: () => loadToken(),
       vcHost: vcHost(vcFolder()),
-      notifications: settings.notifications,
+      notifications: settingsStore.current.notifications,
       notificationsSupported: Notification.isSupported(),
-      dockBadge: settings.dockBadge,
+      dockBadge: settingsStore.current.dockBadge,
     }),
   );
   handle(SETTINGS_OPEN, (find) => {
@@ -1275,14 +1289,9 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
     }
     openSettings(find);
   });
-  handle(THEME_TOGGLE, () =>
-    inTurn(async () => {
-      await saveSettings({ theme: otherTheme(nativeTheme.shouldUseDarkColors) });
-      await pushSettings();
-    }),
-  );
+  handle(THEME_TOGGLE, () => settingsStore.toggleTheme());
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
-  handle(CLAUDE_MODE, (cwd) => readDefaultMode(claudeSettingsFile(), knownFolders.check(cwd, app.getPath("home"))));
+  handle(CLAUDE_MODE, (cwd) => settingsStore.defaultMode(knownFolders.check(cwd, app.getPath("home"))));
   handle(CLAUDE_MODEL, () => {
     const now = Date.now();
     if (!modelLabel || now - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: now, label: readModelLabel() };
@@ -1311,14 +1320,13 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
     return searchHistory(query, ids);
   });
   // Core checks it is a session id before reading anything.
-  handle(HISTORY_ARCHIVED, () => settings.archivedSessions);
-  handle(HISTORY_ARCHIVE, async (arg) => {
+  handle(HISTORY_ARCHIVED, () => settingsStore.current.archivedSessions);
+  handle(HISTORY_ARCHIVE, (arg) => {
     const { id, archived } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof id !== "string" || !SESSION_ID.test(id) || typeof archived !== "boolean") {
       throw new Error("Archiving takes a past session's id and whether to archive it");
     }
-    await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
-    return settings.archivedSessions;
+    return settingsStore.archivePastSession(id, archived);
   });
   handle(HISTORY_PLANS, () => plans.past());
   handle(HISTORY_PREVIEW, (id) => {
@@ -1350,12 +1358,13 @@ const quitSequence = new QuitSequence({
   flushAnswers: () =>
     needsYou
       .flush(QUIT_FLUSH_MS)
-      .then(() => settingsQueue)
+      .then(() => settingsStore.flushed())
       .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
     workspaceStore.freezeForQuit();
+    settingsStore.dispose();
     alerts.clearAll();
     readOnlyHosts.dispose();
     devOps.stop();
@@ -1368,7 +1377,7 @@ const quitSequence = new QuitSequence({
     );
   },
   disposePool: () => sessionPool?.dispose(),
-  flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsQueue]).then(() => undefined),
+  flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed()]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
@@ -1383,59 +1392,9 @@ app.on("before-quit", (e) => quitSequence.onBeforeQuit(e));
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
 app.on("browser-window-created", (_, w) => {
-  w.webContents.on("did-finish-load", () => {
-    w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-    // A load drops inserted styles, so each page takes its look again once any earlier insert has settled.
-    const pending = lookStyles.get(w.webContents) ?? Promise.resolve(null);
-    lookStyles.set(
-      w.webContents,
-      pending.then(() => null),
-    );
-    applyLook(w.webContents);
-  });
-  reduceMotion(w.webContents);
+  w.webContents.on("did-finish-load", () => settingsStore.onWindowLoaded(w.webContents));
+  settingsStore.reduceMotion(w.webContents);
 });
-
-/** The style each window got for Settings' Density, Code font and Accent (its key once inserted), to take out at a change. */
-const lookStyles = new WeakMap<Electron.WebContents, Promise<string | null>>();
-
-/** Chained per window, so a quick change and change back never leaves the first insert behind. */
-function applyLook(contents: Electron.WebContents): void {
-  const before = lookStyles.get(contents) ?? Promise.resolve(null);
-  const next = before
-    .then(async (old) => {
-      if (old) await contents.removeInsertedCSS(old);
-      const css = lookCss(settings);
-      return css ? contents.insertCSS(css) : null;
-    })
-    .catch((err: unknown) => {
-      log.error("setting the density, code font and accent", err);
-      return null;
-    });
-  lookStyles.set(contents, next);
-}
-
-/**
- * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window, so every rule that already
- * honours it stills the page, through Chromium's own media emulation (the DevTools protocol, the only way to set a
- * media feature at run time). System clears it.
- */
-function reduceMotion(contents: Electron.WebContents): void {
-  const on = settings.reduceMotion === "on";
-  if (!on && !contents.debugger.isAttached()) return;
-  try {
-    if (!contents.debugger.isAttached()) contents.debugger.attach("1.3");
-  } catch (err) {
-    // Another DevTools client can hold the window; motion then follows the system there.
-    log.error("attaching for reduced motion", err);
-    return;
-  }
-  contents.debugger
-    .sendCommand("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
-    })
-    .catch((err: unknown) => log.error("setting reduced motion", err));
-}
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
 app.on("activate", () => showWindow());
@@ -1458,111 +1417,64 @@ async function writeDiagnostics(): Promise<void> {
   clipboard.writeText(diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), mainLog));
 }
 
-/** Help › Copy diagnostics: a failure shows as a dialog, since the menu has nowhere else to say it. */
+/** Help › Copy diagnostics: a failure shows in the inline error banner. */
 async function copyDiagnostics(): Promise<void> {
   try {
     await writeDiagnostics();
   } catch (err) {
     const id = log.error("copying diagnostics", err);
-    dialog.showErrorBox(
+    reportError(
       "Klådler could not copy diagnostics",
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   }
 }
 
-let settings: Settings = DEFAULT_SETTINGS;
 let settingsWin: BrowserWindow | null = null;
-const settingsFile = () => join(app.getPath("userData"), "settings.json");
 
-/** Reads Klådler's settings at launch; an unreadable file is shown, and the defaults hold until the next change. */
-async function loadSettings(): Promise<void> {
-  try {
-    settings = await readSettings(settingsFile());
-  } catch (err) {
-    const id = log.error("reading the settings", err);
-    dialog.showErrorBox(
-      "Klådler could not read its settings",
-      withErrorId(
-        `It uses the defaults, and saves over the file at your next change. ${err instanceof Error ? err.message : String(err)}`,
-        id,
-      ),
-    );
-  }
-  nativeTheme.themeSource = themeSource(settings.theme);
-}
-
-let keyMap: KeyMap = DEFAULT_KEY_MAP;
-/** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
-let keysBroken: string | null = null;
-const keysFile = () => join(app.getPath("userData"), "keys.json");
-
-/** Settings › Vim's settings and the key map, as the main window reads them. */
-const vimKeys = (): VimKeys => ({ ...vimOf(settings), keys: keyMap });
-
-/** Reads the key map; one that can't be read, or gives a key something else holds, is shown, and the last one holds. */
-async function loadKeyMap(): Promise<void> {
-  try {
-    keyMap = await readKeyMap(keysFile());
-    keysBroken = null;
-  } catch (err) {
-    keysBroken = err instanceof Error ? err.message : String(err);
-    const id = log.error("reading the key map", err);
-    const keys = Object.values(keyMap).join(", ");
-    dialog.showErrorBox(
-      "Klådler could not use your key map",
-      withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
-    );
-  }
-}
-
-/** Saves a key map Settings › Vim changed, and tells the window at once rather than when the watch hears it. */
-async function saveKeyMap(map: KeyMap): Promise<void> {
-  await writeKeyMap(keysFile(), map);
-  keyMap = map;
-  keysBroken = null;
-  win?.webContents.send(VIM_CHANGED, vimKeys());
-}
-
-/** The key map a Settings change asks for: a key rebound, or the defaults back; null for any other setting. */
-function keyMapChange(key: unknown, value: unknown): KeyMap | null {
-  const row = (Object.keys(KEY_ROWS) as (keyof typeof KEY_ROWS)[]).find((k) => k === key);
-  // Writing the older map in use over a file that can't be read would lose the edit in it; Reset is meant to.
-  if (row && keysBroken)
-    throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${keysBroken}`);
-  if (row) return rebind(keyMap, row, value);
-  return key === "resetKeys" ? DEFAULT_KEY_MAP : null;
-}
-
-/** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
-async function followKeyMap(): Promise<void> {
-  await loadKeyMap();
-  try {
-    watchKeyMap(
-      keysFile(),
-      () =>
-        void loadKeyMap().then(() => {
-          win?.webContents.send(VIM_CHANGED, vimKeys());
-          return pushSettings();
-        }),
-      (err) => log.error("watching the key map", err),
-    );
-  } catch (err) {
-    const id = log.error("watching the key map", err);
-    dialog.showErrorBox(
-      "Klådler can't follow your key map",
-      withErrorId(`Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`, id),
-    );
-  }
-}
-
-/** A search the palette asked Settings to open at, until the Settings page takes it. */
-let pendingFind: string | null = null;
-const FIND_MAX = 200;
+/** Klådler's settings, key map, Claude Code defaults and window look (src/main-settings.ts). */
+const settingsStore = new MainSettings({
+  settingsFile: join(app.getPath("userData"), "settings.json"),
+  keysFile: join(app.getPath("userData"), "keys.json"),
+  home: app.getPath("home"),
+  appData: app.getPath("appData"),
+  platform: process.platform,
+  isPackaged: app.isPackaged,
+  // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
+  linuxExecPath: process.env.APPIMAGE ?? process.execPath,
+  log,
+  onError: (title, detail) => reportError(title, detail),
+  setThemeSource: (source) => {
+    nativeTheme.themeSource = source;
+  },
+  isDark: () => nativeTheme.shouldUseDarkColors,
+  holdJump,
+  unregisterJump: () => globalShortcut.unregister(JUMP_KEY),
+  applyStatusRing,
+  windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
+  sendSettingsChanged: (snapshot) => settingsWin?.webContents.send("settings:changed", snapshot),
+  hasSettingsWindow: () => settingsWin !== null,
+  notifyMain: {
+    usageWarning: (percent) => win?.webContents.send(USAGE_WARNING_CHANGED, percent),
+    handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
+    workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
+    vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
+  },
+  onSettingsChanged: () => alerts.onSettingsChanged(),
+  onQueueSettingsChanged: () => needsYou.recount(),
+  onReadSettingsChanged: () => devOps.readSettingsChanged(),
+  syncedPulls,
+  loginItem: {
+    get: () => app.getLoginItemSettings().openAtLogin,
+    set: (openAtLogin) => app.setLoginItemSettings({ openAtLogin }),
+  },
+  openPath: (file) => shell.openPath(file),
+  listHistory,
+});
 
 /** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
 function openSettings(find?: string): void {
-  if (find !== undefined) pendingFind = find;
+  if (find !== undefined) settingsStore.setPendingFind(find);
   if (settingsWin) {
     if (find !== undefined) settingsWin.webContents.send("settings:find");
     settingsWin.focus();
@@ -1585,11 +1497,13 @@ function openSettings(find?: string): void {
   openLinksOnPress(w, () => false);
   attachContextMenu(w);
   // Claude Code's file may have changed in the CLI meanwhile.
-  // Only logged: the window keeps what it shows, and a dialog would take the focus and come back on every return.
-  w.on("focus", () => pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)));
+  // Only logged: the window keeps what it shows, and a banner/dialog would take focus on every return.
+  w.on("focus", () =>
+    settingsStore.pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)),
+  );
   w.on("closed", () => {
     settingsWin = null;
-    pendingFind = null;
+    settingsStore.clearPendingFind();
   });
   load(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
   settingsWin = w;
@@ -1602,127 +1516,6 @@ function fromSettings(e: IpcMainInvokeEvent): boolean {
     e.sender === settingsWin.webContents &&
     e.senderFrame === settingsWin.webContents.mainFrame &&
     e.senderFrame.url === SETTINGS_URL
-  );
-}
-
-// One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
-let settingsQueue: Promise<unknown> = Promise.resolve();
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  const done = settingsQueue.then(work);
-  // The caller gets the failure through `done`; the queue only needs to go on.
-  settingsQueue = done.catch(() => undefined);
-  return done;
-}
-
-/** Writes Klådler's settings with `change`, and applies the theme, text size and ⌥⌘J. Call it in `inTurn`. */
-async function saveSettings(change: Partial<Settings>): Promise<void> {
-  const next = { ...settings, ...change };
-  // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
-  if (change.systemJump === true && !holdJump()) {
-    throw new Error("Another app holds this key, so Klådler can't take it. Free it there, then turn this on again.");
-  }
-  await writeSettings(settingsFile(), next);
-  settings = next;
-  nativeTheme.themeSource = themeSource(settings.theme);
-  if (change.systemJump === false) globalShortcut.unregister(JUMP_KEY);
-  if (change.statusRing !== undefined) applyStatusRing();
-  // The theme can change what Auto shows too.
-  alerts.onSettingsChanged();
-  applyToWindows(change);
-  tellWindow(change);
-  if ("countScreens" in change || "queueOrder" in change) needsYou.recount();
-  if ("readCode" in change || "neverRead" in change) devOps.readSettingsChanged();
-}
-
-/** The settings the main window reads itself: the usage warning, the working spinner and Settings › Vim's. */
-function tellWindow(change: Partial<Settings>): void {
-  if ("usageWarning" in change) win?.webContents.send(USAGE_WARNING_CHANGED, settings.usageWarning);
-  if ("handoffAt" in change) win?.webContents.send(HANDOFF_AT_CHANGED, settings.handoffAt);
-  if (change.workingSpinner) win?.webContents.send(SPINNER_CHANGED, settings.workingSpinner);
-  if (Object.keys(vimOf(settings)).some((k) => k in change)) win?.webContents.send(VIM_CHANGED, vimKeys());
-}
-
-/** The settings every window shows alike: text size, reduced motion, density, code font and accent. */
-function applyToWindows(change: Partial<Settings>): void {
-  for (const w of BrowserWindow.getAllWindows()) {
-    if (change.textSize) w.webContents.setZoomFactor(zoomFactor(settings.textSize));
-    if (change.reduceMotion) reduceMotion(w.webContents);
-    if (change.density || change.codeFont || change.accent) applyLook(w.webContents);
-  }
-}
-
-/** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
-function rememberTrust(cwd: string, fingerprint: string): void {
-  inTurn(async () => {
-    await saveSettings({ trustedFolders: { ...settings.trustedFolders, [cwd]: fingerprint } });
-    await pushSettings();
-  }).catch((err: unknown) => {
-    const id = log.error(`remembering trust in ${cwd}`, err);
-    dialog.showErrorBox(
-      "Klådler could not remember this folder",
-      withErrorId(
-        `It trusts it this time, and asks again next time. ${err instanceof Error ? err.message : String(err)}`,
-        id,
-      ),
-    );
-  });
-}
-
-/** Claude Code's user settings, which its Sessions and Permissions rows read and write (plan M2, S2). */
-const claudeSettingsFile = () => join(app.getPath("home"), ".claude", "settings.json");
-
-/** What the Settings window shows; Claude Code's file is read each time, since the CLI may have changed it. */
-async function settingsSnapshot(): Promise<SettingsSnapshot> {
-  const claude = await readClaudeDefaults(claudeSettingsFile()).catch((err: unknown) => {
-    log.error("reading Claude Code's settings", err);
-    return { error: err instanceof Error ? err.message : String(err) };
-  });
-  const home = app.getPath("home");
-  const tilde = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
-  return {
-    ...settings,
-    claude,
-    file: tilde(settingsFile()),
-    launchAtLogin: launchAtLogin(),
-    keyMap,
-    keysFile: tilde(keysFile()),
-  };
-}
-
-const autostartFile = () => join(app.getPath("appData"), "autostart", "kladler.desktop");
-
-/** Settings › General's Launch at login, as the system has it now. */
-function launchAtLogin(): boolean {
-  return process.platform === "linux" ? existsSync(autostartFile()) : app.getLoginItemSettings().openAtLogin;
-}
-
-async function setLaunchAtLogin(value: unknown): Promise<void> {
-  if (value !== "on" && value !== "off") throw new Error(`launchAtLogin must be on or off, not ${String(value)}`);
-  // A development build would register the bare Electron binary, which opens no app at login.
-  if (!app.isPackaged) throw new Error("Launch at login works only in the installed app, not a development build.");
-  if (process.platform !== "linux") return app.setLoginItemSettings({ openAtLogin: value === "on" });
-  // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
-  await setAutostart(autostartFile(), process.env.APPIMAGE ?? process.execPath, value === "on");
-}
-
-async function pushSettings(): Promise<void> {
-  settingsWin?.webContents.send("settings:changed", await settingsSnapshot());
-}
-
-/** How many projects Settings › Projects lists. */
-const PROJECTS = 30;
-
-/** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
-async function projectsWithOverrides(): Promise<Project[]> {
-  const folders = recentFolders(await listHistory(), existsSync, PROJECTS);
-  return Promise.all(
-    folders.map(async (f) => ({
-      ...f,
-      overrides: await readProjectOverrides(f.path).catch((err: unknown) => {
-        log.error(`reading ${f.path}'s Claude Code settings`, err);
-        return { error: err instanceof Error ? err.message : String(err) };
-      }),
-    })),
   );
 }
 
@@ -1739,41 +1532,25 @@ function serveSettings(): void {
     if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");
     return writeDiagnostics();
   });
-  ipcMain.handle("settings:projects", async (e) => {
+  ipcMain.handle("settings:projects", (e) => {
     if (!fromSettings(e)) throw new Error("settings:projects is only for the Settings window");
-    return projectsWithOverrides();
+    return settingsStore.projects();
   });
   ipcMain.handle("settings:set-project", (e, arg: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set-project is only for the Settings window");
-    const { path, key, value } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
-    if (key !== "model" && key !== "defaultMode") throw new Error("A project sets only its model and mode here");
-    const change = claudeChangeOf(key, value);
-    return inTurn(async () => {
-      // Only a folder Claude Code worked in: the window can't name any other folder to write into.
-      const project = (await projectsWithOverrides()).find((p) => p.path === path);
-      if (!project || !change) throw new Error(`${String(path)} is not one of your projects`);
-      await writeClaudeDefault(join(project.path, ".claude", "settings.local.json"), change);
-      return projectsWithOverrides();
-    });
+    return settingsStore.setProject(arg);
   });
-  ipcMain.handle("settings:open-keys", async (e) => {
+  ipcMain.handle("settings:open-keys", (e) => {
     if (!fromSettings(e)) throw new Error("settings:open-keys is only for the Settings window");
-    // The system opens only a file that is there: the first Open writes the keys as they are, in turn with Change.
-    await inTurn(async () => {
-      if (!existsSync(keysFile())) await writeKeyMap(keysFile(), keyMap);
-    });
-    const failed = await shell.openPath(keysFile());
-    if (failed) throw new Error(`Couldn't open ${keysFile()}: ${failed}`);
+    return settingsStore.openKeyMap();
   });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
-    return settingsSnapshot();
+    return settingsStore.snapshot();
   });
   ipcMain.handle("settings:take-find", (e) => {
     if (!fromSettings(e)) throw new Error("settings:take-find is only for the Settings window");
-    const find = pendingFind;
-    pendingFind = null;
-    return find;
+    return settingsStore.takePendingFind();
   });
   ipcMain.handle("settings:repos", (e) => {
     if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
@@ -1781,17 +1558,7 @@ function serveSettings(): void {
   });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
-    const claude = claudeChangeOf(key, value);
-    return inTurn(async () => {
-      // Against the settings when its turn comes, so two quick changes don't undo each other.
-      const keys = keyMapChange(key, value);
-      if (claude) await writeClaudeDefault(claudeSettingsFile(), claude);
-      else if (key === "launchAtLogin") await setLaunchAtLogin(value);
-      else if (keys) await saveKeyMap(keys);
-      else if (key === "neverRead") await saveSettings(neverReadChange(value, syncedPulls(), settings.neverRead));
-      else await saveSettings(changeOf(key, value, settings));
-      await pushSettings();
-    });
+    return settingsStore.set(key, value);
   });
 }
 
@@ -1846,7 +1613,7 @@ const devOps = new AzureDevOps({
   },
   forkHost: (cwd) =>
     forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a pull request", cwd),
-  readSettings: () => settings,
+  readSettings: () => settingsStore.current,
   fetch,
   log: {
     info: (text) => log.info(text),
@@ -1953,18 +1720,18 @@ app.whenReady().then(async () => {
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
-      loadSettings(),
-      followKeyMap(),
+      settingsStore.loadSettings(),
+      settingsStore.followKeyMap(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
-        dialog.showErrorBox(
+        reportError(
           "Klådler can't read its plan runs",
           withErrorId(err instanceof Error ? err.message : String(err), id),
         );
       }),
       needsYou.loadHistory(Date.now()).catch((err: unknown) => {
         const id = log.error("reading needs-you-history.json", err);
-        dialog.showErrorBox(
+        reportError(
           "Klådler can't read Needs you's history",
           withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
         );
@@ -1980,7 +1747,7 @@ app.whenReady().then(async () => {
     const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
-      dialog.showErrorBox(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
+      reportError(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
     };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
@@ -1995,6 +1762,7 @@ app.whenReady().then(async () => {
     serveReview();
     servePlans();
     serveUsage();
+    serveErrors();
     serveFeedback(PAGE_URL);
     servePulls();
     win = createWindow(PAGE_URL);
@@ -2005,14 +1773,13 @@ app.whenReady().then(async () => {
     applyStatusRing();
     // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
     win.webContents.once("did-finish-load", () => {
-      if (settings.statusRing) panel ??= createPanel();
+      if (settingsStore.current.statusRing) panel ??= createPanel();
     });
   } catch (err) {
     const id = log.error("starting vc", err);
-    dialog.showErrorBox(
-      "Klådler could not start vc",
-      withErrorId(err instanceof Error ? err.message : String(err), id),
-    );
+    reportError("Klådler could not start vc", withErrorId(err instanceof Error ? err.message : String(err), id), {
+      fatal: true,
+    });
     app.quit();
   }
 });
