@@ -201,6 +201,13 @@ jobs:
           grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update && sudo apt-get install -y ripgrep
           npm run test:e2e -- --shard="$SHARD/3"
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vc-e2e-screenshots-${{ matrix.shard }}
+          path: dist/screenshots
+          if-no-files-found: ignore
 
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
   # and it fails when any job failed or was cancelled, or was skipped although the change needed it.

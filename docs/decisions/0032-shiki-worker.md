@@ -1,4 +1,4 @@
-# 0029. Code is coloured in a Web Worker with a token cache and hunk-first diffs
+# 0032. Code is coloured in a Web Worker with a token cache and hunk-first diffs
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
