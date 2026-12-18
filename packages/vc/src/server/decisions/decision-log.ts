@@ -1,3 +1,4 @@
+import { writeStderr } from "../cli/lifecycle.js";
 import { readResultsLog, writeDecisions, type PickLine } from "./decisions.js";
 import type { SessionFiles } from "../session/session-files.js";
 
@@ -69,7 +70,7 @@ export class DecisionLog {
     try {
       writeDecisions(this.files.dir, this.inherited);
     } catch (e) {
-      process.stderr.write(`vc: could not write decisions.md: ${(e as Error).message}\n`);
+      writeStderr(`vc: could not write decisions.md: ${(e as Error).message}\n`);
     }
   }
 }

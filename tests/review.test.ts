@@ -95,4 +95,23 @@ describe("Reviews", () => {
   it("errors on a session it doesn't track", async () => {
     await expect(new Reviews().diff("9", "session")).rejects.toThrow("No session 9 to review");
   });
+
+  it("evicts archived or dropped sessions on prune while keeping active sessions intact", async () => {
+    const cwd1 = repo();
+    const cwd2 = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd1);
+    await reviews.track("2", cwd2);
+    writeFileSync(join(cwd1, "one.txt"), "1\n");
+    writeFileSync(join(cwd2, "two.txt"), "2\n");
+
+    reviews.prune(new Set(["2"]));
+
+    await expect(reviews.diff("1", "session")).rejects.toThrow("No session 1 to review");
+    expect(paths(await reviews.diff("2", "session"))).toEqual(["two.txt"]);
+
+    // Tracking the same id again starts fresh from the folder's current state rather than the old snapshot.
+    await reviews.track("1", cwd1);
+    expect(paths(await reviews.diff("1", "session"))).toEqual([]);
+  });
 });

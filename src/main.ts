@@ -398,6 +398,16 @@ function sessionLogOf(id: string): LineLog {
   return made;
 }
 
+/** Flushes any final queued lines of a removed session's log, then drops its map entry so archived sessions don't leak. */
+function dropSessionLog(id: string): void {
+  const entry = sessionLogs.get(id);
+  if (!entry) return;
+  const remove = () => {
+    if (sessionLogs.get(id) === entry) sessionLogs.delete(id);
+  };
+  void entry.flushed().then(remove, remove);
+}
+
 /** The folders the page may name: those main handed it, and its sessions' own. */
 const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?? []);
 
@@ -494,8 +504,11 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onSessionEnded(id);
       },
       changed(list) {
+        const activeIds = new Set(list.map((s) => s.id));
         for (const s of list) void reviews.track(s.id, s.cwd);
-        for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
+        reviews.prune(activeIds);
+        for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
+        for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
