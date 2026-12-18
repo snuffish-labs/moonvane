@@ -17,8 +17,7 @@ export default defineConfig({
         settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
       },
-      // TanStack AI, under vc's session view, gets a chunk of its own so the window's main chunk stays under 500 kB
-      // (PB5). React has its own too: otherwise TanStack's chunk takes React along, and Settings and the panel load it.
+      // React has its own chunk so Settings and the Answer panel can share it with the main window cleanly.
       output: {
         // Shiki and its grammars load only when code is first coloured (decisions 0024, 0029): their own folder, so the
         // bundle budget counts them apart from what the window loads.
@@ -31,10 +30,7 @@ export default defineConfig({
             ? "assets/highlight/[name]-[hash].js"
             : "assets/[name]-[hash].js",
         codeSplitting: {
-          groups: [
-            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
-            { name: "tanstack-ai", test: /node_modules[\\/]@tanstack[\\/]ai/, priority: 1 },
-          ],
+          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 }],
         },
       },
     },
