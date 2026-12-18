@@ -1,4 +1,4 @@
-// Runs Shiki tokenization off the renderer main thread (decision 0029).
+// Runs Shiki tokenization off the renderer main thread (decision 0032).
 
 import { colourLinesDirect } from "./highlight-core.js";
 import type { Token } from "./highlight-lang.js";

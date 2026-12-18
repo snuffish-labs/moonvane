@@ -1,4 +1,4 @@
-// Shiki tokenizer core (decision 0029): runs inside the highlight Web Worker in the renderer, or directly in Node
+// Shiki tokenizer core (decision 0032): runs inside the highlight Web Worker in the renderer, or directly in Node
 // tests/benchmarks. Maps Shiki scopes onto DESIGN.md's `--code-*` roles without HTML injection.
 
 import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from "@shikijs/core";
