@@ -373,7 +373,7 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
 }
 
 /** An error as a banner at the top of the view (board F-States): what broke, then what still works and why. */
-function Banner({ title, children }: { title: string; children: ReactNode }) {
+function Banner({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="kd-pulls-banner" role="alert">
       <span className="kd-pulls-banner-dot" aria-hidden="true" />
@@ -381,21 +381,61 @@ function Banner({ title, children }: { title: string; children: ReactNode }) {
         <strong>{title}</strong>
         <span>{children}</span>
       </p>
+      {action && <span className="kd-pulls-banner-action">{action}</span>}
     </div>
   );
 }
 
+const isSignInError = (error: string) => /refused the sign-in|has no sign-in Klådler can use/i.test(error);
+
+function FailedBanner({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "failed" }>; onSignIn: () => void }) {
+  if (inbox.signInRefused || isSignInError(inbox.error)) {
+    return (
+      <Banner
+        title="Azure DevOps sign-in expired or was refused"
+        action={
+          <Button variant="secondary" onClick={onSignIn}>
+            Sign in again
+          </Button>
+        }
+      >
+        Your sessions still work. Sign in again in Settings to sync pull requests. {inbox.error}
+      </Banner>
+    );
+  }
+  return (
+    <Banner title="Couldn't read your pull requests from Azure DevOps">
+      Your sessions still work, and the inbox tries again at the next sync. The error: {inbox.error}
+    </Banner>
+  );
+}
+
 /** Why the latest sync failed while the list is the last good one, and organizations it couldn't read. */
-function SyncErrors({ inbox }: { inbox: Extract<Inbox, { state: "synced" }> }) {
+function SyncErrors({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "synced" }>; onSignIn: () => void }) {
+  const signInCta = (
+    <Button variant="secondary" onClick={onSignIn}>
+      Sign in again
+    </Button>
+  );
   return (
     <>
-      {inbox.error && (
-        <Banner title="The latest sync failed">
-          This is the list from the sync before, and your drafts are kept. Azure DevOps said: {inbox.error}
-        </Banner>
-      )}
+      {inbox.error &&
+        (inbox.signInRefused || isSignInError(inbox.error) ? (
+          <Banner title="Azure DevOps sign-in expired or was refused" action={signInCta}>
+            This is the list from the sync before, and your drafts are kept. Sign in again in Settings to resume
+            syncing. {inbox.error}
+          </Banner>
+        ) : (
+          <Banner title="The latest sync failed">
+            This is the list from the sync before, and your drafts are kept. Azure DevOps said: {inbox.error}
+          </Banner>
+        ))}
       {inbox.failures.map((f) => (
-        <Banner key={f.organization} title={`Couldn't read ${f.organization}`}>
+        <Banner
+          key={f.organization}
+          title={`Couldn't read ${f.organization}`}
+          {...(isSignInError(f.error) ? { action: signInCta } : {})}
+        >
           Pull requests from your other organizations still show. Azure DevOps said: {f.error}
         </Banner>
       ))}
@@ -610,12 +650,8 @@ export function PullsView({
           </EmptyState>
         )}
         {inbox.state === "syncing" && <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>}
-        {inbox.state === "failed" && (
-          <Banner title="Couldn't read your pull requests from Azure DevOps">
-            Your sessions still work, and the inbox tries again at the next sync. The error: {inbox.error}
-          </Banner>
-        )}
-        {inbox.state === "synced" && <SyncErrors inbox={inbox} />}
+        {inbox.state === "failed" && <FailedBanner inbox={inbox} onSignIn={onSignIn} />}
+        {inbox.state === "synced" && <SyncErrors inbox={inbox} onSignIn={onSignIn} />}
         {inbox.state === "synced" && all.length === 0 && (
           <EmptyState
             scene="pulls"

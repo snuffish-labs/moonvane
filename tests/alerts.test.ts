@@ -468,15 +468,30 @@ describe("Alerts Dock state machine and Status ring entries", () => {
       count: 5,
       entries: [
         {
+          kind: "card",
           sessionId: "1",
           cardId: "a1",
           label: "Dark mode switch: Bash: npm test && rm -rf build",
           answers: ["Allow", "Deny"],
         },
-        { sessionId: "2", cardId: "q1", label: "dotfiles: Which layout?", answers: ["Rail left", "Rail right"] },
-        { sessionId: "1", cardId: "t1", label: "Dark mode switch: Trust this folder?", answers: [] },
-        { sessionId: "2", cardId: "sc", label: "dotfiles: pick.html", answers: [] },
+        {
+          kind: "card",
+          sessionId: "2",
+          cardId: "q1",
+          label: "dotfiles: Which layout?",
+          answers: ["Rail left", "Rail right"],
+        },
+        { kind: "card", sessionId: "1", cardId: "t1", label: "Dark mode switch: Trust this folder?", answers: [] },
+        { kind: "card", sessionId: "2", cardId: "sc", label: "dotfiles: pick.html", answers: [] },
+        { kind: "comment", label: "!42 · Mina: Comment 1" },
       ],
+    });
+
+    // When only PR comments wait, the tray still lists them so the menu never says "Nothing needs you" under a count.
+    h.alerts.onQueueChanged([], []);
+    expect(h.trays.at(-1)).toEqual({
+      count: 1,
+      entries: [{ kind: "comment", label: "!42 · Mina: Comment 1" }],
     });
 
     // Turning dockBadge off zeroes the badge while keeping tray count intact.
@@ -484,6 +499,6 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     h.alerts.onSettingsChanged();
     expect(h.badges.at(-1)).toBe(0);
     h.alerts.refreshTray();
-    expect(h.trays.at(-1)?.count).toBe(5);
+    expect(h.trays.at(-1)?.count).toBe(1);
   });
 });

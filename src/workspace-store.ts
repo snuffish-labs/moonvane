@@ -38,7 +38,6 @@ export type WorkspaceStoreDeps = {
 export type RestoreOptions = {
   dir: string | null;
   baseDir: string;
-  askDir: () => Promise<string | null>;
 };
 
 export type RestoreResult = {
@@ -107,9 +106,9 @@ export class WorkspaceStore {
 
   /**
    * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in
-   * `opts.dir` unless one of those works there; with neither, asks for a folder. Resolves with the session the page
-   * shows first, or null when there is none, and `failures`, which resolves once every session has started or failed,
-   * with why each one that didn't come back failed.
+   * `opts.dir` unless one of those works there; with neither, resolves with `first: null` so the window opens on Home.
+   * Resolves with the session the page shows first, or null when there is none, and `failures`, which resolves once
+   * every session has started or failed, with why each one that didn't come back failed.
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
@@ -157,9 +156,8 @@ export class WorkspaceStore {
     }));
     const settled = (...more: Promise<unknown>[]) =>
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-    const dir = opts.dir ?? (back.length > 0 ? null : await opts.askDir());
-    if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
-    const cwd = projectFolder(dir, opts.baseDir);
+    if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled() };
+    const cwd = projectFolder(opts.dir, opts.baseDir);
     const there = back.find((s) => s.cwd === cwd);
     if (there) {
       // Should it not come back, the launch folder gets a new session all the same.

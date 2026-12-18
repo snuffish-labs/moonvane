@@ -1751,6 +1751,25 @@ describe("the sidebar's workspaces", () => {
       expect(document.activeElement).toBe(member);
       expect(member.hasAttribute("data-open")).toBe(false);
     });
+
+    it("opens the focused session's right-click menu on a multi-session workspace row without selecting it", () => {
+      const { actions, onSelect, group } = groupWin();
+      const rowEl = group.closest(".kd-workspace-row") as HTMLElement;
+      fireEvent.contextMenu(group, { button: 2, clientX: 20, clientY: 20 });
+      expect(screen.getByRole("menu", { name: "dotfiles" })).toBeTruthy();
+      expect(rowEl.hasAttribute("data-open")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));
+      expect(actions.rename).toHaveBeenCalledExactlyOnceWith("b");
+      expect(onSelect).not.toHaveBeenCalled();
+
+      // Split rows also open RowMenu for their focused session.
+      const splitBtn = list().getByRole("button", { name: /shop \+1/ });
+      fireEvent.contextMenu(splitBtn, { button: 2, clientX: 20, clientY: 60 });
+      expect(screen.getByRole("menu", { name: "shop" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Mark done/ }));
+      expect(actions.markDone).toHaveBeenCalledExactlyOnceWith("d");
+      expect(onSelect).not.toHaveBeenCalled();
+    });
   });
 
   it("steps in and out with → and ← alone while Settings' Vim keys are off", () => {

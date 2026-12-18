@@ -8,12 +8,79 @@
   box-sizing: border-box;
   overflow-y: auto;
 }
+.kd-panel-session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-panel-session-name {
+  flex: none;
+  color: var(--waiting);
+  font-weight: 600;
+}
+.kd-panel-session-cwd {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-panel-comments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-panel-caps {
+  margin: 0;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-panel-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-panel-comment:hover {
+  background: var(--surface-high);
+}
+.kd-panel-comment:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-panel-comment-meta {
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-panel-comment-text {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
 .kd-panel-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   margin-top: auto;
+}
+.kd-panel-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 .kd-panel-note {
   margin: 0;

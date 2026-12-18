@@ -152,7 +152,7 @@ export type Inbox =
   /** Signed in, and no sync has answered yet. */
   | { state: "syncing" }
   /** No sync has worked yet, and why the last one didn't. */
-  | { state: "failed"; error: string }
+  | { state: "failed"; error: string; signInRefused?: boolean }
   | {
       state: "synced";
       /** When the last good sync answered, ISO. */
@@ -162,4 +162,6 @@ export type Inbox =
       failures: SyncFailure[];
       /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
       error: string | null;
+      /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
+      signInRefused?: boolean;
     };

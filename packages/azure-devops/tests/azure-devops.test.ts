@@ -113,7 +113,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     await vi.waitFor(() => expect(child.sent).toHaveLength(1));
     return child;
   };
-  return { d, profile, signIns, states, warnings, asked, hosts };
+  return { d, profile, signIns, states, warnings, asked, hosts, children };
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
@@ -289,6 +289,19 @@ describe("the Azure DevOps feature", () => {
     await expect(d.signIn({ kind: "token", token: "revoked" })).rejects.toThrow(/refused the sign-in/);
     expect(await signIns.read()).toEqual({ kind: "token", token: "good" });
     expect(states).toEqual([]);
+  });
+
+  it("surfaces signInRefused on the inbox when Azure DevOps refuses a kept sign-in during sync", async () => {
+    const { d, signIns, children } = devOps();
+    await signIns.write({ kind: "token", token: "revoked" });
+    await d.start();
+    children.at(-1)?.reply({ type: "ready" });
+    await vi.waitFor(() => expect(d.state().state).toBe("failed"));
+    expect(d.state()).toMatchObject({
+      state: "failed",
+      signInRefused: true,
+      error: expect.stringMatching(/refused the sign-in/),
+    });
   });
 });
 

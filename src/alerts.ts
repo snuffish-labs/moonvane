@@ -79,8 +79,10 @@ export function answerFor(card: Ask, index: number): AnswerMsg | null {
   return { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } };
 }
 
-/** One waiting card in the menu-bar menu: its line, and the answers one click gives (`answerFor`'s indexes). */
-export type TrayEntry = { sessionId: string; cardId: string; label: string; answers: string[] };
+/** One waiting item in the menu-bar menu: a card (with one-click answers) or a new reviewer PR comment. */
+export type TrayEntry =
+  | { kind: "card"; sessionId: string; cardId: string; label: string; answers: string[] }
+  | { kind: "comment"; label: string };
 
 /** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
 function asksIn(card: Ask): string | undefined {
@@ -92,15 +94,31 @@ function asksIn(card: Ask): string | undefined {
 }
 
 /**
- * The menu-bar menu's cards, oldest first: under its session, what the card asks (a question's or an approval's own
- * words, else the notice's title), with the notice's buttons.
+ * The menu-bar menu's items, oldest first: waiting cards (with one-click answers where one press suffices) followed
+ * by new reviewer comments on your own pull requests, so the menu never says "Nothing needs you" while the badge
+ * counts waiting PR comments.
  */
-function trayEntries(waiting: readonly Waiting[], sessionName: (id: string) => string): TrayEntry[] {
-  return waiting.map(({ sessionId, card }) => {
+function trayEntries(
+  waiting: readonly Waiting[],
+  comments: readonly NewComment[],
+  sessionName: (id: string) => string,
+): TrayEntry[] {
+  const cards: TrayEntry[] = waiting.map(({ sessionId, card }) => {
     const notice = noticeFor(card);
     const asks = asksIn(card) ?? notice.title;
-    return { sessionId, cardId: card.id, label: `${sessionName(sessionId)}: ${asks}`, answers: notice.actions };
+    return {
+      kind: "card",
+      sessionId,
+      cardId: card.id,
+      label: `${sessionName(sessionId)}: ${asks}`,
+      answers: notice.actions,
+    };
   });
+  const prComments: TrayEntry[] = comments.map((c) => ({
+    kind: "comment",
+    label: `!${c.pull} · ${c.author}: ${cut(c.text.replace(/\s+/g, " "), 60)}`,
+  }));
+  return [...cards, ...prComments];
 }
 
 type DockState = "idle" | "waiting" | "working" | "done";
@@ -291,11 +309,11 @@ export class Alerts {
     this.applyDock();
   }
 
-  /** Pushes the current waiting count and card entries to the Status ring tray. */
+  /** Pushes the current waiting count, cards and PR comments to the Status ring tray. */
   refreshTray(): void {
     this.host.updateTray(
       this.waitingCount,
-      trayEntries(this.waiting, (id) => this.host.sessionName(id)),
+      trayEntries(this.waiting, this.comments, (id) => this.host.sessionName(id)),
     );
   }
 

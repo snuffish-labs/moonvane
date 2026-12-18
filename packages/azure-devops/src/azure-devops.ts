@@ -67,6 +67,9 @@ const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).m
 
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
+/** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
+const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in Klådler can use/i.test(error);
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** How the last sync went, for Settings › Accounts; null until the first one ends. */
@@ -614,9 +617,14 @@ export class AzureDevOps {
     for (const fn of this.listeners) fn(inbox, added);
   }
 
-  /** A failed sync keeps the last good pull requests and says why beside them. */
+  /** A failed sync keeps the last good pull requests and says why beside them, preserving sign-in refusals. */
   private failed(error: string): Held {
-    return this.inbox.state === "synced" ? { ...this.inbox, error } : { state: "failed", error };
+    const signInRefused = isSignInRefused(error);
+    if (this.inbox.state === "synced") {
+      const { signInRefused: _, ...base } = this.inbox;
+      return { ...base, error, ...(signInRefused ? { signInRefused: true } : {}) };
+    }
+    return { state: "failed", error, ...(signInRefused ? { signInRefused: true } : {}) };
   }
 
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
