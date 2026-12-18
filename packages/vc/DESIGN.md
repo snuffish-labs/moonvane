@@ -100,5 +100,4 @@ The desktop has no full-width bar. Agreed in Visual Companion as `redesign-app-s
 
 ## Checking a change
 
-- **Screenshot every visible change.** Shoot the affected part headless in Klådler's page, `dist/renderer` with a session bridged in (as `scripts/screenshots.ts` does) at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.
-- **Regenerate the docs images** with `npm run docs:screenshots` after a chrome change.
+- **Screenshot every visible change.** Shoot the affected part headless in Klådler's page, `dist/renderer` with a session bridged in at 1440×900. For phone work, also shoot at 375×812 with `?pointer=coarse`.

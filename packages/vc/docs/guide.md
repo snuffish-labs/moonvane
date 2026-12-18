@@ -4,8 +4,6 @@ Visual Companion is a feature of Klådler: it runs the Claude Code session behin
 
 Klådler draws the window around vc: the title bar, the sidebar and the status bar. The session's model, effort and mode are in Klådler's session menu, at the right end of the status bar. vc's own controls sit in the pane's header.
 
-The images on this page come from `npm run docs:screenshots`, which runs vc's real view in Klådler's page on canned data.
-
 ## Starting
 
 Klådler starts vc for the folder it opens. At Klådler's repository root, arguments after a second `--` go to vc:
@@ -367,8 +365,6 @@ vc loads its own plugin, `vc`, into every session it starts, so these commands e
 - **[`/vc:postmortem <incident>`](skills.md#vcpostmortem)** writes up an incident without blame: a timeline from git, deploys and the logs you paste, corrected in place; causes you draw arrows between and weigh; and actions with owners.
 - **[`/vc:upgrade [<package>]`](skills.md#vcupgrade)** plans dependency upgrades as one card per package with the breaking changes that touch the repo, then runs only the install commands on the plan you send, batch by batch, and stops at the first red check.
 - **[`/vc:schema [<area or table>]`](skills.md#vcschema)** maps the data model as tables in lanes with their keys and relations, then gives a card per change with its draft migration SQL and risk to mark Do, Change or Drop. It runs no migration and edits no project file.
-- **[`/vc:circuit [new [<folder>] | <sheet, .kicad_pro or .net file>]`](skills.md#vccircuit)** designs a new board with you (a brief, a block diagram, part picks with datasheet values, then the connection map) and writes it as a KiCad 10 project in a new folder, checked with `kicad-cli`. On an existing project it maps the schematic as parts in lanes with their pins and nets, then gives a card per finding to mark Do, Change or Drop. It never edits an existing design and runs `kicad-cli` only on a copy in a temp folder.
-- **[`/vc:perf <command>`](skills.md#vcperf)** profiles a slow command, test or local URL with a command you approve, draws the profile as a flame graph, and tries the fixes you mark Try, with before and after times. It commits nothing.
 - **[`/vc:api <route or resource>`](skills.md#vcapi)** changes an HTTP API: its endpoints as boxes, designs to pick or mix per endpoint, a contract of paths, shapes and status codes, then the build checked with requests to localhost on a ✓/✗ board.
 
 If the plugin does not load, vc writes a warning to the session's log (Help › Reveal logs), and the `/vc:` commands are missing.

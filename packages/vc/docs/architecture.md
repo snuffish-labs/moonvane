@@ -505,7 +505,7 @@ The first shot of each origin waits for an approval card. Screenshots are writte
 
 `tests/plugin/plugin-load.test.ts` starts a real Claude Code child with the plugin, in a fresh temp folder, and a prompt that never yields: no model turn, no tokens. It checks `supportedCommands()`. It runs only with `VC_PLUGIN_SMOKE=1`, since it needs `claude` and the token file.
 
-On 2026-12-04 (SDK 0.3.335) it listed the skill as `vc:redesign` with `settingSources: ["user"]` (an untrusted folder) and with all three sources. So the plugin loads whether or not the user trusts the folder. It now expects all thirteen skills under both settings: `vc:redesign`, `vc:explain`, `vc:triage`, `vc:suggest`, `vc:debug`, `vc:onboard`, `vc:testgap`, `vc:postmortem`, `vc:upgrade`, `vc:schema`, `vc:circuit`, `vc:perf` and `vc:api`.
+On 2026-12-04 (SDK 0.3.335) it listed the skill as `vc:redesign` with `settingSources: ["user"]` (an untrusted folder) and with all three sources. So the plugin loads whether or not the user trusts the folder. It now expects all eleven skills under both settings: `vc:redesign`, `vc:explain`, `vc:triage`, `vc:suggest`, `vc:debug`, `vc:onboard`, `vc:testgap`, `vc:postmortem`, `vc:upgrade`, `vc:schema` and `vc:api`.
 
 Locally the suite is skipped when no Chrome (`VC_CHROME`, `CHROME` or the usual paths) or no build is found. In CI either one missing is an error.
 
