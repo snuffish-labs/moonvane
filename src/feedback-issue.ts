@@ -8,8 +8,22 @@ import type { Log } from "./log.js";
 
 /** Where feedback is filed, and the label and branch it uses there. */
 export const FEEDBACK_REPO = "snuffish/kladler";
+/** Setting this env var disables invoking `gh` or hitting the GitHub API when sending feedback (e.g. in smoke tests). */
+export const DISABLE_FEEDBACK_ISSUE_ENV = "KLADLER_DISABLE_FEEDBACK_ISSUE";
 const LABEL = "feedback";
 const BRANCH = "feedback";
+
+/** True when `KLADLER_DISABLE_FEEDBACK_ISSUE` is set to a truthy value so feedback never touches `gh` or GitHub. */
+function filingDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env[DISABLE_FEEDBACK_ISSUE_ENV]?.trim().toLowerCase();
+  return value !== undefined && value !== "" && value !== "0" && value !== "false";
+}
+
+function assertFilingAllowed(): void {
+  if (filingDisabled()) {
+    throw new Error(`Filing feedback issues is disabled (${DISABLE_FEEDBACK_ISSUE_ENV}).`);
+  }
+}
 
 /** `gh` from a Dock or Finder launch, which has no shell PATH: Homebrew's folders on Apple silicon and Intel. */
 const GH_PATHS = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"];
@@ -26,6 +40,7 @@ const run: Run = (file, args) =>
 
 /** The token of the GitHub CLI's sign-in (`gh auth login`); Klådler keeps none of its own. */
 export async function ghToken(runGh: Run = run): Promise<string> {
+  assertFilingAllowed();
   for (const gh of GH_PATHS) {
     try {
       return (await runGh(gh, ["auth", "token"])).trim();
@@ -58,6 +73,7 @@ export async function fileIssue(
   token: string,
   parts: IssueParts,
 ): Promise<{ number: number; url: string }> {
+  assertFilingAllowed();
   const call = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown> | null> => {
     const res = await fetch(`${api}/repos/${repo}${path}`, {
       method,
@@ -138,6 +154,7 @@ export async function sendFeedback(value: unknown, deps: SendDeps): Promise<Feed
   log.info(`feedback saved in ${saved.folder}`);
   const folder = redact(saved.folder, home);
   try {
+    assertFilingAllowed();
     const parts = {
       ...saved,
       folder: basename(saved.folder),

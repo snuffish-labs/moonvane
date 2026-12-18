@@ -839,8 +839,8 @@ const needsYou = new NeedsYou(
     closed: (item) => alerts.onCardClosed(item),
     changed(waiting, sending) {
       alerts.onQueueChanged(waiting, sending);
-      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
-      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending);
+      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
+      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settings.queueOrder);
     },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
@@ -1091,7 +1091,7 @@ function serveNeedsYou(appUrl: string): void {
   };
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
     fromPage(e, appUrl) || fromPanel(e)
-      ? { waiting: needsYou.waiting, sending: needsYou.sending }
+      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: settings.queueOrder }
       : refuse(e, "the Needs you queue"),
   );
   const answerOf = (sessionId: unknown, msg: unknown) => {

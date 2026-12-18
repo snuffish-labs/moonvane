@@ -973,6 +973,76 @@ describe("the pull request inbox", () => {
     expect(screen.getByText("The default still waits 60s.").closest("article")?.textContent).toContain("draft reply");
   });
 
+  it("keeps J/K/F/T/Enter/A shortcuts working after clicking a push row in Iterations", async () => {
+    const push = (id: number, reviewed: boolean) => ({
+      id,
+      author: "Anna L.",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}0000000`,
+      commits: [{ id: `${id}0abcdef0`, message: `Commit ${id}` }],
+      files: 1,
+      paths: ["src/pay.ts"],
+      reviewed,
+    });
+    const diff = vi.fn((_: unknown, range?: { from: number; to: number }) =>
+      Promise.resolve(range ? [{ ...changed, path: "src/retry.ts" }] : [changed]),
+    );
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "updated")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        iterations={() => Promise.resolve([push(1, true), push(2, false)])}
+        pushRead={() => Promise.resolve({ summary: "Summary", threads: [] })}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([])}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+    const pushes = screen.getByRole("navigation", { name: "Pushes" });
+    const row1 = within(pushes).getByRole("button", { name: /Iteration 1/ });
+    // Clicking a push row moves focus to that <button>; single-key shortcuts must not deadlock.
+    fireEvent.click(row1);
+    row1.focus();
+    // J moves to base branch (main), F sets FROM = main.
+    fireEvent.keyDown(row1, { key: "j" });
+    fireEvent.keyDown(row1, { key: "f" });
+    expect(pushes.textContent).toContain("Comparing main → 2");
+    // K moves back to Iteration 1, T sets TO = 1.
+    fireEvent.keyDown(row1, { key: "k" });
+    fireEvent.keyDown(row1, { key: "t" });
+    expect(pushes.textContent).toContain("Comparing main → 1");
+    // Enter from the focused push row opens the compared range in Files.
+    fireEvent.keyDown(row1, { key: "Enter" });
+    const walk = await screen.findByRole("navigation", { name: "Changed files" });
+    expect(walk.textContent).toContain("Iteration main → 1");
+    expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 0, to: 1 });
+    // Return to Iterations, click a push row again, and verify A opens all changes.
+    fireEvent.click(screen.getByRole("tab", { name: "Iterations · 2" }));
+    const pushesAgain = screen.getByRole("navigation", { name: "Pushes" });
+    const row2 = within(pushesAgain).getByRole("button", { name: /Iteration 2/ });
+    fireEvent.click(row2);
+    row2.focus();
+    // Enter on an action button ("All changes") stays with the button instead of opening the narrowed range.
+    const allChanges = within(pushesAgain).getByRole("button", { name: /All changes/ });
+    allChanges.focus();
+    const enterOnAction = fireEvent.keyDown(allChanges, { key: "Enter" });
+    expect(enterOnAction).toBe(true);
+    // A from a focused push row opens all changes.
+    row2.focus();
+    fireEvent.keyDown(row2, { key: "a" });
+    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+  });
+
   it("sums the pull request up in the Overview: the first read, where to look, what changed, your review", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",

@@ -2,7 +2,7 @@
 // changed files, and their lines added and removed from Azure DevOps's own line diff.
 
 import { isObject } from "@kladler/core/json-file";
-import { iterationChanges, latestIteration, type PullRef, postJson, repoUrl } from "./get.js";
+import { type IterationChange, iterationChanges, latestIteration, type PullRef, postJson, repoUrl } from "./get.js";
 import type { PullStats } from "./protocol.js";
 
 /** Files per line-diff request, so one large pull request doesn't make one huge request. */
@@ -10,6 +10,25 @@ const BATCH = 100;
 
 const commit = (ref: unknown): string | null =>
   isObject(ref) && typeof ref.commitId === "string" ? ref.commitId : null;
+
+type FileDiffParam = { path?: string; originalPath?: string };
+
+/**
+ * Builds one `FileDiffs` entry: Azure DevOps answers 400 Bad Request when `originalPath` is sent for an added file
+ * (not in the base commit) or `path` is sent for a deleted file (not in the target commit).
+ */
+function fileDiffParamOf(change: Pick<IterationChange, "path" | "originalPath" | "changeType">): FileDiffParam {
+  const types = new Set(
+    change.changeType
+      .toLowerCase()
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean),
+  );
+  if (types.has("add")) return { path: change.path };
+  if (types.has("delete")) return { originalPath: change.originalPath };
+  return { path: change.path, originalPath: change.originalPath };
+}
 
 /**
  * Lines added and removed in Azure DevOps's line diff of some files: an added block counts its new lines, a deleted
@@ -35,10 +54,7 @@ export async function pullStats(ref: PullRef, auth: string, fetcher: typeof fetc
     const base = commit(last.commonRefCommit);
     const target = commit(last.sourceRefCommit);
     if (!base || !target) throw new Error(`Pull request ${ref.id} has no iteration to count yet`);
-    const files = (await iterationChanges(ref, last.id, 0, auth, fetcher)).map(({ path, originalPath }) => ({
-      path,
-      originalPath,
-    }));
+    const files = (await iterationChanges(ref, last.id, 0, auth, fetcher)).map(fileDiffParamOf);
     let added = 0;
     let removed = 0;
     const diffsUrl = `${repoUrl(ref)}/FileDiffs?api-version=7.1-preview.1`;

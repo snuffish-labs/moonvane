@@ -350,6 +350,64 @@ describe("a pull request's size", () => {
     });
   });
 
+  it("omits originalPath for added files and path for deleted files while keeping both for edits and renames", async () => {
+    type Param = { path?: string; originalPath?: string };
+    const bodies: { fileDiffParams: Param[] }[] = [];
+    const invalidParam = (p: Param) =>
+      (p.path?.startsWith("/added") && p.originalPath !== undefined) ||
+      (p.originalPath?.startsWith("/deleted") && p.path !== undefined);
+    const get = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/FileDiffs")) {
+        const body = JSON.parse(String(init?.body)) as { fileDiffParams: Param[] };
+        bodies.push(body);
+        const bad = body.fileDiffParams.find(invalidParam);
+        if (bad) {
+          return new Response(JSON.stringify({ message: `Invalid FileDiffs param: ${JSON.stringify(bad)}` }), {
+            status: 400,
+            statusText: "Bad Request",
+          });
+        }
+        return json([
+          { lineDiffBlocks: [{ changeType: "add", modifiedLinesCount: 10, originalLinesCount: 0 }] },
+          { lineDiffBlocks: [{ changeType: "delete", modifiedLinesCount: 0, originalLinesCount: 4 }] },
+          { lineDiffBlocks: [{ changeType: "edit", modifiedLinesCount: 3, originalLinesCount: 2 }] },
+        ]);
+      }
+      if (url.includes("/changes")) {
+        return json({
+          changeEntries: [
+            { changeType: "add", item: { path: "/added.ts" } },
+            { changeType: "Add", item: { path: "/added-cap.ts" } },
+            { changeType: "delete", item: { path: "/deleted.ts" } },
+            { changeType: "Delete", item: { path: "/deleted-cap.ts" } },
+            { changeType: "edit", item: { path: "/edited.ts" } },
+            { changeType: "rename", originalPath: "/before.ts", item: { path: "/after.ts" } },
+            { changeType: "edit, rename", originalPath: "/old-edit.ts", item: { path: "/new-edit.ts" } },
+          ],
+        });
+      }
+      return json({ value: [{ id: 1, commonRefCommit: { commitId: "b" }, sourceRefCommit: { commitId: "h" } }] });
+    }) as typeof fetch;
+
+    expect(await pullStats(ref, "Bearer t", get)).toEqual({ files: 7, added: 13, removed: 6 });
+    expect(bodies).toEqual([
+      {
+        baseVersionCommit: "b",
+        targetVersionCommit: "h",
+        fileDiffParams: [
+          { path: "/added.ts" },
+          { path: "/added-cap.ts" },
+          { originalPath: "/deleted.ts" },
+          { originalPath: "/deleted-cap.ts" },
+          { path: "/edited.ts", originalPath: "/edited.ts" },
+          { path: "/after.ts", originalPath: "/before.ts" },
+          { path: "/new-edit.ts", originalPath: "/old-edit.ts" },
+        ],
+      },
+    ]);
+  });
+
   it("keeps a failure as the pull request's size", async () => {
     const get = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
     expect(await pullStats(ref, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
