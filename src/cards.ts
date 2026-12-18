@@ -3,8 +3,7 @@
 // No Electron import here, so Vitest runs it in plain Node.
 
 import type { AnswerMsg } from "@kladler/core/protocol";
-import type { Ask } from "./card-watcher.js";
-import type { Waiting } from "./needs-you.js";
+import type { Ask, Waiting } from "./needs-you.js";
 
 /** A notification for one card. `actions[i]` is the button text; `answer(i)` is what pressing it sends. */
 export type CardNotice = {
