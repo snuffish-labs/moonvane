@@ -46,18 +46,6 @@ export {
   STRIPPED_CREDENTIALS,
 } from "./env.js";
 export type { Feature } from "./feature.js";
-export type {
-  Chapter,
-  FirstRead,
-  FirstReadAsk,
-  FirstReadReply,
-  FirstReadRequest,
-  PictureProp,
-  ReadSignals,
-  Scene,
-  SuggestedComment,
-} from "./first-read.js";
-export { pictureOf, signalsOf } from "./first-read.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
 export type {
   AskRequest,
@@ -127,19 +115,6 @@ export type {
   UsageInfo,
 } from "./protocol.js";
 export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "./protocol.js";
-export type {
-  Answer,
-  AskThread,
-  PullAskReply,
-  PullAskRequest,
-  PushRead,
-  PushReadAsk,
-  QuestionAsk,
-  ThreadNote,
-  ThreadSuggestion,
-  ThreadsAsk,
-} from "./pull-ask.js";
-export { NEXT_STEPS } from "./pull-ask.js";
 export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only.js";
 export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
 export { SubagentTracker } from "./subagents.js";

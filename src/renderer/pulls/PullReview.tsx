@@ -1,4 +1,5 @@
 import type {
+  Answer,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -7,9 +8,10 @@ import type {
   PullIteration,
   PullThread,
   PushRange,
+  PushRead,
   ThreadStatus,
 } from "@kladler/azure-devops/protocol";
-import type { Answer, FileDiff, PushRead } from "@kladler/core";
+import type { FileDiff } from "@kladler/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";

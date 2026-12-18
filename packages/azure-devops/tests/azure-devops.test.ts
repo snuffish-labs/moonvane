@@ -78,8 +78,8 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
   const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
-  /** Each read-only host forked: which one, in which folder. */
-  const hosts: { kind: string; cwd: string; child: FakeChild }[] = [];
+  /** Each read-only host forked: in which folder. */
+  const hosts: { cwd: string; child: FakeChild }[] = [];
   /** Each change: the inbox's state, and the comments a sync just added when the new comments changed. */
   const states: [Inbox["state"], NewComment[] | null][] = [];
   const warnings: string[] = [];
@@ -91,9 +91,9 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
       children.push(c);
       return c as unknown as SyncChild;
     },
-    forkHost: (kind, cwd) => {
+    forkHost: (cwd) => {
       const child = new FakeChild();
-      hosts.push({ kind, cwd, child });
+      hosts.push({ cwd, child });
       return child as unknown as HostProcess;
     },
     readSettings: () => reading,
@@ -460,10 +460,16 @@ describe("Claude's reads of a pull request", () => {
       { readCode: true, neverRead: {} },
     );
     await vi.waitFor(() => expect(hosts).toHaveLength(1));
-    expect(hosts[0]).toMatchObject({ kind: "first-read", cwd: join(profile, "pull-clones", "shop", "r1-pr-1") });
-    expect(hosts[0]?.child.sent[0]).toMatchObject({ ask: { title: "PR 1", author: "Ana", files: [] } });
+    expect(hosts[0]).toMatchObject({ cwd: join(profile, "pull-clones", "shop", "r1-pr-1") });
+    expect(hosts[0]?.child.sent[0]).toMatchObject({
+      cwd: join(profile, "pull-clones", "shop", "r1-pr-1"),
+      what: "Claude's first read",
+      maxTurns: 40,
+      timeoutMs: 10 * 60_000,
+      prompt: expect.stringContaining('"PR 1" by Ana'),
+    });
     expect(firstReadsOf(d)).toEqual({ 1: "reading", 2: null });
-    hosts[0]?.child.reply({ type: "read", read: aRead });
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
     const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
     expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
@@ -516,7 +522,7 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(t.hosts).toHaveLength(1));
     await t.d.signOut();
     // The read running at the sign-out still ends and is kept.
-    t.hosts[0]?.child.reply({ type: "read", read: aRead });
+    t.hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(existsSync(join(t.profile, "first-reads.json"))).toBe(true));
     await t.d.signIn({ kind: "token", token: "good" });
     const child = await t.asked();
@@ -553,7 +559,7 @@ describe("Claude's reads of a pull request", () => {
     d.readSettingsChanged();
     expect(firstReadsOf(d)).toEqual({ 1: null, 2: "reading", 3: null });
     // The read running now ends, and isn't kept.
-    hosts[0]?.child.reply({ type: "read", read: aRead });
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: null, 2: null, 3: null }));
     for (const [name, read] of Object.entries(reads))
       await expect(read(), name).rejects.toThrow("Settings › Accounts has Claude read no code in this repository");
@@ -578,8 +584,8 @@ describe("Claude's reads of a pull request", () => {
     expect(hosts).toEqual([]);
     d.readYours(keyOf(1));
     await vi.waitFor(() => expect(hosts).toHaveLength(1));
-    expect(hosts[0]).toMatchObject({ kind: "first-read" });
-    hosts[0]?.child.reply({ type: "read", read: aRead });
+    expect(hosts[0]?.child.sent[0]).toMatchObject({ what: "Claude's first read" });
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read" }));
   });
 
@@ -602,12 +608,11 @@ describe("Claude's reads of a pull request", () => {
     const step = { thread: 5, step: "answer", why: "A question.", reply: "Because." };
     const first = d.suggest(keyOf(1));
     await vi.waitFor(() => expect(hosts).toHaveLength(1));
-    expect(hosts[0]).toMatchObject({ kind: "pull-ask" });
     expect(hosts[0]?.child.sent[0]).toMatchObject({
-      kind: "threads",
-      ask: { threads: [{ id: 5, said: ["Ana: Why?"] }] },
+      what: "Claude's next steps",
+      prompt: expect.stringContaining("Ana: Why?"),
     });
-    hosts[0]?.child.reply({ type: "suggestions", suggestions: [step] });
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: { suggestions: [step] } });
     expect(await first).toEqual([step]);
     expect(await d.suggest(keyOf(1))).toEqual([step]);
     expect(hosts).toHaveLength(1);
@@ -618,7 +623,7 @@ describe("Claude's reads of a pull request", () => {
     await expect(second).rejects.toThrow("Claude's next steps ended (code 1) before it answered");
     const third = d.suggest(keyOf(1));
     await vi.waitFor(() => expect(hosts).toHaveLength(3));
-    hosts[2]?.child.reply({ type: "suggestions", suggestions: [] });
+    hosts[2]?.child.reply({ type: "done", result: "", structuredOutput: { suggestions: [] } });
     expect(await third).toEqual([]);
   });
 
@@ -634,15 +639,41 @@ describe("Claude's reads of a pull request", () => {
     const read = d.readPush(keyOf(1), { from: 1, to: 2 });
     const same = d.readPush(keyOf(1), { from: 1, to: 2 });
     await vi.waitFor(() => expect(hosts).toHaveLength(1));
-    expect(hosts[0]?.child.sent[0]).toMatchObject({ kind: "push", ask: { from: 1, to: 2 } });
+    expect(hosts[0]?.child.sent[0]).toMatchObject({
+      what: "Claude's read of the push",
+      prompt: expect.stringContaining("at push 2. Since push 1"),
+    });
     const answer = { summary: "Answers Ana.", threads: [] };
-    hosts[0]?.child.reply({ type: "push", read: answer });
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: answer });
     expect(await read).toEqual(answer);
     expect(await same).toEqual(answer);
     const whole = d.readPush(keyOf(1), { from: 0, to: 2 });
     await vi.waitFor(() => expect(hosts).toHaveLength(2));
-    hosts[1]?.child.reply({ type: "push", read: answer });
+    hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: answer });
     expect(await whole).toEqual(answer);
+  });
+
+  it("answers a question through the unified read-only host and rejects host failures", async () => {
+    const { head } = origin();
+    const { d, hosts } = await syncedWith(
+      [{ ...pull(1), head }],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
+    const asked = d.ask(keyOf(1), "Is this safe?", []);
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+    expect(hosts[1]?.child.sent[0]).toMatchObject({
+      what: "Claude's answer",
+      prompt: expect.stringContaining("Question: Is this safe?"),
+    });
+    hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: { answer: "  Yes.  ", comment: null } });
+    expect(await asked).toEqual({ answer: "Yes.", comment: null });
+    const failed = d.ask(keyOf(1), "And now?", []);
+    await vi.waitFor(() => expect(hosts).toHaveLength(3));
+    hosts[2]?.child.reply({ type: "failed", error: "Claude's answer stopped: error_max_turns" });
+    await expect(failed).rejects.toThrow("Claude's answer stopped: error_max_turns");
   });
 });
 

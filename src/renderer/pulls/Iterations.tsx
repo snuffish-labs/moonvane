@@ -1,5 +1,5 @@
-import type { PullIteration, PullThread, PushRange } from "@kladler/azure-devops/protocol";
-import type { FileDiff, PushRead } from "@kladler/core";
+import type { PullIteration, PullThread, PushRange, PushRead } from "@kladler/azure-devops/protocol";
+import type { FileDiff } from "@kladler/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";

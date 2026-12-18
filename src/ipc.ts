@@ -2,6 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type {
+  Answer,
   DevOpsSignIn,
   DevOpsState,
   FixState,
@@ -17,8 +18,10 @@ import type {
   PullIteration,
   PullThread,
   PushRange,
+  PushRead,
+  ThreadSuggestion,
 } from "@kladler/azure-devops/protocol";
-import type { Answer, FileDiff, HandoffOutline, Hunk, PushRead, ThreadSuggestion } from "@kladler/core";
+import type { FileDiff, HandoffOutline, Hunk } from "@kladler/core";
 import type {
   AnswerMsg,
   PermissionMode,

@@ -1,6 +1,9 @@
-import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { type ReadQuery, runReadOnly } from "@kladler/core/read-only";
 import { describe, expect, it } from "vitest";
-import { type FirstReadAsk, firstRead, type ReadQuery } from "../src/first-read.js";
+import { type FirstReadAsk, firstReadOf, firstReadRequest, READ_TIMEOUT_MS } from "../src/first-read.js";
+
+type QueryParams = Parameters<ReadQuery>[0];
+type Msg = ReturnType<ReadQuery> extends AsyncIterable<infer M> ? M : never;
 
 const ask: FirstReadAsk = {
   title: "Retry failed card payments",
@@ -14,13 +17,13 @@ const ask: FirstReadAsk = {
   ],
 };
 
-const init = (apiKeySource: string) => ({ type: "system", subtype: "init", apiKeySource }) as unknown as SDKMessage;
-const result = (extra: Record<string, unknown>) =>
-  ({ type: "result", subtype: "success", ...extra }) as unknown as SDKMessage;
+const CWD = "/clones/shop/r1-pr-7";
+const init = (apiKeySource: string) => ({ type: "system", subtype: "init", apiKeySource }) as unknown as Msg;
+const result = (extra: Record<string, unknown>) => ({ type: "result", subtype: "success", ...extra }) as unknown as Msg;
 
 /** A query that records what it was asked and answers with `messages`. */
-function fake(messages: SDKMessage[]) {
-  const asked: { prompt: string; options: Options }[] = [];
+function fake(messages: Msg[]) {
+  const asked: QueryParams[] = [];
   const query: ReadQuery = async function* (params) {
     asked.push(params);
     yield* messages;
@@ -28,19 +31,29 @@ function fake(messages: SDKMessage[]) {
   return { query, asked };
 }
 
-const cfg = (query: ReadQuery) => ({ cwd: "/clones/shop/r1-pr-7", claudePath: "claude", env: {}, query });
+const cfg = (query: ReadQuery) => ({ claudePath: "claude", env: {}, query });
+
+async function runFirstRead(a: FirstReadAsk, query: ReadQuery) {
+  const done = await runReadOnly(firstReadRequest(CWD, a), cfg(query));
+  return firstReadOf(done.structuredOutput, a);
+}
 
 describe("Claude's first read", () => {
-  it("reads only, with no settings loaded, in the PR's worktree, and asks about every changed file", async () => {
+  it("reads only, with no persistence or settings, in the PR's worktree, and asks about every changed file", async () => {
     const { query, asked } = fake([init("none"), result({ structured_output: { summary: "s", order: [] } })]);
-    await firstRead(ask, cfg(query));
+    const req = firstReadRequest(CWD, ask);
+    expect(req.timeoutMs).toBe(READ_TIMEOUT_MS);
+    expect(req.maxTurns).toBe(40);
+    await runReadOnly(req, cfg(query));
     const { prompt, options } = asked[0] ?? { prompt: "", options: {} };
     expect(options).toMatchObject({
-      cwd: "/clones/shop/r1-pr-7",
+      cwd: CWD,
+      persistSession: false,
       settingSources: [],
       tools: ["Read", "Grep", "Glob"],
       allowedTools: ["Read", "Grep", "Glob"],
       permissionMode: "dontAsk",
+      maxTurns: 40,
     });
     expect(options.outputFormat?.type).toBe("json_schema");
     expect(prompt).toContain('"Retry failed card payments" by Ana');
@@ -55,7 +68,7 @@ describe("Claude's first read", () => {
       { path: "src/pay.ts", why: "Calls it." },
     ];
     const { query } = fake([init("none"), result({ structured_output: { summary: "Adds retries.", order } })]);
-    expect(await firstRead(ask, cfg(query))).toEqual({
+    expect(await runFirstRead(ask, query)).toEqual({
       summary: "Adds retries.",
       order: [
         { path: "src/retry.ts", why: "The new retry loop." },
@@ -74,7 +87,7 @@ describe("Claude's first read", () => {
     const picture = async (scene: unknown, props: unknown) => {
       const output = { summary: "s", order: [], scene, props };
       const { query, asked } = fake([init("none"), result({ structured_output: output })]);
-      const read = await firstRead(ask, cfg(query));
+      const read = await runFirstRead(ask, query);
       return { scene: read.scene, props: read.props, prompt: asked[0]?.prompt };
     };
     const props = [
@@ -114,20 +127,20 @@ describe("Claude's first read", () => {
       { title: "", story: "No title", note: "", paths: ["README.md"], minutes: 1 },
     ];
     const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], chapters } })]);
-    expect((await firstRead(ask, cfg(query))).chapters).toEqual([
+    expect((await runFirstRead(ask, query)).chapters).toEqual([
       { title: "The retry loop", story: "Adds it.", note: "Check the backoff.", paths: ["src/retry.ts"], minutes: 10 },
       { title: "Callers", story: "Pay retries.", note: "", paths: ["src/pay.ts"], minutes: 0 },
       { title: "Other files", story: "The files no chapter took.", note: "", paths: ["README.md"], minutes: 0 },
     ]);
     const none = fake([init("none"), result({ structured_output: { summary: "s", order: [], chapters: [] } })]);
-    expect((await firstRead(ask, cfg(none.query))).chapters).toBeNull();
+    expect((await runFirstRead(ask, none.query)).chapters).toBeNull();
     expect(none.asked[0]?.prompt).toContain("every changed");
   });
 
   it("hands back the preview's tags, and none when one is missing or not a count", async () => {
     const read = async (extra: Record<string, unknown>) => {
       const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], ...extra } })]);
-      return (await firstRead(ask, cfg(query))).signals;
+      return (await runFirstRead(ask, query)).signals;
     };
     expect(await read({ minutes: 25, likelyBugs: 1, testsAdded: true })).toEqual({
       minutes: 25,
@@ -149,16 +162,36 @@ describe("Claude's first read", () => {
       { path: "src/pay.ts", line: 4, text: "   " },
     ];
     const { query } = fake([init("none"), result({ structured_output: { summary: "s", order: [], comments } })]);
-    const read = await firstRead({ ...ask, files }, cfg(query));
+    const read = await runFirstRead({ ...ask, files }, query);
     expect(read.comments).toEqual([
       { path: "src/retry.ts", line: 12, text: "This retries a declined card too: is that wanted?" },
     ]);
   });
 
+  it("checks a kept first read from disk and rejects malformed entries", () => {
+    const comments = [{ path: "a", line: 3, text: "Why?" }];
+    expect(firstReadOf({ summary: "s", order: [{ path: "a", why: "b" }], comments })).toEqual({
+      summary: "s",
+      order: [{ path: "a", why: "b" }],
+      comments,
+      signals: null,
+      chapters: null,
+      scene: null,
+      props: [],
+    });
+    expect(() => firstReadOf({ summary: "s", order: [{ path: 1 }] })).toThrow(/order entry/);
+    expect(() => firstReadOf({ summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] })).toThrow(
+      /comment/,
+    );
+    expect(() => firstReadOf({ summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] })).toThrow(
+      /chapter/,
+    );
+  });
+
   it("refuses to run on an API key, and says why a read stopped", async () => {
-    await expect(firstRead(ask, cfg(fake([init("ANTHROPIC_API_KEY")]).query))).rejects.toThrow(/API key/);
-    const stopped = fake([init("none"), { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
-    await expect(firstRead(ask, cfg(stopped.query))).rejects.toThrow("Claude's first read stopped: error_max_turns");
-    await expect(firstRead(ask, cfg(fake([init("none")]).query))).rejects.toThrow(/without a result/);
+    await expect(runFirstRead(ask, fake([init("ANTHROPIC_API_KEY")]).query)).rejects.toThrow(/API key/);
+    const stopped = fake([init("none"), { type: "result", subtype: "error_max_turns" } as unknown as Msg]);
+    await expect(runFirstRead(ask, stopped.query)).rejects.toThrow("Claude's first read stopped: error_max_turns");
+    await expect(runFirstRead(ask, fake([init("none")]).query)).rejects.toThrow(/without a result/);
   });
 });

@@ -116,14 +116,12 @@ jobs:
               "@kladler/core/default-model",
               "@kladler/core/diff",
               "@kladler/core/env",
-              "@kladler/core/first-read",
               "@kladler/core/handoff",
               "@kladler/core/history",
               "@kladler/core/host-ask",
               "@kladler/core/json-file",
               "@kladler/core/plan",
               "@kladler/core/protocol",
-              "@kladler/core/pull-ask",
               "@kladler/core/read-only",
               "@kladler/azure-devops",
               "@kladler/azure-devops/protocol",
@@ -139,8 +137,8 @@ jobs:
           ' 2>&1 || true)
           echo "$out"
           grep -q "every workspace package loads" <<< "$out"
-      # Claude's read-only hosts run from core's build in vc's staged dependencies, with the Agent SDK beside them.
-      - name: Packaged read-only hosts load
+      # Claude's read-only host runs from core's build in vc's staged dependencies, with the Agent SDK beside it.
+      - name: Packaged read-only host loads
         shell: bash
         env:
           EXE: ${{ matrix.exe }}
@@ -149,9 +147,6 @@ jobs:
           out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/vc/node_modules/@kladler/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
           grep -q "read-only host runs only as Klådler's utilityProcess" <<< "$out"
-          out=$(ELECTRON_RUN_AS_NODE=1 "$(pwd)/$EXE" "$(pwd)/$RES/vc/node_modules/@kladler/core/dist/first-read-host.js" 2>&1 || true)
-          echo "$out"
-          grep -q "first read runs only as Klådler's utilityProcess" <<< "$out"
       - uses: actions/upload-artifact@v7
         with:
           name: kladler-${{ runner.os }}

@@ -3,16 +3,8 @@
 // same way once you open its review. A read that failed is not tried
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
-import {
-  type Chapter,
-  type FirstRead,
-  type FirstReadReply,
-  pictureOf,
-  type SuggestedComment,
-  signalsOf,
-} from "@kladler/core/first-read";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
-import { NEXT_STEPS, type PullAskReply, type ThreadNote, type ThreadSuggestion } from "@kladler/core/pull-ask";
+import { type FirstRead, firstReadOf } from "./first-read.js";
 import type { GroupedPull as Grouped } from "./inbox.js";
 import type { FirstReadState, Pull } from "./protocol.js";
 
@@ -20,102 +12,6 @@ import type { FirstReadState, Pull } from "./protocol.js";
 type Kept = Record<string, { head: string; read: FirstRead }>;
 
 const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
-
-function readOf(value: unknown): FirstRead | null {
-  if (!isObject(value) || typeof value.summary !== "string" || !Array.isArray(value.order)) return null;
-  const order = value.order.filter(
-    (o): o is { path: string; why: string } => isObject(o) && typeof o.path === "string" && typeof o.why === "string",
-  );
-  // Reads kept before suggested comments (plan M3 T4) have none.
-  const given = value.comments ?? [];
-  if (!Array.isArray(given)) return null;
-  const comments = given.filter(
-    (c): c is SuggestedComment =>
-      isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string",
-  );
-  // Reads kept before the preview's tags, before chapters, or before the picture, have none.
-  const signals = isObject(value.signals) ? signalsOf(value.signals) : null;
-  const chapters = value.chapters === undefined || value.chapters === null ? null : chaptersOf(value.chapters);
-  const whole = order.length === value.order.length && comments.length === given.length && chapters !== undefined;
-  const picture = pictureOf(value.scene, value.props);
-  return whole ? { summary: value.summary, order, comments, signals, chapters: chapters ?? null, ...picture } : null;
-}
-
-/** A kept read's chapters, or undefined when one of them isn't a chapter. */
-function chaptersOf(value: unknown): Chapter[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const chapters = value.filter(
-    (c): c is Chapter =>
-      isObject(c) &&
-      typeof c.title === "string" &&
-      typeof c.story === "string" &&
-      typeof c.note === "string" &&
-      Number.isInteger(c.minutes) &&
-      Array.isArray(c.paths) &&
-      c.paths.every((p) => typeof p === "string"),
-  );
-  return chapters.length === value.length ? chapters : undefined;
-}
-
-/** The first read's process answer, checked where it enters main. */
-export function replyOf(value: unknown): FirstReadReply {
-  if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
-    return { type: "failed", error: value.error };
-  }
-  const read = isObject(value) && value.type === "read" ? readOf(value.read) : null;
-  if (!read) throw new Error("Claude's first read answered with something that is not a read");
-  return { type: "read", read };
-}
-
-const isNote = (n: unknown): n is ThreadNote =>
-  isObject(n) &&
-  typeof n.thread === "number" &&
-  (n.answered === "yes" || n.answered === "no" || n.answered === "partly") &&
-  typeof n.note === "string" &&
-  typeof n.reply === "string";
-
-const isSuggestion = (n: unknown): n is ThreadSuggestion =>
-  isObject(n) &&
-  typeof n.thread === "number" &&
-  (NEXT_STEPS as readonly unknown[]).includes(n.step) &&
-  typeof n.why === "string" &&
-  typeof n.reply === "string";
-
-function suggestionsOf(value: Record<string, unknown>): ThreadSuggestion[] {
-  if (!Array.isArray(value.suggestions) || !value.suggestions.every(isSuggestion))
-    throw new Error("Claude's next steps answered with something that is not a list of them");
-  return value.suggestions;
-}
-
-/** A suggested comment from Claude's answer, or null; anything else isn't one. */
-const commentOf = (c: unknown): SuggestedComment | null | undefined =>
-  c === null
-    ? null
-    : isObject(c) && typeof c.path === "string" && Number.isInteger(c.line) && typeof c.text === "string"
-      ? { path: c.path, line: c.line as number, text: c.text }
-      : undefined;
-
-/**
- * The answer of the process for Claude's other reads of a pull request (plan M3 PC3, PC4), checked where it enters
- * main: a push's read, an answer to a question, next steps on your own pull request (M6 YP5), or why it failed.
- */
-export function pullAskReplyOf(value: unknown): PullAskReply {
-  if (isObject(value) && value.type === "failed" && typeof value.error === "string") {
-    return { type: "failed", error: value.error };
-  }
-  if (isObject(value) && value.type === "answer" && isObject(value.answer)) {
-    const { answer, comment } = value.answer;
-    const c = commentOf(comment);
-    if (typeof answer !== "string" || c === undefined) throw new Error("Claude's answer is not an answer");
-    return { type: "answer", answer: { answer, comment: c } };
-  }
-  if (isObject(value) && value.type === "suggestions")
-    return { type: "suggestions", suggestions: suggestionsOf(value) };
-  const read = isObject(value) && value.type === "push" && isObject(value.read) ? value.read : null;
-  if (!read || typeof read.summary !== "string" || !Array.isArray(read.threads) || !read.threads.every(isNote))
-    throw new Error("Claude's read of a push answered with something that is not a read");
-  return { type: "push", read: { summary: read.summary, threads: read.threads } };
-}
 
 /** The window's question to Claude (plan M3 PC4), checked where it enters main: the question and the ones before it. */
 export function askOf(value: unknown): { question: string; history: { question: string; answer: string }[] } {
@@ -136,8 +32,13 @@ async function readKept(file: string): Promise<Kept> {
   if (!isObject(data)) throw new Error(`${file} is not an object`);
   const kept: Kept = {};
   for (const [key, value] of Object.entries(data)) {
-    const read = isObject(value) ? readOf(value.read) : null;
-    if (!read || !isObject(value) || typeof value.head !== "string") throw new Error(`${file}: ${key} is not a read`);
+    if (!isObject(value) || typeof value.head !== "string") throw new Error(`${file}: ${key} is not a read`);
+    let read: FirstRead;
+    try {
+      read = firstReadOf(value.read);
+    } catch {
+      throw new Error(`${file}: ${key} is not a read`);
+    }
     kept[key] = { head: value.head, read };
   }
   return kept;
