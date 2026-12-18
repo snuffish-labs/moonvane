@@ -1,5 +1,6 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { memo } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
@@ -32,19 +33,26 @@ function UserText({ text }: { text: string }) {
  * `onRewind`, a Rewind button shows on hover or focus. Its right-click menu (board B2) has Rewind to here, where there
  * is one, and Copy, which says "Copied" or why it couldn't under the text.
  */
-export function UserMessage({ message, onRewind }: { message: UIMessage; onRewind?: (() => void) | undefined }) {
+export const UserMessage = memo(function UserMessage({
+  message,
+  onRewind,
+}: {
+  message: UIMessage;
+  onRewind?: ((message: UIMessage) => void) | undefined;
+}) {
   const images = message.parts.flatMap((p) =>
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
   );
   const text = textOf(message);
   const { note, copy } = useNote();
+  const rewind = onRewind ? () => onRewind(message) : undefined;
   return (
     <ContextMenu
       className="kd-msg kd-msg-user"
       top={{ kind: "none", label: "Your message" }}
       groups={[
         [
-          ...(onRewind ? [{ label: "Rewind to here", onSelect: onRewind }] : []),
+          ...(rewind ? [{ label: "Rewind to here", onSelect: rewind }] : []),
           { label: "Copy", onSelect: () => void copy(text, "your message") },
         ],
       ]}
@@ -60,9 +68,9 @@ export function UserMessage({ message, onRewind }: { message: UIMessage; onRewin
         </div>
       )}
       <UserText text={text} />
-      {onRewind && (
+      {rewind && (
         <span className="kd-rewind">
-          <Button variant="secondary" onClick={onRewind}>
+          <Button variant="secondary" onClick={rewind}>
             Rewind to here
           </Button>
         </span>
@@ -70,7 +78,7 @@ export function UserMessage({ message, onRewind }: { message: UIMessage; onRewin
       {note}
     </ContextMenu>
   );
-}
+});
 
 /** Why a `! <cmd>` didn't end cleanly, or "" when it did. */
 function commandProblem(result: BashResult): string {
@@ -83,7 +91,7 @@ function commandProblem(result: BashResult): string {
  * A message from the session rather than a person: a `! <cmd>` result (empty output says so, a failure its exit
  * code) or a notice such as "Stopped.". Anything else shows nothing.
  */
-export function SessionNote({ message }: { message: UIMessage }) {
+export const SessionNote = memo(function SessionNote({ message }: { message: UIMessage }) {
   const result = message.metadata?.[BASH_FLAG] as BashResult | undefined;
   if (result) {
     const problem = commandProblem(result);
@@ -95,4 +103,4 @@ export function SessionNote({ message }: { message: UIMessage }) {
     );
   }
   return message.metadata?.[NOTICE_FLAG] ? <div className="kd-notice">{textOf(message)}</div> : null;
-}
+});
