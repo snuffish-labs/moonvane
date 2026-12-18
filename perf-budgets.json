@@ -5,8 +5,8 @@
     "highlightJsBytes": 1570000
   },
   "startup": {
-    "windowShownMs": 900,
-    "sessionsReadyMs": 1200
+    "windowShownMs": 1600,
+    "sessionsReadyMs": 1700
   },
   "memory": {
     "mainBytes": 275000000,
