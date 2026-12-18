@@ -7,6 +7,7 @@ directories:
   output: release
 files:
   - dist/**
+  - "!dist/**/*.map"
   - package.json
   # The menu-bar Spark, which main loads at run time: the template on macOS, the app icon elsewhere.
   - assets/icons/trayTemplate*.png
@@ -23,8 +24,10 @@ extraResources:
     to: vc
     filter:
       - dist/**
+      - "!dist/**/*.map"
       # vc reads its prompt and bundled plugin from src/ at run time.
-      - src/**
+      - src/server/agent/prompt.md
+      - src/plugin/**
       - package.json
   # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import @kladler/core/json-file, so core's
   # built package is staged beside it below.
@@ -32,11 +35,13 @@ extraResources:
     to: azure-devops
     filter:
       - dist/**
+      - "!dist/**/*.map"
       - package.json
   - from: packages/core
     to: azure-devops/node_modules/@kladler/core
     filter:
       - dist/**
+      - "!dist/**/*.map"
       - package.json
   # vc's production dependencies, staged from the workspace lockfile by `npm run vc:deps`.
   - from: vc-deps/node_modules

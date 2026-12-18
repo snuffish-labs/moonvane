@@ -24,6 +24,7 @@ type Held = { item: Waiting; msg: AnswerMsg; timer: ReturnType<typeof setTimeout
 
 type FlushWaiter = {
   pending: Set<Waiting>;
+  promise: Promise<void>;
   resolve: () => void;
   timer: ReturnType<typeof setTimeout>;
 };
@@ -298,26 +299,46 @@ export class NeedsYou {
     return false;
   }
 
+  /** Whether an earlier `flush` is still waiting on flushed cards to close. */
+  get flushing(): boolean {
+    return this.flushWaiters.size > 0;
+  }
+
   /**
    * Sends the held answers now, every session's for quitting or one session's (`sessionId`) for archiving it, and
    * resolves as soon as their cards close or `waitMs` has passed: a session stopped before it reads its answer would
-   * deny the card instead.
+   * deny the card instead. A second call while an earlier flush is still waiting awaits that in-flight flush too.
    */
   flush(waitMs: number, sessionId?: string): Promise<void> {
+    const waits = [...this.flushWaiters]
+      .filter((w) => sessionId === undefined || [...w.pending].some((item) => item.sessionId === sessionId))
+      .map((w) => w.promise);
     const entries = [...this.held].filter(([, h]) => sessionId === undefined || h.item.sessionId === sessionId);
     const items = entries.map(([, h]) => h.item);
     for (const [key] of entries) this.send(key);
     const pending = new Set(items.filter((item) => this.items.includes(item)));
-    if (pending.size === 0) return Promise.resolve();
-    return new Promise((resolve) => {
-      const finish = () => {
-        clearTimeout(waiter.timer);
-        this.flushWaiters.delete(waiter);
-        resolve();
-      };
-      const waiter: FlushWaiter = { pending, resolve: finish, timer: setTimeout(finish, waitMs) };
-      this.flushWaiters.add(waiter);
-    });
+    if (pending.size > 0) {
+      let waiter: FlushWaiter | undefined;
+      const promise = new Promise<void>((resolve) => {
+        const finish = () => {
+          if (waiter) {
+            clearTimeout(waiter.timer);
+            this.flushWaiters.delete(waiter);
+          }
+          resolve();
+        };
+        waiter = { pending, promise: Promise.resolve(), resolve: finish, timer: setTimeout(finish, waitMs) };
+      });
+      if (waiter) {
+        waiter.promise = promise;
+        this.flushWaiters.add(waiter);
+      }
+      waits.push(promise);
+    }
+    if (waits.length === 0) return Promise.resolve();
+    const [only] = waits;
+    if (waits.length === 1 && only !== undefined) return only;
+    return Promise.all(waits).then(() => undefined);
   }
 
   private send(key: string): void {

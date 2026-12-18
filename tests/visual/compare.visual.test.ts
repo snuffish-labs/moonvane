@@ -1244,6 +1244,29 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       ],
     },
   },
+  {
+    board: "F-Empty-Start",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("button", { name: "Start again" }).waitFor(),
+    data: {
+      past,
+      sessions: quiet,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          {
+            ...phaseHello,
+            context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
+            auth: "failed",
+            authError: "Claude Code exited before it was ready.",
+            messages: [],
+          },
+        ],
+      },
+    },
+  },
 ];
 
 /** The board's render and the build's shot side by side, labelled, drawn by the browser so it needs no image tool. */
@@ -1260,11 +1283,13 @@ async function sideBySide(page: Page, title: string, board: Buffer, build: Buffe
   await page.screenshot({ path });
 }
 
-/** The Settings boards, each in the one mode the canvas draws it: each opens its section of the Settings page. */
+/** The Settings boards, each in the modes the canvas draws it: each opens its section of the Settings page. */
 const SETTINGS_BOARDS = [
   { board: "F-Set-General", section: "General", mode: "mocha" },
   { board: "Settings", section: "Appearance", mode: "mocha" },
+  { board: "Settings", section: "Appearance", mode: "latte" },
   { board: "K-settings", section: "Vim", mode: "mocha" },
+  { board: "K-settings", section: "Vim", mode: "latte" },
   // The canvas draws Sessions in Latte only.
   { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
 ] as const;
@@ -1415,6 +1440,129 @@ describe("the Settings boards beside the build", () => {
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
+  {
+    board: "G-Needs",
+    keys: ["Meta+0"],
+    open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
+    data: {
+      past,
+      sessions,
+      waiting: [
+        {
+          sessionId: "2",
+          since: now - 4 * 60_000,
+          card: {
+            kind: "screen",
+            id: "s1",
+            file: "debug-retry-hypotheses.html",
+            asker: "Subagent · Explore payments",
+            confidence: "low",
+            openedAt: now - 4 * 60_000,
+          },
+        },
+        {
+          sessionId: "3",
+          since: now - 11 * 60_000,
+          card: {
+            kind: "screen",
+            id: "s2",
+            file: "account-header-v3.html",
+            asker: "Main",
+            confidence: "medium",
+            openedAt: now - 11 * 60_000,
+          },
+        },
+        {
+          sessionId: "1",
+          since: now - 2 * 60_000,
+          card: {
+            kind: "question",
+            id: "q1",
+            questions: [
+              {
+                question: "Which session list layout should we use?",
+                header: "Layout",
+                multiSelect: false,
+                options: [
+                  { label: "Grouped", description: "Group waiting sessions at top", preview: "Grouped" },
+                  { label: "Flat", description: "Sort all sessions by recent", preview: "Flat" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    },
+  },
+  {
+    board: "V-Trust",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("region", { name: "Load this folder's settings?" }).waitFor(),
+    data: {
+      past,
+      sessions: quiet,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          {
+            ...phaseHello,
+            context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
+            auth: "starting",
+            cards: [
+              {
+                id: "t1",
+                kind: "trust",
+                cwd: "/Users/me/work/shop-web",
+                settings: {
+                  files: [".claude/settings.json", "CLAUDE.md"],
+                  hooks: [
+                    { event: "After edits", matcher: null, command: "npm run lint" },
+                    { event: "Before Bash", matcher: null, command: "./scripts/guard.sh" },
+                  ],
+                  mcpServers: [{ name: "playwright", run: "npx @playwright/mcp" }],
+                  unreadable: [],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+];
+
+describe("the mocha-only boards beside the build", () => {
+  it.each(MOCHA_BOARDS)(
+    "writes $board beside its board",
+    async ({ board, keys, open, data }) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      for (const key of keys) await page.keyboard.press(key);
+      await open(page);
+      const build = await page.screenshot({ path: resolve(out, "build", `${board}-mocha.png`) });
+      const render = readFileSync(resolve(boards, `${board}-mocha.png`));
+      await sideBySide(page, `${board} · mocha`, render, build, resolve(out, `${board}-mocha.png`));
       await page.close();
       expect(errors).toEqual([]);
     },

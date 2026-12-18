@@ -109,6 +109,8 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
 
 /** The plan files a run picks without asking, in the order it looks for them. */
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
+/** Upper bound on a question passed to `handoff:ask` (16 KiB), rejecting oversized IPC prompts. */
+export const MAX_ASK_QUESTION = 16_384;
 
 /** The plan file to run in `cwd` without asking: `docs/plan.md`, else `plan.md`; null when neither is there. */
 async function defaultPlanFile(cwd: string): Promise<string | null> {
@@ -435,21 +437,34 @@ export class Plans {
     return { ...readHandoff(await readFile(file, "utf8")), file };
   }
 
-  /** Ask phase N (`handoff:ask`, HO3c): asks the Claude Code session `from` a question in a read-only fork of it. */
+  /** Ask phase N (`handoff:ask`, HO3c): asks a known plan/handoff session `from` a question in a read-only fork of it. */
   async askPhase(from: unknown, question: unknown): Promise<string> {
     if (typeof from !== "string" || !SESSION_ID.test(from))
       throw new Error("Ask phase N needs a Claude Code session id.");
-    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
+    if (typeof question !== "string") throw new Error("Ask phase N needs a question.");
+    if (question.length > MAX_ASK_QUESTION)
+      throw new Error(`Ask phase N's question is longer than ${MAX_ASK_QUESTION} characters.`);
+    const asked = question.trim();
+    if (!asked) throw new Error("Ask phase N needs a question.");
+    if (!this.#isKnownSession(from)) throw new Error("Klådler asks only sessions from a plan run or handoff.");
     // The folder comes from the session's own transcript, never from the page.
     try {
       return await this.#deps.ask(
-        askSessionReadRequest({ cwd: sessionCwd(from, this.#projects), sessionId: from, question: question.trim() }),
+        askSessionReadRequest({ cwd: sessionCwd(from, this.#projects), sessionId: from, question: asked }),
         answerOf,
       );
     } catch (err) {
       this.#deps.log.error(`asking session ${from}`, err);
       throw err;
     }
+  }
+
+  #isKnownSession(from: string): boolean {
+    if ([...this.#files.values()].some((f) => f.from === from)) return true;
+    if (this.#runs.some((r) => r.phases.some((p) => p.session === from))) return true;
+    const sessions = this.#deps.sessions();
+    if (!sessions) return false;
+    return sessions.list().some((s) => s.handoff?.from === from || sessions.claudeSession(s.id) === from);
   }
 
   #sessions(): PlansSessions {

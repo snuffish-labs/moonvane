@@ -88,6 +88,7 @@ import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./lo
 import { setAutostart } from "./login-item.js";
 import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
+import { HostRegistry, QuitSequence } from "./quit.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
 import { Sessions } from "./sessions.js";
@@ -109,6 +110,7 @@ import {
   allowsPermission,
   appLogsDir,
   devOpsSyncPath,
+  droppedFolder,
   hasUserDataDirSwitch,
   KnownFolders,
   modelOf,
@@ -125,6 +127,8 @@ import {
   readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
+  shouldAttachLiveKey,
+  staysInSubframe,
   staysInWindow,
   userPresses,
   vcHistory,
@@ -529,16 +533,22 @@ function servePage(webDist: string): void {
       });
     }
   });
-  // Only the page's own frames: not a frame inside the Live pane (an app's embed), nor a fetch. A frame inside the
-  // pane can't navigate the pane's frame to load it with the key: a browser lets only the pane's origin or the page's
-  // do that. (The referrer can't tell: Chromium sends none from the app: scheme.)
+  // Only direct subframe loads initiated by Klådler's own page onto a loopback Live port: never nested frames,
+  // fetches, vc's `/cap/` screen routes, or an iframe navigating itself to another loopback port.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
-    const fromPage =
-      d.resourceType === "subFrame" &&
-      win !== null &&
-      d.webContents === win.webContents &&
-      d.frame?.parent === win.webContents.mainFrame;
-    done({ requestHeaders: fromPage ? { ...d.requestHeaders, "x-kladler-live": liveKey } : d.requestHeaders });
+    const attach = shouldAttachLiveKey({
+      url: d.url,
+      resourceType: d.resourceType,
+      fromMainWindow: win !== null && d.webContents === win.webContents,
+      isDirectChild: win !== null && d.frame?.parent === win.webContents.mainFrame,
+      initiatorOrigin: d.initiatorOrigin,
+    });
+    if (attach) return done({ requestHeaders: { ...d.requestHeaders, "x-kladler-live": liveKey } });
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.requestHeaders)) {
+      if (k.toLowerCase() !== "x-kladler-live") headers[k] = v;
+    }
+    done({ requestHeaders: headers });
   });
 }
 
@@ -615,6 +625,24 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
     if (staysIn(target)) return;
     e.preventDefault();
     open(target);
+  });
+  w.webContents.on("will-frame-navigate", (e) => {
+    if (e.isMainFrame) return;
+    const current = e.frame?.url ?? "";
+    if (
+      staysInSubframe({
+        target: e.url,
+        current,
+        parentUrl: e.frame?.parent?.url ?? null,
+        initiatorUrl: e.initiator?.url ?? null,
+        isDirectChild: e.frame?.parent === w.webContents.mainFrame,
+        staysIn,
+      })
+    )
+      return;
+    e.preventDefault();
+    // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
+    if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
   });
 }
 
@@ -906,7 +934,11 @@ function servePulls(): void {
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
-  handle(PULLS_FIX, (value) => devOps.fix(pullKeyOf(value)));
+  handle(PULLS_FIX, async (value) => {
+    const cwd = await devOps.fix(pullKeyOf(value));
+    knownFolders.hand([cwd]);
+    return cwd;
+  });
   handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
   handle(PULLS_PUSH_READ, (value) => {
     const key = pullKeyOf(value);
@@ -1013,10 +1045,13 @@ function serveReview(): void {
   });
 }
 
+/** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
+const readOnlyHosts = new HostRegistry();
+
 /** Forks a host module of Klådler's build in `cwd`, for one ask. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
-  return utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd });
+  return readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
 }
 
 /**
@@ -1210,7 +1245,8 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
     return picked;
   });
   ipcMain.on(FOLDERS_DROPPED, (e, path: unknown) => {
-    if (fromPage(e, PAGE_URL) && typeof path === "string") return knownFolders.hand([path]);
+    const dir = fromPage(e, PAGE_URL) ? droppedFolder(path) : null;
+    if (dir) return knownFolders.hand([dir]);
     log.warn(`refused ${FOLDERS_DROPPED} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
   handle(LAUNCH_OPEN_AT, () => settings.openAt);
@@ -1302,26 +1338,47 @@ function serveSessions(sessions: Sessions, first: string | null, appUrl: string)
 let sessions: Sessions | null = null;
 let sessionPool: SessionPool | null = null;
 
-app.on("before-quit", (e) => {
-  // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
-  if (needsYou.sending.length > 0) {
-    e.preventDefault();
-    // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
-    // Quits anyway once it has said so: a failed send must not keep the app from quitting.
-    void needsYou
+/** How long quitting waits for sessions to exit cleanly before killing the shared pool process. */
+const QUIT_DRAIN_MS = 3_000;
+/** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
+const STORE_FLUSH_MS = 2_000;
+
+const quitSequence = new QuitSequence({
+  hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
+  // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+  // Quits anyway once it has said so: a failed send must not keep the app from quitting.
+  flushAnswers: () =>
+    needsYou
       .flush(QUIT_FLUSH_MS)
       .then(() => settingsQueue)
       .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
-      .then(() => app.quit());
-    return;
-  }
-  quitting = true;
-  workspaceStore.freezeForQuit();
-  alerts.clearAll();
-  sessions?.stopAll();
-  sessionPool?.dispose();
-  devOps.stop();
+      .then(() => undefined),
+  beginShutdown: () => {
+    quitting = true;
+    workspaceStore.freezeForQuit();
+    alerts.clearAll();
+    readOnlyHosts.dispose();
+    devOps.stop();
+  },
+  drainSessions: () => {
+    const active = sessions;
+    if (!active) return Promise.resolve();
+    return Promise.allSettled(active.list().map((s) => Promise.resolve().then(() => active.stop(s.id)))).then(
+      () => undefined,
+    );
+  },
+  disposePool: () => sessionPool?.dispose(),
+  flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsQueue]).then(() => undefined),
+  flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
+  // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
+  retriggerQuit: () => setImmediate(() => app.quit()),
+  unregisterShortcuts: () => globalShortcut.unregisterAll(),
+  drainTimeoutMs: QUIT_DRAIN_MS,
+  storeTimeoutMs: STORE_FLUSH_MS,
+  logTimeoutMs: LOG_FLUSH_MS,
 });
+
+app.on("before-quit", (e) => quitSequence.onBeforeQuit(e));
 
 // Text size: the webPreferences zoom doesn't survive the page's load everywhere (it came back 1 on CI), so each
 // window takes it once its page has loaded; Chromium then keeps it for the app:// origin.
@@ -1382,20 +1439,7 @@ function reduceMotion(contents: Electron.WebContents): void {
 // A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
 app.on("activate", () => showWindow());
-let logsFlushed = false;
-app.on("will-quit", (e) => {
-  globalShortcut.unregisterAll();
-  if (logsFlushed) return;
-  // The sessions' last lines, often the ones that say why one stopped, reach their logs before the app ends.
-  e.preventDefault();
-  logsFlushed = true;
-  const flushed = Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed()));
-  // On the next turn, not in a microtask: Electron ignores a quit until its will-quit handling has finished, and logs
-  // with nothing left to write settle before then.
-  void Promise.race([flushed, new Promise((r) => setTimeout(r, LOG_FLUSH_MS))]).then(() =>
-    setImmediate(() => app.quit()),
-  );
-});
+app.on("will-quit", (e) => quitSequence.onWillQuit(e));
 app.on("window-all-closed", () => app.quit());
 
 function currentVersions(): Versions {

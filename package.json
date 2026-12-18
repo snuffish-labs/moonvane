@@ -11,7 +11,7 @@
     "lint": "biome ci . && knip && npm run lint:docs",
     "lint:docs": "markdownlint-cli2 && node --experimental-strip-types --no-warnings scripts/check-docs.ts",
     "format": "biome check --write .",
-    "build": "npm run core:build && npm run build -w @kladler/azure-devops && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
+    "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && npm run core:build && npm run build -w @kladler/azure-devops && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:visual": "vitest run --config vitest.visual.config.ts",
@@ -28,27 +28,25 @@
     "core:build": "npm run build -w @kladler/core"
   },
   "dependencies": {
+    "@kladler/azure-devops": "0.1.0",
+    "@kladler/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@fontsource/figtree": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "@kladler/azure-devops": "0.1.0",
-    "@kladler/core": "0.1.0",
     "@shikijs/core": "^4.6.1",
     "@shikijs/engine-javascript": "^4.6.1",
     "@shikijs/langs": "^4.6.1",
     "@tanstack/ai": "^1.13.1",
     "@tanstack/markdown": "^1.2.2",
-    "@ui-sdk/core": "0.1.0-beta.25",
-    "@ui-sdk/react": "0.1.0-beta.25",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.6.11",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/react": "0.1.0-beta.25",
     "@vitejs/plugin-react": "^6.3.1",
     "axe-core": "4.14.1",
     "electron": "^45.7.0",
@@ -57,6 +55,8 @@
     "knip": "6.56.0",
     "markdownlint-cli2": "0.24.2",
     "playwright-core": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

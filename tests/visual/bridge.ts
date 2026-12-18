@@ -49,6 +49,8 @@ export type BridgeData = {
   workspaces?: Workspace[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
+  /** A screenshot data URL for FeedbackView; when set, `feedback.ask()` opens the feedback dialog with it. */
+  feedbackShot?: string;
 };
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
@@ -61,6 +63,7 @@ export function installBridge(data: BridgeData): void {
   (window as unknown as { moves: unknown[] }).moves = [];
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
+  let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: KladlerBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
@@ -241,7 +244,18 @@ export function installBridge(data: BridgeData): void {
       seen: async () => undefined,
       read: async () => undefined,
     },
-    feedback: { onOpen: off, send: refused, ask: () => undefined },
+    feedback: {
+      onOpen: (fn) => {
+        openFeedback = fn;
+        return () => {
+          openFeedback = null;
+        };
+      },
+      send: refused,
+      ask: () => {
+        if (data.feedbackShot) openFeedback?.(data.feedbackShot, "~/.config/kladler/feedback", "snuffish/kladler");
+      },
+    },
   };
   Object.assign(globalThis, { kladler: bridge });
 }
