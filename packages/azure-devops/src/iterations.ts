@@ -2,8 +2,7 @@
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
 import { isObject } from "@kladler/core/json-file";
-import { getJson, type Json } from "./get.js";
-import type { Pull } from "./protocol.js";
+import { getJson, iterationChanges, type Json, listIterations, type PullRef, pullUrl } from "./get.js";
 
 /** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
 export type PullIteration = {
@@ -20,9 +19,6 @@ export type PullIteration = {
   reviewed: boolean;
 };
 
-/** What finds a pull request's pushes in Azure DevOps. */
-export type IterationsRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
-
 const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key] as unknown[]).filter(isObject) : []);
 
 /** A commit's first line: what the board lists. */
@@ -32,23 +28,20 @@ const subjectOf = (comment: unknown) => (typeof comment === "string" ? (comment.
  * Whether `to` is the pull request's latest push (plan M3 PC3): Klådler's worktree holds only the latest, so Claude can
  * read no other.
  */
-export async function isLatestPush(ref: IterationsRef, to: number, auth: string, fetcher: typeof fetch) {
-  const at = (s: string) => encodeURIComponent(s);
-  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
-  const ids = list(await getJson(`${pullUrl}/iterations?api-version=7.1`, auth, fetcher), "value").map((i) => i.id);
-  return ids.at(-1) === to;
+export async function isLatestPush(ref: PullRef, to: number, auth: string, fetcher: typeof fetch) {
+  const iterations = await listIterations(ref, auth, fetcher);
+  return iterations.at(-1)?.id === to;
 }
 
 /** The pull request's pushes, oldest first; `reviewedHead` is the head your vote was on, if you voted. */
 export async function pullIterations(
-  ref: IterationsRef,
+  ref: PullRef,
   reviewedHead: string | null,
   auth: string,
   fetcher: typeof fetch,
 ): Promise<PullIteration[]> {
-  const at = (s: string) => encodeURIComponent(s);
-  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
-  const iterations = list(await getJson(`${pullUrl}/iterations?api-version=7.1`, auth, fetcher), "value");
+  const base = pullUrl(ref);
+  const iterations = await listIterations(ref, auth, fetcher);
   const read: PullIteration[] = [];
   for (const it of iterations) {
     if (typeof it.id !== "number") continue;
@@ -57,23 +50,10 @@ export async function pullIterations(
       isObject(it.sourceRefCommit) && typeof it.sourceRefCommit.commitId === "string"
         ? it.sourceRefCommit.commitId
         : "";
-    const commits = list(await getJson(`${pullUrl}/iterations/${id}/commits?api-version=7.1`, auth, fetcher), "value")
+    const commits = list(await getJson(`${base}/iterations/${id}/commits?api-version=7.1`, auth, fetcher), "value")
       .filter((c) => typeof c.commitId === "string")
       .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }));
-    const changes = await getJson(
-      `${pullUrl}/iterations/${id}/changes?$compareTo=${id - 1}&$top=2000&api-version=7.1`,
-      auth,
-      fetcher,
-    );
-    const paths = list(changes, "changeEntries").flatMap((e) =>
-      // As in diff.ts: no gitObjectType is a file; "tree" and "commit" aren't.
-      isObject(e.item) &&
-      (e.item.gitObjectType ?? "blob") === "blob" &&
-      e.item.isFolder !== true &&
-      typeof e.item.path === "string"
-        ? [e.item.path.replace(/^\//, "")]
-        : [],
-    );
+    const paths = (await iterationChanges(ref, id, id - 1, auth, fetcher)).map((c) => c.path.replace(/^\//, ""));
     read.push({
       id,
       author: isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : "Someone",
