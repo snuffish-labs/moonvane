@@ -239,3 +239,41 @@ export function userPresses(): { input(e: Input): void; take(): boolean } {
 export function onWindowClose(platform: NodeJS.Platform, quitting: boolean): "hide" | "quit" {
   return platform === "darwin" && !quitting ? "hide" : "quit";
 }
+
+/** Whether the launch passed `--user-data-dir` (before any `--` forwarded to vc). */
+export function hasUserDataDirSwitch(argv: readonly string[], hasCommandLineSwitch: boolean): boolean {
+  if (hasCommandLineSwitch) return true;
+  const stop = argv.indexOf("--");
+  const own = stop === -1 ? argv : argv.slice(0, stop);
+  return own.some((arg) => arg === "--user-data-dir" || arg.startsWith("--user-data-dir="));
+}
+
+/**
+ * The profile folder to pin `userData` to, or null to keep Electron's own. On macOS the bundle's `productName` is
+ * ASCII `Kladler` (issue 566), so pinning `Klådler` keeps existing profiles across upgrades; on Linux an ASCII folder
+ * keeps Chromium's state out of `~/.config` itself. An explicit `--user-data-dir` always wins so fresh-profile runs
+ * stay isolated.
+ */
+export function pinnedUserDataDir(
+  platform: NodeJS.Platform,
+  appData: string,
+  explicitUserDataDir: boolean,
+): string | null {
+  if (explicitUserDataDir) return null;
+  if (platform === "darwin") return join(appData, "Klådler");
+  if (platform === "linux") return join(appData, "kladler");
+  return null;
+}
+
+/**
+ * Where Klådler writes its log files: `~/Library/Logs/Klådler` on macOS (independent of the ASCII bundle name
+ * `Kladler`), and `profileLogs` (`<userData>/logs`) on other platforms or when `--user-data-dir` isolates the run.
+ */
+export function appLogsDir(
+  platform: NodeJS.Platform,
+  home: string,
+  profileLogs: string,
+  explicitUserDataDir: boolean,
+): string {
+  return platform === "darwin" && !explicitUserDataDir ? join(home, "Library", "Logs", "Klådler") : profileLogs;
+}

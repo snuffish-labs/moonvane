@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   allowsPermission,
+  appLogsDir,
   devOpsSyncPath,
+  hasUserDataDirSwitch,
   KnownFolders,
   modelOf,
   modeOf,
@@ -13,6 +15,7 @@ import {
   PAGE_CSP,
   PAGE_URL,
   pageFile,
+  pinnedUserDataDir,
   projectFolder,
   readOnlyHost,
   sessionArgs,
@@ -192,5 +195,34 @@ describe("shell.ts", () => {
     expect(onWindowClose("darwin", true)).toBe("quit");
     expect(onWindowClose("win32", false)).toBe("quit");
     expect(onWindowClose("linux", false)).toBe("quit");
+  });
+
+  it("pins macOS profile and logs to Klådler and Linux profile to kladler, unless --user-data-dir overrides", () => {
+    // Normal launches keep the existing Klådler profile and logs on macOS despite ASCII productName: Kladler.
+    expect(pinnedUserDataDir("darwin", "/Users/u/Library/Application Support", false)).toBe(
+      "/Users/u/Library/Application Support/Klådler",
+    );
+    expect(appLogsDir("darwin", "/Users/u", "/Users/u/Library/Application Support/Klådler/logs", false)).toBe(
+      "/Users/u/Library/Logs/Klådler",
+    );
+    // Linux keeps an ASCII folder under appData and logs inside userData.
+    expect(pinnedUserDataDir("linux", "/home/u/.config", false)).toBe("/home/u/.config/kladler");
+    expect(appLogsDir("linux", "/home/u", "/home/u/.config/kladler/logs", false)).toBe("/home/u/.config/kladler/logs");
+    // Other platforms keep Electron's userData and put logs inside it.
+    expect(pinnedUserDataDir("win32", "C:/AppData", false)).toBeNull();
+    expect(appLogsDir("win32", "C:/Users/u", "C:/AppData/Kladler/logs", false)).toBe("C:/AppData/Kladler/logs");
+    // Explicit --user-data-dir stays isolated on both macOS and Linux (including logs on macOS).
+    expect(pinnedUserDataDir("darwin", "/Users/u/Library/Application Support", true)).toBeNull();
+    expect(appLogsDir("darwin", "/Users/u", "/tmp/fresh/logs", true)).toBe("/tmp/fresh/logs");
+    expect(pinnedUserDataDir("linux", "/home/u/.config", true)).toBeNull();
+    expect(appLogsDir("linux", "/home/u", "/tmp/fresh/logs", true)).toBe("/tmp/fresh/logs");
+  });
+
+  it("detects --user-data-dir from Chromium switch or argv before --, ignoring vc args after --", () => {
+    expect(hasUserDataDirSwitch(["kladler", "--dir", "/p"], false)).toBe(false);
+    expect(hasUserDataDirSwitch(["kladler", "--dir", "/p"], true)).toBe(true);
+    expect(hasUserDataDirSwitch(["kladler", "--user-data-dir=/tmp/p"], false)).toBe(true);
+    expect(hasUserDataDirSwitch(["kladler", "--user-data-dir", "/tmp/p"], false)).toBe(true);
+    expect(hasUserDataDirSwitch(["kladler", "--dir", "/p", "--", "--user-data-dir=/tmp/vc"], false)).toBe(false);
   });
 });
