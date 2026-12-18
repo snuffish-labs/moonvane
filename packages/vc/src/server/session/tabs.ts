@@ -1,4 +1,4 @@
-import type { Clock } from "../cli/lifecycle.js";
+import { writeStderr, type Clock } from "../cli/lifecycle.js";
 import type { ServerMsg } from "../../shared/protocol.js";
 import type { Client } from "./hub-types.js";
 
@@ -24,7 +24,7 @@ export class Tabs {
         c.send(msg);
       } catch (e) {
         // Klådler's main process is a tab too: losing it in silence takes the session out of Needs you (issue #249).
-        process.stderr.write(`vc: dropped a tab whose ${msg.type} message failed: ${(e as Error).message}\n`);
+        writeStderr(`vc: dropped a tab whose ${msg.type} message failed: ${(e as Error).message}\n`);
         this.clients.delete(c);
       }
     }

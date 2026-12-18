@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import type { Feature } from "@kladler/core";
 import type { AskerIndex } from "./agent/askers.js";
 import { editTarget, type HookConfig, hooksFor } from "./agent/hooks.js";
+import { writeStderr } from "./cli/lifecycle.js";
 import { DecisionHints, recordsIndex } from "./decisions/context.js";
 import { repoRoot } from "./decisions/decision-record.js";
 import { repoPath, why } from "./decisions/why.js";
@@ -45,7 +46,7 @@ export async function vcFeature(s: VcFeatureSpec): Promise<Feature> {
   try {
     index = recordsIndex(recordsRoot);
   } catch (e) {
-    process.stderr.write(`vc: could not read the decision records: ${(e as Error).message}\n`);
+    writeStderr(`vc: could not read the decision records: ${(e as Error).message}\n`);
   }
   const hints = new DecisionHints();
   return {

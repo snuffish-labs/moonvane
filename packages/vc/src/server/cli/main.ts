@@ -25,7 +25,7 @@ import { repoRoot } from "../decisions/decision-record.js";
 import { AppServer } from "../http/http.js";
 import { Hub } from "../session/hub.js";
 import { SessionRunner } from "../session/session-runner.js";
-import { IdleWatch, installStopHandlers } from "./lifecycle.js";
+import { currentSessionContext, IdleWatch, installStopHandlers, runInSessionContext, type SessionContext } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
 import { openAppLink } from "./open.js";
 import { screenCounts } from "../screens/screen-log.js";
@@ -41,11 +41,27 @@ import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarg
 
 type CloseableTabPort = TabPort & { close?: () => void };
 
+function invokeInContext(ctx: SessionContext | undefined, fn: () => void): void {
+  if (!ctx) {
+    fn();
+    return;
+  }
+  runInSessionContext(ctx, () => {
+    try {
+      fn();
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (!ctx.onError?.(error)) throw err;
+    }
+  });
+}
+
 /**
  * Wraps a `HostPort` so every transferred `TabPort` is tracked and closed when the session ends or stops,
- * and late tabs arriving after teardown are closed immediately instead of leaking inside the shared pool.
+ * late tabs arriving after teardown are closed immediately instead of leaking inside the shared pool, and
+ * port callbacks stay bound to the session's async context and error boundary.
  */
-function trackTabPorts(raw: HostPort): { host: HostPort; closeTabs: () => void } {
+function trackTabPorts(raw: HostPort, ctx?: SessionContext): { host: HostPort; closeTabs: () => void } {
   const openTabs = new Set<CloseableTabPort>();
   let closed = false;
   const closeOne = (tab: CloseableTabPort) => {
@@ -58,7 +74,7 @@ function trackTabPorts(raw: HostPort): { host: HostPort; closeTabs: () => void }
     let listening = false;
     const onClosed = () => {
       openTabs.delete(tab);
-      closeListener?.();
+      invokeInContext(ctx, () => closeListener?.());
     };
     const ensureCloseListener = () => {
       if (listening) return;
@@ -73,7 +89,7 @@ function trackTabPorts(raw: HostPort): { host: HostPort; closeTabs: () => void }
           ensureCloseListener();
           return;
         }
-        return tab.on("message", fn as (e: { data: unknown }) => void);
+        return tab.on("message", (e) => invokeInContext(ctx, () => (fn as (ev: { data: unknown }) => void)(e)));
       }) as TabPort["on"],
       start: () => {
         ensureCloseListener();
@@ -87,14 +103,15 @@ function trackTabPorts(raw: HostPort): { host: HostPort; closeTabs: () => void }
     on: (event, fn) =>
       raw.on(event, (e) => {
         if (!e.ports?.length) {
-          fn(e);
+          invokeInContext(ctx, () => fn(e));
           return;
         }
         if (closed) {
           for (const tab of e.ports as CloseableTabPort[]) tab.close?.();
           return;
         }
-        fn({ data: e.data, ports: (e.ports as CloseableTabPort[]).map(wrapTab) });
+        const wrapped = { data: e.data, ports: (e.ports as CloseableTabPort[]).map(wrapTab) };
+        invokeInContext(ctx, () => fn(wrapped));
       }),
     ...(raw.start ? { start: () => raw.start?.() } : {}),
     ...(raw.close ? { close: () => raw.close?.() } : {}),
@@ -144,15 +161,26 @@ export type SessionRunOpts = {
   host: HostPort;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  /** Loopback ports reserved across the shared pool (sibling sessions' screen/live ports); never proxied or compared. */
+  reservedPorts?: () => number[];
+  /** Reports this session's bound loopback ports once listening, and `[]` on teardown. */
+  onPortsChanged?: (ports: readonly number[]) => void;
   installProcessHandlers?: boolean;
   signal?: AbortSignal;
-  onStopReady?: (stop: (reason: string) => void) => void;
+  onStopReady?: (stop: (reason: string, exitCode?: number) => void) => void;
   onExit: (code: number) => void;
 };
 
 /** Runs one vc session host over `opts.host`, reporting exit through `opts.onExit` instead of killing the process. */
-export async function runSession(opts: SessionRunOpts): Promise<void> {
-  const { host, closeTabs } = trackTabPorts(opts.host);
+export function runSession(opts: SessionRunOpts): Promise<void> {
+  const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
+  const parentCtx = currentSessionContext();
+  const sessionCtx: SessionContext = { stderr: errOut, ...(parentCtx?.onError ? { onError: parentCtx.onError } : {}) };
+  return runInSessionContext(sessionCtx, () => runSessionInner(opts, sessionCtx, errOut));
+}
+
+async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext, errOut: (text: string) => void): Promise<void> {
+  const { host, closeTabs } = trackTabPorts(opts.host, sessionCtx);
   const locks = new Set<() => void>();
   const acquireLock = (rootDir: string, id: string): (() => void) => {
     const release = lockFork(rootDir, id);
@@ -167,17 +195,18 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
     for (const release of [...locks]) release();
   };
   const cleanup = () => {
+    opts.onPortsChanged?.([]);
     closeTabs();
     releaseLocks();
   };
-  opts.signal?.addEventListener("abort", cleanup, { once: true });
+  const onAbort = () => runInSessionContext(sessionCtx, cleanup);
+  opts.signal?.addEventListener("abort", onAbort, { once: true });
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
-  const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
   let finished = false;
   const finish = (code: number) => {
     if (finished) return;
     finished = true;
-    opts.signal?.removeEventListener("abort", cleanup);
+    opts.signal?.removeEventListener("abort", onAbort);
     cleanup();
     opts.onExit(code);
   };
@@ -262,6 +291,11 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
   let pluginWarned = false;
   let server: AppServer | null = null;
   let stopping = false;
+  const reservedPorts = (): number[] => {
+    const own = server ? server.ports.filter((p) => p > 0) : [];
+    const extra = opts.reservedPorts?.() ?? [];
+    return [...new Set([...own, ...extra])];
+  };
 
   /** Which subagent made each vc tool call (D4's inbox tags). */
   const askers = new AskerIndex();
@@ -280,7 +314,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
       ({ CompareBrowser, resolveChrome }) =>
         new CompareBrowser(
           () => resolveChrome(process.env),
-          () => ({ reservedOrigins: server!.ports.map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
+          () => ({ reservedOrigins: reservedPorts().map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
         ),
     ));
   const shootBrowser: ShootFn = async (url, opts) => (await getBrowser()).shoot(url, opts);
@@ -384,6 +418,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
         })
       : Promise.resolve();
     hub.stop(true);
+    opts.onPortsChanged?.([]);
     closeTabs();
     idle.stop();
     runner.release();
@@ -421,7 +456,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
         files,
         shoot: shootBrowser,
         mockupUrl: (id) => server!.screenUrl(id),
-        reservedPorts: () => server!.ports,
+        reservedPorts,
         approvedOrigins,
         askOrigin: (origin) => hub.cards.confirm("Compare: screenshot a local page", origin),
         head: () => headSha(hub.context.cwd),
@@ -442,7 +477,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
   };
   if (opts.installProcessHandlers) installStopHandlers(process, shutdown);
 
-  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey });
+  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey, reservedPorts });
   try {
     await server.listen();
   } catch (e) {
@@ -455,6 +490,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
     cleanup();
     return;
   }
+  opts.onPortsChanged?.(server.ports);
   out(`Visual Companion: screens on ${server.screenOrigin}\n`);
   // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
   const hold = compactHold((signal) => hub.cards.askCompact(signal));
@@ -462,7 +498,7 @@ export async function runSession(opts: SessionRunOpts): Promise<void> {
   opts.onStopReady?.(shutdown);
   hub.live.configure({
     proxy: server.live,
-    reservedPorts: () => server!.ports,
+    reservedPorts,
     askOrigin: (origin) => hub.cards.confirm("Live: show a local app in the pane", origin),
     askRoute: (origin) => hub.cards.confirm("Live: let the app in the pane call another local server", origin),
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
@@ -600,9 +636,11 @@ export type PoolParentPort = {
 };
 
 type PoolEntry = {
-  stop: ((reason: string) => void) | null;
+  stop: ((reason: string, exitCode?: number) => void) | null;
   stopped: boolean;
-  requestStop: (reason: string) => void;
+  stopCode: number;
+  ports: number[];
+  requestStop: (reason: string, exitCode?: number) => void;
   forceTimeout: () => void;
 };
 
@@ -627,6 +665,11 @@ export type PoolRuntime = {
 export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime): (reason: string) => void {
   const startSession = runtime.runSession ?? runSession;
   const active = new Map<string, PoolEntry>();
+  const allPoolPorts = (): number[] => {
+    const ports: number[] = [];
+    for (const entry of active.values()) ports.push(...entry.ports);
+    return ports;
+  };
   let draining = false;
   let drainCode = 0;
   let exited = false;
@@ -656,65 +699,107 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
       parentPort.postMessage({ type: "exit", id, code: 1 });
       return;
     }
-    const tracked = trackTabPorts(port);
     const abort = new AbortController();
-    port.start?.();
     let closed = false;
     let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    const sendStdout = (text: string) => {
+      if (!closed) parentPort.postMessage({ type: "log", id, stream: "stdout", text });
+    };
+    const sendStderr = (text: string) => {
+      if (closed) {
+        process.stderr.write(`[session ${id}] ${text}`);
+        return;
+      }
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text });
+    };
     const done = (code: number) => {
       if (closed) return;
       closed = true;
       if (stopTimer) clearTimeout(stopTimer);
       stopTimer = null;
+      entry.ports = [];
       active.delete(id);
       tracked.closeTabs();
       port.close?.();
-      parentPort.postMessage({ type: "exit", id, code });
+      parentPort.postMessage({ type: "exit", id, code: entry.stopCode || code });
       finishPoolIfDrained();
     };
     const forceTimeout = () => {
       if (closed) return;
       if (draining) drainCode = 1;
-      abort.abort();
-      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: session timed out while stopping\n" });
+      runInSessionContext(ctx, () => abort.abort());
+      sendStderr("vc: session timed out while stopping\n");
       done(1);
     };
-    const invokeStop = (stop: (reason: string) => void, reason: string) => {
+    const invokeStop = (stop: (reason: string, exitCode?: number) => void, reason: string, exitCode = 0) => {
       try {
-        stop(reason);
+        runInSessionContext(ctx, () => stop(reason, exitCode));
       } catch (err) {
-        parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+        sendStderr(`vc: ${(err as Error).stack ?? err}\n`);
         done(1);
       }
     };
-    const requestStop = (reason: string) => {
+    const requestStop = (reason: string, exitCode = 0) => {
+      if (exitCode !== 0 && entry.stopCode === 0) entry.stopCode = exitCode;
       if (entry.stopped) return;
       entry.stopped = true;
       // Past KILL_MS: if siblings kept this pool alive after a hung stop, tear down ports/locks and report non-zero.
       stopTimer = setTimeout(forceTimeout, POOL_STOP_MS);
       stopTimer.unref();
-      if (entry.stop) invokeStop(entry.stop, reason);
+      if (entry.stop) invokeStop(entry.stop, reason, exitCode);
     };
-    const entry: PoolEntry = { stop: null, stopped: false, requestStop, forceTimeout };
+    // Isolates any exception attributable to this session so sibling sessions in the pool stay alive.
+    const onSessionError = (err: Error): boolean => {
+      if (closed) {
+        process.stderr.write(`vc: session ${id} error after exit: ${err.stack ?? err}\n`);
+        return true;
+      }
+      sendStderr(`vc: ${err.stack ?? err}\n`);
+      if (entry.stop) {
+        requestStop(`crash: ${err.message}`, 1);
+      } else {
+        entry.stopped = true;
+        entry.stopCode = 1;
+        runInSessionContext(ctx, () => abort.abort());
+        done(1);
+      }
+      return true;
+    };
+    const ctx: SessionContext = { stderr: sendStderr, onError: onSessionError };
+    const tracked = trackTabPorts(port, ctx);
+    const entry: PoolEntry = { stop: null, stopped: false, stopCode: 0, ports: [], requestStop, forceTimeout };
     active.set(id, entry);
-    void startSession({
-      argv: msg.args,
-      cwd: msg.cwd,
-      pageOrigin: runtime.pageOrigin,
-      liveKey: runtime.liveKey,
-      trustedEnv: msg.trusted || undefined,
-      host: tracked.host,
-      stdout: (text) => parentPort.postMessage({ type: "log", id, stream: "stdout", text }),
-      stderr: (text) => parentPort.postMessage({ type: "log", id, stream: "stderr", text }),
-      installProcessHandlers: false,
-      signal: abort.signal,
-      onStopReady: (stop) => {
-        entry.stop = stop;
-        if (entry.stopped) invokeStop(stop, "stopped");
-      },
-      onExit: done,
+    port.start?.();
+    void runInSessionContext(ctx, () => {
+      try {
+        return Promise.resolve(
+          startSession({
+            argv: msg.args,
+            cwd: msg.cwd,
+            pageOrigin: runtime.pageOrigin,
+            liveKey: runtime.liveKey,
+            trustedEnv: msg.trusted || undefined,
+            host: tracked.host,
+            stdout: sendStdout,
+            stderr: sendStderr,
+            reservedPorts: allPoolPorts,
+            onPortsChanged: (ports) => {
+              entry.ports = ports.filter((p) => p > 0);
+            },
+            installProcessHandlers: false,
+            signal: abort.signal,
+            onStopReady: (stop) => {
+              entry.stop = stop;
+              if (entry.stopped && !closed) invokeStop(stop, "stopped", entry.stopCode);
+            },
+            onExit: done,
+          }),
+        );
+      } catch (err) {
+        return Promise.reject(err);
+      }
     }).catch((err) => {
-      parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+      sendStderr(`vc: ${(err as Error).stack ?? err}\n`);
       done(1);
     });
   });

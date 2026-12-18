@@ -3,6 +3,7 @@ import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } 
 import { join } from "node:path";
 import { alive, processStart } from "../util/process.js";
 import { VC_DIR } from "../session/session-store.js";
+import { writeStderr } from "./lifecycle.js";
 
 /** Live lock handles owned by this process, so a shared `--pool` PID never deadlocks on a leaked or released lock. */
 const liveTokens = new Set<string>();
@@ -67,7 +68,7 @@ export function lockFork(root: string, id: string, pid = process.pid): () => voi
         if (readFileSync(file, "utf8") === text) rmSync(file, { force: true });
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-          process.stderr.write(`vc: could not remove lock ${file}: ${(e as Error).message}\n`);
+          writeStderr(`vc: could not remove lock ${file}: ${(e as Error).message}\n`);
         }
       } finally {
         liveTokens.delete(token);

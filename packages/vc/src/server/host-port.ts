@@ -1,4 +1,5 @@
 import { answerMsgOf, type HostMsg, type WaitingScreen } from "@kladler/core/protocol";
+import { writeStderr } from "./cli/lifecycle.js";
 import type { Client, Hub } from "./session/hub.js";
 import { CAPS, type ScreenCard, type ServerMsg } from "../shared/protocol.js";
 
@@ -86,7 +87,7 @@ export function connectTab(hub: Hub, port: TabPort): void {
     try {
       parsed = JSON.parse(text);
     } catch {
-      process.stderr.write(`vc: ignored a message from Klådler's window that is not JSON: ${text.slice(0, 200)}\n`);
+      writeStderr(`vc: ignored a message from Klådler's window that is not JSON: ${text.slice(0, 200)}\n`);
       return;
     }
     try {
@@ -123,7 +124,7 @@ export function connectHostPort(hub: Hub, port: HostPort, onPlan: () => void): v
     if (tab) connectTab(hub, tab);
     else if (msg) hub.handle(client, msg);
     else if (isPlan(e.data)) onPlan();
-    else process.stderr.write(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
+    else writeStderr(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
   port.postMessage({ type: "ready" });
 }
