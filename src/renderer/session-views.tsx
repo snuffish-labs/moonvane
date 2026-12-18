@@ -1,18 +1,16 @@
 import type { UsageInfo } from "@kladler/core/protocol";
-import {
-  createSession,
-  mountSessionView,
-  type Session,
-  type SessionSettings,
-  type SessionViewHandle,
-  type SettingMsg,
-} from "visual-companion/session-view";
+import { createSession, type Session, type SessionSettings, type SettingMsg } from "visual-companion/session";
+import type { SessionViewHandle } from "visual-companion/session-view";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
-import { ChatColumn } from "./chat/ChatColumn.js";
-import { Starting } from "./window/Starting.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
+
+interface ViewBundle {
+  mountSessionView: typeof import("visual-companion/session-view").mountSessionView;
+  ChatColumn: typeof import("./chat/ChatColumn.js").ChatColumn;
+  Starting: typeof import("./window/Starting.js").Starting;
+}
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
@@ -115,6 +113,8 @@ export class SessionViews {
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
   private places: readonly ViewPlace[] = [];
+  private bundle: ViewBundle | null = null;
+  private loading = false;
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
@@ -230,6 +230,26 @@ export class SessionViews {
     }
   }
 
+  private loadBundle(): void {
+    if (this.bundle || this.loading) return;
+    this.loading = true;
+    void Promise.all([
+      import("visual-companion/session-view"),
+      import("./chat/ChatColumn.js"),
+      import("./window/Starting.js"),
+    ]).then(
+      ([sv, cc, st]) => {
+        this.bundle = { mountSessionView: sv.mountSessionView, ChatColumn: cc.ChatColumn, Starting: st.Starting };
+        this.loading = false;
+        this.place();
+      },
+      (err: unknown) => {
+        this.loading = false;
+        throw err;
+      },
+    );
+  }
+
   /**
    * Draws the shown view, and in a workspace laid out in panes every pane's view at its place (CSS sets the boxes from
    * `--pane-*`); a view mounts once its stage is in the page, so its divider measures the space it has.
@@ -243,7 +263,12 @@ export class SessionViews {
     const drawn = new Set([...at.keys(), ...(view ? [view.snap.info.id] : [])]);
     for (const id of drawn) {
       const v = this.views.get(id);
-      if (v && !v.mounted) this.mount(v, host);
+      if (!v || v.mounted) continue;
+      if (!this.bundle) {
+        this.loadBundle();
+        break;
+      }
+      this.mount(v, host, this.bundle);
     }
     for (const [id, v] of this.views) {
       if (!v.mounted) continue;
@@ -259,7 +284,7 @@ export class SessionViews {
     }
   }
 
-  private mount(view: View, host: HTMLElement): void {
+  private mount(view: View, host: HTMLElement, { mountSessionView, ChatColumn, Starting }: ViewBundle): void {
     const el = document.createElement("div");
     el.className = "kd-window-stage";
     const id = view.snap.info.id;
