@@ -53,6 +53,9 @@ export function folderFromSecondInstance(
   }
 }
 
+/** How many folders the macOS Dock "New session in ▸" submenu lists at most. */
+export const DOCK_RECENT_FOLDERS = 8;
+
 /**
  * Combines active session folders and recent folders from Claude Code history into a deduplicated list for the Dock
  * menu, disambiguating duplicate folder names with their parent folder name.
@@ -60,7 +63,7 @@ export function folderFromSecondInstance(
 export function dockFolders(
   activeCwds: readonly string[],
   recent: readonly { path: string }[],
-  limit = 8,
+  limit = DOCK_RECENT_FOLDERS,
 ): DockFolder[] {
   const seen = new Set<string>();
   const paths: string[] = [];

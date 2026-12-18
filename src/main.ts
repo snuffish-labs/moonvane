@@ -23,7 +23,7 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
-import { listHistory, sessionTitle } from "@kladler/core/history";
+import { listHistory, recentFolders, sessionTitle } from "@kladler/core/history";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import { answerMsgOf, type HostMsg } from "@kladler/core/protocol";
 import {
@@ -54,7 +54,14 @@ import { Alerts, type TrayEntry } from "./alerts.js";
 import { dirFromArgv } from "./cli-launch.js";
 import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
-import { createOpenFileQueue, type DockMenuItem, dockFolders, dockMenuFor, folderFromSecondInstance } from "./dock.js";
+import {
+  createOpenFileQueue,
+  DOCK_RECENT_FOLDERS,
+  type DockMenuItem,
+  dockFolders,
+  dockMenuFor,
+  folderFromSecondInstance,
+} from "./dock.js";
 import { ErrorBannerQueue } from "./error-banner.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
@@ -283,10 +290,10 @@ async function refreshDockMenu(): Promise<void> {
   if (process.platform !== "darwin" || !app.dock) return;
   const gen = ++dockMenuGen;
   try {
-    const recent = recentFolders(await listHistory(), existsSync, RECENT_FOLDERS);
+    const recent = recentFolders(await listHistory(), existsSync, DOCK_RECENT_FOLDERS);
     if (gen !== dockMenuGen) return;
     knownFolders.hand(recent.map((f) => f.path));
-    const folders = dockFolders(sessions?.list().map((s) => s.cwd) ?? [], recent, RECENT_FOLDERS);
+    const folders = dockFolders(sessions?.list().map((s) => s.cwd) ?? [], recent, DOCK_RECENT_FOLDERS);
     app.dock.setMenu(Menu.buildFromTemplate(dockMenuTemplate(dockMenuFor(folders))));
   } catch (err) {
     log.warn(`couldn't refresh the Dock menu: ${err instanceof Error ? err.message : String(err)}`);
