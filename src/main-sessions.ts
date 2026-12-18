@@ -1,0 +1,496 @@
+// Main-process IPC handlers for sessions, workspaces, folders, history, review, plans and handoffs.
+// No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
+
+import { existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { claudeSources, defaultModel } from "@kladler/core/default-model";
+import { hunkOf } from "@kladler/core/diff";
+import { buildSdkEnv, loadToken } from "@kladler/core/env";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core/history";
+import type { StoredSession } from "@kladler/core/protocol";
+import type { PastDecision, PastScreen, PastSession } from "./ipc.js";
+import type { Log } from "./log.js";
+import { FIND_MAX } from "./main-settings.js";
+import type { Plans } from "./plans.js";
+import type { ReviewScope, Reviews } from "./review.js";
+import type { Sessions } from "./sessions.js";
+import type { OpenAt } from "./settings.js";
+import { setupChecks } from "./setup-checks.js";
+import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder, vcHistory, vcHost } from "./shell.js";
+import type { WorkspaceStore } from "./workspace-store.js";
+import { targetOf } from "./workspaces.js";
+
+/** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
+const SESSION_CONNECT = "session:connect";
+const SESSION_PORT = "session:port";
+/** The window's sessions: the list and what the window can ask of them (step 2a). */
+const SESSIONS_LIST = "sessions:list";
+const SESSION_START = "session:start";
+const SESSION_STOP = "session:stop";
+const SESSION_RESTART = "session:restart";
+const SESSION_RENAME = "session:rename";
+const SESSION_ARCHIVE = "session:archive";
+const SESSION_DONE = "session:done";
+/** The sidebar's workspaces (plan M8). */
+const WORKSPACES_LIST = "workspaces:list";
+const WORKSPACE_MOVE = "workspace:move";
+const WORKSPACE_ACTIVATE = "workspace:activate";
+const WORKSPACE_RESIZE = "workspace:resize";
+const WORKSPACE_EVEN = "workspace:even";
+/** Folders for starting a session (step 5): the system picker, dropped folders and recent folders. */
+const FOLDERS_PICK = "folders:pick";
+const FOLDERS_RECENT = "folders:recent";
+const FOLDERS_DROPPED = "folders:dropped";
+const SETUP_CHECKS = "setup:checks";
+const LAUNCH_OPEN_AT = "launch:open-at";
+const CLAUDE_MODE = "claude:default-mode";
+const CLAUDE_MODEL = "claude:default-model";
+/** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
+const HISTORY_LIST = "history:list";
+const HISTORY_SCREENS = "history:screens";
+const HISTORY_DECISIONS = "history:decisions";
+const HISTORY_SEARCH = "history:search";
+const HISTORY_REOPEN = "history:reopen";
+const HISTORY_CONTINUE = "history:continue";
+const HISTORY_PREVIEW = "history:preview";
+const HISTORY_ARCHIVED = "history:archived";
+const HISTORY_ARCHIVE = "history:archive";
+const HISTORY_PLANS = "history:plans";
+/** The palette's Open Settings and the title bar's light/dark toggle. */
+const SETTINGS_OPEN = "settings:open";
+const THEME_TOGGLE = "theme:toggle";
+/** The Review tab's diffs (src/ipc.ts's ReviewBridge). */
+const REVIEW_DIFF = "review:diff";
+const REVIEW_DONE = "review:done";
+const REVIEW_LINES = "review:lines";
+const REVIEW_REVERT = "review:revert";
+const REVIEW_OPEN = "review:open";
+/** Plan runs and handoffs (plan M4). */
+const PLAN_RUN = "plan:run";
+const PLAN_GET = "plan:get";
+const PLAN_STOP = "plan:stop";
+const PHASE_GET = "phase:get";
+const HANDOFF_WRITE = "handoff:write";
+const HANDOFF_SAVE = "handoff:save";
+const HANDOFF_START = "handoff:start";
+const HANDOFF_READ = "handoff:read";
+const HANDOFF_ASK = "handoff:ask";
+
+/** How many recent folders the New session sheet offers. */
+const RECENT_FOLDERS = 8;
+/** How long the default model's label is cached before asking Claude Code again. */
+const MODEL_LABEL_MS = 60_000;
+const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
+
+const recordOf = (arg: unknown): Record<string, unknown> =>
+  typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+
+/** A session id the page sent, checked where it enters. */
+export function idOf(arg: unknown): string {
+  if (typeof arg !== "string") throw new Error("A session id must be a string");
+  return arg;
+}
+
+export function parseRenameArg(arg: unknown): { id: string; title: string } {
+  const { id, title } = recordOf(arg);
+  if (typeof title !== "string") throw new Error("A session's name must be a string");
+  return { id: idOf(id), title };
+}
+
+export function parseDoneArg(arg: unknown): { id: string; done: boolean } {
+  const { id, done } = recordOf(arg);
+  if (typeof done !== "boolean") throw new Error("Mark done takes whether the session is done");
+  return { id: idOf(id), done };
+}
+
+export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
+  const { split, ratio } = recordOf(arg);
+  if (typeof split !== "string" || typeof ratio !== "number") throw new Error("A divider takes its split and place");
+  return { split, ratio };
+}
+
+export function parseSettingsFind(find: unknown): string | undefined {
+  if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
+    throw new Error("A settings search must be a short string");
+  }
+  return find;
+}
+
+export function parseHistorySearchArg(arg: unknown): { query: string; ids: string[] } {
+  const { query, ids } = recordOf(arg);
+  if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+    throw new Error("A history search is a query and the session ids to look in");
+  }
+  return { query, ids };
+}
+
+export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: boolean } {
+  const { id, archived } = recordOf(arg);
+  if (typeof id !== "string" || !SESSION_ID.test(id) || typeof archived !== "boolean") {
+    throw new Error("Archiving takes a past session's id and whether to archive it");
+  }
+  return { id, archived };
+}
+
+export function parseReviewScope(scope: unknown): ReviewScope {
+  const known = SCOPES.find((s) => s === scope);
+  if (!known) throw new Error("Klådler got a review request it can't read.");
+  return known;
+}
+
+export function parseReviewOpenArg(
+  sessionId: unknown,
+  path: unknown,
+  line: unknown,
+): { sessionId: string; path: string; line: number | null } {
+  const parsedLine = line === null ? null : typeof line === "number" && Number.isInteger(line) ? line : undefined;
+  if (typeof sessionId !== "string" || typeof path !== "string" || parsedLine === undefined) {
+    throw new Error("Klådler got an open-in-editor request it can't read.");
+  }
+  return { sessionId, path, line: parsedLine };
+}
+
+/** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
+export function foldersOf(past: readonly StoredSession[], exists: (path: string) => boolean = existsSync): string[] {
+  return past.map((s) => s.cwd).filter((cwd) => exists(cwd));
+}
+
+export type VcHistoryModule = {
+  screensBySession(): Record<string, number>;
+  decisionsBySession(folders: readonly string[]): Promise<Record<string, number>>;
+  pastDecisions(folders: readonly string[]): Promise<
+    {
+      session: string;
+      id: string;
+      topic: string;
+      date: string;
+      status: "active" | "superseded" | "revoked";
+    }[]
+  >;
+  pastScreens(): { session: string; file: string; at: number }[];
+};
+
+export interface MainSessionsDeps<
+  Port extends { close(): void },
+  OnEvent extends {
+    readonly senderFrame: { readonly url: string } | null;
+    readonly sender: { postMessage(channel: string, message: unknown, transfer?: Port[]): void };
+  },
+  HandleEvent,
+> {
+  ipcMain: {
+    on(channel: string, listener: (e: OnEvent, ...args: unknown[]) => void): void;
+    handle(channel: string, listener: (e: HandleEvent, ...args: unknown[]) => unknown): void;
+  };
+  handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
+  fromPage: (e: OnEvent | HandleEvent) => boolean;
+  fromPanel: (e: HandleEvent) => boolean;
+  makeChannel: () => { port1: Port; port2: Port };
+  sessions: Sessions;
+  first: string | null;
+  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
+  knownFolders: Pick<KnownFolders, "check" | "hand">;
+  reviews: Pick<Reviews, "diff" | "reviewed" | "lines" | "revert" | "editorLink">;
+  plans: Pick<
+    Plans,
+    | "run"
+    | "view"
+    | "phaseChecks"
+    | "stop"
+    | "writeHandoff"
+    | "saveHandoff"
+    | "startHandoff"
+    | "readHandoff"
+    | "askPhase"
+    | "past"
+  >;
+  flushNeedsYou: (sessionId: string) => Promise<void>;
+  pickFolder: () => Promise<string | null>;
+  openSettings: (find?: string) => void;
+  openExternal: (url: string) => Promise<void>;
+  settings: {
+    openAt: () => OpenAt;
+    notifications: () => boolean;
+    dockBadge: () => boolean;
+    archivedSessions: () => string[];
+    toggleTheme: () => Promise<void>;
+    defaultMode: (cwd: string) => Promise<string | null>;
+    archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
+  };
+  vcFolder: () => string;
+  home: string;
+  homedir: string;
+  env: NodeJS.ProcessEnv;
+  platform: NodeJS.Platform;
+  packaged: boolean;
+  notificationsSupported: () => boolean;
+  log: Log;
+  exists?: (path: string) => boolean;
+  now?: () => number;
+  loadToken?: () => string;
+  listHistory?: () => Promise<StoredSession[]>;
+  searchHistory?: typeof searchHistory;
+  historyPreview?: typeof historyPreview;
+  vcHistoryModule?: () => Promise<VcHistoryModule>;
+  readDefaultModel?: () => Promise<string | null>;
+}
+
+/**
+ * Registers all session, workspace, folder, setup, history, review, plan, and handoff IPC handlers.
+ * Main keeps neither end of a session port: each connect makes a fresh MessageChannel tab.
+ */
+export function serveSessions<
+  Port extends { close(): void },
+  OnEvent extends {
+    readonly senderFrame: { readonly url: string } | null;
+    readonly sender: { postMessage(channel: string, message: unknown, transfer?: Port[]): void };
+  },
+  HandleEvent,
+>(deps: MainSessionsDeps<Port, OnEvent, HandleEvent>): void {
+  const {
+    ipcMain,
+    handle,
+    fromPage,
+    fromPanel,
+    makeChannel,
+    sessions,
+    first,
+    workspaceStore,
+    knownFolders,
+    reviews,
+    plans,
+    flushNeedsYou,
+    pickFolder,
+    openSettings,
+    openExternal,
+    settings,
+    vcFolder,
+    home,
+    homedir,
+    env,
+    platform,
+    packaged,
+    notificationsSupported,
+    log,
+  } = deps;
+
+  const exists = deps.exists ?? existsSync;
+  const now = deps.now ?? (() => Date.now());
+  const readToken = deps.loadToken ?? (() => loadToken());
+  const readHistory = deps.listHistory ?? listHistory;
+  const searchPast = deps.searchHistory ?? searchHistory;
+  const previewPast = deps.historyPreview ?? historyPreview;
+  const loadVcHistory: () => Promise<VcHistoryModule> =
+    deps.vcHistoryModule ?? (() => import(pathToFileURL(vcHistory(vcFolder())).href));
+
+  /**
+   * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
+   * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+   */
+  let modelLabel: { at: number; label: Promise<string | null> } | null = null;
+  const readModelLabel = async (): Promise<string | null> => {
+    try {
+      return deps.readDefaultModel
+        ? await deps.readDefaultModel()
+        : await defaultModel(claudeSources(buildSdkEnv(env, readToken())));
+    } catch (err) {
+      log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  };
+
+  const pastFolders = async () => foldersOf(await readHistory(), exists);
+
+  const pastSessions = async (): Promise<PastSession[]> => {
+    const vc = await loadVcHistory();
+    const screens = vc.screensBySession();
+    const past = await readHistory();
+    const decisions = await vc.decisionsBySession(foldersOf(past, exists));
+    return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
+  };
+
+  const pastSession = async (id: unknown): Promise<StoredSession> => {
+    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+    const stored = (await readHistory()).find((s) => s.sessionId === id);
+    if (!stored) throw new Error("That session is no longer in Claude Code's history");
+    return stored;
+  };
+
+  // --- Sessions & session port ---
+  ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
+    const target = id === undefined ? first : typeof id === "string" ? id : null;
+    if (target === null || !fromPage(e)) {
+      log.warn(`refused a port to session ${String(target)} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
+      // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
+      e.sender.postMessage(SESSION_PORT, { sessionId: target });
+      return;
+    }
+    const { port1, port2 } = makeChannel();
+    if (!sessions.connectTab(target, port1)) {
+      port1.close();
+      port2.close();
+      log.warn(`refused a port to session ${target} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
+      e.sender.postMessage(SESSION_PORT, { sessionId: target });
+      return;
+    }
+    e.sender.postMessage(SESSION_PORT, { sessionId: target }, [port2]);
+  });
+
+  ipcMain.handle(SESSIONS_LIST, (e) => {
+    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for Klådler's page`);
+    return sessions.list();
+  });
+
+  handle(SESSION_START, (arg) => {
+    const { cwd, mode, model } = recordOf(arg);
+    return sessions.start(knownFolders.check(cwd, home), modeOf(mode), null, null, modelOf(model));
+  });
+  handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
+  handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RENAME, (arg) => {
+    const { id, title } = parseRenameArg(arg);
+    sessions.rename(id, title);
+  });
+  handle(SESSION_DONE, (arg) => {
+    const { id, done } = parseDoneArg(arg);
+    sessions.markDone(id, done);
+  });
+  // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
+  handle(SESSION_ARCHIVE, async (id) => {
+    const sessionId = idOf(id);
+    await flushNeedsYou(sessionId);
+    await sessions.archive(sessionId);
+  });
+
+  // --- Workspaces ---
+  handle(WORKSPACES_LIST, () => workspaceStore.list());
+  handle(WORKSPACE_MOVE, (arg) => {
+    const { session, to } = recordOf(arg);
+    workspaceStore.move(idOf(session), targetOf(to));
+  });
+  handle(WORKSPACE_ACTIVATE, (session) => workspaceStore.activate(idOf(session)));
+  handle(WORKSPACE_RESIZE, (arg) => {
+    const { split, ratio } = parseResizeArg(arg);
+    workspaceStore.resize(split, ratio);
+  });
+  handle(WORKSPACE_EVEN, (row) => {
+    if (typeof row !== "string") throw new Error("Even sizes takes a workspace");
+    workspaceStore.even(row);
+  });
+
+  // --- Folders, setup checks, launch, settings/theme shortcuts, Claude defaults ---
+  handle(FOLDERS_PICK, async () => {
+    const picked = await pickFolder();
+    if (picked) knownFolders.hand([picked]);
+    return picked;
+  });
+  ipcMain.on(FOLDERS_DROPPED, (e, path: unknown) => {
+    const dir = fromPage(e) ? droppedFolder(path) : null;
+    if (dir) return knownFolders.hand([dir]);
+    log.warn(`refused ${FOLDERS_DROPPED} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
+  handle(LAUNCH_OPEN_AT, () => settings.openAt());
+  handle(FOLDERS_RECENT, async () => {
+    const recent = recentFolders(await readHistory(), exists, RECENT_FOLDERS);
+    knownFolders.hand(recent.map((f) => f.path));
+    return recent;
+  });
+  handle(SETUP_CHECKS, () =>
+    setupChecks({
+      env,
+      home: homedir,
+      platform,
+      packaged,
+      exists,
+      loadToken: readToken,
+      vcHost: vcHost(vcFolder()),
+      notifications: settings.notifications(),
+      notificationsSupported: notificationsSupported(),
+      dockBadge: settings.dockBadge(),
+    }),
+  );
+  handle(SETTINGS_OPEN, (find) => openSettings(parseSettingsFind(find)));
+  handle(THEME_TOGGLE, () => settings.toggleTheme());
+  // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
+  handle(CLAUDE_MODE, (cwd) => settings.defaultMode(knownFolders.check(cwd, home)));
+  handle(CLAUDE_MODEL, () => {
+    const t = now();
+    if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: t, label: readModelLabel() };
+    return modelLabel.label;
+  });
+
+  // --- History ---
+  handle(HISTORY_LIST, async () => {
+    const past = await pastSessions();
+    knownFolders.hand(past.map((s) => s.cwd));
+    return past;
+  });
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
+    const vc = await loadVcHistory();
+    const records = await vc.pastDecisions(await pastFolders());
+    return records.map(({ session, ...d }) => ({ sessionId: session, ...d }));
+  });
+  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => {
+    const vc = await loadVcHistory();
+    // The page gets no paths: a screen row only reopens its session.
+    return vc.pastScreens().map((s) => ({ sessionId: s.session, file: s.file, at: s.at }));
+  });
+  handle(HISTORY_SEARCH, (arg) => {
+    const { query, ids } = parseHistorySearchArg(arg);
+    return searchPast(query, ids);
+  });
+  // Core checks it is a session id before reading anything.
+  handle(HISTORY_ARCHIVED, () => settings.archivedSessions());
+  handle(HISTORY_ARCHIVE, (arg) => {
+    const { id, archived } = parseHistoryArchiveArg(arg);
+    return settings.archivePastSession(id, archived);
+  });
+  handle(HISTORY_PLANS, () => plans.past());
+  handle(HISTORY_PREVIEW, (id) => {
+    if (typeof id !== "string") throw new Error("A past session's id must be a string");
+    return previewPast(id);
+  });
+  handle(HISTORY_REOPEN, async (id) => {
+    const past = await pastSession(id);
+    return sessions.reopen(projectFolder(past.cwd, home), past.sessionId);
+  });
+  handle(HISTORY_CONTINUE, async (id) => {
+    const past = await pastSession(id);
+    return sessions.continueFrom(projectFolder(past.cwd, home), past.sessionId);
+  });
+
+  // --- Review ---
+  handle(REVIEW_DIFF, (sessionId, scope) => {
+    if (typeof sessionId !== "string") throw new Error("Klådler got a review request it can't read.");
+    return reviews.diff(sessionId, parseReviewScope(scope));
+  });
+  handle(REVIEW_DONE, (sessionId) => {
+    if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
+    return reviews.reviewed(sessionId);
+  });
+  handle(REVIEW_LINES, (sessionId, blob) => {
+    if (typeof sessionId !== "string" || typeof blob !== "string")
+      throw new Error("Klådler got a lines request it can't read.");
+    return reviews.lines(sessionId, blob);
+  });
+  handle(REVIEW_REVERT, (sessionId, path, hunk) => {
+    if (typeof sessionId !== "string" || typeof path !== "string")
+      throw new Error("Klådler got a revert request it can't read.");
+    return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
+  handle(REVIEW_OPEN, (sessionId, path, line) => {
+    const open = parseReviewOpenArg(sessionId, path, line);
+    return openExternal(reviews.editorLink(open.sessionId, open.path, open.line));
+  });
+
+  // --- Plans & Handoffs ---
+  handle(PLAN_RUN, (arg) => plans.run(arg));
+  handle(PLAN_GET, (id) => plans.view(id));
+  handle(PHASE_GET, (id) => plans.phaseChecks(id));
+  handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
+  handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
+  handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
+  handle(HANDOFF_READ, (file) => plans.readHandoff(file));
+  handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
+}
