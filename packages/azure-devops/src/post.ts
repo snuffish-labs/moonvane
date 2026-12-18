@@ -2,7 +2,7 @@
 // its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). The only module that
 // writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes `fetch` in.
 
-import type { Pull } from "./protocol.js";
+import { DevOpsRefused, type PullRef, pullUrl, send } from "./get.js";
 
 /** The votes Post offers, as Azure DevOps numbers them. None is picked for the user. */
 export const VOTES = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
@@ -18,9 +18,6 @@ export type PostComment = { path: string; line: number; removed: boolean; text: 
 export type PostSettle = { thread: number; status: "fixed" | "wontFix" };
 /** The states Post can settle a thread in, as Azure DevOps numbers them. */
 const SETTLED = { fixed: 2, wontFix: 3 } as const;
-
-/** What finds a pull request in Azure DevOps. */
-export type PostRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
 
 /**
  * A post that stopped partway: the first `posted` comments and `settled` thread states are in Azure DevOps and the ones
@@ -38,24 +35,8 @@ export class PostError extends Error {
   }
 }
 
-/** Azure DevOps answered and refused: what was asked didn't happen. */
-class Refused extends Error {}
-
-const TIMEOUT_MS = 60_000;
 /** Azure DevOps' thread status for a new comment that wants an answer. */
 const ACTIVE = 1;
-
-async function send(url: string, method: "POST" | "PUT" | "PATCH", body: unknown, auth: string, fetcher: typeof fetch) {
-  // No answer (a timeout, a dropped connection) leaves it unknown whether the write happened.
-  const res = await fetcher(url, {
-    method,
-    headers: { Authorization: auth, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (res.status === 401 || res.status === 203) throw new Refused("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Refused(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
-}
 
 /** A new thread on the comment's line; a removed line is on the left (old) side. */
 function threadOf(c: PostComment) {
@@ -81,7 +62,7 @@ const replyOf = (c: PostComment) => ({ parentCommentId: 0, content: c.text.trim(
  * says so, since the next one may be there too.
  */
 export async function postReview(
-  ref: PostRef,
+  ref: PullRef,
   reviewerId: string,
   comments: readonly PostComment[],
   settles: readonly PostSettle[],
@@ -89,30 +70,34 @@ export async function postReview(
   auth: string,
   fetcher: typeof fetch,
 ): Promise<void> {
-  const at = (s: string) => encodeURIComponent(s);
-  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
+  const base = pullUrl(ref);
   let posted = 0;
   let settled = 0;
   try {
     for (const c of comments) {
-      if (c.thread === undefined) await send(`${pullUrl}/threads?api-version=7.1`, "POST", threadOf(c), auth, fetcher);
-      else await send(`${pullUrl}/threads/${c.thread}/comments?api-version=7.1`, "POST", replyOf(c), auth, fetcher);
+      if (c.thread === undefined)
+        await send(`${base}/threads?api-version=7.1`, auth, fetcher, { method: "POST", body: threadOf(c) });
+      else
+        await send(`${base}/threads/${c.thread}/comments?api-version=7.1`, auth, fetcher, {
+          method: "POST",
+          body: replyOf(c),
+        });
       posted++;
     }
     for (const s of settles) {
-      await send(
-        `${pullUrl}/threads/${s.thread}?api-version=7.1`,
-        "PATCH",
-        { status: SETTLED[s.status] },
-        auth,
-        fetcher,
-      );
+      await send(`${base}/threads/${s.thread}?api-version=7.1`, auth, fetcher, {
+        method: "PATCH",
+        body: { status: SETTLED[s.status] },
+      });
       settled++;
     }
-    await send(`${pullUrl}/reviewers/${at(reviewerId)}?api-version=7.1`, "PUT", { vote: VOTES[vote] }, auth, fetcher);
+    await send(`${base}/reviewers/${encodeURIComponent(reviewerId)}?api-version=7.1`, auth, fetcher, {
+      method: "PUT",
+      body: { vote: VOTES[vote] },
+    });
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    const unsure = !(err instanceof Refused);
+    const unsure = !(err instanceof DevOpsRefused);
     throw new PostError(
       `${why}: ${stoppedAt(posted, comments.length, settled, settles.length, unsure)}.`,
       posted,
@@ -200,18 +185,18 @@ export type PostReply = { thread: number; text: string; resolve: boolean };
  * Posts `reply` into its thread, then marks the thread resolved if asked. Throws with what went out when it stops: the
  * reply is either surely posted, surely not, or unknown because Azure DevOps didn't answer.
  */
-export async function postReply(ref: PostRef, reply: PostReply, auth: string, fetcher: typeof fetch): Promise<void> {
-  const at = (s: string) => encodeURIComponent(s);
-  const threadUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}/threads/${reply.thread}`;
+export async function postReply(ref: PullRef, reply: PostReply, auth: string, fetcher: typeof fetch): Promise<void> {
+  const threadUrl = `${pullUrl(ref)}/threads/${reply.thread}`;
   let posted = false;
   try {
     const comment = { parentCommentId: 0, content: reply.text.trim(), commentType: 1 };
-    await send(`${threadUrl}/comments?api-version=7.1`, "POST", comment, auth, fetcher);
+    await send(`${threadUrl}/comments?api-version=7.1`, auth, fetcher, { method: "POST", body: comment });
     posted = true;
-    if (reply.resolve) await send(`${threadUrl}?api-version=7.1`, "PATCH", { status: SETTLED.fixed }, auth, fetcher);
+    if (reply.resolve)
+      await send(`${threadUrl}?api-version=7.1`, auth, fetcher, { method: "PATCH", body: { status: SETTLED.fixed } });
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    const unsure = !(err instanceof Refused);
+    const unsure = !(err instanceof DevOpsRefused);
     const what = !posted
       ? unsure
         ? "Azure DevOps didn't answer, so the reply may have been posted. Check the thread before posting again"
@@ -240,28 +225,24 @@ export function readReply(value: unknown): PostReply {
  * DevOps tells them, followed by your text. Throws with whether it went out when it fails.
  */
 export async function postReReview(
-  ref: PostRef,
+  ref: PullRef,
   reviewers: readonly string[],
   text: string,
   auth: string,
   fetcher: typeof fetch,
 ): Promise<void> {
-  const at = (s: string) => encodeURIComponent(s);
-  const url = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}/threads?api-version=7.1`;
+  const url = `${pullUrl(ref)}/threads?api-version=7.1`;
   const mentions = reviewers.map((id) => `@<${id}>`).join(" ");
   const content = mentions ? `${mentions} ${text.trim()}` : text.trim();
   try {
-    await send(
-      url,
-      "POST",
-      { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: ACTIVE },
-      auth,
-      fetcher,
-    );
+    await send(url, auth, fetcher, {
+      method: "POST",
+      body: { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: ACTIVE },
+    });
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     throw new Error(
-      err instanceof Refused
+      err instanceof DevOpsRefused
         ? `${why}: the ask wasn't posted.`
         : `${why}: Azure DevOps didn't answer, so the ask may have been posted. Check the pull request before asking again.`,
     );

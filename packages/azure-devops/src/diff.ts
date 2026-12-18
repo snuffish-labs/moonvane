@@ -3,9 +3,7 @@
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
 import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@kladler/core/diff";
-import { isObject } from "@kladler/core/json-file";
-import { get, getJson, type Json } from "./get.js";
-import type { Pull } from "./protocol.js";
+import { get, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
 
 /**
  * Two pushes to compare (plan M3 IT3): what changed from iteration `from` (0: the target branch) to iteration `to`.
@@ -21,69 +19,39 @@ export function rangeOf(value: unknown): PushRange | null {
   return { from: from as number, to: to as number };
 }
 
-/** What finds a pull request's files in Azure DevOps. */
-export type PullRef = Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">;
-
-const PAGE = 1000;
-
 /** One changed file: where it was and is, and its blob on each side (absent where it was added or deleted). */
 type Change = { path: string; oldPath: string; blob: string | null; oldBlob: string | null };
-
-function changeOf(entry: Json): Change | null {
-  const item = isObject(entry.item) ? entry.item : {};
-  // A pull request's change entries carry no gitObjectType on a file. A folder says isFolder, or "tree"; a submodule
-  // says "commit".
-  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true || typeof item.path !== "string") return null;
-  const deleted = String(entry.changeType).includes("delete");
-  const added = String(entry.changeType).includes("add");
-  // Azure DevOps paths start at the repository's root with a slash; git's don't.
-  const path = item.path.replace(/^\//, "");
-  const oldPath = typeof entry.originalPath === "string" ? entry.originalPath.replace(/^\//, "") : path;
-  // Azure DevOps can send an object id in capitals; git names objects in lower case, and the hash check compares them.
-  const blob = !deleted && typeof item.objectId === "string" ? item.objectId.toLowerCase() : null;
-  const oldBlob = !added && typeof item.originalObjectId === "string" ? item.originalObjectId.toLowerCase() : null;
-  return { path, oldPath, blob, oldBlob };
-}
 
 /**
  * The changes from one push to another, every page of them: by default the latest iteration's against the target
  * branch.
  */
 async function changesOf(
-  repoUrl: string,
-  id: number,
+  ref: PullRef,
   range: PushRange | null,
   auth: string,
   fetcher: typeof fetch,
 ): Promise<Change[]> {
-  const { from, to: last } = range ?? { from: 0, to: await lastIteration(repoUrl, id, auth, fetcher) };
-  const changes: Change[] = [];
-  // Azure DevOps may send fewer than asked for and say where to go on (`nextSkip`); no `nextSkip` is the last page.
-  for (let skip = 0; ; ) {
-    const url = `${repoUrl}/pullRequests/${id}/iterations/${last}/changes?$compareTo=${from}&$top=${PAGE}&$skip=${skip}&api-version=7.1`;
-    const page = await getJson(url, auth, fetcher);
-    const entries = Array.isArray(page.changeEntries) ? page.changeEntries.filter(isObject) : [];
-    for (const e of entries) {
-      const change = changeOf(e);
-      if (change) changes.push(change);
-    }
-    if (typeof page.nextSkip !== "number" || page.nextSkip <= skip) return changes;
-    skip = page.nextSkip;
-  }
-}
-
-async function lastIteration(repoUrl: string, id: number, auth: string, fetcher: typeof fetch): Promise<number> {
-  const iterations = await getJson(`${repoUrl}/pullRequests/${id}/iterations?api-version=7.1`, auth, fetcher);
-  const list = Array.isArray(iterations.value) ? iterations.value.filter(isObject) : [];
-  const last = list.at(-1)?.id;
-  if (typeof last !== "number") throw new Error(`Pull request ${id} has no iterations yet`);
-  return last;
+  const { from, to: last } = range ?? { from: 0, to: (await latestIteration(ref, auth, fetcher)).id };
+  const entries = await iterationChanges(ref, last, from, auth, fetcher);
+  return entries.map((e) => {
+    const deleted = e.changeType.includes("delete");
+    const added = e.changeType.includes("add");
+    return {
+      // Azure DevOps paths start at the repository's root with a slash; git's don't.
+      path: e.path.replace(/^\//, ""),
+      oldPath: e.originalPath.replace(/^\//, ""),
+      // Azure DevOps can send an object id in capitals; git names objects in lower case, and the hash check compares them.
+      blob: !deleted && e.objectId ? e.objectId.toLowerCase() : null,
+      oldBlob: !added && e.originalObjectId ? e.originalObjectId.toLowerCase() : null,
+    };
+  });
 }
 
 /** Fetches a blob into `repo` unless it is there, and checks it is the blob Azure DevOps named. */
-async function fetchBlob(repoUrl: string, blob: string, auth: string, fetcher: typeof fetch, repo: string) {
+async function fetchBlob(repoBase: string, blob: string, auth: string, fetcher: typeof fetch, repo: string) {
   if (await hasBlob(repo, blob)) return;
-  const res = await get(`${repoUrl}/blobs/${blob}?$format=octetstream&api-version=7.1`, auth, fetcher);
+  const res = await get(`${repoBase}/blobs/${blob}?$format=octetstream&api-version=7.1`, auth, fetcher);
   const stored = await storeBlob(repo, Buffer.from(await res.arrayBuffer()));
   if (stored !== blob) throw new Error(`Azure DevOps sent other content for blob ${blob}`);
 }
@@ -99,11 +67,10 @@ export async function pullDiff(
   fetcher: typeof fetch,
   repo: string,
 ): Promise<FileDiff[]> {
-  const at = (s: string) => encodeURIComponent(s);
-  const repoUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}`;
-  const changes = await changesOf(repoUrl, ref.id, range, auth, fetcher);
+  const repoBase = repoUrl(ref);
+  const changes = await changesOf(ref, range, auth, fetcher);
   for (const c of changes) {
-    for (const blob of [c.oldBlob, c.blob]) if (blob) await fetchBlob(repoUrl, blob, auth, fetcher, repo);
+    for (const blob of [c.oldBlob, c.blob]) if (blob) await fetchBlob(repoBase, blob, auth, fetcher, repo);
   }
   const before = await treeOf(
     repo,

@@ -1,0 +1,412 @@
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import { resolve } from "node:path";
+import { runInThisContext } from "node:vm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { KladlerBridge } from "../src/ipc.js";
+
+type Listener = (event: unknown, ...args: unknown[]) => void;
+
+type Deferred = {
+  promise: Promise<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (reason?: unknown) => void;
+};
+
+function deferred(): Deferred {
+  let resolve!: (value: unknown) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<unknown>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const preloadPath = resolve(import.meta.dirname, "..", "src/preload.cts");
+const preloadSource = readFileSync(preloadPath, "utf8");
+// Node's default type-stripping leaves CommonJS `import x = require(...)` unsupported, so rewrite that single line.
+const cjsSource = preloadSource.replace(
+  /^import electron = require\("electron"\);$/m,
+  'const electron = require("electron");',
+);
+if (cjsSource === preloadSource) throw new Error("Expected preload.cts to import electron via CommonJS require");
+const preloadCode = stripTypeScriptTypes(cjsSource);
+const runPreload = runInThisContext(`(function(require) {\n${preloadCode}\n})`, {
+  filename: preloadPath,
+}) as (req: (id: string) => unknown) => void;
+
+function loadPreload() {
+  const listeners = new Map<string, Set<Listener>>();
+  const pending = new Map<string, Deferred[]>();
+  const invokeCalls: { channel: string; args: unknown[] }[] = [];
+  let exposedName: string | null = null;
+  let bridge: KladlerBridge | null = null;
+
+  const electron = {
+    ipcRenderer: {
+      on(channel: string, listener: Listener) {
+        let set = listeners.get(channel);
+        if (!set) {
+          set = new Set();
+          listeners.set(channel, set);
+        }
+        set.add(listener);
+      },
+      off(channel: string, listener: Listener) {
+        listeners.get(channel)?.delete(listener);
+      },
+      invoke(channel: string, ...args: unknown[]) {
+        invokeCalls.push({ channel, args });
+        const next = deferred();
+        const queue = pending.get(channel) ?? [];
+        queue.push(next);
+        pending.set(channel, queue);
+        return next.promise;
+      },
+      send: vi.fn(),
+    },
+    contextBridge: {
+      exposeInMainWorld(name: string, api: KladlerBridge) {
+        exposedName = name;
+        bridge = api;
+      },
+    },
+    webUtils: {
+      getPathForFile: vi.fn(() => ""),
+    },
+  };
+
+  runPreload((id) => {
+    if (id !== "electron") throw new Error(`Sandboxed preload may only require "electron", got "${id}"`);
+    return electron;
+  });
+
+  if (!bridge) throw new Error("Preload did not expose the bridge");
+
+  return {
+    exposedName,
+    bridge: bridge as KladlerBridge,
+    invokeCalls,
+    emit(channel: string, ...args: unknown[]) {
+      for (const listener of [...(listeners.get(channel) ?? [])]) {
+        listener({}, ...args);
+      }
+    },
+    nextInvoke(channel: string): Deferred {
+      const next = pending.get(channel)?.shift();
+      if (!next) throw new Error(`No pending invoke for ${channel}`);
+      return next;
+    },
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let env: ReturnType<typeof loadPreload>;
+
+beforeEach(() => {
+  env = loadPreload();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("preload subscribe helpers", () => {
+  it("exposes the bridge on window.kladler and requires only electron", () => {
+    expect(env.exposedName).toBe("kladler");
+    expect(env.bridge).toBeDefined();
+  });
+
+  it.each([
+    {
+      name: "sessions",
+      pushChannel: "sessions:changed",
+      getChannel: "sessions:list",
+      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.sessions(fn as never),
+    },
+    {
+      name: "needsYou.onEarlier",
+      pushChannel: "needs-you:earlier",
+      getChannel: "needs-you:earlier-get",
+      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.needsYou.onEarlier(fn as never),
+    },
+    {
+      name: "settings.onChange",
+      pushChannel: "settings:changed",
+      getChannel: "settings:get",
+      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.settings.onChange(fn as never),
+    },
+    {
+      name: "workspaces.on",
+      pushChannel: "workspaces:changed",
+      getChannel: "workspaces:list",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.workspaces.on(fn as never, onError),
+    },
+    {
+      name: "pulls.onChange",
+      pushChannel: "pulls:changed",
+      getChannel: "pulls:get",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.pulls.onChange(fn as never, onError),
+    },
+    {
+      name: "pulls.onComments",
+      pushChannel: "pulls:comments-changed",
+      getChannel: "pulls:comments",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.pulls.onComments(fn as never, onError),
+    },
+    {
+      name: "onUsageWarning",
+      pushChannel: "usage:warning-changed",
+      getChannel: "usage:warning",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.onUsageWarning(fn as never, onError),
+    },
+    {
+      name: "onHandoffAt",
+      pushChannel: "handoff:at-changed",
+      getChannel: "handoff:at",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.onHandoffAt(fn as never, onError),
+    },
+    {
+      name: "onWorkingSpinner",
+      pushChannel: "look:spinner-changed",
+      getChannel: "look:spinner",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.onWorkingSpinner(fn as never, onError),
+    },
+    {
+      name: "onVimKeys",
+      pushChannel: "keys:vim-changed",
+      getChannel: "keys:vim",
+      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.onVimKeys(fn as never, onError),
+    },
+  ])("$name ignores a stale initial reply once a push arrives", async ({ pushChannel, getChannel, start }) => {
+    const received: unknown[] = [];
+    const errors: Error[] = [];
+    const unsubscribe = start(
+      env.bridge,
+      (value) => received.push(value),
+      (err) => errors.push(err),
+    );
+
+    const initial = env.nextInvoke(getChannel);
+    const fresh = { tag: "fresh" };
+    const stale = { tag: "stale" };
+
+    env.emit(pushChannel, fresh);
+    initial.resolve(stale);
+    await flush();
+
+    expect(received).toEqual([fresh]);
+    expect(errors).toEqual([]);
+    unsubscribe();
+  });
+
+  it("needsYou.onQueue unpacks the initial reply and suppresses it if a push arrives first", async () => {
+    const firstCalls: unknown[][] = [];
+    const stop1 = env.bridge.needsYou.onQueue((waiting, sending) => firstCalls.push([waiting, sending]));
+    env.nextInvoke("needs-you:get").resolve({ waiting: [{ id: "w1" }], sending: [{ id: "s1" }] });
+    await flush();
+    expect(firstCalls).toEqual([[[{ id: "w1" }], [{ id: "s1" }]]]);
+    stop1();
+
+    const raceCalls: unknown[][] = [];
+    const stop2 = env.bridge.needsYou.onQueue((waiting, sending) => raceCalls.push([waiting, sending]));
+    const initial = env.nextInvoke("needs-you:get");
+    env.emit("needs-you:queue", [{ id: "fresh-w" }], [{ id: "fresh-s" }]);
+    initial.resolve({ waiting: [{ id: "stale-w" }], sending: [{ id: "stale-s" }] });
+    await flush();
+    expect(raceCalls).toEqual([[[{ id: "fresh-w" }], [{ id: "fresh-s" }]]]);
+    stop2();
+  });
+
+  it.each([
+    {
+      name: "plan.watch",
+      pushChannel: "plan:changed",
+      getChannel: "plan:get",
+      start: (b: KladlerBridge, id: string, fn: (v: unknown) => void) => b.plan.watch(id, fn as never),
+    },
+    {
+      name: "plan.onPhaseDone",
+      pushChannel: "phase:done",
+      getChannel: "phase:get",
+      start: (b: KladlerBridge, id: string, fn: (v: unknown) => void) => b.plan.onPhaseDone(id, fn as never),
+    },
+  ])(
+    "$name ignores pushes for other sessions without suppressing the initial reply, and suppresses stale replies on a matching push",
+    async ({ pushChannel, getChannel, start }) => {
+      const otherSession: unknown[] = [];
+      const stop1 = start(env.bridge, "s1", (v) => otherSession.push(v));
+      expect(env.invokeCalls.at(-1)).toEqual({ channel: getChannel, args: ["s1"] });
+      const initial1 = env.nextInvoke(getChannel);
+
+      // Push for a different session must neither fire fn nor mark s1's initial reply stale.
+      env.emit(pushChannel, "s2", { tag: "other" });
+      initial1.resolve({ tag: "initial-s1" });
+      await flush();
+      expect(otherSession).toEqual([{ tag: "initial-s1" }]);
+      stop1();
+
+      const matchingPush: unknown[] = [];
+      const stop2 = start(env.bridge, "s1", (v) => matchingPush.push(v));
+      const initial2 = env.nextInvoke(getChannel);
+
+      env.emit(pushChannel, "s1", { tag: "fresh-s1" });
+      initial2.resolve({ tag: "stale-s1" });
+      await flush();
+      expect(matchingPush).toEqual([{ tag: "fresh-s1" }]);
+      stop2();
+    },
+  );
+
+  it("ignores initial replies and rejections after unsubscribe and detaches the push listener", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const sessionValues: unknown[] = [];
+    const stopSessions = env.bridge.sessions((list) => sessionValues.push(list));
+    const sessionsReq = env.nextInvoke("sessions:list");
+    stopSessions();
+    sessionsReq.resolve([{ id: "late" }]);
+    env.emit("sessions:changed", [{ id: "after-unsub" }]);
+
+    const settingsValues: unknown[] = [];
+    const stopSettings = env.bridge.settings.onChange((s) => settingsValues.push(s));
+    const settingsReq = env.nextInvoke("settings:get");
+    stopSettings();
+    settingsReq.reject(new Error("late failure"));
+
+    const workspaceValues: unknown[] = [];
+    const workspaceErrors: Error[] = [];
+    const stopWorkspaces = env.bridge.workspaces.on(
+      (rows) => workspaceValues.push(rows),
+      (err) => workspaceErrors.push(err),
+    );
+    const workspaceReq = env.nextInvoke("workspaces:list");
+    stopWorkspaces();
+    workspaceReq.reject("boom");
+
+    await flush();
+
+    expect(sessionValues).toEqual([]);
+    expect(settingsValues).toEqual([]);
+    expect(workspaceValues).toEqual([]);
+    expect(workspaceErrors).toEqual([]);
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports initial invoke rejections to onError or console.error while still current, and ignores them after a push", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // With onError: wraps non-Error rejections and forwards Error instances as-is.
+    const errors: Error[] = [];
+    const stop1 = env.bridge.pulls.onChange(
+      () => {},
+      (err) => errors.push(err),
+    );
+    env.nextInvoke("pulls:get").reject("network down");
+    const exactError = new Error("auth expired");
+    const stop1b = env.bridge.pulls.onComments(
+      () => {},
+      (err) => errors.push(err),
+    );
+    env.nextInvoke("pulls:comments").reject(exactError);
+    await flush();
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toBeInstanceOf(Error);
+    expect(errors[0]?.message).toBe("network down");
+    expect(errors[1]).toBe(exactError);
+    stop1();
+    stop1b();
+
+    // With onError, once a push arrived, a stale rejection is suppressed.
+    const errorsAfterPush: Error[] = [];
+    const stop2 = env.bridge.pulls.onChange(
+      () => {},
+      (err) => errorsAfterPush.push(err),
+    );
+    const req2 = env.nextInvoke("pulls:get");
+    env.emit("pulls:changed", { yours: [], reviewing: [] });
+    req2.reject(new Error("stale fail"));
+    await flush();
+    expect(errorsAfterPush).toEqual([]);
+    stop2();
+
+    // Without onError: logs via console.error while current, and stays quiet after a push.
+    const stop3 = env.bridge.sessions(() => {});
+    const fail = new Error("list failed");
+    env.nextInvoke("sessions:list").reject(fail);
+    const stop4 = env.bridge.settings.onChange(() => {});
+    const req4 = env.nextInvoke("settings:get");
+    env.emit("settings:changed", {});
+    req4.reject(new Error("stale settings fail"));
+    await flush();
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith("IPC sessions:list failed:", fail);
+    stop3();
+    stop4();
+  });
+});
+
+describe("preload pullKey unpacking", () => {
+  it("projects only organization, repositoryId and id onto every pull IPC payload", () => {
+    const fullPull = {
+      organization: "org",
+      repositoryId: "repo-1",
+      id: 42,
+      title: "Extra field that must not cross IPC",
+      author: "someone",
+    };
+    const key = { organization: "org", repositoryId: "repo-1", id: 42 };
+
+    const keyOnly: [string, () => unknown][] = [
+      ["pulls:fix-state", () => env.bridge.pulls.fixState(fullPull as never)],
+      ["pulls:push", () => env.bridge.pulls.push(fullPull as never)],
+      ["pulls:bring-in", () => env.bridge.pulls.bringIn(fullPull as never)],
+      ["pulls:suggest", () => env.bridge.pulls.suggest(fullPull as never)],
+      ["pulls:seen", () => env.bridge.pulls.seen(fullPull as never)],
+      ["pulls:read", () => env.bridge.pulls.read(fullPull as never)],
+      ["pulls:fix", () => env.bridge.pulls.fix(fullPull as never)],
+      ["pulls:threads", () => env.bridge.pulls.threads(fullPull as never)],
+      ["pulls:iterations", () => env.bridge.pulls.iterations(fullPull as never)],
+    ];
+    for (const [channel, call] of keyOnly) {
+      void call();
+      expect(env.invokeCalls.at(-1)).toEqual({ channel, args: [key] });
+    }
+
+    const range = { from: 1, to: 2 };
+    void env.bridge.pulls.diff(fullPull as never, range);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:diff", args: [{ ...key, range }] });
+
+    void env.bridge.pulls.askReReview(fullPull as never, "ready");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:re-review", args: [{ ...key, text: "ready" }] });
+
+    const reply = { threadId: 7, body: "Done", resolve: true };
+    void env.bridge.pulls.reply(fullPull as never, reply as never);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:reply", args: [{ ...key, ...reply }] });
+
+    const history = [{ question: "why?", answer: "because" }];
+    void env.bridge.pulls.ask(fullPull as never, "what?", history);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:ask",
+      args: [{ ...key, question: "what?", history }],
+    });
+
+    void env.bridge.pulls.pushRead(fullPull as never, range);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:push-read", args: [{ ...key, range }] });
+
+    void env.bridge.pulls.post(fullPull as never, [], [], "approve" as never);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:post",
+      args: [{ ...key, comments: [], settles: [], vote: "approve" }],
+    });
+  });
+});

@@ -2,8 +2,7 @@
 // No Electron import: main passes `fetch` in.
 
 import { isObject } from "@kladler/core/json-file";
-import { getJson, type Json } from "./get.js";
-import type { Pull } from "./protocol.js";
+import { getJson, type Json, latestIteration, type PullRef, pullUrl } from "./get.js";
 
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";
@@ -61,18 +60,14 @@ function threadOf(t: Json): PullThread | null {
 }
 
 /** The pull request's threads that people wrote, oldest first, as Azure DevOps lists them. */
-export async function pullThreads(
-  ref: Pick<Pull, "organization" | "projectId" | "repositoryId" | "id">,
-  auth: string,
-  fetcher: typeof fetch,
-): Promise<PullThread[]> {
-  const at = (s: string) => encodeURIComponent(s);
-  const pullUrl = `https://dev.azure.com/${at(ref.organization)}/${at(ref.projectId)}/_apis/git/repositories/${at(ref.repositoryId)}/pullRequests/${ref.id}`;
+export async function pullThreads(ref: PullRef, auth: string, fetcher: typeof fetch): Promise<PullThread[]> {
   // A thread keeps the line it was written on, in that push's diff; asked for the latest push against the target, as
   // the review view's diff is, Azure DevOps moves each thread to where its line is now.
-  const iterations = await getJson(`${pullUrl}/iterations?api-version=7.1`, auth, fetcher);
-  const last = (Array.isArray(iterations.value) ? iterations.value.filter(isObject) : []).at(-1)?.id;
-  if (typeof last !== "number") throw new Error(`Pull request ${ref.id} has no iterations yet`);
-  const data = await getJson(`${pullUrl}/threads?$iteration=${last}&$baseIteration=0&api-version=7.1`, auth, fetcher);
+  const last = (await latestIteration(ref, auth, fetcher)).id;
+  const data = await getJson(
+    `${pullUrl(ref)}/threads?$iteration=${last}&$baseIteration=0&api-version=7.1`,
+    auth,
+    fetcher,
+  );
   return (Array.isArray(data.value) ? data.value.filter(isObject) : []).map(threadOf).filter((t) => t !== null);
 }

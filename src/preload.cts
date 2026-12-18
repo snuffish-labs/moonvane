@@ -7,14 +7,72 @@ import type { KladlerBridge } from "./ipc.js";
 
 const { ipcRenderer, webUtils } = electron;
 
+type PullKey = Parameters<KladlerBridge["pulls"]["fix"]>[0];
+
+const pullKey = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organization, repositoryId, id });
+
+type SubscribeHandlers<P extends unknown[], R> = {
+  args?: unknown[];
+  onPush: (...args: P) => void;
+  onInitial: (reply: R) => void;
+  filter?: (...args: P) => boolean;
+  onError?: ((err: Error) => void) | undefined;
+};
+
+function subscribe<T>(
+  pushChannel: string,
+  getChannel: string,
+  fn: (value: T) => void,
+  onError?: (err: Error) => void,
+): () => void;
+function subscribe<P extends unknown[], R>(
+  pushChannel: string,
+  getChannel: string,
+  handlers: SubscribeHandlers<P, R>,
+): () => void;
+function subscribe(
+  pushChannel: string,
+  getChannel: string,
+  fnOrHandlers: ((value: never) => void) | SubscribeHandlers<never[], never>,
+  maybeOnError?: (err: Error) => void,
+): () => void {
+  const handlers: SubscribeHandlers<never[], never> =
+    typeof fnOrHandlers === "function"
+      ? {
+          onPush: (value: never) => fnOrHandlers(value),
+          onInitial: fnOrHandlers,
+          onError: maybeOnError,
+        }
+      : fnOrHandlers;
+
+  // The first reply is stale once a matching push has come, and unwanted after unsubscribing.
+  let current = true;
+  const listener = (_e: unknown, ...pushArgs: unknown[]) => {
+    const args = pushArgs as never[];
+    if (handlers.filter && !handlers.filter(...args)) return;
+    current = false;
+    handlers.onPush(...args);
+  };
+  ipcRenderer.on(pushChannel, listener);
+  ipcRenderer.invoke(getChannel, ...(handlers.args ?? [])).then(
+    (reply: unknown) => {
+      if (current) handlers.onInitial(reply as never);
+    },
+    (err: unknown) => {
+      if (!current) return;
+      if (handlers.onError) handlers.onError(err instanceof Error ? err : new Error(String(err)));
+      else console.error(`IPC ${getChannel} failed:`, err);
+    },
+  );
+  return () => {
+    current = false;
+    ipcRenderer.off(pushChannel, listener);
+  };
+}
+
 const bridge: KladlerBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
-  sessions(fn) {
-    const listener = (_e: unknown, list: Parameters<typeof fn>[0]) => fn(list);
-    ipcRenderer.on("sessions:changed", listener);
-    void ipcRenderer.invoke("sessions:list").then(fn);
-    return () => ipcRenderer.off("sessions:changed", listener);
-  },
+  sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
@@ -28,23 +86,7 @@ const bridge: KladlerBridge = {
   archive: (id) => ipcRenderer.invoke("session:archive", id),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
   workspaces: {
-    on(fn, onError) {
-      // As onUsageWarning: the first reply is stale once a push has come, and unwanted after unsubscribing.
-      let current = true;
-      const listener = (_e: unknown, rows: Parameters<typeof fn>[0]) => {
-        current = false;
-        fn(rows);
-      };
-      ipcRenderer.on("workspaces:changed", listener);
-      ipcRenderer.invoke("workspaces:list").then(
-        (rows: Parameters<typeof fn>[0]) => current && fn(rows),
-        (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-      );
-      return () => {
-        current = false;
-        ipcRenderer.off("workspaces:changed", listener);
-      };
-    },
+    on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),
     activate: (session) => ipcRenderer.invoke("workspace:activate", session),
     resize: (split, ratio) => ipcRenderer.invoke("workspace:resize", { split, ratio }),
@@ -59,13 +101,11 @@ const bridge: KladlerBridge = {
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>[0];
-      const listener = (_e: unknown, waiting: Queue, sending: Queue) => fn(waiting, sending);
-      ipcRenderer.on("needs-you:queue", listener);
       // The pushes only say what changed after this; the current queue comes first.
-      void ipcRenderer
-        .invoke("needs-you:get")
-        .then((q: { waiting: Queue; sending: Queue }) => fn(q.waiting, q.sending));
-      return () => ipcRenderer.off("needs-you:queue", listener);
+      return subscribe("needs-you:queue", "needs-you:get", {
+        onPush: (waiting: Queue, sending: Queue) => fn(waiting, sending),
+        onInitial: (q: { waiting: Queue; sending: Queue }) => fn(q.waiting, q.sending),
+      });
     },
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),
     hold: (sessionId, msg) => ipcRenderer.invoke("needs-you:hold", sessionId, msg),
@@ -82,13 +122,7 @@ const bridge: KladlerBridge = {
       return () => ipcRenderer.off("needs-you:chime", listener);
     },
     next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
-    onEarlier(fn) {
-      type Asks = Parameters<typeof fn>[0];
-      const listener = (_e: unknown, asks: Asks) => fn(asks);
-      ipcRenderer.on("needs-you:earlier", listener);
-      void ipcRenderer.invoke("needs-you:earlier-get").then((asks: Asks) => fn(asks));
-      return () => ipcRenderer.off("needs-you:earlier", listener);
-    },
+    onEarlier: (fn) => subscribe("needs-you:earlier", "needs-you:earlier-get", fn),
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
@@ -105,74 +139,10 @@ const bridge: KladlerBridge = {
     plans: () => ipcRenderer.invoke("history:plans"),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
-  onUsageWarning(fn, onError) {
-    // The first reply is stale once a change has come, and unwanted once the caller has unsubscribed.
-    let current = true;
-    const listener = (_e: unknown, percent: number | null) => {
-      current = false;
-      fn(percent);
-    };
-    ipcRenderer.on("usage:warning-changed", listener);
-    ipcRenderer.invoke("usage:warning").then(
-      (percent: number | null) => current && fn(percent),
-      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-    );
-    return () => {
-      current = false;
-      ipcRenderer.off("usage:warning-changed", listener);
-    };
-  },
-  onHandoffAt(fn, onError) {
-    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
-    let current = true;
-    const listener = (_e: unknown, percent: number) => {
-      current = false;
-      fn(percent);
-    };
-    ipcRenderer.on("handoff:at-changed", listener);
-    ipcRenderer.invoke("handoff:at").then(
-      (percent: number) => current && fn(percent),
-      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-    );
-    return () => {
-      current = false;
-      ipcRenderer.off("handoff:at-changed", listener);
-    };
-  },
-  onWorkingSpinner(fn, onError) {
-    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
-    let current = true;
-    const listener = (_e: unknown, spinner: Parameters<typeof fn>[0]) => {
-      current = false;
-      fn(spinner);
-    };
-    ipcRenderer.on("look:spinner-changed", listener);
-    ipcRenderer.invoke("look:spinner").then(
-      (spinner: Parameters<typeof fn>[0]) => current && fn(spinner),
-      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-    );
-    return () => {
-      current = false;
-      ipcRenderer.off("look:spinner-changed", listener);
-    };
-  },
-  onVimKeys(fn, onError) {
-    // As onUsageWarning: the first reply is stale once a change has come, and unwanted after unsubscribing.
-    let current = true;
-    const listener = (_e: unknown, vim: Parameters<typeof fn>[0]) => {
-      current = false;
-      fn(vim);
-    };
-    ipcRenderer.on("keys:vim-changed", listener);
-    ipcRenderer.invoke("keys:vim").then(
-      (vim: Parameters<typeof fn>[0]) => current && fn(vim),
-      (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-    );
-    return () => {
-      current = false;
-      ipcRenderer.off("keys:vim-changed", listener);
-    };
-  },
+  onUsageWarning: (fn, onError) => subscribe("usage:warning-changed", "usage:warning", fn, onError),
+  onHandoffAt: (fn, onError) => subscribe("handoff:at-changed", "handoff:at", fn, onError),
+  onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
+  onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
   feedback: {
     onOpen(fn) {
       const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);
@@ -183,140 +153,25 @@ const bridge: KladlerBridge = {
     ask: () => ipcRenderer.send("feedback:ask"),
   },
   pulls: {
-    onChange(fn, onError) {
-      // As onUsageWarning: the first reply is stale once a push has come, and unwanted after unsubscribing.
-      let current = true;
-      const listener = (_e: unknown, inbox: Parameters<typeof fn>[0]) => {
-        current = false;
-        fn(inbox);
-      };
-      ipcRenderer.on("pulls:changed", listener);
-      ipcRenderer.invoke("pulls:get").then(
-        (inbox: Parameters<typeof fn>[0]) => current && fn(inbox),
-        (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-      );
-      return () => {
-        current = false;
-        ipcRenderer.off("pulls:changed", listener);
-      };
-    },
-    diff: (pull, range) =>
-      ipcRenderer.invoke("pulls:diff", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        range,
-      }),
+    onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),
+    diff: (pull, range) => ipcRenderer.invoke("pulls:diff", { ...pullKey(pull), range }),
     lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
-    fixState: (pull) =>
-      ipcRenderer.invoke("pulls:fix-state", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    push: (pull) =>
-      ipcRenderer.invoke("pulls:push", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    bringIn: (pull) =>
-      ipcRenderer.invoke("pulls:bring-in", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    askReReview: (pull, text) =>
-      ipcRenderer.invoke("pulls:re-review", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        text,
-      }),
-    suggest: (pull) =>
-      ipcRenderer.invoke("pulls:suggest", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    onComments(fn, onError) {
-      // As onChange: the first reply is stale once a push has come, and unwanted after unsubscribing.
-      let current = true;
-      const listener = (_e: unknown, comments: Parameters<typeof fn>[0]) => {
-        current = false;
-        fn(comments);
-      };
-      ipcRenderer.on("pulls:comments-changed", listener);
-      ipcRenderer.invoke("pulls:comments").then(
-        (comments: Parameters<typeof fn>[0]) => current && fn(comments),
-        (err: unknown) => current && onError(err instanceof Error ? err : new Error(String(err))),
-      );
-      return () => {
-        current = false;
-        ipcRenderer.off("pulls:comments-changed", listener);
-      };
-    },
-    seen: (pull) =>
-      ipcRenderer.invoke("pulls:seen", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    read: (pull) =>
-      ipcRenderer.invoke("pulls:read", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    reply: (pull, reply) =>
-      ipcRenderer.invoke("pulls:reply", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        ...reply,
-      }),
-    fix: (pull) =>
-      ipcRenderer.invoke("pulls:fix", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    threads: (pull) =>
-      ipcRenderer.invoke("pulls:threads", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    iterations: (pull) =>
-      ipcRenderer.invoke("pulls:iterations", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-      }),
-    ask: (pull, question, history) =>
-      ipcRenderer.invoke("pulls:ask", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        question,
-        history,
-      }),
-    pushRead: (pull, range) =>
-      ipcRenderer.invoke("pulls:push-read", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        range,
-      }),
+    fixState: (pull) => ipcRenderer.invoke("pulls:fix-state", pullKey(pull)),
+    push: (pull) => ipcRenderer.invoke("pulls:push", pullKey(pull)),
+    bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
+    askReReview: (pull, text) => ipcRenderer.invoke("pulls:re-review", { ...pullKey(pull), text }),
+    suggest: (pull) => ipcRenderer.invoke("pulls:suggest", pullKey(pull)),
+    onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),
+    seen: (pull) => ipcRenderer.invoke("pulls:seen", pullKey(pull)),
+    read: (pull) => ipcRenderer.invoke("pulls:read", pullKey(pull)),
+    reply: (pull, reply) => ipcRenderer.invoke("pulls:reply", { ...pullKey(pull), ...reply }),
+    fix: (pull) => ipcRenderer.invoke("pulls:fix", pullKey(pull)),
+    threads: (pull) => ipcRenderer.invoke("pulls:threads", pullKey(pull)),
+    iterations: (pull) => ipcRenderer.invoke("pulls:iterations", pullKey(pull)),
+    ask: (pull, question, history) => ipcRenderer.invoke("pulls:ask", { ...pullKey(pull), question, history }),
+    pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
     post: (pull, comments, settles, vote) =>
-      ipcRenderer.invoke("pulls:post", {
-        organization: pull.organization,
-        repositoryId: pull.repositoryId,
-        id: pull.id,
-        comments,
-        settles,
-        vote,
-      }),
+      ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
@@ -336,17 +191,21 @@ const bridge: KladlerBridge = {
     run: (cwd, mode, model) => ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null }),
     watch(id, fn) {
       type View = Parameters<typeof fn>[0];
-      const listener = (_e: unknown, from: string, view: View) => from === id && fn(view);
-      ipcRenderer.on("plan:changed", listener);
-      void ipcRenderer.invoke("plan:get", id).then(fn);
-      return () => ipcRenderer.off("plan:changed", listener);
+      return subscribe("plan:changed", "plan:get", {
+        args: [id],
+        onPush: (_from: string, view: View) => fn(view),
+        onInitial: fn,
+        filter: (from) => from === id,
+      });
     },
     onPhaseDone(id, fn) {
       type Done = Parameters<typeof fn>[0];
-      const listener = (_e: unknown, from: string, done: Done) => from === id && fn(done);
-      ipcRenderer.on("phase:done", listener);
-      void ipcRenderer.invoke("phase:get", id).then(fn);
-      return () => ipcRenderer.off("phase:done", listener);
+      return subscribe("phase:done", "phase:get", {
+        args: [id],
+        onPush: (_from: string, done: Done) => fn(done),
+        onInitial: fn,
+        filter: (from) => from === id,
+      });
     },
     stop: (id) => ipcRenderer.invoke("plan:stop", id),
     onPhaseNext(fn) {
@@ -356,12 +215,7 @@ const bridge: KladlerBridge = {
     },
   },
   settings: {
-    onChange(fn) {
-      const listener = (_e: unknown, settings: Parameters<typeof fn>[0]) => fn(settings);
-      ipcRenderer.on("settings:changed", listener);
-      void ipcRenderer.invoke("settings:get").then(fn);
-      return () => ipcRenderer.off("settings:changed", listener);
-    },
+    onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
     onFind(fn) {
       // Main only nudges; the page takes the find itself, so one asked before the page listens isn't lost.
       const take = () =>
