@@ -93,6 +93,142 @@ export type MainMsg = AnswerMsg | { type: "tab" } | { type: "plan" };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 
+/** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
+export type PoolMainMsg =
+  { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string } | { type: "stop"; id: string };
+
+/** Control messages the shared session pool process sends back to main. */
+export type PoolHostMsg =
+  { type: "log"; id: string; stream: "stdout" | "stderr"; text: string } | { type: "exit"; id: string; code: number };
+
+/** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
+function spentOf(usd: unknown): HostMsg | null {
+  return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
+
+/** A waiting screen from the session host, checked where it enters; null when it isn't one. */
+function screenOf(v: unknown): WaitingScreen | null {
+  if (typeof v !== "object" || v === null) return null;
+  const s = v as Record<string, unknown>;
+  const { id, file, asker, confidence, openedAt } = s;
+  if (typeof id !== "string" || typeof file !== "string" || typeof asker !== "string") return null;
+  if (typeof openedAt !== "number" || !CONFIDENCES.includes(confidence)) return null;
+  return { id, file, asker, confidence: confidence as WaitingScreen["confidence"], openedAt };
+}
+
+/** A list of waiting screens, or null when any of it isn't one. */
+function screensOf(v: unknown): WaitingScreen[] | null {
+  if (!Array.isArray(v)) return null;
+  const screens = v.map(screenOf);
+  return screens.every((s) => s !== null) ? (screens as WaitingScreen[]) : null;
+}
+
+const SCREEN_STATUSES: readonly unknown[] = ["sent", "superseded", "cancelled"];
+
+/** A screen's outcome, or null when it isn't a whole one: the screen still closes, as one whose session ended. */
+function screenOutcomeOf(v: unknown): ScreenOutcome | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { status, choices } = v as Record<string, unknown>;
+  if (!SCREEN_STATUSES.includes(status) || !Array.isArray(choices) || !choices.every((c) => typeof c === "string"))
+    return null;
+  return { status: status as ScreenOutcome["status"], choices };
+}
+
+/** A message about the screens that wait, checked where it enters; null when it isn't a whole one. */
+function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "screens") {
+    const screens = screensOf(m.screens);
+    return screens && { type: "screens", screens };
+  }
+  if (m.type === "screen") {
+    const screen = screenOf(m.screen);
+    return screen && { type: "screen", screen };
+  }
+  if (typeof m.id !== "string") return null;
+  const outcome = screenOutcomeOf(m.outcome);
+  return outcome ? { type: "screen-closed", id: m.id, outcome } : { type: "screen-closed", id: m.id };
+}
+
+/** A card's outcome, or null when it isn't one. The answer is the session's own, already checked against its card. */
+function cardOutcomeOf(v: unknown): CardOutcome | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.cancelled === "string") return { cancelled: o.cancelled };
+  if (typeof o.answer === "object" && o.answer !== null) return { answer: o.answer as CardAnswer };
+  return null;
+}
+
+/** A card message: all open cards, one opened, or one closed; null when its fields are wrong. */
+function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "cards") return Array.isArray(m.cards) ? { type: "cards", cards: m.cards as Card[] } : null;
+  if (m.type === "card")
+    return typeof m.card === "object" && m.card !== null ? { type: "card", card: m.card as Card } : null;
+  if (typeof m.id !== "string") return null;
+  const outcome = cardOutcomeOf(m.outcome);
+  return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
+}
+
+/** A message from the session host, checked where it enters; null for anything else. */
+export function hostMsgOf(data: unknown): HostMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type === "cards" || m.type === "card" || m.type === "card-closed") return cardMsgOf(m);
+  if (m.type === "screens" || m.type === "screen" || m.type === "screen-closed") return screenMsgOf(m);
+  if (m.type === "ready") return { type: "ready" };
+  if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
+  if (m.type === "turn" || m.type === "idle" || m.type === "phase-done") return { type: m.type };
+  if (m.type === "spent") return spentOf(m.usd);
+  if (m.type === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
+    return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
+  }
+  return null;
+}
+
+/**
+ * An answer from the window or main, checked where it enters: its shape only. The session checks the answer against
+ * its card, as it does for any tab's.
+ */
+export function answerMsgOf(data: unknown): AnswerMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type !== "answer" || typeof m.id !== "string" || typeof m.answer !== "object" || m.answer === null) return null;
+  return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
+}
+
+/** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
+export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (typeof m.id !== "string") return null;
+  if (m.type === "stop") return { type: "stop", id: m.id };
+  if (
+    m.type === "spawn" &&
+    typeof m.cwd === "string" &&
+    Array.isArray(m.args) &&
+    m.args.every((a) => typeof a === "string") &&
+    typeof m.trusted === "string"
+  ) {
+    return { type: "spawn", id: m.id, cwd: m.cwd, args: m.args, trusted: m.trusted };
+  }
+  return null;
+}
+
+/** A control message from the shared session pool, checked where it enters main; null for anything else. */
+export function poolHostMsgOf(data: unknown): PoolHostMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (typeof m.id !== "string") return null;
+  if (m.type === "log" && (m.stream === "stdout" || m.stream === "stderr") && typeof m.text === "string") {
+    return { type: "log", id: m.id, stream: m.stream, text: m.text };
+  }
+  if (m.type === "exit" && typeof m.code === "number" && Number.isFinite(m.code)) {
+    return { type: "exit", id: m.id, code: m.code };
+  }
+  return null;
+}
+
 /** One step of a subagent's work: a tool call with its status, or text it wrote. */
 export type SubagentStep =
   | { kind: "tool"; id: string; name: string; detail: string; status: "running" | "done" | "error" }

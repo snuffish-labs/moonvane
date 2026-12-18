@@ -8,7 +8,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | Record | Status | Date |
 | --- | --- | --- |
 | [0001. The development foundation: rules, checks and the life cycle of a change](0001-development-foundation.md) | Approved | 2026-12-15 |
-| [0002. Klådler orchestrates every session; vc is a feature](0002-kladler-orchestrates.md) | Approved | 2026-12-15 |
+| [0002. Klådler orchestrates every session; vc is a feature](0002-kladler-orchestrates.md) | Approved; per-session process clause superseded by 0030 | 2026-12-15 |
 | [0003. The tech stack](0003-tech-stack.md) | Approved; its "no UI kit" part superseded by 0004 | 2026-12-15 |
 | [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
 | [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
@@ -35,6 +35,10 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0026. The sidebar's rows are workspaces: a split tree of panes with tabs, owned by main and kept by place](0026-workspaces.md) | Accepted | 2026-12-17 |
 | [0027. Azure DevOps's main-side code is one class in its package; core takes the JSON-file and git-diff helpers](0027-azure-devops-class-and-core-helpers.md) | Accepted | 2026-12-17 |
 | [0028. The pane keys follow Vim's window keys, except where a session can be in only one place](0028-pane-keys.md) | Accepted | 2026-12-17 |
+| [0029. Code is coloured in a Web Worker with a token cache and hunk-first diffs](0029-shiki-worker.md) | Accepted | 2026-12-18 |
+| [0029. Right-click menus: the OS's own for text, links and images, a Mocka menu for app things](0029-right-click-menus.md) | Accepted | 2026-12-17 |
+| [0030. Multiplex sessions in one shared utilityProcess](0030-shared-session-host.md) | Accepted | 2026-12-18 |
+| [0031. Deepen the session host seam and isolate shared-pool termination](0031-session-host-seam-and-pool-termination.md) | Accepted | 2026-12-18 |
 
 ## Adding a record
 

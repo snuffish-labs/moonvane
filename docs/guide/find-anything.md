@@ -32,5 +32,9 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
    from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
    session in a terminal instead.
 
+Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
+**Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
+preview shows another, and a right-click does not move the preview.
+
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.

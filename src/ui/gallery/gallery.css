@@ -102,3 +102,7 @@ body {
   height: calc(var(--space-16) * 5);
   border: 1px solid var(--line);
 }
+.gallery-menu-area {
+  padding: var(--space-3);
+  border: var(--rule) dashed var(--line);
+}

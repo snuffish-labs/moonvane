@@ -6,16 +6,17 @@ import {
   allowsPermission,
   devOpsSyncPath,
   firstReadHost,
-  handoffHost,
   KnownFolders,
   modelOf,
   modeOf,
   onWindowClose,
   opensExternally,
+  PAGE_CSP,
   PAGE_URL,
   pageFile,
   projectFolder,
   pullAskHost,
+  readOnlyHost,
   sessionArgs,
   shouldNotify,
   staysInWindow,
@@ -41,10 +42,11 @@ describe("shell.ts", () => {
     expect(devOpsSyncPath("/p/kladler", "/R")).toBe("/R/azure-devops/dist/sync.js");
   });
 
-  it("finds Claude's first read in the core package vc carries when packaged, else in this repository's build", () => {
+  it("finds Claude's read-only hosts in the core package vc carries when packaged, else in this repository's build", () => {
+    expect(readOnlyHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/read-only-host.js");
+    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/read-only-host.js");
     expect(firstReadHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/first-read-host.js");
     expect(firstReadHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/first-read-host.js");
-    expect(handoffHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/handoff-host.js");
     expect(pullAskHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/pull-ask-host.js");
   });
 
@@ -109,6 +111,9 @@ describe("shell.ts", () => {
     expect(opensExternally("https://example.com/")).toBe(true);
     expect(opensExternally("file:///etc/passwd")).toBe(false);
     expect(opensExternally("javascript:alert(1)")).toBe(false);
+    // The Claude app's links, which vc's hand-over page offers (issue 590); no other app's scheme.
+    expect(opensExternally("claude://resume?session=abc")).toBe(true);
+    expect(opensExternally("vscode://file/etc/passwd")).toBe(false);
   });
 
   it("accepts only folders main handed the page or its sessions run in, and refuses any other with a clear error", () => {
@@ -175,6 +180,8 @@ describe("shell.ts", () => {
     });
     expect(pageFile("/w", "app://kladler/assets/f.woff2?v=1")?.path).toBe("/w/assets/f.woff2");
     expect(pageFile("/w", "app://kladler/assets/highlight/csharp-1.js")?.path).toBe("/w/assets/highlight/csharp-1.js");
+    expect(PAGE_CSP).toContain("worker-src 'self'");
+    expect(PAGE_CSP).not.toContain("'wasm-unsafe-eval'");
     expect(pageFile("/w", "app://kladler/assets/other/x.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/highlight/../../x.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/../../etc/passwd")).toBeNull();

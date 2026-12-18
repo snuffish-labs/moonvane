@@ -16,7 +16,8 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -127,6 +128,25 @@ function syncedWhen(at: string, now: number): string {
   return age === "now" ? "synced just now" : `synced ${age} ago`;
 }
 
+/** The ring a row's menu header wears: waiting on you, or not. */
+const MENU_RINGS: Record<InboxGroup, RingState> = {
+  waiting: "waiting",
+  updated: "waiting",
+  reviewed: "done",
+  yours: "idle",
+};
+
+/** The group of board B1 for a row: what the preview's primary button and its Start review beside it do. */
+function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; onSelfReview: () => void }) {
+  // Enter starts the review of the picked row only; a right-click doesn't pick.
+  const first: MenuAction = {
+    label: opensAuthorView(pull) ? "Work through comments" : "Start review",
+    ...(picked ? { keys: "↵" } : {}),
+    onSelect: act.onReview,
+  };
+  return [[first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
+}
+
 function Row(props: {
   pull: InboxPull;
   now: number;
@@ -137,8 +157,9 @@ function Row(props: {
   onFocus: () => void;
   onPick: () => void;
   onReview: () => void;
+  onSelfReview: () => void;
 }) {
-  const { pull, now, picked, fresh, onFocus, onPick, onReview } = props;
+  const { pull, now, picked, fresh, onFocus, onPick, onReview, onSelfReview } = props;
   // Enter on the picked row starts its review, as the preview's Start review ↵ says.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -150,51 +171,62 @@ function Row(props: {
   // to the preview's link instead of picking every row on the way. The pointer never picks.
   return (
     <li>
-      <button
-        type="button"
-        className="kd-pulls-row"
-        aria-pressed={picked}
-        tabIndex={picked ? 0 : -1}
-        data-view-focus={picked || undefined}
-        onFocus={onFocus}
-        onClick={onPick}
-        onKeyDown={onKeyDown}
+      <ContextMenu
+        className="kd-pulls-menu"
+        top={{
+          kind: "header",
+          ring: MENU_RINGS[pull.group],
+          name: pull.title,
+          folder: `${pull.repository} !${pull.id}`,
+        }}
+        groups={rowMenu(pull, picked, { onReview, onSelfReview })}
       >
-        <span className="kd-pulls-avatar" aria-hidden="true">
-          {initials(pull.author.name)}
-        </span>
-        <span className="kd-pulls-lines">
-          <span className="kd-pulls-line">
-            <span className="kd-pulls-id">!{pull.id}</span>
-            <span className="kd-pulls-name">{pull.title}</span>
-            {fresh && (
-              <span className="kd-pulls-tag" data-new="">
-                new
-              </span>
-            )}
-            {pull.draft && <span className="kd-pulls-tag">draft</span>}
-            {tag && (
-              <span className="kd-pulls-tag" data-group={pull.group}>
-                {tag}
-              </span>
-            )}
-            <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
+        <button
+          type="button"
+          className="kd-pulls-row"
+          aria-pressed={picked}
+          tabIndex={picked ? 0 : -1}
+          data-view-focus={picked || undefined}
+          onFocus={onFocus}
+          onClick={onPick}
+          onKeyDown={onKeyDown}
+        >
+          <span className="kd-pulls-avatar" aria-hidden="true">
+            {initials(pull.author.name)}
           </span>
-          <span className="kd-pulls-line">
-            <span className="kd-pulls-author">{pull.group === "yours" ? "You" : pull.author.name}</span>
-            <span className="kd-pulls-meta">
-              {pull.repository} · {pull.target} ← {pull.source}
+          <span className="kd-pulls-lines">
+            <span className="kd-pulls-line">
+              <span className="kd-pulls-id">!{pull.id}</span>
+              <span className="kd-pulls-name">{pull.title}</span>
+              {fresh && (
+                <span className="kd-pulls-tag" data-new="">
+                  new
+                </span>
+              )}
+              {pull.draft && <span className="kd-pulls-tag">draft</span>}
+              {tag && (
+                <span className="kd-pulls-tag" data-group={pull.group}>
+                  {tag}
+                </span>
+              )}
+              <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
             </span>
-            {!("error" in pull.stats) && (
-              <span className="kd-pulls-size">
-                +{pull.stats.added} −{pull.stats.removed} · {pull.stats.files}{" "}
-                {pull.stats.files === 1 ? "file" : "files"}
+            <span className="kd-pulls-line">
+              <span className="kd-pulls-author">{pull.group === "yours" ? "You" : pull.author.name}</span>
+              <span className="kd-pulls-meta">
+                {pull.repository} · {pull.target} ← {pull.source}
               </span>
-            )}
-            <BuildTag checks={pull.checks} />
+              {!("error" in pull.stats) && (
+                <span className="kd-pulls-size">
+                  +{pull.stats.added} −{pull.stats.removed} · {pull.stats.files}{" "}
+                  {pull.stats.files === 1 ? "file" : "files"}
+                </span>
+              )}
+              <BuildTag checks={pull.checks} />
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+      </ContextMenu>
     </li>
   );
 }
@@ -605,6 +637,7 @@ export function PullsView({
                     onFocus={() => setPicked(keyOf(p))}
                     onPick={() => open(p)}
                     onReview={() => review(p)}
+                    onSelfReview={() => selfReview(p)}
                   />
                 ))}
               </ul>

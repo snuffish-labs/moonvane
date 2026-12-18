@@ -24,24 +24,20 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull, NewComment } from "@kladler/azure-devops/protocol";
+import { findTranscript } from "@kladler/core/cwd";
+import { claudeSources, defaultModel } from "@kladler/core/default-model";
+import { hunkOf } from "@kladler/core/diff";
+import { buildSdkEnv, loadToken } from "@kladler/core/env";
 import {
-  askHost,
-  buildSdkEnv,
-  claudeSources,
-  defaultModel,
-  findTranscript,
-  type Host,
-  type HostProcess,
   historyPreview,
-  hunkOf,
   listHistory,
-  loadToken,
   recentFolders,
   SESSION_ID,
   searchHistory,
   sessionTitle,
-} from "@kladler/core";
-import type { MainMsg, StoredSession } from "@kladler/core/protocol";
+} from "@kladler/core/history";
+import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
+import { answerMsgOf, type HostMsg, type StoredSession } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -52,6 +48,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
+  type MenuItemConstructorOptions,
   MessageChannelMain,
   Notification,
   nativeImage,
@@ -65,7 +62,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { answerMsgOf, type Closing, hostMsgOf } from "./card-watcher.js";
+import type { Closing } from "./card-watcher.js";
 import { answerFor, noticeFor, summaryOf, trayEntries } from "./cards.js";
 import {
   claudeChangeOf,
@@ -74,6 +71,7 @@ import {
   readProjectOverrides,
   writeClaudeDefault,
 } from "./claude-settings.js";
+import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { dockIconFile, dockState } from "./dock-state.js";
 import { redact } from "./feedback.js";
@@ -98,7 +96,8 @@ import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
-import { KILL_MS, type SessionProcess, Sessions } from "./sessions.js";
+import { KILL_MS, SessionPool } from "./session-pool.js";
+import { Sessions } from "./sessions.js";
 import {
   archiveChange,
   changeOf,
@@ -117,7 +116,6 @@ import {
   allowsPermission,
   devOpsSyncPath,
   firstReadHost,
-  handoffHost,
   KnownFolders,
   modelOf,
   modeOf,
@@ -130,6 +128,7 @@ import {
   pageFile,
   projectFolder,
   pullAskHost,
+  readOnlyHost,
   SETTINGS_URL,
   sessionArgs,
   shouldNotify,
@@ -382,7 +381,7 @@ const plans = new PlanRuns(
   (id, view) => {
     win?.webContents.send(PLAN_CHANGED, id, view);
     // The session runs a plan's phase: its host holds the first automatic compact (HO4d).
-    sessions?.process(id)?.postMessage({ type: "plan" });
+    sessions?.send(id, { type: "plan" });
   },
   (err) => {
     const id = log.error("following a plan run", err);
@@ -488,45 +487,77 @@ const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
-/** A message from a session's host about the session itself: its turns, a trusted folder, spend and phase_done. */
-function fromHost(id: string, child: SessionProcess, data: unknown): void {
-  const msg = hostMsgOf(data);
+/** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
+function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   // A host started again (a restart) hears again that its session runs a plan.
-  if (msg?.type === "ready" && plans.view(id)) child.postMessage({ type: "plan" });
-  if (msg?.type === "turn") void reviews.turnStarted(id);
-  // A restart forks a new process under the same id; the old one may still report a turn as it goes.
-  if ((msg?.type === "turn" || msg?.type === "idle") && turnsFrom.get(id) === child)
-    followTurn(id, msg.type === "turn");
-  if (msg?.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
+  if (msg.type === "ready" && plans.view(id)) all.send(id, { type: "plan" });
+  if (msg.type === "turn") void reviews.turnStarted(id);
+  if (msg.type === "turn" || msg.type === "idle") followTurn(id, msg.type === "turn");
+  if (msg.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
   // Only a session that runs a plan has a phase to check.
-  if (msg?.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  if (msg.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
   // The popover reads the same file, so a failure here shows there.
-  if (msg?.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "session" || msg.type === "spent") {
+    const claude = all.claudeSession(id);
+    if (claude) {
+      const n = (describeGen.get(id) ?? 0) + 1;
+      describeGen.set(id, n);
+      // Two reads (or a read from before a restart) can overlap: only the newest names the row.
+      describeSession(all, id, claude, () => describeGen.get(id) === n);
+    }
+  }
 }
 
 function sessionsFor(host: string, extra: string[]): Sessions {
-  const all: Sessions = new Sessions(
-    (cwd, start) => {
+  sessionPool ??= new SessionPool({
+    fork: () => {
       if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
-      return utilityProcess.fork(host, sessionArgs(extra, start), {
-        cwd,
+      return utilityProcess.fork(host, ["--pool"], {
         stdio: "pipe",
         serviceName: "vc session",
         env: {
           ...process.env,
           KLADLER_PAGE_ORIGIN: PAGE_ORIGIN,
           KLADLER_LIVE_KEY: liveKey,
-          KLADLER_TRUSTED: JSON.stringify(settings.trustedFolders),
         },
       });
     },
+    makeChannel: () => new MessageChannelMain(),
+    onPoolLog: (stream, chunk) => {
+      const text = chunk.toString();
+      if (stream === "stderr") {
+        process.stderr.write(text);
+        if (text.trim()) log.warn(`vc session pool: ${text.trimEnd()}`);
+      } else {
+        process.stdout.write(text);
+      }
+    },
+    onKilled: (id, pid, also) => {
+      const started = Array.isArray(also)
+        ? also.length > 0
+          ? `, and the processes it started (${also.join(", ")})`
+          : ""
+        : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
+      const said = `didn't exit within ${KILL_MS / 1000} s of stop, so Klådler sent the pool SIGKILL (pid ${pid})${started}`;
+      log.warn(`session ${id} ${said}`);
+      sessionLogOf(id).warn(said);
+    },
+    onHung: (id) => {
+      const said = `didn't exit within ${KILL_MS / 1000} s of stop while sibling sessions are running, so Klådler detached it without killing the shared pool`;
+      log.warn(`session ${id} ${said}`);
+      sessionLogOf(id).warn(said);
+    },
+  });
+  const pool = sessionPool;
+  const all: Sessions = new Sessions(
+    (cwd, start, id) => pool.spawn(id, cwd, sessionArgs(extra, start), JSON.stringify(settings.trustedFolders)),
     {
       forked(id, child) {
         // Before the first message: the session posts its open cards as soon as it listens.
         needsYou.watch(id, child);
-        describeFrom(all, id, child);
-        turnsFrom.set(id, child);
-        child.on("message", (data) => fromHost(id, child, data));
+        // Any in-flight title read from an earlier run of this session id is now stale.
+        describeGen.set(id, (describeGen.get(id) ?? 0) + 1);
         const sessionLog = sessionLogOf(id);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
@@ -535,21 +566,17 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
-      killed(id, pid, also) {
-        const started = Array.isArray(also)
-          ? also.length > 0
-            ? `, and the processes it started (${also.join(", ")})`
-            : ""
-          : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
-        const said = `didn't exit within ${KILL_MS / 1000} s of SIGTERM, so Klådler sent it SIGKILL (pid ${pid})${started}`;
-        log.warn(`session ${id} ${said}`);
-        sessionLogOf(id).warn(said);
+      message(id, msg) {
+        fromHost(all, id, msg);
+      },
+      badMessage(id, data) {
+        log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
         // A stopped session is no longer at work, whatever its last message said.
         for (const id of working) if (!list.some((s) => s.id === id && s.state === "running")) working.delete(id);
-        for (const id of turnsFrom.keys()) if (!list.some((s) => s.id === id)) turnsFrom.delete(id);
+        for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
         applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
         // Quitting stops every session: the list as it was before that is the one the next launch brings back.
@@ -676,6 +703,61 @@ function servePage(webDist: string): void {
   });
 }
 
+/** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
+function openInBrowser(target: string, asked: () => boolean): void {
+  if (!opensExternally(target))
+    return void log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
+  if (!asked()) return void log.warn(`didn't open ${target}: no click or key press asked for it`);
+  shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
+}
+
+/** The OS's menu for text, links and images, which Electron shows only when a window asks for it. */
+function attachContextMenu(w: BrowserWindow): void {
+  w.webContents.on("context-menu", (_e, params) => {
+    const entries = contextMenuFor(params);
+    if (entries.length === 0) return;
+    const wc = w.webContents;
+    const items = entries.map((entry): MenuItemConstructorOptions => {
+      if ("separator" in entry) return { type: "separator" };
+      const { label, enabled } = entry;
+      const click = (): void => {
+        switch (entry.action) {
+          case "replace-word":
+            wc.replaceMisspelling(entry.word);
+            break;
+          case "add-to-dictionary":
+            wc.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+            break;
+          case "cut":
+            wc.cut();
+            break;
+          case "copy":
+            wc.copy();
+            break;
+          case "paste":
+            wc.paste();
+            break;
+          case "select-all":
+            wc.selectAll();
+            break;
+          case "open-link":
+            // The menu click is the user's ask, so no press is needed as for a link the page opens.
+            openInBrowser(params.linkURL, () => true);
+            break;
+          case "copy-link":
+            clipboard.writeText(params.linkURL);
+            break;
+          case "copy-image":
+            wc.copyImageAt(params.x, params.y);
+            break;
+        }
+      };
+      return { label, enabled, click };
+    });
+    Menu.buildFromTemplate(items).popup({ window: w });
+  });
+}
+
 /**
  * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key press
  * in it: a screen can't open tabs by itself.
@@ -685,12 +767,7 @@ function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean
   // Not `input-event`: that misses presses inside screens, which are frames of their own process.
   w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
   w.webContents.on("before-input-event", (_e, key) => presses.input(key));
-  const open = (target: string) => {
-    if (!opensExternally(target)) return;
-    if (presses.take())
-      shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
-    else log.warn(`didn't open ${target}: no click or key press asked for it`);
-  };
+  const open = (target: string) => openInBrowser(target, () => presses.take());
   w.webContents.setWindowOpenHandler(({ url: target }) => {
     open(target);
     return { action: "deny" };
@@ -724,6 +801,7 @@ function createWindow(url: string): BrowserWindow {
   });
   w.once("ready-to-show", () => w.show());
   openLinksOnPress(w, (target) => staysInWindow(target, url));
+  attachContextMenu(w);
   w.on("close", (e) => {
     if (onWindowClose(process.platform, quitting) === "hide") {
       e.preventDefault();
@@ -771,8 +849,8 @@ let tray: Tray | null = null;
  */
 /** Sessions in a turn, and whether one finished while the window was out of sight. */
 const working = new Set<string>();
-/** Each session's newest process: only it speaks for the session's turn. */
-const turnsFrom = new Map<string, SessionProcess>();
+/** Generation per session for transcript title reads, so a restart or newer read drops older results. */
+const describeGen = new Map<string, number>();
 let doneUnseen = false;
 let dockShown = "";
 
@@ -885,6 +963,7 @@ function createPanel(): BrowserWindow {
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   w.webContents.on("will-navigate", (e) => e.preventDefault());
+  attachContextMenu(w);
   // A panel, not a window: it goes when the user looks elsewhere.
   w.on("blur", () => w.hide());
   w.on("closed", () => (panel = null));
@@ -977,8 +1056,9 @@ const needsYou = new NeedsYou(
       showTray(waiting);
     },
   },
-  (sessionId, data) =>
-    log.warn(`ignored a message from the session in ${sessionId}: ${JSON.stringify(data).slice(0, 200)}`),
+  () => {
+    // Sessions logs malformed host messages once at the single-parse seam.
+  },
   () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
 );
 
@@ -1143,11 +1223,11 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
 
 /**
  * A read-only fork of a session in its own process: it answers once, with the outline (a handoff) or the answer to a
- * question (Ask phase N), and stops itself after 5 minutes.
+ * question (Ask phase N), and stops itself after 5 minutes (with main's watchdog behind it).
  */
 const handoffHostOf = (): Host => ({
   name: "Claude's handoff",
-  fork: (cwd) => forkHost(handoffHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
+  fork: (cwd) => forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
   log,
 });
 
@@ -1278,15 +1358,20 @@ function serveNeedsYou(appUrl: string): void {
 function serveSessions(sessions: Sessions, first: string, appUrl: string): void {
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
     const target = id === undefined ? first : typeof id === "string" ? id : null;
-    const vc = target !== null && fromPage(e, appUrl) ? sessions.process(target) : undefined;
-    if (!vc) {
+    if (target === null || !fromPage(e, appUrl)) {
       log.warn(`refused a port to session ${String(target)} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.
       e.sender.postMessage(SESSION_PORT, null);
       return;
     }
     const { port1, port2 } = new MessageChannelMain();
-    vc.postMessage({ type: "tab" } satisfies MainMsg, [port1]);
+    if (!sessions.connectTab(target, port1)) {
+      port1.close();
+      port2.close();
+      log.warn(`refused a port to session ${target} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
+      e.sender.postMessage(SESSION_PORT, null);
+      return;
+    }
     e.sender.postMessage(SESSION_PORT, null, [port2]);
   });
   handle(SESSIONS_LIST, () => sessions.list());
@@ -1441,6 +1526,7 @@ async function phaseTokens(sessionId: string): Promise<number | null> {
 }
 
 let sessions: Sessions | null = null;
+let sessionPool: SessionPool | null = null;
 /** The page's handoff channels, made with the sessions; a phase's end writes and starts from handoffs through them. */
 let handoffs: Handoffs | null = null;
 
@@ -1460,6 +1546,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   clearNotices();
   sessions?.stopAll();
+  sessionPool?.dispose();
   devOps.stop();
 });
 
@@ -1682,6 +1769,7 @@ function openSettings(find?: string): void {
   });
   w.once("ready-to-show", () => w.show());
   openLinksOnPress(w, () => false);
+  attachContextMenu(w);
   // Claude Code's file may have changed in the CLI meanwhile.
   // Only logged: the window keeps what it shows, and a dialog would take the focus and come back on every return.
   w.on("focus", () => pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)));
@@ -1894,24 +1982,6 @@ function serveSettings(): void {
   });
 }
 
-/**
- * Names session `id`'s sidebar row after what its Claude Code session is about: once the process says which session
- * that is, and after each turn, whose spend comes as it ends, when Claude Code has written the prompt and may have
- * named the session anew.
- */
-function describeFrom(all: Sessions, id: string, child: SessionProcess): void {
-  let claude: string | null = null;
-  let asked = 0;
-  child.on("message", (data) => {
-    const msg = hostMsgOf(data);
-    if (msg?.type === "session") claude = msg.id;
-    if (!claude || (msg?.type !== "session" && msg?.type !== "spent")) return;
-    const n = ++asked;
-    // Two reads can overlap (the session's context and a turn's end): only the one asked last names the row.
-    describeSession(all, id, claude, () => n === asked);
-  });
-}
-
 /** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
 function describeSession(all: Sessions, id: string, claude: string, latest: () => boolean): void {
   const cwd = all.list().find((s) => s.id === id)?.cwd;
@@ -2089,33 +2159,34 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_w, permission, _origin, d) =>
     allowsPermission(permission, d.requestingUrl ?? ""),
   );
-  await loadSettings();
-  await followKeyMap();
   serveSettings();
   serveDevOps();
-  void devOps.start();
   setMenu();
+  servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
     const host = vcHost(vcFolder());
-    servePage(join(root, "dist", "renderer"));
-    // The window loads the page from Klådler itself once the session takes its tabs.
-    // Before the sessions come back, so each one that ran a phase finds its plan again.
-    await plans.load().catch((err: unknown) => {
-      const id = log.error("reading plans.json", err);
-      dialog.showErrorBox(
-        "Klådler can't read its plan runs",
-        withErrorId(err instanceof Error ? err.message : String(err), id),
-      );
-    });
-    // Before the sessions start, whose first asks would otherwise be written over by the file's.
-    await earlier.load(Date.now()).catch((err: unknown) => {
-      const id = log.error("reading needs-you-history.json", err);
-      dialog.showErrorBox(
-        "Klådler can't read Needs you's history",
-        withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
-      );
-    });
+    // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
+    // sessions start preserves ordering while cutting startup latency.
+    await Promise.all([
+      loadSettings(),
+      followKeyMap(),
+      plans.load().catch((err: unknown) => {
+        const id = log.error("reading plans.json", err);
+        dialog.showErrorBox(
+          "Klådler can't read its plan runs",
+          withErrorId(err instanceof Error ? err.message : String(err), id),
+        );
+      }),
+      earlier.load(Date.now()).catch((err: unknown) => {
+        const id = log.error("reading needs-you-history.json", err);
+        dialog.showErrorBox(
+          "Klådler can't read Needs you's history",
+          withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
+        );
+      }),
+    ]);
+    void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const { first, failures } = await openSessions(all, argv);

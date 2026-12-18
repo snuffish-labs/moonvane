@@ -2,8 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import type { ChatSlot, StartingSlot } from "./chat-slot";
-import { Session } from "./state/session";
-import { dialSession } from "./state/socket";
+import type { Session } from "./state/session";
 import { initPointer } from "./state/pointer";
 import "@ui-sdk/core/web.css";
 import "@fontsource/figtree/400.css";
@@ -16,12 +15,8 @@ import "../../../../src/ui/tokens.css";
 import "./styles/app.css";
 
 // Klådler's `?` sheet lists the session's keys beside its own (plan M2 S4).
-export { sessionShortcuts } from "./chrome/Hotkeys";
-
-/** A window's session: Klådler's renderer makes and opens it, and owns it for the window's life (plan 0d4c1). */
-export function createSession(id?: string): Session {
-  return new Session(() => dialSession(id));
-}
+export { sessionShortcuts } from "./chrome/shortcuts";
+export { createSession } from "./session";
 
 /**
  * vc's session view (cards and panes) rendered into `el` by Klådler's renderer (plan 0d4b), which imports it as
@@ -51,6 +46,7 @@ export function mountSessionView(
   render();
   return {
     show: (next) => {
+      if (next === visible) return;
       visible = next;
       render();
     },

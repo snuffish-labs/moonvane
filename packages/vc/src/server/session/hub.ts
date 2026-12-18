@@ -20,7 +20,6 @@ import { settle } from "./pending-work.js";
 import { RecordsView } from "./records-view.js";
 import { ChatController } from "./chat-controller.js";
 import { LiveController } from "./live-controller.js";
-import { SurfaceController } from "../surfaces/surface-controller.js";
 import { SubagentController } from "./subagent-controller.js";
 import { Tabs } from "./tabs.js";
 import { AgentStatus } from "./agent-status.js";
@@ -69,8 +68,6 @@ export class Hub {
   private chat: ChatController;
   /** The Live pane's app (open_live, or a URL the user typed). */
   readonly live: LiveController;
-  /** A2UI surfaces (show_surface, experimental). */
-  readonly surfaces: SurfaceController;
   /** The Decisions tab and the chip's "supersedes NNNN". */
   readonly records: RecordsView;
   /** The subagent viewer's Stop and note (D5). */
@@ -121,7 +118,6 @@ export class Hub {
     this.switcher = new SessionSwitcher(core, this.screens);
     this.chat = new ChatController(core, this.cards);
     this.live = new LiveController(core);
-    this.surfaces = new SurfaceController(core);
     this.records = new RecordsView(core);
     this.subagentCtl = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
     this.contracts.supersedeHint = (c) => this.records.supersedes(c);
@@ -182,7 +178,6 @@ export class Hub {
       resumable: this.resumable,
       settings: this.sessionSettings(),
       live: this.live.current(),
-      surfaces: this.surfaces.all(),
     };
   }
 
@@ -207,7 +202,6 @@ export class Hub {
     decisionLog(this.opts.files).reset();
     this.switcher.useSession(context.sessionId);
     this.contracts.clear();
-    this.surfaces.clear();
     this.agent = null;
     this.opts.context = context;
     this.threadId = randomUUID();
@@ -346,9 +340,6 @@ export class Hub {
       case "live-submit":
       case "live-why":
         return this.live.handle(client, msg);
-      case "surface-action":
-      case "close-surface":
-        return this.surfaces.handle(client, msg);
       case "stop-subagent":
       case "subagent-note":
         return this.subagentCtl.handle(client, msg);

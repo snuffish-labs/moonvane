@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SubagentSlot } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../keys.js";
 import { elapsed } from "./ChatLog.js";
@@ -57,6 +58,11 @@ function lastTool(s: SubagentInfo): string | null {
   return step?.kind === "tool" ? `${step.name} · ${step.detail}` : null;
 }
 
+/** The right-click menu of board B2 for an agent: Open, as its click does, and Stop where it runs and can be stopped. */
+function agentMenu(s: SubagentInfo, open: MenuAction, stop: ((id: string) => void) | undefined): MenuAction[][] {
+  return [[open, ...(stop && s.status === "running" ? [{ label: "Stop", onSelect: () => stop(s.id) }] : [])]];
+}
+
 /** The strip above the message box while agents run: how many, the newest and its tool now. */
 function Bar(props: {
   running: SubagentInfo[];
@@ -71,7 +77,15 @@ function Bar(props: {
   if (!newest) return null;
   const tool = lastTool(newest);
   return (
-    <div className="kd-agents-bar">
+    <ContextMenu
+      className="kd-agents-bar"
+      top={{ kind: "none", label: agentTitle(newest) }}
+      groups={agentMenu(
+        newest,
+        { label: "Open", keys: modKey(mac, "A", true), onSelect: () => onOpen(newest.id) },
+        onStop,
+      )}
+    >
       <button type="button" className="kd-agents-open" onClick={() => onOpen(newest.id)}>
         <StatusRing state={waiting > 0 ? "waiting" : "working"} size={12} />
         <span className="kd-agents-count">
@@ -90,7 +104,7 @@ function Bar(props: {
           Stop
         </Button>
       )}
-    </div>
+    </ContextMenu>
   );
 }
 
@@ -277,21 +291,27 @@ function Panel(props: {
           <nav className="kd-agents-list" aria-label="Agents">
             {list.length === 0 && <p className="kd-agent-meta">No agents in this session yet.</p>}
             {[...list].reverse().map((s) => (
-              <button
+              <ContextMenu
                 key={s.id}
-                type="button"
-                className="kd-agents-item"
-                aria-current={s.id === current?.id || undefined}
-                onClick={() => onSelect(s.id)}
+                className="kd-agents-menu"
+                top={{ kind: "none", label: agentTitle(s) }}
+                groups={agentMenu(s, { label: "Open", onSelect: () => onSelect(s.id) }, slot.stop)}
               >
-                <StatusRing state={asking.has(s.id) ? "waiting" : STATUS[s.status].ring} size={12} />
-                <span className="kd-agents-item-text">
-                  <span className="kd-agents-item-name">{agentTitle(s)}</span>
-                  <span className="kd-agent-meta">
-                    {asking.has(s.id) ? `Waiting for you · ${agentStats(s, now)}` : agentStats(s, now)}
+                <button
+                  type="button"
+                  className="kd-agents-item"
+                  aria-current={s.id === current?.id || undefined}
+                  onClick={() => onSelect(s.id)}
+                >
+                  <StatusRing state={asking.has(s.id) ? "waiting" : STATUS[s.status].ring} size={12} />
+                  <span className="kd-agents-item-text">
+                    <span className="kd-agents-item-name">{agentTitle(s)}</span>
+                    <span className="kd-agent-meta">
+                      {asking.has(s.id) ? `Waiting for you · ${agentStats(s, now)}` : agentStats(s, now)}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
+              </ContextMenu>
             ))}
           </nav>
           {current ? (

@@ -1,5 +1,4 @@
-import { useChat } from "@tanstack/ai-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ClientMsg } from "../shared/protocol";
 import type { CardAnswer } from "@kladler/core/protocol";
 import type { LiveAnnotation, ScreenState } from "../shared/frame-protocol";
@@ -9,7 +8,6 @@ import { HotkeysProvider, matchesKeyboardEvent, useAppHotkeys, useHotkey, type A
 import { AppHotkeysRoot, Kbd, OverlayScope, ShortcutsDialog } from "./chrome/Hotkeys";
 import { useAttachments, type Attachments } from "./chat/attachments";
 import { appendQuote, QuoteButton, quoteBlock, useChatSelection, type QuoteSelection } from "./chat/Quote";
-import type { ContentPart } from "@tanstack/ai";
 import { partText } from "./chat/ChatItem";
 import { BackToCliDialog } from "./chrome/BackToCliDialog";
 import { HandoverPage } from "./chrome/HandoverPage";
@@ -29,9 +27,6 @@ import type { ScreenBrowse } from "./panes/ContactStrip";
 import { FINDER_KEY, FINDER_TIMEOUT, SHEET_KEY } from "./chrome/pane-keys";
 import { openTarget, pad, topicOf, topicsOf } from "./state/screen-topics";
 import { LIVE_KEY, LivePane } from "./panes/LivePane";
-
-// The A2UI renderer is a chunk of its own, loaded with the first surface.
-const SurfacePane = lazy(() => import("./panes/SurfacePane").then((m) => ({ default: m.SurfacePane })));
 import { askerTag, InboxButton, INBOX_KEY } from "./panes/Inbox";
 import { connectingState, contextLine, diffKey, inboxOrder, type State } from "./state/state";
 import { paneShown, type PaneEvent } from "./state/pane-view";
@@ -48,19 +43,10 @@ const STARTERS: [string, string][] = [
   ["Help me debug", "/vc:debug "],
 ];
 
-/** A queued message's words; its images aren't shown until it is sent. */
-function queuedText(content: string | { content: string | { type: string; content?: string }[] }): string {
-  if (typeof content === "string") return content;
-  if (typeof content.content === "string") return content.content;
-  return content.content.map((p) => (p.type === "text" ? (p.content ?? "") : "")).join("");
-}
-
 /**
- * The chat rail: useChat over the session, handed to Klådler's chat column with the draft, images and subagents.
- * Mounted once the first hello gave the thread id (useChat needs it at start).
+ * The chat rail: AG-UI stream store over the session, handed to Klådler's chat column with the draft, images and subagents.
  */
 function Rail(props: {
-  threadId: string;
   chatConn: ChatConnection;
   state: State;
   draft: string;
@@ -77,7 +63,7 @@ function Rail(props: {
 }) {
   const { state, send, onChatInfo } = props;
   const { attachments } = props.attachments;
-  const { messages, sendMessage, queue } = useChat({ connection: props.chatConn, threadId: props.threadId, live: true });
+  const { messages, queue } = useSyncExternalStore(props.chatConn.subscribe, props.chatConn.getSnapshot);
   useEffect(() => {
     const replies = messages.filter((m) => m.role === "assistant");
     const last = replies[replies.length - 1];
@@ -111,11 +97,10 @@ function Rail(props: {
       return;
     }
     const images = props.attachments.take();
-    if (images.length) {
-      const content: ContentPart[] = images.map((a) => ({ type: "image", source: { type: "data", value: a.data, mimeType: a.mimeType } }));
-      if (text.trim()) content.push({ type: "text", content: text });
-      void sendMessage({ content });
-    } else void sendMessage(text);
+    props.chatConn.send(
+      text,
+      images.map((a) => ({ mimeType: a.mimeType, data: a.data })),
+    );
     props.setDraft("");
   };
 
@@ -134,8 +119,8 @@ function Rail(props: {
         messages,
         busy: state.busy,
         working,
-        // The chat client holds a message sent mid-turn until the turn ends; show it so it doesn't look lost.
-        queued: queue.map((q) => ({ id: q.id, text: queuedText(q.content) })),
+        // The stream store holds a message sent mid-turn until the turn ends; show it so it doesn't look lost.
+        queued: queue.map((q) => ({ id: q.id, text: q.text })),
         live: props.live,
         draft: props.draft,
         setDraft: props.setDraft,
@@ -252,7 +237,7 @@ function AppBody({
   visible: boolean;
   backAsked: number;
 }) {
-  const { state, chat: chatConn, surfaceStore } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { state, chat: chatConn } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { dispatch } = session;
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -466,14 +451,13 @@ function AppBody({
         }
       : undefined;
 
-  // What the pane shows lives in the reducer (`state.pane`, pane-view.ts): a new screen, open_live, a surface
+  // What the pane shows lives in the reducer (`state.pane`, pane-view.ts): a new screen, open_live
   // and a new session move it there, so no effect here resets it.
   const active = state.screen ?? state.sentScreen;
   const paneView = state.pane;
   const toPane = (event: PaneEvent) => dispatch({ type: "pane", event });
-  const { viewing, live: liveOpen, surfacePick } = paneView;
+  const { viewing, live: liveOpen } = paneView;
   const setLiveOpen = (open: boolean | "toggle") => toPane({ type: "live", open });
-  const openSurfaces = state.surfaces.length ? () => toPane({ type: "surfaces", open: true }) : undefined;
   const viewIndex = viewing ? state.screens.findIndex((s) => s.id === viewing) : -1;
   const previewed = viewIndex >= 0 && state.screens[viewIndex]!.id !== active?.id ? state.screens[viewIndex]! : null;
   const shown = previewed ?? active;
@@ -499,13 +483,11 @@ function AppBody({
   const openCompare = shown && compareFrom ? () => setComparing({ before: compareFrom.id, after: shown.id }) : undefined;
   const compareBefore = paneView.compare ? state.screens.find((s) => s.id === paneView.compare!.before) : undefined;
   const compareAfter = paneView.compare ? state.screens.find((s) => s.id === paneView.compare!.after) : undefined;
-  const view = paneShown(paneView, { surfaces: state.surfaces.length > 0 && surfaceStore !== null, compare: Boolean(compareBefore && compareAfter), screen: Boolean(shown) });
-  // The store check repeats paneShown's so TypeScript narrows surfaceStore where the pane renders.
-  const showSurfaces = view === "surfaces" && surfaceStore !== null;
+  const view = paneShown(paneView, { compare: Boolean(compareBefore && compareAfter), screen: Boolean(shown) });
   const inCompare = view === "compare";
-  // The stage shows only with something on it: a screen, Live, Compare, the surfaces, or a stopped session's Resume.
+  // The stage shows only with something on it: a screen, Live, Compare, or a stopped session's Resume.
   // Until then the chat has the whole width (issue 271). The phone's tabs keep it a tap away instead.
-  const stage = phone || view !== null || state.screens.length > 0 || state.surfaces.length > 0 || state.stopped;
+  const stage = phone || view !== null || state.screens.length > 0 || state.stopped;
   const maximized = maximizedWish && !phone && stage;
   const browse: ScreenBrowse = {
     topics,
@@ -530,7 +512,7 @@ function AppBody({
         browse,
       }
     : undefined;
-  /** The screen view is up (not Live, Compare or the surfaces): the strip, sheet and finder keys work. */
+  /** The screen view is up (not Live or Compare): the strip, sheet and finder keys work. */
   const screenView = view === "screen";
 
   // App shortcuts. Each overlay mounts an exclusive hotkey scope, which suspends these while it is open.
@@ -717,7 +699,6 @@ function AppBody({
               state.threadId ? (
                 <Rail
                   key={state.threadId}
-                  threadId={state.threadId}
                   chatConn={chatConn}
                   state={state}
                   draft={draft}
@@ -759,10 +740,9 @@ function AppBody({
               onEvent={onScreenEvent}
               onSelection={onScreenSelection}
               nav={previewed ? undefined : nav}
-              hidden={previewed !== null || inCompare || liveOpen || showSurfaces}
+              hidden={previewed !== null || inCompare || liveOpen}
               onCompare={openCompare}
               onLive={() => setLiveOpen(true)}
-              onSurfaces={openSurfaces}
               onMaximize={toggleMax}
               onFrameKey={onFrameKey}
               maximized={maximized}
@@ -816,24 +796,7 @@ function AppBody({
               onOpenRecord={openRecord}
             />
           )}
-          {showSurfaces && (
-            <Suspense fallback={<div className="pane" />}>
-              <SurfacePane
-                store={surfaceStore}
-                surfaces={state.surfaces}
-                current={surfacePick}
-                onPick={(id) => toPane({ type: "surface-pick", id })}
-                onClose={(id) => send({ type: "close-surface", id })}
-                onExit={() => toPane({ type: "surfaces", open: false })}
-                exitLabel={previewed ? "Back to the earlier screen" : active ? "Back to the current screen" : "Hide"}
-                sent={state.surfaceSent}
-                disabled={!live || !state.connected}
-                onMaximize={toggleMax}
-                maximized={maximized}
-              />
-            </Suspense>
-          )}
-          {previewed && !inCompare && !liveOpen && !showSurfaces && (
+          {previewed && !inCompare && !liveOpen && (
             <ScreenPane
               key={previewed.id}
               onCompare={openCompare}
@@ -851,7 +814,7 @@ function AppBody({
               preview={{ onExit: () => toPane({ type: "view", id: null }), exitLabel: active ? "Back to the current screen" : "Close" }}
             />
           )}
-          {stage && !active && !previewed && !liveOpen && !showSurfaces && (
+          {stage && !active && !previewed && !liveOpen && (
             <div className="pane">
               {!phone && (
                 <div className="pane-h pane-toolbar">
@@ -889,11 +852,6 @@ function AppBody({
                   <button className="btn-ghost step-back" title="Use your running app here and leave notes on it" onClick={() => setLiveOpen(true)}>
                     ● Open your app live
                     <Kbd hotkey={LIVE_KEY} />
-                  </button>
-                )}
-                {openSurfaces && (
-                  <button className="btn-ghost step-back" title="The surfaces Claude showed (experimental)" onClick={openSurfaces}>
-                    ◧ Surfaces ({state.surfaces.length})
                   </button>
                 )}
               </div>

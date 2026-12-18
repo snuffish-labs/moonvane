@@ -5,7 +5,7 @@ A feature of Klådler: the stage beside a session's chat. Screens, questions wit
 ![Visual Companion showing three header options with a recommendation and a slider](docs/images/screen.png)
 
 - [User guide](docs/guide.md): screens, comparing versions, build contracts and decision records, questions, approvals and handing back to the CLI.
-- [Skills](docs/skills.md): the `/vc:redesign`, `/vc:explain`, `/vc:triage`, `/vc:suggest`, `/vc:debug`, `/vc:onboard`, `/vc:testgap`, `/vc:postmortem`, `/vc:upgrade`, `/vc:schema`, `/vc:circuit`, `/vc:perf` and `/vc:api` commands, step by step.
+- [Skills](docs/skills.md): the `/vc:redesign`, `/vc:explain`, `/vc:triage`, `/vc:suggest`, `/vc:debug`, `/vc:onboard`, `/vc:testgap`, `/vc:postmortem`, `/vc:upgrade`, `/vc:schema` and `/vc:api` commands, step by step.
 - [Writing a vc skill](docs/writing-skills.md): the shared parts and record tools a new `/vc:` skill is built on.
 - [Architecture](docs/architecture.md): how vc's session host, its view in Klådler's window and the screen frames fit together, and the security model.
 
@@ -64,7 +64,6 @@ npm run typecheck
 npm test            # mocks query(): no network, no token
 npm run build
 npm run test:e2e    # after this build and the root build: the real host and Klådler's page in headless Chrome (VC_CHROME, else the usual paths)
-npm run docs:screenshots   # regenerates docs/images from canned data on Klådler's page; set CHROME to your browser binary, ONLY=mix,draw for some
 ```
 
 `src/server/` is the session host (the SDK session, the Hub, the screen and Live ports, `agent/prompt.md`), `src/web/` vc's view, which Klådler's renderer mounts with `mountSessionView`, `src/runtime/` the screen runtime that runs inside each screen frame (served from its own port), and `src/shared/` the wire contracts shared between them.

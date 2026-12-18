@@ -482,3 +482,84 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
 });
+
+describe("a card's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const labels = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+  const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+
+  it("has no top, and the open card's Open and Skip do what its buttons do", () => {
+    const onOpen = vi.fn();
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[trust, approval]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={onOpen}
+        onShowSession={onShowSession}
+        answer={vi.fn()}
+        undo={vi.fn()}
+      />,
+    );
+    const card = document.querySelector(".kd-needs-open")?.parentElement as Element;
+    rightClick(card);
+    const menu = screen.getByRole("menu", { name: "Trust · session 1" });
+    expect(menu.querySelector(".kd-ctx-head, .kd-ctx-title")).toBeNull();
+    expect(labels()).toEqual(["Open↵", "SkipS"]);
+    expect(card.hasAttribute("data-open")).toBe(true);
+    fireEvent.click(item("Open"));
+    expect(onShowSession).toHaveBeenCalledWith("1");
+    rightClick(card);
+    fireEvent.click(item("Skip"));
+    expect(onOpen).toHaveBeenCalledWith("a");
+  });
+
+  it("leaves Skip out when it is the only card", () => {
+    view([trust]);
+    rightClick(document.querySelector(".kd-needs-open")?.parentElement as Element);
+    expect(labels()).toEqual(["Open↵"]);
+  });
+
+  it("opens a folded card, or shows its session, without opening it", () => {
+    const onOpen = vi.fn();
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[trust, approval]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={onOpen}
+        onShowSession={onShowSession}
+        answer={vi.fn()}
+        undo={vi.fn()}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ });
+    rightClick(row);
+    expect(labels()).toEqual(["Open", "Show session"]);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(item("Show session"));
+    expect(onShowSession).toHaveBeenCalledWith("2");
+    rightClick(row);
+    fireEvent.click(item("Open"));
+    expect(onOpen).toHaveBeenCalledWith("a");
+  });
+
+  it("takes an answer in the outbox back with Undo, U on the newest only", () => {
+    const { undo } = view([approval], [trust, { ...trust, card: { ...trust.card, id: "t2" } }]);
+    const rows = document.querySelectorAll(".kd-needs-sent");
+    rightClick(rows[0] as Element);
+    expect(labels()).toEqual(["Undo", "Show session"]);
+    fireEvent.click(item("Undo"));
+    expect(undo).toHaveBeenLastCalledWith("t");
+    rightClick(rows[1] as Element);
+    expect(labels()).toEqual(["UndoU", "Show session"]);
+    fireEvent.click(item("Undo"));
+    expect(undo).toHaveBeenLastCalledWith("t2");
+  });
+});

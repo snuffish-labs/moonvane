@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { askHost, type HostProcess } from "../src/host-ask.js";
+import { askHost, type HostProcess, WATCHDOG_GRACE_MS } from "../src/host-ask.js";
 
 /** A host's utilityProcess: what crosses the process boundary is faked, nothing else. */
 class FakeHost extends EventEmitter implements HostProcess {
@@ -81,5 +81,44 @@ describe("askHost", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("kills a wedged child after request.timeoutMs plus the grace window when host.timeoutMs is unset", async () => {
+    vi.useFakeTimers();
+    try {
+      const { child, host } = setup();
+      const answer = askHost(host, { cwd: "/work/a", timeoutMs: 5 * 60_000 }, text);
+      const failed = expect(answer).rejects.toThrow("Claude's handoff took longer than 5 minutes and was stopped");
+      // Still alive at request.timeoutMs so the child can abort cleanly on its own.
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(child.killed).toBe(false);
+      await vi.advanceTimersByTimeAsync(WATCHDOG_GRACE_MS);
+      await failed;
+      expect(child.killed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("honours an explicitly lower host.timeoutMs over request.timeoutMs plus grace", async () => {
+    vi.useFakeTimers();
+    try {
+      const { child, host } = setup(60_000);
+      const answer = askHost(host, { cwd: "/work/a", timeoutMs: 5 * 60_000 }, text);
+      const failed = expect(answer).rejects.toThrow("Claude's handoff took longer than 1 minutes and was stopped");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await failed;
+      expect(child.killed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores a late exit after the host already answered", async () => {
+    const { child, host } = setup();
+    const answer = askHost(host, { cwd: "/work/a" }, text);
+    child.emit("message", "done");
+    child.emit("exit", 0);
+    expect(await answer).toBe("done");
   });
 });

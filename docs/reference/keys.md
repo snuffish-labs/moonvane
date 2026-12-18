@@ -38,6 +38,7 @@ maximizes the screen.
 | ⌘K | Jump with the palette |
 | ⌘N | Start a session |
 | ⇧⌘N | Show home: what should Claude work on? |
+| ⌥⌘N | Start a session in the shown session's folder |
 | ⌘0 | Show Needs you |
 | ⇧⌘P | Show pull requests |
 | ⌘J | Go to the next card that waits |
@@ -48,6 +49,7 @@ maximizes the screen.
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
 | [ / ] | Step through the filters in a pull request's Threads tab |
+| ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
 | gg / G | Go to the list's first or last row |

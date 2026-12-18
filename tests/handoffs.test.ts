@@ -144,21 +144,23 @@ describe("editHandoff", () => {
 
 describe("handoffReplyOf", () => {
   it("hands on the outline, and throws the fork's own error", () => {
-    expect(handoffReplyOf({ type: "written", outline })).toEqual(outline);
+    expect(handoffReplyOf({ type: "done", result: "", structuredOutput: outline })).toEqual(outline);
     expect(() => handoffReplyOf({ type: "failed", error: "Claude's handoff stopped: error_max_turns" })).toThrow(
       "error_max_turns",
     );
-    expect(() => handoffReplyOf({ type: "written" })).toThrow("without its outline");
+    expect(() => handoffReplyOf({ type: "done", result: "" })).toThrow("without its outline");
+    expect(() => handoffReplyOf({ type: "written", outline })).toThrow("unexpected reply");
   });
 });
 
 describe("answerOf", () => {
   it("hands on the earlier phase's answer, and throws the fork's own error", () => {
-    expect(answerOf({ type: "answered", answer: "Only network is retried." })).toBe("Only network is retried.");
+    expect(answerOf({ type: "done", result: "  Only network is retried.\n" })).toBe("Only network is retried.");
+    expect(() => answerOf({ type: "done", result: "  " })).toThrow("answered with nothing");
     expect(() => answerOf({ type: "failed", error: "The earlier phase answered with nothing" })).toThrow(
       "answered with nothing",
     );
-    expect(() => answerOf({ type: "written", outline })).toThrow("didn't answer");
+    expect(() => answerOf({ type: "written", outline })).toThrow("unexpected reply");
   });
 });
 
@@ -239,6 +241,43 @@ describe("Handoffs", () => {
     const { handoffs } = setup();
     await expect(handoffs.write("9")).rejects.toThrow("No session 9");
     await expect(handoffs.write(9)).rejects.toThrow("Klådler got a handoff request it can't read.");
+  });
+
+  it("sends a read-only fork request with the handoff schema and time limit when writing a handoff", async () => {
+    const cwd = repo();
+    const sessionId = "0b0d7e5c-1d2e-4f3a-9b8c-7d6e5f4a3b2c";
+    const asked: unknown[] = [];
+    const handoffs = new Handoffs({
+      sessions: {
+        list: () => [{ id: "1", cwd, state: "running", startedAt: 0 }],
+        claudeSession: () => sessionId,
+        start: async () => "2",
+      },
+      plans: {
+        after: async () => null,
+        handedOff: async () => {},
+        handoffSource: () => null,
+        isHandoff: () => false,
+        openSteps: async () => null,
+        link: async () => {},
+      },
+      ask: async (request) => {
+        asked.push(request);
+        throw new Error("stop after request check");
+      },
+      yourPulls: () => null,
+      log: openLog(mkdtempSync(join(tmpdir(), "kladler-handoffs-log-")), "main", 100_000),
+    });
+    await expect(handoffs.write("1")).rejects.toThrow("stop after request check");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
+      cwd,
+      resume: sessionId,
+      forkSession: true,
+      timeoutMs: 5 * 60_000,
+      what: "Claude's handoff",
+    });
+    expect((asked[0] as { schema?: unknown }).schema).toBeDefined();
   });
 });
 

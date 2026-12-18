@@ -4,6 +4,7 @@
 
 import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
 import {
+  type ComponentProps,
   lazy,
   type ReactNode,
   type RefObject,
@@ -17,7 +18,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { sessionShortcuts } from "visual-companion/session-view";
+import { sessionShortcuts } from "visual-companion/shortcuts";
+import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
 import "../ui/spark.css";
@@ -64,7 +66,8 @@ import { UsageMeters } from "./usage/UsageMeters.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
-import type { PaneIntent } from "./window/pane-keys.js";
+import { type PaneIntent, placeKey } from "./window/pane-keys.js";
+import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
   folderName,
@@ -122,6 +125,11 @@ function startDropped(folder: File, started: (id: string) => void, notice: (mess
     notice("That isn't a folder on this computer.");
     return;
   }
+  startIn(path, started, notice);
+}
+
+/** A session in `path` with Claude Code's own mode and model, as a dropped folder and a row's New session start one. */
+function startIn(path: string, started: (id: string) => void, notice: (message: string) => void): void {
   bridge()
     .start(path)
     .then(started, (err: unknown) => notice(`Couldn't start a session in ${path}: ${errorText(err)}`));
@@ -381,6 +389,8 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
       status: s.status,
       age: ageOf(Math.max(0, now - s.since)),
       path: shortPath(s.info.cwd),
+      done: s.info.done === true,
+      stopped: s.info.state !== "running",
     })),
     plans,
   );
@@ -757,6 +767,8 @@ function StageArea(p: {
   onSelect: (id: string) => void;
   onResize: (split: string, ratio: number, done: boolean) => void;
   notice: (text: string) => void;
+  /** What a tab's right-click menu does, as the sidebar rows' does. */
+  menu: Pick<ComponentProps<typeof Panes>, "mac" | "vimKeys" | "actions" | "onPlace">;
 }) {
   const { stage, session } = p;
   return (
@@ -780,6 +792,7 @@ function StageArea(p: {
           }
           onResize={p.onResize}
           drag={p.drag}
+          {...p.menu}
         />
       )}
       {session && p.row && <Drops panes={(stage ?? p.row).panes} drag={p.drag} />}
@@ -946,11 +959,21 @@ function App({ views }: { views: SessionViews }) {
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
+  // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
+  const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
+  const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  const handOff = useHandOff();
+  // Back to CLI's confirmation is in the session's view, so a session not shown is shown first, out of its Review.
+  const [backing, setBacking] = useState<string | null>(null);
+  useEffect(() => {
+    if (backing === null || backing !== selected || reviewing) return;
+    setBacking(null);
+    backToCli(views, backing, setNotice);
+  }, [backing, selected, reviewing, views, setNotice]);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
-  const onRename = () => setRenaming(shown?.info ?? null);
+  const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && archive(shown.info, setNotice);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
-  const handOff = useHandOff();
   const onHandOff = () => shown && handOff.start(shown.info.id);
   // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
   const viewHandoff = useRef(handOff.view);
@@ -990,6 +1013,33 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`Couldn't reset the session: ${errorText(err)}`);
     }
   };
+  const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice });
+  const rowActions: RowActions = {
+    newIn: (id) => {
+      const info = infoOf(id);
+      if (info) startIn(info.cwd, setPicked, setNotice);
+    },
+    rename,
+    markDone: (id) => {
+      const info = infoOf(id);
+      if (info) markDone(info, setNotice);
+    },
+    handOff: (id) => handOff.start(id),
+    runPlan: (id) => {
+      const info = infoOf(id);
+      if (info) runPlan(info.cwd, started, setNotice);
+    },
+    backToCli: (id) => {
+      setReviewing(false);
+      setPicked(id);
+      setBacking(id);
+    },
+    archive: (id) => {
+      const info = infoOf(id);
+      if (info) archive(info, setNotice);
+    },
+    backKey: backKey(),
+  };
   return (
     <Window
       mac={mac}
@@ -1019,7 +1069,8 @@ function App({ views }: { views: SessionViews }) {
       onMarkDone={onMarkDone}
       onArchive={onArchive}
       onHandOff={onHandOff}
-      onPanes={(intent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice })}
+      onPanes={onPanes}
+      rowActions={rowActions}
       notice={notice ?? connection(shown)}
       messages={messages}
       banner={<LimitBanner usages={sessions.map((s) => s.usage)} now={now} />}
@@ -1224,6 +1275,12 @@ function App({ views }: { views: SessionViews }) {
             onSelect={setPicked}
             onResize={resizeTo}
             notice={setNotice}
+            menu={{
+              mac,
+              vimKeys: vim.vimKeys,
+              actions: rowActions,
+              onPlace: (id, key) => onPanes(placeKey(key, id, rows, session)),
+            }}
           />
           <PlanSide
             plan={plan}

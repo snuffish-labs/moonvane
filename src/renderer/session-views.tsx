@@ -1,18 +1,16 @@
 import type { UsageInfo } from "@kladler/core/protocol";
-import {
-  createSession,
-  mountSessionView,
-  type Session,
-  type SessionSettings,
-  type SessionViewHandle,
-  type SettingMsg,
-} from "visual-companion/session-view";
+import { createSession, type Session, type SessionSettings, type SettingMsg } from "visual-companion/session";
+import type { SessionViewHandle } from "visual-companion/session-view";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
-import { ChatColumn } from "./chat/ChatColumn.js";
-import { Starting } from "./window/Starting.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
+
+interface ViewBundle {
+  mountSessionView: typeof import("visual-companion/session-view").mountSessionView;
+  ChatColumn: typeof import("./chat/ChatColumn.js").ChatColumn;
+  Starting: typeof import("./window/Starting.js").Starting;
+}
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
@@ -70,7 +68,7 @@ interface View {
   snap: SessionSnapshot;
   unsubscribe: () => void;
   /** Its view, from the first time it was shown until the session leaves the list. */
-  mounted?: { el: HTMLElement; handle: SessionViewHandle };
+  mounted?: { el: HTMLElement; handle: SessionViewHandle; visible: boolean };
 }
 
 /** Where a session's view goes in a workspace laid out in panes (WS3): its pane's place, as shares of the stage. */
@@ -81,6 +79,9 @@ export interface ViewPlace {
   w: number;
   h: number;
 }
+
+const samePlace = (a: ViewPlace, b: ViewPlace | undefined): boolean =>
+  b !== undefined && a.session === b.session && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /** Puts a view's element in its pane's place, or takes the place off a view that shows alone or not at all. */
 function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
@@ -112,6 +113,8 @@ export class SessionViews {
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
   private places: readonly ViewPlace[] = [];
+  private bundle: ViewBundle | null = null;
+  private loading = false;
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
@@ -148,9 +151,7 @@ export class SessionViews {
   /** Shows session `id`, or none; with `places`, every pane's session in its place beside it. */
   show(id: string | null, places: readonly ViewPlace[] = []): void {
     const same =
-      id === this.shown &&
-      places.length === this.places.length &&
-      places.every((p, i) => JSON.stringify(p) === JSON.stringify(this.places[i]));
+      id === this.shown && places.length === this.places.length && places.every((p, i) => samePlace(p, this.places[i]));
     // The window calls this on every render, and each place() renders the views it shows again.
     if (same) return;
     this.shown = id;
@@ -229,6 +230,26 @@ export class SessionViews {
     }
   }
 
+  private loadBundle(): void {
+    if (this.bundle || this.loading) return;
+    this.loading = true;
+    void Promise.all([
+      import("visual-companion/session-view"),
+      import("./chat/ChatColumn.js"),
+      import("./window/Starting.js"),
+    ]).then(
+      ([sv, cc, st]) => {
+        this.bundle = { mountSessionView: sv.mountSessionView, ChatColumn: cc.ChatColumn, Starting: st.Starting };
+        this.loading = false;
+        this.place();
+      },
+      (err: unknown) => {
+        this.loading = false;
+        throw err;
+      },
+    );
+  }
+
   /**
    * Draws the shown view, and in a workspace laid out in panes every pane's view at its place (CSS sets the boxes from
    * `--pane-*`); a view mounts once its stage is in the page, so its divider measures the space it has.
@@ -242,19 +263,28 @@ export class SessionViews {
     const drawn = new Set([...at.keys(), ...(view ? [view.snap.info.id] : [])]);
     for (const id of drawn) {
       const v = this.views.get(id);
-      if (v && !v.mounted) this.mount(v, host);
+      if (!v || v.mounted) continue;
+      if (!this.bundle) {
+        this.loadBundle();
+        break;
+      }
+      this.mount(v, host, this.bundle);
     }
     for (const [id, v] of this.views) {
       if (!v.mounted) continue;
-      const { el, handle } = v.mounted;
+      const { el, handle, visible } = v.mounted;
       el.hidden = !drawn.has(id);
       el.toggleAttribute("data-quiet", drawn.has(id) && v !== view);
       placeIn(el, at.get(id));
-      handle.show(v === view);
+      const nextVisible = v === view;
+      if (visible !== nextVisible) {
+        v.mounted.visible = nextVisible;
+        handle.show(nextVisible);
+      }
     }
   }
 
-  private mount(view: View, host: HTMLElement): void {
+  private mount(view: View, host: HTMLElement, { mountSessionView, ChatColumn, Starting }: ViewBundle): void {
     const el = document.createElement("div");
     el.className = "kd-window-stage";
     const id = view.snap.info.id;
@@ -268,6 +298,7 @@ export class SessionViews {
     };
     view.mounted = {
       el,
+      visible: true,
       handle: mountSessionView(
         el,
         view.session,

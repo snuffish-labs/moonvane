@@ -33,24 +33,24 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
 }
 
 /**
- * Claude's first read process (plan M3, F2): in a packaged app, in the core package that vc's folder carries; else this
+ * Claude's read-only host process: in a packaged app, in the core package that vc's folder carries; else this
  * repository's build of core (`npm run vc:build` builds it).
  */
-export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
+export function readOnlyHost(kladlerRoot: string, packagedResources: string | null): string {
   const core = packagedResources
     ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
     : resolve(kladlerRoot, "packages", "core");
-  return join(core, "dist", "first-read-host.js");
+  return join(core, "dist", "read-only-host.js");
 }
 
-/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the first read's. */
+/** Claude's first read process (plan M3, F2): from the same core as the read-only host. */
+export function firstReadHost(kladlerRoot: string, packagedResources: string | null): string {
+  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "first-read-host.js");
+}
+
+/** The process for Claude's other reads of a pull request (plan M3 PC3): from the same core as the read-only host. */
 export function pullAskHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
-}
-
-/** Claude's handoff process (plan M4, HO1a): from the same core as the first read's. */
-export function handoffHost(kladlerRoot: string, packagedResources: string | null): string {
-  return join(dirname(firstReadHost(kladlerRoot, packagedResources)), "handoff-host.js");
+  return join(dirname(readOnlyHost(kladlerRoot, packagedResources)), "pull-ask-host.js");
 }
 
 /**
@@ -150,7 +150,7 @@ const PAGES: Record<string, string> = {
  */
 export const PAGE_CSP =
   "default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-  "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const PAGE_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -194,11 +194,14 @@ export function staysInWindow(target: string, pageUrl: string): boolean {
   }
 }
 
-/** Links the shell hands to the system browser; never file:, javascript: or a custom scheme. */
+/**
+ * Links the shell hands to the system: web pages, and the Claude app's `claude:` links (vc's hand-over page, issue
+ * 590). Never file:, javascript: or any other scheme.
+ */
 export function opensExternally(target: string): boolean {
   try {
     const { protocol } = new URL(target);
-    return protocol === "http:" || protocol === "https:";
+    return protocol === "http:" || protocol === "https:" || protocol === "claude:";
   } catch {
     return false;
   }

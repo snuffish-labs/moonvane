@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SECTIONS } from "../../src/renderer/settings/SettingsView.js";
+import { SECTIONS } from "../../src/renderer/settings/sections.js";
 import { settingsStub as stub } from "./settings-bridge.js";
 
 /**

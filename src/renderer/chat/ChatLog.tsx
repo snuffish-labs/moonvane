@@ -118,8 +118,7 @@ export function ChatLog(props: ChatLogProps) {
           return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} />;
         }
         if (m.role === "user") {
-          const rewind = props.onRewind;
-          return <UserMessage key={m.id} message={m} onRewind={rewind && (() => rewind(m))} />;
+          return <UserMessage key={m.id} message={m} onRewind={props.onRewind} />;
         }
         return <SessionNote key={m.id} message={m} />;
       })}

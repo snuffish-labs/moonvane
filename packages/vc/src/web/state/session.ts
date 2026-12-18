@@ -1,6 +1,4 @@
 import type { ClientMsg, ServerMsg } from "../../shared/protocol";
-import { LazySurfaces } from "../surfaces/lazy";
-import type { SurfaceStore } from "../surfaces/surface-store";
 import { ChatConnection } from "./chat-connection";
 import { Connection, type Dropped } from "./connection";
 import { dialSession, type Socket } from "./socket";
@@ -11,8 +9,6 @@ export type SessionSnapshot = {
   state: State;
   /** useChat's connection for the current thread: a new one after a session switch, so the old chat can't swallow the new snapshot. */
   chat: ChatConnection;
-  /** A2UI surfaces (experimental): one processor for the tab, loaded with the first surface. */
-  surfaceStore: SurfaceStore | null;
 };
 
 function droppedNotice(d: Dropped): string {
@@ -43,10 +39,9 @@ export class Session {
   private threadId = "";
   private listeners = new Set<() => void>();
   private conn: Connection | null = null;
-  private lazySurfaces: LazySurfaces | null = null;
 
   constructor(private dial: () => Socket = dialSession) {
-    this.snap = { state: initialState, chat: this.newChat(), surfaceStore: null };
+    this.snap = { state: initialState, chat: this.newChat() };
   }
 
   /** Connects; after close() a new connection, so React's StrictMode remount works. */
@@ -87,10 +82,6 @@ export class Session {
     return new ChatConnection((m) => this.send(m));
   }
 
-  private surfaces(): LazySurfaces {
-    return (this.lazySurfaces ??= new LazySurfaces((action) => this.send({ type: "surface-action", action }), (surfaceStore) => this.set({ surfaceStore })));
-  }
-
   private onMessage(m: ServerMsg): void {
     if (m.type === "hello" && m.threadId !== this.threadId) {
       this.threadId = m.threadId;
@@ -98,8 +89,6 @@ export class Session {
     }
     if (m.type === "session-export" && m.html && m.name) downloadFile(m.name, m.html, "text/html");
     if (m.type === "session-export" && m.error) this.dispatch({ type: "error", message: `Export failed: ${m.error}` });
-    // The A2UI state lives in the store (mutable models); the reducer keeps only the surface cards.
-    this.surfaces().handle(m);
     this.dispatch(m.type === "session-export" ? { ...m, html: undefined } : m);
     // useChat applies the transcript and the live chunks; a hello is a fresh snapshot of the transcript.
     if (m.type === "hello") this.snap.chat.push({ type: "MESSAGES_SNAPSHOT", messages: m.messages, timestamp: Date.now() });

@@ -15,11 +15,12 @@ const mounts = vi.hoisted(() => ({
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
+  showCalls: [] as { id: string; visible: boolean }[],
   /** Each view's Back to CLI asks, by session. */
   back: [] as string[],
 }));
 
-vi.mock("visual-companion/session-view", () => ({
+vi.mock("visual-companion/session", () => ({
   createSession(id: string) {
     const calls = { open: 0, close: 0 };
     made.set(id, calls);
@@ -53,6 +54,9 @@ vi.mock("visual-companion/session-view", () => ({
       getSnapshot: () => ({ state }),
     };
   },
+}));
+
+vi.mock("visual-companion/session-view", () => ({
   mountSessionView(
     _el: HTMLElement,
     session: { id: string },
@@ -63,7 +67,10 @@ vi.mock("visual-companion/session-view", () => ({
     mounts.log.push(`mount ${session.id}`);
     mounts.visible.set(session.id, true);
     return {
-      show: (visible: boolean) => mounts.visible.set(session.id, visible),
+      show: (visible: boolean) => {
+        mounts.visible.set(session.id, visible);
+        mounts.showCalls.push({ id: session.id, visible });
+      },
       backToCli: () => mounts.back.push(session.id),
       unmount: () => {
         mounts.live = mounts.live.filter((id) => id !== session.id);
@@ -74,6 +81,14 @@ vi.mock("visual-companion/session-view", () => ({
 }));
 
 const { SessionViews } = await import("../src/renderer/session-views.js");
+const flush = async () => {
+  await Promise.all([
+    import("visual-companion/session-view"),
+    import("../src/renderer/chat/ChatColumn.js"),
+    import("../src/renderer/window/Starting.js"),
+  ]);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+};
 
 const info = (id: string, state: SessionInfo["state"]): SessionInfo => ({ id, cwd: `/p/${id}`, state, startedAt: 1 });
 
@@ -88,16 +103,18 @@ beforeEach(() => {
   mounts.live = [];
   mounts.log = [];
   mounts.visible.clear();
+  mounts.showCalls = [];
   mounts.back = [];
 });
 
 describe("SessionViews", () => {
-  it("mounts a session's view the first time it is shown, then keeps it hidden behind the shown one", () => {
+  it("mounts a session's view the first time it is shown, then keeps it hidden behind the shown one", async () => {
     const views = new SessionViews();
     views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
     const main = document.createElement("main");
     views.attach(main);
     views.show("1");
+    await flush();
     views.show("2");
     views.show("1");
     expect(mounts.log).toEqual(["mount 1", "mount 2"]);
@@ -111,7 +128,7 @@ describe("SessionViews", () => {
     expect([...mounts.visible.values()]).toEqual([false, false]);
   });
 
-  it("draws every pane's view in its place, with keys only for the shown one, and goes back to one alone", () => {
+  it("draws every pane's view in its place, with keys only for the shown one, and goes back to one alone", async () => {
     const views = new SessionViews();
     views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
     const main = document.createElement("main");
@@ -120,6 +137,7 @@ describe("SessionViews", () => {
       { session: "1", x: 0, y: 0, w: 0.25, h: 1 },
       { session: "2", x: 0.25, y: 0, w: 0.75, h: 1 },
     ]);
+    await flush();
     const els = () => [...main.children] as HTMLElement[];
     const drawn = () =>
       els().map((el) => [
@@ -147,12 +165,13 @@ describe("SessionViews", () => {
     ]);
   });
 
-  it("unmounts a session's view when the session leaves the list", () => {
+  it("unmounts a session's view when the session leaves the list", async () => {
     const views = new SessionViews();
     const main = document.createElement("main");
     views.attach(main);
     views.sync([info("1", "running")]);
     views.show("1");
+    await flush();
     views.sync([]);
     expect(mounts.live).toEqual([]);
     expect(main.childElementCount).toBe(0);
@@ -200,11 +219,12 @@ describe("SessionViews", () => {
     await expect(views.configureInTurn("1", reset, 10)).rejects.toThrow("didn't answer");
   });
 
-  it("asks a shown, running session's view for Back to CLI, and refuses one that isn't running or shown", () => {
+  it("asks a shown, running session's view for Back to CLI, and refuses one that isn't running or shown", async () => {
     const views = new SessionViews();
     views.attach(document.createElement("main"));
     views.sync([info("1", "running"), info("2", "running"), info("3", "stopped")]);
     views.show("1");
+    await flush();
     views.backToCli("1");
     expect(mounts.back).toEqual(["1"]);
     expect(() => views.backToCli("2")).toThrow("isn't shown");
@@ -220,14 +240,58 @@ describe("SessionViews", () => {
     expect(() => views.configure("2", { type: "set-model", model: null })).toThrow("isn't running");
   });
 
-  it("tells its listeners which session's chat asked for the Review tab", () => {
+  it("tells its listeners which session's chat asked for the Review tab", async () => {
     const views = new SessionViews();
     views.attach(document.createElement("main"));
     views.sync([info("1", "running"), info("2", "running")]);
     const asked: string[] = [];
     views.onReview((id) => asked.push(id));
     views.show("2");
+    await flush();
     mounts.chats.get("2")?.({}).props.onReview();
     expect(asked).toEqual(["2"]);
+  });
+
+  it("only calls show() on views whose visibility changed when switching across many mounted sessions", async () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    views.sync(["1", "2", "3", "4", "5"].map((id) => info(id, "running")));
+    views.show("1");
+    await flush();
+    for (const id of ["2", "3", "4", "5"]) views.show(id);
+    mounts.showCalls = [];
+    views.show("1");
+    expect(mounts.showCalls).toEqual([
+      { id: "1", visible: true },
+      { id: "5", visible: false },
+    ]);
+    // Identical places do not re-render either.
+    mounts.showCalls = [];
+    views.show("1", [{ session: "1", x: 0, y: 0, w: 1, h: 1 }]);
+    mounts.showCalls = [];
+    views.show("1", [{ session: "1", x: 0, y: 0, w: 1, h: 1 }]);
+    expect(mounts.showCalls).toEqual([]);
+  });
+
+  it("does not load session-view until a session is first shown", async () => {
+    const views = new SessionViews();
+    const main = document.createElement("main");
+    views.attach(main);
+    views.sync([info("1", "running")]);
+    await flush();
+    expect(mounts.live).toEqual([]);
+    expect(main.childElementCount).toBe(0);
+  });
+
+  it("does not mount a session that leaves the list while the session-view chunk is loading", async () => {
+    const views = new SessionViews();
+    const main = document.createElement("main");
+    views.attach(main);
+    views.sync([info("1", "running")]);
+    views.show("1");
+    views.sync([]);
+    await flush();
+    expect(mounts.live).toEqual([]);
+    expect(main.childElementCount).toBe(0);
   });
 });

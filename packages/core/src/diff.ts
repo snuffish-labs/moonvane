@@ -63,6 +63,17 @@ function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: strin
   });
 }
 
+const indexPathCache = new Map<string, string>();
+
+async function indexPathFor(cwd: string): Promise<string> {
+  const cached = indexPathCache.get(cwd);
+  if (cached && existsSync(dirname(cached))) return cached;
+  const real = (await git(cwd, ["rev-parse", "--git-path", "index"])).trim();
+  const resolved = isAbsolute(real) ? real : join(cwd, real);
+  indexPathCache.set(cwd, resolved);
+  return resolved;
+}
+
 /**
  * The folder as it is now, untracked files included and ignored ones left out, as a git tree id. Uses a copy of
  * the index, so what the user has staged is untouched; the new blobs land in the repository's object store.
@@ -71,8 +82,12 @@ export async function snapshot(cwd: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "kladler-snapshot-"));
   try {
     const index = join(dir, "index");
-    const real = (await git(cwd, ["rev-parse", "--git-path", "index"])).trim();
-    await copyIndex(isAbsolute(real) ? real : join(cwd, real), index);
+    try {
+      await copyIndex(await indexPathFor(cwd), index);
+    } catch {
+      indexPathCache.delete(cwd);
+      await copyIndex(await indexPathFor(cwd), index);
+    }
     const env = { GIT_INDEX_FILE: index };
     await git(cwd, ["add", "--all", "--", "."], env);
     return (await git(cwd, ["write-tree"], env)).trim();

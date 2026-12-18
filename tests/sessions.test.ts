@@ -1,24 +1,27 @@
-import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@kladler/core";
-import { describe, expect, it, vi } from "vitest";
+import type { HostMsg, MainMsg, PoolMainMsg } from "@kladler/core/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../src/handoffs.js";
-import { KILL_MS, READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
+import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
 
 /**
- * A session's utilityProcess: what crosses the process boundary is faked, nothing else. It has no pid, so nothing
- * here can signal a real process that happens to have one.
+ * A session's host process: what crosses the process boundary is faked, nothing else.
  */
 class FakeProcess extends EventEmitter implements SessionProcess {
   pid = undefined;
   stdout = new PassThrough();
   stderr = new PassThrough();
   killed = false;
-  postMessage(): void {}
+  posted: { msg: MainMsg; transfer?: unknown[] }[] = [];
+  postMessage(msg: MainMsg, transfer?: unknown[]): void {
+    this.posted.push(transfer ? { msg, transfer } : { msg });
+  }
   ready(): void {
     this.emit("message", { type: "ready" });
   }
@@ -37,6 +40,8 @@ function setup() {
   const starts: { resume: string | null; mode: string | null; from: string | null }[] = [];
   const lists: SessionInfo[][] = [];
   const died: SessionInfo[] = [];
+  const messages: [string, HostMsg][] = [];
+  const badMessages: [string, unknown][] = [];
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -44,108 +49,128 @@ function setup() {
       forked.push(p);
       return p;
     },
-    { forked: () => {}, changed: (list) => lists.push(list), died: (info) => died.push(info), killed: () => {} },
+    {
+      forked: () => {},
+      message: (id, msg) => messages.push([id, msg]),
+      badMessage: (id, data) => badMessages.push([id, data]),
+      changed: (list) => lists.push(list),
+      died: (info) => died.push(info),
+    },
   );
-  return { sessions, forked, starts, lists, died, last: () => forked.at(-1) as FakeProcess };
+  return { sessions, forked, starts, lists, died, messages, badMessages, last: () => forked.at(-1) as FakeProcess };
 }
 
-/**
- * A real Node process standing in for vc's host: ready at once, and, with `ignoreTerm`, deaf to SIGTERM as a hung
- * host is. Signals cross a real process boundary, so this is what tells SIGTERM from SIGKILL.
- */
-class RealHost extends EventEmitter implements SessionProcess {
-  private child;
-  /** The signal that ended it, once it has. */
-  signal: Promise<NodeJS.Signals | null>;
-  /** The pid of the process it started, as Claude Code stands in for, once it has said it. */
-  started: Promise<number>;
-  constructor(ignoreTerm: boolean) {
-    super();
-    // It starts a child of its own that never exits, as vc starts Claude Code, and prints its pid.
-    const child = `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); console.log(c.pid);`;
-    const script = `${ignoreTerm ? 'process.on("SIGTERM", () => {});' : ""} ${child} process.send({ type: "ready" }); setInterval(() => {}, 1000);`;
-    this.child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
-    // Sessions listens as soon as it forks, before the child can have sent anything.
-    this.child.on("message", (m) => this.emit("message", m));
-    const out = this.child.stdout;
-    if (!out) throw new Error("spawned with stdout piped, so it has one");
-    this.started = new Promise((resolve) => out.once("data", (d: Buffer) => resolve(Number(d.toString()))));
-    this.signal = new Promise((resolve) =>
-      this.child.on("exit", (code, sig) => {
-        this.emit("exit", code ?? 128);
-        resolve(sig);
-      }),
-    );
+class FakePort extends EventEmitter implements PoolPort {
+  peer: FakePort | null = null;
+  postMessage(msg: unknown, transfer?: unknown[]): void {
+    this.peer?.emit("message", { data: msg, ...(transfer ? { ports: transfer } : {}) });
   }
-  /** As a utilityProcess's: gone once the process has exited. */
-  get pid() {
-    return this.child.exitCode === null && this.child.signalCode === null ? this.child.pid : undefined;
+  start(): void {}
+  close(): void {}
+}
+
+function makePair() {
+  const port1 = new FakePort();
+  const port2 = new FakePort();
+  port1.peer = port2;
+  port2.peer = port1;
+  return { port1, port2 };
+}
+
+class FakePoolProcess extends EventEmitter implements PoolProcess {
+  pid = 5150;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];
+  killed = false;
+  postMessage(msg: PoolMainMsg, transfer: unknown[] = []): void {
+    this.sent.push({ msg, ports: transfer as FakePort[] });
   }
-  get stdout() {
-    return this.child.stdout;
-  }
-  get stderr() {
-    return this.child.stderr;
-  }
-  postMessage(): void {}
   kill(): boolean {
-    return this.child.kill("SIGTERM");
+    this.killed = true;
+    return true;
+  }
+  crash(code: number): void {
+    this.emit("exit", code);
   }
 }
 
-/** Whether a process still runs: one that has exited but isn't reaped yet (Z, left to whatever adopted it) doesn't. */
-function alive(pid: number): boolean {
-  const stat = spawnSync("ps", ["-o", "stat=", "-p", String(pid)])
-    .stdout.toString()
-    .trim();
-  return stat !== "" && !stat.startsWith("Z");
-}
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-describe("ending a session's process", () => {
-  const withHost = (ignoreTerm: boolean) => {
-    const host = new RealHost(ignoreTerm);
-    const killed: [string, number, number[] | Error][] = [];
-    const sessions = new Sessions(() => host, {
+describe("Sessions wired to SessionPool", () => {
+  it("detaches a hung session without killing a sibling session in the shared pool", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const killTree = vi.fn();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+    const messages: [string, HostMsg][] = [];
+    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
+      forked: () => {},
+      message: (id, msg) => messages.push([id, msg]),
+      changed: () => {},
+      died: () => {},
+    });
+
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
+    const portA = proc.sent[0]?.ports[0] as FakePort;
+    const portB = proc.sent[1]?.ports[0] as FakePort;
+    portA.postMessage({ type: "ready" });
+    portB.postMessage({ type: "ready" });
+    await Promise.all([a, b]);
+
+    // Session 1 hangs on stop; session 2 stays alive.
+    const stopping = sessions.stop("1");
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    await stopping;
+
+    expect(onHung).toHaveBeenCalledWith("1");
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(killTree).not.toHaveBeenCalled();
+    expect(proc.killed).toBe(false);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", state: "stopped" },
+      { id: "2", state: "running" },
+    ]);
+
+    portB.postMessage({ type: "turn" });
+    expect(messages.at(-1)).toEqual(["2", { type: "turn" }]);
+  });
+
+  it("escalates to SIGKILL when the sole hung session in a pool ignores stop past KILL_MS", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const killTree = vi.fn(async () => {
+      queueMicrotask(() => proc.crash(137));
+      return { killed: true, also: [7777] };
+    });
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
       forked: () => {},
       changed: () => {},
       died: () => {},
-      killed: (id, pid, also) => killed.push([id, pid, also]),
     });
-    return { host, killed, sessions };
-  };
 
-  it(
-    "sends SIGKILL to one that ignores SIGTERM for KILL_MS and to the process it started, and says so once, however often it is stopped",
-    async () => {
-      const { host, killed, sessions } = withHost(true);
-      await sessions.start("/work/a", null);
-      const pid = host.pid;
-      const child = await host.started;
-      const started = Date.now();
-      await Promise.all([sessions.stop("1"), sessions.stop("1")]);
-      expect(Date.now() - started).toBeGreaterThanOrEqual(KILL_MS - 50);
-      expect(await host.signal).toBe("SIGKILL");
-      expect(killed).toEqual([["1", pid, [child]]]);
-      await expect.poll(() => alive(child)).toBe(false);
-      expect(sessions.list()).toMatchObject([{ state: "stopped" }]);
-    },
-    KILL_MS + 5_000,
-  );
+    const started = sessions.start("/work/a", null);
+    const port = proc.sent[0]?.ports[0];
+    port?.postMessage({ type: "ready" });
+    await started;
 
-  it(
-    "sends no SIGKILL to one that exits on SIGTERM",
-    async () => {
-      const { host, killed, sessions } = withHost(false);
-      await sessions.start("/work/a", null);
-      await sessions.archive("1");
-      expect(await host.signal).toBe("SIGTERM");
-      await new Promise((r) => setTimeout(r, KILL_MS + 200));
-      expect(killed).toEqual([]);
-      // vc's shutdown would have ended it; this stand-in host has none.
-      process.kill(await host.started, "SIGKILL");
-    },
-    KILL_MS + 5_000,
-  );
+    const stopping = Promise.all([sessions.stop("1"), sessions.stop("1")]);
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    await stopping;
+
+    expect(killTree).toHaveBeenCalledTimes(1);
+    expect(onKilled).toHaveBeenCalledWith("1", 5150, [7777]);
+    expect(onHung).not.toHaveBeenCalled();
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "stopped" }]);
+  });
 });
 
 describe("Sessions", () => {
@@ -153,11 +178,53 @@ describe("Sessions", () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work/a", null);
     expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "starting" }]);
-    expect(sessions.process("1")).toBeUndefined();
+    expect(sessions.send("1", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("1", "port")).toBe(false);
     last().ready();
     expect(await started).toBe("1");
-    expect(sessions.process("1")).toBe(last());
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(sessions.connectTab("1", "port")).toBe(true);
+    expect(last().posted).toEqual([{ msg: { type: "plan" } }, { msg: { type: "tab" }, transfer: ["port"] }]);
     expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
+  });
+
+  it("parses HostMsg once per message, reports badMessage for malformed payloads, and drops stale-child messages", async () => {
+    const { sessions, forked, messages, badMessages } = setup();
+    const started = sessions.start("/work/a", null);
+    const first = forked[0] as FakeProcess;
+    expect(first.listenerCount("message")).toBe(1);
+    first.ready();
+    await started;
+
+    first.emit("message", { type: "turn" });
+    first.emit("message", { type: "spent", usd: "lots" });
+    first.emit("message", "not-a-msg");
+    expect(messages).toEqual([
+      ["1", { type: "ready" }],
+      ["1", { type: "turn" }],
+    ]);
+    expect(badMessages).toEqual([
+      ["1", { type: "spent", usd: "lots" }],
+      ["1", "not-a-msg"],
+    ]);
+
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    const second = forked[1] as FakeProcess;
+    second.ready();
+    await restarted;
+
+    // Late valid and invalid messages from the replaced child are dropped silently.
+    first.emit("message", { type: "idle" });
+    first.emit("message", { type: "session", id: "stale-id" });
+    first.emit("message", "stale-bad");
+    expect(messages).toEqual([
+      ["1", { type: "ready" }],
+      ["1", { type: "turn" }],
+      ["1", { type: "ready" }],
+    ]);
+    expect(badMessages).toHaveLength(2);
+    expect(sessions.claudeSession("1")).toBeNull();
   });
 
   it("runs several sessions side by side", async () => {
@@ -166,7 +233,10 @@ describe("Sessions", () => {
     const b = sessions.start("/work/b", null);
     for (const p of forked) p.ready();
     expect([await a, await b]).toEqual(["1", "2"]);
-    expect(sessions.process("1")).not.toBe(sessions.process("2"));
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(sessions.send("2", { type: "plan" })).toBe(true);
+    expect(forked[0]?.posted).toEqual([{ msg: { type: "plan" } }]);
+    expect(forked[1]?.posted).toEqual([{ msg: { type: "plan" } }]);
     expect(sessions.list().map((s) => s.cwd)).toEqual(["/work/a", "/work/b"]);
   });
 
@@ -186,7 +256,7 @@ describe("Sessions", () => {
       () => {
         throw new Error("vc is not built");
       },
-      { forked: () => {}, changed: () => {}, died: () => {}, killed: () => {} },
+      { forked: () => {}, changed: () => {}, died: () => {} },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
@@ -202,7 +272,8 @@ describe("Sessions", () => {
     expect(sessions.list()).toEqual([
       { id: "1", cwd: "/work/a", state: "stopped", startedAt: expect.any(Number), exitCode: 0 },
     ]);
-    expect(sessions.process("1")).toBeUndefined();
+    expect(sessions.send("1", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("1", "port")).toBe(false);
     expect(died).toEqual([]);
   });
 
@@ -218,7 +289,9 @@ describe("Sessions", () => {
     await restarted;
     expect(forked[0]?.killed).toBe(true);
     expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "running" }]);
-    expect(sessions.process("1")).toBe(forked[1]);
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(forked[0]?.posted).toEqual([]);
+    expect(forked[1]?.posted).toEqual([{ msg: { type: "plan" } }]);
   });
 
   it("reports a running session whose process dies", async () => {
@@ -441,22 +514,18 @@ describe("Sessions", () => {
 
   it("stops a session that doesn't say it is ready in time, and fails its start saying so", async () => {
     vi.useFakeTimers();
-    try {
-      const { sessions, last, died } = setup();
-      const started = sessions.start("/work/a", null);
-      const failed = expect(started).rejects.toThrow("vc didn't say it was ready within 60 s");
-      await vi.advanceTimersByTimeAsync(READY_MS);
-      await failed;
-      expect(last().killed).toBe(true);
-      // A ready that comes too late doesn't bring it back.
-      last().ready();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
-      expect(sessions.open()).toEqual([]);
-      expect(died).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a", null);
+    const failed = expect(started).rejects.toThrow("vc didn't say it was ready within 60 s");
+    await vi.advanceTimersByTimeAsync(READY_MS);
+    await failed;
+    expect(last().killed).toBe(true);
+    // A ready that comes too late doesn't bring it back.
+    last().ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
+    expect(sessions.open()).toEqual([]);
+    expect(died).toEqual([]);
   });
 
   it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
@@ -491,6 +560,8 @@ describe("Sessions", () => {
     await expect(sessions.restart("9")).rejects.toThrow("No session 9");
     expect(() => sessions.rename("9", "x")).toThrow("No session 9");
     await expect(sessions.archive("9")).rejects.toThrow("No session 9");
+    expect(sessions.send("9", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("9", "port")).toBe(false);
   });
 });
 

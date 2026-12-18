@@ -3,6 +3,7 @@
 
 import type { PlanView } from "../../plans.js";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 
 /** "612k tokens", as the strip's meter writes them. */
@@ -26,9 +27,13 @@ function stateOf(plan: PlanView, number: number, done: boolean, tokens: number |
 }
 
 /** A phase's handoff as a link that opens it; this session's phase says when it has none yet. */
-function HandoffLine(props: { plan: PlanView; number: number; onOpen: (file: string) => void }) {
-  const { plan, number } = props;
-  const handoff = plan.handoffs.find((h) => h.number === number);
+function HandoffLine(props: {
+  plan: PlanView;
+  number: number;
+  handoff: PlanView["handoffs"][number] | undefined;
+  onOpen: (file: string) => void;
+}) {
+  const { plan, number, handoff } = props;
   if (handoff)
     return (
       <button type="button" className="kd-plan-row-handoff" onClick={() => props.onOpen(handoff.file)}>
@@ -72,21 +77,39 @@ export function PlanPane(props: {
           handoff joins them.
         </p>
         <ol className="kd-plan-rows">
-          {plan.phases.map((p) => (
-            <li key={p.number} className="kd-plan-row" aria-current={p.number === plan.current ? "step" : undefined}>
-              <StatusRing state={p.done ? "done" : "idle"} size={14} />
-              <span className="kd-plan-row-text">
-                <span className="kd-plan-row-name">
-                  {/* The ring is decorative, and this session's row says its session, not that it is done. */}
-                  {p.done && p.number === plan.current && <span className="kd-sr-only">Done: </span>}
-                  <span className="kd-plan-row-number">{p.number}</span>
-                  {p.name}
+          {plan.phases.map((p) => {
+            const handoff = plan.handoffs.find((h) => h.number === p.number);
+            const body = (
+              <>
+                <StatusRing state={p.done ? "done" : "idle"} size={14} />
+                <span className="kd-plan-row-text">
+                  <span className="kd-plan-row-name">
+                    {/* The ring is decorative, and this session's row says its session, not that it is done. */}
+                    {p.done && p.number === plan.current && <span className="kd-sr-only">Done: </span>}
+                    <span className="kd-plan-row-number">{p.number}</span>
+                    {p.name}
+                  </span>
+                  <span className="kd-plan-row-state">{stateOf(plan, p.number, p.done, tokens)}</span>
+                  <HandoffLine plan={plan} number={p.number} handoff={handoff} onOpen={props.onOpenHandoff} />
                 </span>
-                <span className="kd-plan-row-state">{stateOf(plan, p.number, p.done, tokens)}</span>
-                <HandoffLine plan={plan} number={p.number} onOpen={props.onOpenHandoff} />
-              </span>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={p.number} className="kd-plan-row" aria-current={p.number === plan.current ? "step" : undefined}>
+                {handoff ? (
+                  <ContextMenu
+                    className="kd-plan-menu"
+                    top={{ kind: "none", label: `Handoff ${p.number} → ${p.number + 1}` }}
+                    groups={[[{ label: "Open handoff", onSelect: () => props.onOpenHandoff(handoff.file) }]]}
+                  >
+                    {body}
+                  </ContextMenu>
+                ) : (
+                  <div className="kd-plan-menu">{body}</div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </div>
     </section>

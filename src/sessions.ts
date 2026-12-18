@@ -1,9 +1,8 @@
-// Klådler's sessions (plan step 2a): each one is vc's session host in its own utilityProcess, started, stopped and
-// restarted here. No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
+// Klådler's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
+// stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
+// drive it directly.
 
-import { execFile } from "node:child_process";
-import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
-import { hostMsgOf } from "./card-watcher.js";
+import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@kladler/core/protocol";
 import type { HandoffLink } from "./handoffs.js";
 import type { OpenSession } from "./open-sessions.js";
 
@@ -37,7 +36,7 @@ export type SessionStart = {
   from: string | null;
 };
 
-/** The part of Electron's `UtilityProcess` a session uses. */
+/** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
 export type SessionProcess = {
   readonly pid?: number | undefined;
   readonly stdout: NodeJS.ReadableStream | null;
@@ -51,15 +50,14 @@ export type SessionProcess = {
 export type SessionEvents = {
   /** Its process was forked: main follows its cards and log here, before the first message. */
   forked(id: string, child: SessionProcess): void;
+  /** A valid message from the session's active host, parsed once at the seam. */
+  message?(id: string, msg: HostMsg): void;
+  /** A payload from the session's active host that didn't parse as a `HostMsg`. */
+  badMessage?(id: string, data: unknown): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
-  /**
-   * A session's process ignored SIGTERM for `KILL_MS`, so it and the processes it started were sent SIGKILL: `also`
-   * holds theirs, or why they couldn't all be ended, which leaves some running.
-   */
-  killed(id: string, pid: number, also: number[] | Error): void;
 };
 
 /**
@@ -101,18 +99,13 @@ const ERROR_TAIL = 2000;
 /** How long a session's process has to say it is ready before it is stopped and its start fails. */
 export const READY_MS = 60_000;
 
-/** How long a session's process has to exit after SIGTERM before it gets SIGKILL. */
-export const KILL_MS = 5_000;
-
 export class Sessions {
   private entries = new Map<string, Entry>();
-  /** The processes already sent SIGTERM, so a second Stop or Archive doesn't arm a second SIGKILL. */
-  private ending = new WeakSet<SessionProcess>();
   private nextId = 1;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
-    private fork: (cwd: string, start: SessionStart) => SessionProcess,
+    private fork: (cwd: string, start: SessionStart, id: string) => SessionProcess,
     private events: SessionEvents,
   ) {}
 
@@ -120,10 +113,20 @@ export class Sessions {
     return [...this.entries.values()].map((e) => ({ ...e.info }));
   }
 
-  /** The running process of a session, to hand it a port. */
-  process(id: string): SessionProcess | undefined {
+  /** Sends a control message to a running session's host; false when the session is absent or not running. */
+  send(id: string, msg: Exclude<MainMsg, { type: "tab" }>): boolean {
     const entry = this.entries.get(id);
-    return entry?.info.state === "running" ? (entry.child ?? undefined) : undefined;
+    if (entry?.info.state !== "running" || !entry.child) return false;
+    entry.child.postMessage(msg);
+    return true;
+  }
+
+  /** Hands a window tab port to a running session's host; false when the session is absent or not running. */
+  connectTab(id: string, port: unknown): boolean {
+    const entry = this.entries.get(id);
+    if (entry?.info.state !== "running" || !entry.child) return false;
+    entry.child.postMessage({ type: "tab" }, [port]);
+    return true;
   }
 
   /**
@@ -252,7 +255,7 @@ export class Sessions {
     this.entries.delete(id);
     // A restart waiting on the same exit may have forked again first; that process goes too.
     entry.stopping = true;
-    if (entry.child) this.end(id, entry.child);
+    entry.child?.kill();
     this.changed();
   }
 
@@ -274,7 +277,7 @@ export class Sessions {
     if (!child) return Promise.resolve();
     entry.stopping = true;
     const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
-    this.end(id, child);
+    child.kill();
     return exited;
   }
 
@@ -293,38 +296,8 @@ export class Sessions {
   stopAll(): void {
     for (const entry of this.entries.values()) {
       entry.stopping = true;
-      if (entry.child) this.end(entry.info.id, entry.child);
+      entry.child?.kill();
     }
-  }
-
-  /**
-   * Ends a process: SIGTERM on POSIX, on which vc denies open cards and closes Claude Code
-   * (packages/vc/src/server/cli/lifecycle.ts), then SIGKILL if it hasn't exited within `KILL_MS`. A host that hangs, or
-   * hangs in that shutdown, would otherwise keep its process, its port and its open files.
-   */
-  private end(id: string, child: SessionProcess): void {
-    if (this.ending.has(child)) return;
-    this.ending.add(child);
-    let exited = false;
-    const timer = setTimeout(async () => {
-      // No pid: the process has already gone.
-      const pid = child.pid;
-      if (pid === undefined) return;
-      // Listed before the host dies, while they are still its children: SIGKILL skips vc's shutdown, which is what
-      // ends Claude Code and the commands it runs, and once orphaned they no longer point back at the host.
-      const tree = await descendants(pid).catch((err: unknown) =>
-        err instanceof Error ? err : new Error(String(err)),
-      );
-      if (exited) return;
-      // Straight after listing, before the host, so a listed pid has little time to exit and go to another process.
-      const also = Array.isArray(tree) ? sigkillAll(tree) : tree;
-      if (sigkill(pid)) this.events.killed(id, pid, also);
-    }, KILL_MS);
-    child.on("exit", () => {
-      exited = true;
-      clearTimeout(timer);
-    });
-    child.kill();
   }
 
   private entry(id: string): Entry {
@@ -349,12 +322,16 @@ export class Sessions {
     let child: SessionProcess;
     try {
       // Once it has a session of its own, a restart resumes that, not the one it started from.
-      child = this.fork(cwd, {
-        resume: entry.resume,
-        mode: entry.mode,
-        model: entry.model,
-        from: entry.resume ? null : entry.from,
-      });
+      child = this.fork(
+        cwd,
+        {
+          resume: entry.resume,
+          mode: entry.mode,
+          model: entry.model,
+          from: entry.resume ? null : entry.from,
+        },
+        id,
+      );
     } catch (err) {
       entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
       this.changed();
@@ -376,26 +353,19 @@ export class Sessions {
         entry.info = { ...entry.info, state: "stopped", error: late };
         // Stopped on purpose, so its exit keeps this error.
         entry.stopping = true;
-        this.end(id, child);
+        child.kill();
         this.changed();
         reject(new Error(late));
       }, READY_MS);
-      child.on("message", (data) => {
-        const msg = hostMsgOf(data);
-        if (entry.child !== child) return;
-        // A change too, though the list looks the same: main saves which Claude Code session to resume.
-        if (msg?.type === "session" && msg.id !== entry.resume) {
-          entry.resume = msg.id;
-          // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
-          entry.model = null;
+      child.on("message", (data) =>
+        this.onHostMessage(entry, child, data, () => {
+          if (late !== null || entry.info.state !== "starting") return;
+          clearTimeout(timer);
+          entry.info = { ...entry.info, state: "running" };
           this.changed();
-        }
-        if (msg?.type !== "ready" || late !== null) return;
-        clearTimeout(timer);
-        entry.info = { ...entry.info, state: "running" };
-        this.changed();
-        resolve();
-      });
+          resolve();
+        }),
+      );
       child.on("exit", (code) => {
         if (entry.child !== child) return;
         clearTimeout(timer);
@@ -410,54 +380,29 @@ export class Sessions {
     });
   }
 
+  private onHostMessage(entry: Entry, child: SessionProcess, data: unknown, onReady: () => void): void {
+    const { id } = entry.info;
+    if (this.entries.get(id) !== entry || entry.child !== child) return;
+    const msg = hostMsgOf(data);
+    if (!msg) {
+      this.events.badMessage?.(id, data);
+      return;
+    }
+    // A change too, though the list looks the same: main saves which Claude Code session to resume.
+    if (msg.type === "session" && msg.id !== entry.resume) {
+      entry.resume = msg.id;
+      // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
+      entry.model = null;
+      this.changed();
+    }
+    if (msg.type === "ready") {
+      onReady();
+      if (entry.info.state !== "running") return;
+    }
+    this.events.message?.(id, msg);
+  }
+
   private changed(): void {
     this.events.changed(this.list());
   }
-}
-
-/** SIGKILL, true if it went; false if the process had already exited. */
-function sigkill(pid: number): boolean {
-  try {
-    process.kill(pid, "SIGKILL");
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw err;
-  }
-}
-
-/** SIGKILL to each, going on past one that can't be signalled: the pids, or which failed and why. */
-function sigkillAll(pids: number[]): number[] | Error {
-  const failed: string[] = [];
-  for (const p of pids) {
-    try {
-      sigkill(p);
-    } catch (err) {
-      failed.push(`${p} (${err instanceof Error ? err.message : String(err)})`);
-    }
-  }
-  return failed.length > 0 ? new Error(`couldn't signal ${failed.join(", ")}`) : pids;
-}
-
-/** Every process under `pid`, parents before their children, from `ps`. */
-async function descendants(pid: number): Promise<number[]> {
-  if (process.platform === "win32") throw new Error("Windows has no ps to list them");
-  const table = await new Promise<string>((resolve, reject) =>
-    execFile("ps", ["-A", "-o", "pid=,ppid="], (err, out) => (err ? reject(err) : resolve(out))),
-  );
-  const children = new Map<number, number[]>();
-  for (const line of table.split("\n")) {
-    const [child, parent] = line.trim().split(/\s+/).map(Number);
-    if (!child || parent === undefined) continue;
-    children.set(parent, [...(children.get(parent) ?? []), child]);
-  }
-  const found: number[] = [];
-  const queue = [pid];
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    for (const c of children.get(next) ?? []) {
-      found.push(c);
-      queue.push(c);
-    }
-  }
-  return found;
 }

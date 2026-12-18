@@ -1,0 +1,147 @@
+import {
+  Menu,
+  MenuContent,
+  MenuContextTrigger,
+  MenuGroup,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "@ui-sdk/react/menu";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import { type RingState, StatusRing } from "./StatusRing.js";
+
+/** An item that runs something. */
+export interface MenuAction {
+  label: string;
+  /** Its key as plain text, such as "⌘R"; the menu doesn't listen for it. */
+  keys?: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+/** An item that opens a menu of its own beside it. */
+export interface MenuSubmenu {
+  label: string;
+  items: readonly MenuAction[];
+}
+
+/** The header top: the status ring, name and folder of what the menu acts on, for a menu on something not shown. */
+export interface MenuHeader {
+  ring: RingState;
+  name: string;
+  folder: string;
+}
+
+/**
+ * What the menu starts with (DESIGN.md *Menu*, decision 0029): a header for something other than what is shown, one
+ * caps title line when the place matters, or nothing when what was clicked is obvious. `label` names a menu that has
+ * no top to name it.
+ */
+export type MenuTop =
+  ({ kind: "header" } & MenuHeader) | { kind: "title"; title: string; at?: string } | { kind: "none"; label: string };
+
+const topName = (top: MenuTop) =>
+  top.kind === "header" ? top.name : top.kind === "title" ? [top.title, top.at].filter(Boolean).join(" · ") : top.label;
+
+/**
+ * A right-click on selected text inside `area`, or on a text field, link or image in it, is the OS menu's (decision
+ * 0029), so its Copy, Paste and spelling fixes still work.
+ */
+function osMenu(e: MouseEvent<HTMLElement>): boolean {
+  if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], a[href], img")) return true;
+  const selection = window.getSelection();
+  return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
+}
+
+type Area = Omit<ComponentProps<typeof MenuContextTrigger>, "children"> & { children: ReactNode };
+
+function Action({ item }: { item: MenuAction }) {
+  return (
+    <MenuItem
+      className="kd-ctx-item"
+      value={item.label}
+      disabled={item.disabled ?? false}
+      destructive={item.destructive ?? false}
+      onSelect={item.onSelect}
+    >
+      <span className="kd-ctx-label">{item.label}</span>
+      {item.keys && <span className="kd-ctx-keys">{item.keys}</span>}
+    </MenuItem>
+  );
+}
+
+/**
+ * The Mocka right-click menu (DESIGN.md *Menu*, decision 0029) around `children`, the area it opens on: at the pointer
+ * on a right-click, at the focused element on ⇧F10 or the Menu key. Groups are split by a rule. The area is a `div`
+ * that takes the usual `div` props and shows `data-open` while its menu is open. With text selected inside the area,
+ * a right-click opens no menu of ours.
+ */
+export function ContextMenu({
+  top,
+  groups,
+  children,
+  ...area
+}: Area & {
+  top: MenuTop;
+  groups: readonly (readonly (MenuAction | MenuSubmenu)[])[];
+}) {
+  return (
+    <Menu>
+      <MenuContextTrigger
+        {...area}
+        onContextMenuCapture={(e) => {
+          area.onContextMenuCapture?.(e);
+          if (osMenu(e)) e.stopPropagation();
+        }}
+      >
+        {children}
+      </MenuContextTrigger>
+      <MenuContent className="kd-ctx" aria-label={topName(top)} sideOffset={0}>
+        {top.kind === "header" && (
+          <div className="kd-ctx-head" role="presentation">
+            <StatusRing state={top.ring} size={14} />
+            <span className="kd-ctx-name">{top.name}</span>
+            <span className="kd-ctx-folder">{top.folder}</span>
+          </div>
+        )}
+        {top.kind === "title" && (
+          <div className="kd-ctx-title" role="presentation">
+            <span className="kd-ctx-title-place">
+              <bdi>{top.title}</bdi>
+            </span>
+            {top.at && <span className="kd-ctx-title-at"> · {top.at}</span>}
+          </div>
+        )}
+        {groups.map((group, i) => (
+          // Groups never reorder, so their place is their key.
+          // biome-ignore lint/suspicious/noArrayIndexKey: a menu's groups are fixed in order.
+          <MenuGroup key={i}>
+            {i > 0 && <MenuSeparator className="kd-ctx-rule" />}
+            {group.map((entry) =>
+              "items" in entry ? (
+                <MenuSub key={entry.label}>
+                  <MenuSubTrigger className="kd-ctx-item">
+                    <span className="kd-ctx-label">{entry.label}</span>
+                    <span className="kd-ctx-chevron" aria-hidden="true">
+                      ›
+                    </span>
+                  </MenuSubTrigger>
+                  <MenuSubContent className="kd-ctx" sideOffset={4}>
+                    {entry.items.map((item) => (
+                      <Action key={item.label} item={item} />
+                    ))}
+                  </MenuSubContent>
+                </MenuSub>
+              ) : (
+                <Action key={entry.label} item={entry} />
+              ),
+            )}
+          </MenuGroup>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}

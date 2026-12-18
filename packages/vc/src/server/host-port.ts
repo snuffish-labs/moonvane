@@ -1,4 +1,4 @@
-import type { AnswerMsg, HostMsg, WaitingScreen } from "@kladler/core/protocol";
+import { answerMsgOf, type HostMsg, type WaitingScreen } from "@kladler/core/protocol";
 import type { Client, Hub } from "./session/hub.js";
 import { CAPS, type ScreenCard, type ServerMsg } from "../shared/protocol.js";
 
@@ -10,10 +10,12 @@ export type TabPort = {
   start(): void;
 };
 
-/** The parent port of an Electron utilityProcess (`process.parentPort`), or a test's stand-in. */
+/** The parent port of an Electron utilityProcess (`process.parentPort`), or a per-session MessagePort in `--pool`. */
 export type HostPort = {
   postMessage(msg: HostMsg): void;
   on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
+  start?: () => void;
+  close?: () => void;
 };
 
 /** A screen that waits for the user, as Needs you lists it; null for one shown without waiting (no asker). */
@@ -55,14 +57,6 @@ function hostMsgsOf(msg: ServerMsg): HostMsg[] {
   }
   if (msg.type === "busy") return [{ type: msg.busy ? "turn" : "idle" }];
   return [];
-}
-
-/** An answer from main, checked where it enters; null when the message is not one. */
-function answerOf(data: unknown): AnswerMsg | null {
-  if (typeof data !== "object" || data === null) return null;
-  const m = data as Record<string, unknown>;
-  if (m.type !== "answer" || typeof m.id !== "string" || typeof m.answer !== "object" || m.answer === null) return null;
-  return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
 }
 
 /** True for main's `plan` message: the session runs a phase of a plan (HO4d). */
@@ -125,7 +119,7 @@ export function connectHostPort(hub: Hub, port: HostPort, onPlan: () => void): v
   hub.connect(client);
   port.on("message", (e) => {
     const tab = isTab(e.data) ? e.ports?.[0] : undefined;
-    const msg = answerOf(e.data);
+    const msg = answerMsgOf(e.data);
     if (tab) connectTab(hub, tab);
     else if (msg) hub.handle(client, msg);
     else if (isPlan(e.data)) onPlan();
