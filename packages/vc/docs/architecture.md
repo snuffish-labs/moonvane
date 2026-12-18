@@ -1,6 +1,6 @@
 # Architecture
 
-Visual Companion (vc) is a feature of a Klådler session ([decision 0002](../../../docs/decisions/0002-kladler-orchestrates.md)). Klådler's main process forks one vc session host per session, as an Electron `utilityProcess`. The host runs the Claude Code session through the Agent SDK and adds vc's tools, hooks, prompt and plugin to it. It also serves screens and Live on loopback ports of its own.
+Visual Companion (vc) is a feature of a Klådler session ([decision 0002](../../../docs/decisions/0002-kladler-orchestrates.md)). Klådler's main process runs a shared vc session host (`utilityProcess`) that multiplexes sessions ([decision 0030](../../../docs/decisions/0030-shared-session-host.md)). The host runs each Claude Code session through the Agent SDK and adds vc's tools, hooks, prompt and plugin to it. It also serves screens and Live on loopback ports of its own.
 
 Klådler's window mounts vc's view (`src/web`) beside its own chat column. The view reaches the host over the session port that Klådler's main process hands the window. Main holds a second link, the host's parent port, for cards, answers and status.
 

@@ -17,6 +17,11 @@ describe("needsBuild", () => {
     expect(needsBuild(["docs/design/boards/C-queue.png"])).toBe(true);
   });
 
+  it("builds for reference docs, which Vitest reference tests compare with the code", () => {
+    expect(needsBuild(["docs/reference/ipc.md"])).toBe(true);
+    expect(needsBuild(["docs/reference/keys.md", "docs/design/plan.md"])).toBe(true);
+  });
+
   it("builds for Markdown that ships inside a package's source", () => {
     expect(needsBuild(["packages/vc/src/server/agent/prompt.md"])).toBe(true);
     expect(needsBuild(["packages/vc/src/plugin/skills/circuit/SKILL.md"])).toBe(true);
