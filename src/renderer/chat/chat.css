@@ -69,6 +69,44 @@
   background: none;
   white-space: pre;
 }
+.kd-file-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+  cursor: pointer;
+}
+.kd-file-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-file-link-code {
+  color: inherit;
+  text-decoration: none;
+}
+.kd-md .kd-file-link-code > code {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: var(--space-half);
+}
+.kd-md .kd-file-link-code:hover > code {
+  background: var(--pick-surface);
+}
+.kd-open-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+  background: var(--error-surface);
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
 .kd-md blockquote {
   margin-left: 0;
   padding-left: var(--space-3);

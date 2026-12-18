@@ -238,3 +238,50 @@ describe("commentPreview", () => {
     );
   });
 });
+
+describe("clickable path:line links in Markdown", () => {
+  it("renders path:line in inline code and prose as buttons when onOpenFile is provided, ignoring false positives and explicit links", () => {
+    const onOpenFile = vi.fn();
+    render(
+      <ReplyMarkdown
+        source={
+          "See `src/main.ts:42`, packages/core/src/plan.ts:10-20, **README.md:5**, " +
+          "not https://example.com/src/a.ts:9 or 12:30 or 127.0.0.1:8080 or [src/link.ts:7](https://example.com)."
+        }
+        onOpenFile={onOpenFile}
+      />,
+    );
+
+    const codeBtn = screen.getByRole("button", { name: "Open src/main.ts line 42 in Antigravity" });
+    expect(codeBtn.querySelector("code")?.textContent).toBe("src/main.ts:42");
+    fireEvent.click(codeBtn);
+    expect(onOpenFile).toHaveBeenLastCalledWith("src/main.ts", 42);
+
+    const rangeBtn = screen.getByRole("button", { name: "Open packages/core/src/plan.ts line 10 in Antigravity" });
+    expect(rangeBtn.textContent).toBe("packages/core/src/plan.ts:10-20");
+    fireEvent.click(rangeBtn);
+    expect(onOpenFile).toHaveBeenLastCalledWith("packages/core/src/plan.ts", 10);
+
+    const mdBtn = screen.getByRole("button", { name: "Open README.md line 5 in Antigravity" });
+    fireEvent.click(mdBtn);
+    expect(onOpenFile).toHaveBeenLastCalledWith("README.md", 5);
+
+    // Explicit markdown link stays an anchor with no nested button; URLs/timestamps/host:port are not buttons.
+    expect(screen.getByRole("link", { name: "src/link.ts:7" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /link\.ts|a\.ts|12:30|127\.0\.0\.1/ })).toBeNull();
+  });
+
+  it("leaves path:line as plain text/code when onOpenFile is omitted, and works in CommentMarkdown", () => {
+    const { container } = render(<ReplyMarkdown source="Look at `src/main.ts:42` and README.md:5." />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("src/main.ts:42");
+
+    cleanup();
+    const onOpenFile = vi.fn();
+    render(<CommentMarkdown source="Check `src/pay.ts:18` and src/util.ts:3." onOpenFile={onOpenFile} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open src/pay.ts line 18 in Antigravity" }));
+    expect(onOpenFile).toHaveBeenCalledWith("src/pay.ts", 18);
+    fireEvent.click(screen.getByRole("button", { name: "Open src/util.ts line 3 in Antigravity" }));
+    expect(onOpenFile).toHaveBeenCalledWith("src/util.ts", 3);
+  });
+});

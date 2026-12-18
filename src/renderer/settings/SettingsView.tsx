@@ -2,7 +2,14 @@
 // the right. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
 import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
 import { KEY_ROWS, type KeyRow } from "../../key-map.js";
@@ -14,7 +21,7 @@ import { fuzzyMatches } from "../fuzzy.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
-import { HowItIsSent, type OptOut } from "./Accounts.js";
+import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { ON_OFF, type Row, SECTIONS, type Section } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 import { VcPreferences, vcRows } from "./VcPreferences.js";
@@ -153,7 +160,8 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
 const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults";
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
-const ACCOUNT_WORDS = "accounts azure devops sign in personal access token azure cli organizations where it goes terms";
+const ACCOUNT_WORDS =
+  "accounts azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity";
 
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));
@@ -279,7 +287,7 @@ export function SettingsView({
     : SECTIONS.filter((s) => s.id === shown);
 
   /** Shows why `work` failed; resolves true once it succeeded. */
-  const shownError = (work: Promise<void>): Promise<boolean> => {
+  const shownError = useCallback((work: Promise<void>): Promise<boolean> => {
     setError(null);
     return work.then(
       () => true,
@@ -288,7 +296,8 @@ export function SettingsView({
         return false;
       },
     );
-  };
+  }, []);
+  const reportError = useCallback((work: Promise<void>) => void shownError(work), [shownError]);
   const change = (key: SettingKey, value: string) => shownError(onChange(key, value === NOT_SET ? null : value));
 
   return (
@@ -364,11 +373,10 @@ export function SettingsView({
             {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
             {s.accounts && (
-              <HowItIsSent
-                neverRead={settings.neverRead}
-                optOut={optOut}
-                shownError={(work) => void shownError(work)}
-              />
+              <>
+                <LocalCheckouts repoCheckouts={settings.repoCheckouts} optOut={optOut} shownError={reportError} />
+                <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
+              </>
             )}
             {s.vc && <VcPreferences rows={vcRows(q)} />}
             {s.keyMap && (!q || fuzzyMatches(q, KEY_MAP_WORDS)) && (

@@ -17,7 +17,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { CommentMarkdown } from "../chat/Markdown.js";
+import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { stepTabs } from "../tabs.js";
@@ -32,7 +32,7 @@ import { OverviewTab } from "./Overview.js";
 import { PostSheet, type SheetSettle, VOTES } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
-import { placeOf, type ReviewTab, ThreadsTab, useSettles, useTabs } from "./Threads.js";
+import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -118,8 +118,9 @@ function ThreadSheet(props: {
   /** The thread shown, by id; null, or one no longer here, is the first. */
   at: number | null;
   onAt: (thread: number) => void;
+  onOpenFile?: OpenFileHandler | undefined;
 }) {
-  const { threads, thread, onAt } = props;
+  const { threads, thread, onAt, onOpenFile } = props;
   const [open, setOpen] = useState(false);
   const t = threads.find((x) => x.id === props.at) ?? threads[0];
   if (!props.narrow || !t) return null;
@@ -154,7 +155,7 @@ function ThreadSheet(props: {
           </span>
         </>
       ) : (
-        first && <CommentMarkdown source={first.text} />
+        first && <CommentMarkdown source={first.text} onOpenFile={onOpenFile} />
       )}
     </section>
   );
@@ -165,11 +166,13 @@ function Thread({
   now,
   where,
   replies,
+  onOpenFile,
 }: {
   thread: PullThread;
   now: number;
   where?: string | null;
   replies: Replies;
+  onOpenFile?: OpenFileHandler | undefined;
 }) {
   return (
     <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`}>
@@ -190,7 +193,7 @@ function Thread({
               </span>
             )}
           </header>
-          <CommentMarkdown source={c.text} />
+          <CommentMarkdown source={c.text} onOpenFile={onOpenFile} />
         </article>
       ))}
       {replies.drafts.map((d) => (
@@ -299,6 +302,7 @@ export function PullReview({
   onReviewing,
   readYours,
   onBack,
+  openFile,
 }: {
   pull: InboxPull;
   now: number;
@@ -327,9 +331,12 @@ export function PullReview({
   readYours: ((pull: Ref) => Promise<void>) | undefined;
   /** Back to the inbox. */
   onBack: () => void;
+  /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
+  openFile?: (path: string, line: number | null) => Promise<void>;
 }) {
   const key = keyOf(pull);
   const { organization, repositoryId, id, head } = pull;
+  const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
   const [split, setSplit] = useState(false);
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
@@ -450,13 +457,14 @@ export function PullReview({
     onAdd: (c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }]),
     onError: setDraftError,
   });
+  const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot) => (
     <>
       {narrow
         .inline(all)
         .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
         .map((t) => (
-          <Thread key={t.id} thread={t} now={now} replies={repliesOf(t)} />
+          <Thread key={t.id} thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />
         ))}
       {suggestions.inline(spot)}
     </>
@@ -524,7 +532,14 @@ export function PullReview({
       {above.length > 0 && (
         <section className="kd-review-conversation" aria-label="Conversation">
           {above.map((t) => (
-            <Thread key={t.id} thread={t} now={now} where={whereOf(t)} replies={repliesOf(t)} />
+            <Thread
+              key={t.id}
+              thread={t}
+              now={now}
+              where={whereOf(t)}
+              replies={repliesOf(t)}
+              onOpenFile={openMarkdownFile}
+            />
           ))}
         </section>
       )}
@@ -605,11 +620,12 @@ export function PullReview({
           onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
           now={now}
           me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
-          thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
+          thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
           onReply={(t) => repliesOf(t).onWrite(true)}
           settles={settling.settles}
           onSettle={settling.settle}
           onShow={showThread}
+          onOpenFile={openInCheckout}
         />
       )}
       <Notices
@@ -680,6 +696,7 @@ export function PullReview({
                     },
                     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
                   }}
+                  {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                   split={split}
                   head={
                     <FileHead
@@ -695,9 +712,10 @@ export function PullReview({
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
-              thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} />}
+              thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
               at={narrow.sheet}
               onAt={narrow.setSheet}
+              onOpenFile={openMarkdownFile}
             />
             <AskSheet
               narrow={narrow.narrow}

@@ -949,6 +949,10 @@ function servePulls(): void {
     return devOps.ask(key, question, history);
   });
   handle(PULLS_POST, (value) => devOps.post(pullKeyOf(value), postOf(value)));
+  handle("pulls:open-file", (repoKey, path, line) =>
+    shell.openExternal(settingsStore.repoFileLink(repoKey, path, line)),
+  );
+  handle("pulls:repo-checkouts", () => settingsStore.current.repoCheckouts);
 }
 
 function serveUsage(): void {
@@ -1221,6 +1225,7 @@ const settingsStore = new MainSettings({
     handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
     workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
+    repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
   onSettingsChanged: () => alerts.onSettingsChanged(),
   onQueueSettingsChanged: () => needsYou.recount(),
@@ -1321,6 +1326,18 @@ function serveSettings(): void {
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
     return settingsStore.set(key, value);
+  });
+  ipcMain.handle("settings:pick-repo-checkout", async (e, key: unknown) => {
+    if (!fromSettings(e)) throw new Error("settings:pick-repo-checkout is only for the Settings window");
+    settingsStore.checkRepoKey(key);
+    const options: OpenDialogOptions = {
+      title: "Choose local checkout folder",
+      properties: ["openDirectory"],
+    };
+    const r = settingsWin ? await dialog.showOpenDialog(settingsWin, options) : await dialog.showOpenDialog(options);
+    const picked = r.canceled ? null : (r.filePaths[0] ?? null);
+    if (picked) await settingsStore.setRepoCheckout(key, picked);
+    return picked;
   });
 }
 

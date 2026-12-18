@@ -2290,4 +2290,64 @@ describe("a pull request row's menu", () => {
     fireEvent.click(item("Work through comments"));
     expect(await screen.findByRole("region", { name: "Your PR !4" })).toBeTruthy();
   });
+
+  it("opens PR diff file headers, Threads, and comment path:line links in Antigravity only when a repo checkout is mapped", async () => {
+    const openFile = vi.fn(async () => undefined);
+    const prev = (window as unknown as { kladler?: unknown }).kladler;
+    const renderPr = (checkouts: Record<string, string>) => {
+      (window as unknown as { kladler?: unknown }).kladler = {
+        pulls: {
+          openFile,
+          onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
+            fn(checkouts);
+            return () => {};
+          },
+        },
+      };
+      render(
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(10, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([changed])}
+          iterations={noIterations}
+          yours={noYours}
+          open={null}
+          onOpened={() => undefined}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
+          lines={noLines}
+          threads={() => Promise.resolve([thread(5, "src/pay.ts", 10, "Compare with `src/other.ts:22`.")])}
+          post={noPost}
+        />,
+      );
+    };
+    try {
+      // Unconfigured repo: no Open in Antigravity buttons or comment links.
+      renderPr({});
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      await screen.findByRole("article", { name: "src/pay.ts" });
+      expect(screen.queryByRole("button", { name: /Open in Antigravity/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Open src\/other\.ts line 22/ })).toBeNull();
+
+      // Configured repo: file header, comment link, and Threads tab all open via pulls.openFile.
+      cleanup();
+      renderPr({ "contoso/r-web-shop": "/Users/me/web-shop" });
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      await screen.findByRole("article", { name: "src/pay.ts" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: src/pay.ts" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/pay.ts", 3);
+
+      fireEvent.click(screen.getByRole("button", { name: "Open src/other.ts line 22 in Antigravity" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/other.ts", 22);
+
+      fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/pay.ts" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/pay.ts", 10);
+    } finally {
+      (window as unknown as { kladler?: unknown }).kladler = prev;
+    }
+  });
 });

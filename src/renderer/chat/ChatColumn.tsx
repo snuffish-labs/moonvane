@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatSlotProps } from "visual-companion/session-view";
 import type { HandoffLink } from "../../handoffs.js";
 import type { PhaseDone } from "../../phase-checks.js";
+import { bridge } from "../bridge.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
 import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
+import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 
 /**
@@ -29,13 +31,43 @@ export function ChatColumn(
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that banner. */
     onStop: (edit: boolean) => void;
+    /** Optional session id for opening `path:line` links in Antigravity (otherwise read from `[data-session]`). */
+    sessionId?: string;
+    /** Optional override for opening a `path:line` link in Antigravity (for tests). */
+    onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
   },
 ) {
-  const { busy, stop, handoff } = props;
+  const { busy, stop, handoff, sessionId, onOpenFile } = props;
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [stageSession, setStageSession] = useState<string | null>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const id = columnRef.current?.closest<HTMLElement>("[data-session]")?.dataset.session ?? null;
+    setStageSession(id);
+  }, []);
+
+  const resolvedSession = sessionId ?? stageSession;
+  const handleOpenFile = useMemo<OpenFileHandler | undefined>(() => {
+    const run = (path: string, work: Promise<void> | void) => {
+      setOpenError(null);
+      if (work && typeof work.catch === "function") {
+        work.catch((err: unknown) =>
+          setOpenError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
+        );
+      }
+    };
+    if (onOpenFile) return (path, line) => run(path, onOpenFile(path, line));
+    if (resolvedSession && typeof window !== "undefined" && typeof bridge()?.review?.open === "function") {
+      return (path, line) => run(path, bridge().review.open(resolvedSession, path, line));
+    }
+    return undefined;
+  }, [onOpenFile, resolvedSession]);
+
   return (
-    <div className="kd-column">
+    <div ref={columnRef} className="kd-column">
       {handoff && (
         <HandoffBanner
           link={handoff}
@@ -45,37 +77,39 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
-      <ChatLog
-        messages={props.messages}
-        busy={busy}
-        working={props.working}
-        queued={props.queued}
-        onStop={stop}
-        onRewind={props.rewind}
-        starters={props.starters}
-        onStarter={props.setDraft}
-        cards={
-          <>
-            {props.cards.map((card) => (
-              <CardView
-                key={card.id}
-                card={card}
-                answer={props.answer}
-                onReview={props.onReview}
-                onHandOff={() => {
-                  props.answer(card.id, { compact: false });
-                  props.onWriteHandoff();
-                }}
+      <FileLinkContext.Provider value={handleOpenFile}>
+        <ChatLog
+          messages={props.messages}
+          busy={busy}
+          working={props.working}
+          queued={props.queued}
+          onStop={stop}
+          onRewind={props.rewind}
+          starters={props.starters}
+          onStarter={props.setDraft}
+          cards={
+            <>
+              {props.cards.map((card) => (
+                <CardView
+                  key={card.id}
+                  card={card}
+                  answer={props.answer}
+                  onReview={props.onReview}
+                  onHandOff={() => {
+                    props.answer(card.id, { compact: false });
+                    props.onWriteHandoff();
+                  }}
+                />
+              ))}
+              <PhaseDoneFor
+                watch={props.watchPhases}
+                onWrite={props.onWriteHandoff}
+                onCompact={() => props.send("/compact")}
               />
-            ))}
-            <PhaseDoneFor
-              watch={props.watchPhases}
-              onWrite={props.onWriteHandoff}
-              onCompact={() => props.send("/compact")}
-            />
-          </>
-        }
-      />
+            </>
+          }
+        />
+      </FileLinkContext.Provider>
       {handoff && asking !== null && (
         <AskPhase
           key={asking}
@@ -86,6 +120,11 @@ export function ChatColumn(
         />
       )}
       <Subagents slot={props.subagents} cards={props.cards} />
+      {openError && (
+        <p className="kd-open-error" role="alert">
+          {openError}
+        </p>
+      )}
       <Composer
         value={props.draft}
         onChange={props.setDraft}

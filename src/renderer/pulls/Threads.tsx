@@ -1,17 +1,111 @@
 import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { useColours } from "../review/highlight.js";
 import { nextTab } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+
+/**
+ * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
+ * subscribing to `bridge().pulls.onRepoCheckouts` so Settings changes take effect live. Returns undefined when
+ * no checkout is configured for this repository.
+ */
+export function useRepoOpener(
+  repoKey: string,
+  override?: (path: string, line: number | null) => Promise<void>,
+): ((path: string, line: number | null) => Promise<void>) | undefined {
+  const [hasCheckout, setHasCheckout] = useState(false);
+  useEffect(() => {
+    if (override) return;
+    const pulls = typeof window !== "undefined" ? bridge()?.pulls : undefined;
+    if (typeof pulls?.onRepoCheckouts !== "function") {
+      setHasCheckout(false);
+      return;
+    }
+    return pulls.onRepoCheckouts(
+      (checkouts) => setHasCheckout(Object.hasOwn(checkouts, repoKey)),
+      () => setHasCheckout(false),
+    );
+  }, [repoKey, override]);
+  return useMemo(() => {
+    if (override) return override;
+    if (!hasCheckout) return undefined;
+    const pulls = typeof window !== "undefined" ? bridge()?.pulls : undefined;
+    if (typeof pulls?.openFile !== "function") return undefined;
+    return (path: string, line: number | null) => pulls.openFile(repoKey, path, line);
+  }, [override, hasCheckout, repoKey]);
+}
+
+/** Wraps an async repo file opener into a sync click handler that reports rejections via `onError`. */
+export function openWithError(
+  openFile: ((path: string, line: number | null) => Promise<void>) | undefined,
+  onError: (message: string | null) => void,
+): ((path: string, line: number | null) => void) | undefined {
+  if (!openFile) return undefined;
+  return (path, line) => {
+    onError(null);
+    openFile(path, line).catch((err: unknown) =>
+      onError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  };
+}
+
+function OpenRowButton({
+  path,
+  line,
+  onOpen,
+}: {
+  path: string | null;
+  line: number | null;
+  onOpen: ((path: string, line: number | null) => void) | undefined;
+}) {
+  if (!onOpen || !path) return null;
+  const place = placeOf(path, line);
+  return (
+    <Button
+      variant="quiet"
+      aria-label={`Open in Antigravity: ${place}`}
+      title={`Open ${place} in Antigravity`}
+      onClick={() => onOpen(path, line)}
+    >
+      <span aria-hidden="true">↗</span>
+    </Button>
+  );
+}
+
+function OpenHeaderActions({
+  thread,
+  onOpen,
+  onShow,
+}: {
+  thread: PullThread;
+  onOpen: ((path: string, line: number | null) => void) | undefined;
+  onShow: (path: string, thread?: number) => void;
+}) {
+  const { path } = thread;
+  if (!path) return null;
+  return (
+    <span className="kd-threads-open-actions">
+      {onOpen && (
+        <Button variant="quiet" aria-label={`Open in Antigravity: ${path}`} onClick={() => onOpen(path, thread.line)}>
+          Open in Antigravity <span aria-hidden="true">↗</span>
+        </Button>
+      )}
+      <Button variant="secondary" kbd="↵" onClick={() => onShow(path, thread.id)}>
+        Show in Files
+      </Button>
+    </span>
+  );
+}
 
 /**
  * Whether a thread's file changed in a push after the one it was written on (plan M3 PC1): what it says about may be
@@ -160,16 +254,21 @@ export function ThreadsTab(props: {
   /** Files, at this file. */
   /** Show in Files: the file, and the thread to bring forward where the threads sit in a sheet (below 960px). */
   onShow: (path: string, thread?: number) => void;
+  /** Opens a file inside the repository's configured local checkout in Antigravity; undefined when unconfigured. */
+  onOpenFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
 }) {
-  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow } = props;
+  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow, onOpenFile } = props;
   // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
   const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   useEffect(() => root.current?.focus(), []);
+
+  const openInEditor = openWithError(onOpenFile, setOpenError);
 
   const yours = (t: PullThread) => me !== null && t.comments.some((c) => c.author === me);
   const fits = (t: PullThread) => (filter === "all" || (filter === "open") === isOpen(t)) && (!mine || yours(t));
@@ -232,6 +331,7 @@ export function ThreadsTab(props: {
       ],
       [
         ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => onShow(path, t.id) }] : []),
+        ...(path && openInEditor ? [{ label: "Open in Antigravity", onSelect: () => openInEditor(path, t.line) }] : []),
         { label: "Reply", ...key("R"), onSelect: pick(() => onReply(t)) },
       ],
     ].filter((group) => group.length > 0);
@@ -266,6 +366,7 @@ export function ThreadsTab(props: {
               {last?.published && ` · ${ageOf(Math.max(0, now - Date.parse(last.published)))}`}
             </span>
           </button>
+          <OpenRowButton path={t.path} line={t.line} onOpen={openInEditor} />
         </ContextMenu>
       </li>
     );
@@ -320,7 +421,7 @@ export function ThreadsTab(props: {
             </h3>
             <ul>
               {newThreads.map((d) => (
-                <li key={`${d.path} ${d.line} ${d.text}`}>
+                <li key={`${d.path} ${d.line} ${d.text}`} className="kd-threads-menu">
                   <button type="button" className="kd-threads-row" onClick={() => onShow(d.path)}>
                     <span className="kd-threads-row-head">
                       <span className="kd-threads-place">{placeOf(d.path, d.line)}</span>
@@ -333,6 +434,7 @@ export function ThreadsTab(props: {
                     </span>
                     <span className="kd-threads-meta">not posted</span>
                   </button>
+                  <OpenRowButton path={d.path} line={d.line} onOpen={openInEditor} />
                 </li>
               ))}
             </ul>
@@ -346,12 +448,13 @@ export function ThreadsTab(props: {
             <span className="kd-threads-open-place">{current.path ?? "The pull request"}</span>
             {current.line !== null && <span className="kd-threads-meta">line {current.line}</span>}
             {changedSince(current, pushes) && <ChangedSince />}
-            {current.path && (
-              <Button variant="secondary" kbd="↵" onClick={() => current.path && onShow(current.path, current.id)}>
-                Show in Files
-              </Button>
-            )}
+            <OpenHeaderActions thread={current} onOpen={openInEditor} onShow={onShow} />
           </header>
+          {openError && (
+            <p className="kd-review-error" role="alert">
+              {openError}
+            </p>
+          )}
           {around.length > 0 && (
             <div className="kd-threads-lines">
               <p className="kd-threads-meta">As it is now</p>

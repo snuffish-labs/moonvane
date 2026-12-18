@@ -186,8 +186,101 @@ function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
 /** Claude Code's page on what is sent to Anthropic and how it is kept, for both kinds of Claude account. */
 const DATA_TERMS = "https://code.claude.com/docs/en/data-usage";
 
-/** What Accounts' Per-repo opt out asks main. */
-export type OptOut = Pick<SettingsBridge, "repos" | "neverRead" | "readAgain">;
+/** What Accounts' Per-repo opt out and Local checkouts ask main. */
+export type OptOut = Pick<
+  SettingsBridge,
+  "repos" | "neverRead" | "readAgain" | "pickRepoCheckout" | "clearRepoCheckout"
+>;
+
+/**
+ * Settings › Accounts' "Local checkouts" (issue 543, decision 0025): a local folder for each Azure DevOps repository,
+ * so pull request diff headers, threads and comments open files in Antigravity.
+ */
+export function LocalCheckouts({
+  repoCheckouts,
+  optOut,
+  shownError,
+}: {
+  repoCheckouts: Record<string, string>;
+  optOut: OptOut;
+  shownError: (work: Promise<void>) => void;
+}) {
+  const [repos, setRepos] = useState<InboxRepo[]>([]);
+  useEffect(() => {
+    let active = true;
+    optOut.repos().then(
+      (list) => {
+        if (active) setRepos(list);
+      },
+      (err: unknown) => {
+        if (active) shownError(Promise.reject(err));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [optOut, shownError]);
+
+  const names = new Map(repos.map((r) => [r.key, r.name]));
+  const items = [...new Set([...repos.map((r) => r.key), ...Object.keys(repoCheckouts)])]
+    .map((key) => ({
+      key,
+      name: names.get(key) ?? key,
+      folder: Object.hasOwn(repoCheckouts, key) ? (repoCheckouts[key] ?? null) : null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Local checkouts</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label">Open PR files in Antigravity</span>
+            <span className="kd-settings-note">
+              Pick your local checkout for each Azure DevOps repository so pull request file paths open in Antigravity.
+            </span>
+          </div>
+        </div>
+        {items.length === 0 && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">
+              No repositories synced yet. Repos show here once the pull request inbox has synced them.
+            </span>
+          </div>
+        )}
+        {items.map(({ key, name, folder }) => (
+          <div key={key} className="kd-settings-row">
+            <div className="kd-settings-text">
+              <span className="kd-settings-label">{name}</span>
+              <span className="kd-settings-note">
+                {folder ? <code className="kd-settings-file">{folder}</code> : "No local checkout set"}
+              </span>
+            </div>
+            <span className="kd-settings-buttons">
+              <Button
+                variant="secondary"
+                aria-label={folder ? `Change checkout for ${name}` : `Choose checkout for ${name}`}
+                onClick={() => shownError(optOut.pickRepoCheckout(key).then(() => undefined))}
+              >
+                {folder ? "Change…" : "Choose folder…"}
+              </Button>
+              {folder && (
+                <Button
+                  variant="quiet"
+                  aria-label={`Clear checkout for ${name}`}
+                  onClick={() => shownError(optOut.clearRepoCheckout(key))}
+                >
+                  Clear
+                </Button>
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Settings › Accounts' "How it is sent": what Claude reads goes to the user's Claude account and nowhere else, and the

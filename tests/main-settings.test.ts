@@ -75,6 +75,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const handoffAts: number[] = [];
   const spinners: WorkingSpinner[] = [];
   const vims: VimKeys[] = [];
+  const repoCheckouts: Record<string, string>[] = [];
   const target = fakeLookTarget();
   let dark = true;
   let jumpAvailable = true;
@@ -111,6 +112,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       handoffAt: (p) => handoffAts.push(p),
       workingSpinner: (s) => spinners.push(s),
       vimKeys: (v) => vims.push(v),
+      repoCheckouts: (c) => repoCheckouts.push(c),
     },
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -140,6 +142,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     handoffAts,
     spinners,
     vims,
+    repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
@@ -306,5 +309,66 @@ describe("MainSettings", () => {
     await expect(h.store.setProject({ path: projectDir, key: "theme", value: "mocha" })).rejects.toThrow(
       /sets only its model and mode/,
     );
+  });
+
+  it("persists repoCheckouts, enforces containment in repoFileLink, and notifies main on set and clear", async () => {
+    const checkout = tempDir("kladler-checkout-");
+    writeFileSync(join(checkout, "app.ts"), "export const x = 1;\n");
+    const pull = {
+      organization: "contoso",
+      project: "Shop",
+      repository: "web-shop",
+      projectId: "p-shop",
+      repositoryId: "r-web-shop",
+      id: 1,
+      title: "Fix",
+      author: { id: "a", name: "Anna" },
+      created: "2026-12-16T10:00:00Z",
+      draft: false,
+      source: "feat/x",
+      target: "main",
+      head: "abc",
+      reviewers: [],
+      stats: { files: 1, added: 1, removed: 0 },
+      checks: { build: "passed" as const, policies: { passed: 0, required: 0 }, list: [] },
+      url: "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/1",
+      me: "me",
+      askedAs: "me" as const,
+      group: "waiting" as const,
+      firstRead: null,
+      toWorkThrough: null,
+    };
+    const h = harness({ syncedPulls: () => [pull] });
+
+    // Unconfigured repo and unknown repo keys are rejected.
+    expect(() => h.store.repoFileLink("contoso/r-web-shop", "app.ts", 1)).toThrow(/No local checkout is set/);
+    expect(() => h.store.repoFileLink("toString", "app.ts", 1)).toThrow(/No local checkout is set/);
+    expect(() => h.store.checkRepoKey("contoso/unknown")).toThrow(/not a repository in the pull request inbox/);
+    await expect(h.store.setRepoCheckout("contoso/r-web-shop", "relative/path")).rejects.toThrow(
+      /absolute folder path/,
+    );
+
+    await h.store.setRepoCheckout("contoso/r-web-shop", checkout);
+    expect(h.store.current.repoCheckouts).toEqual({ "contoso/r-web-shop": checkout });
+    expect(h.repoCheckouts).toEqual([{ "contoso/r-web-shop": checkout }]);
+    expect(JSON.parse(readFileSync(join(h.userData, "settings.json"), "utf8")).repoCheckouts).toEqual({
+      "contoso/r-web-shop": checkout,
+    });
+
+    // In-checkout paths build an Antigravity link; escapes and malformed args are refused.
+    expect(h.store.repoFileLink("contoso/r-web-shop", "app.ts", 12)).toBe(
+      `antigravity-ide://file${join(checkout, "app.ts")}:12`,
+    );
+    expect(h.store.repoFileLink("contoso/r-web-shop", "app.ts", null)).toBe(
+      `antigravity-ide://file${join(checkout, "app.ts")}`,
+    );
+    expect(() => h.store.repoFileLink("contoso/r-web-shop", "../etc/passwd", 1)).toThrow(/isn't a file in/);
+    expect(() => h.store.repoFileLink("contoso/r-web-shop", "/etc/passwd", 1)).toThrow(/isn't a file in/);
+    expect(() => h.store.repoFileLink("contoso/r-web-shop", "app.ts", 1.5)).toThrow(/can't read/);
+
+    await h.store.set("clearRepoCheckout", "contoso/r-web-shop");
+    expect(h.store.current.repoCheckouts).toEqual({});
+    expect(h.repoCheckouts.at(-1)).toEqual({});
+    expect(() => h.store.repoFileLink("contoso/r-web-shop", "app.ts", 1)).toThrow(/No local checkout is set/);
   });
 });

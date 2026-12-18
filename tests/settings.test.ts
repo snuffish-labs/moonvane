@@ -47,7 +47,7 @@ describe("Klådler's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -75,6 +75,8 @@ describe("Klådler's settings", () => {
       ['{"textSize":200}', /whole percent from 75 to 150/],
       ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
+      ['{"repoCheckouts":{"shop/r1":42}}', /"repoCheckouts" is not a map of repository to checkout folder/],
+      ['{"repoCheckouts":{"shop/r1":"   "}}', /"repoCheckouts" is not a map of repository to checkout folder/],
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
       ['{"phaseEnd":"never"}', /At the end of a phase must be one of auto, ask, off/],
       ['{"handoffAt":80}', /Suggest a handoff at must be one of 50, 60, 70%/],
@@ -147,12 +149,23 @@ describe("Klådler's settings", () => {
     expect(() => changeOf("__proto__", "x", now)).toThrow('There is no setting "__proto__"');
     // Only a trust card adds a trusted folder; the window can only forget one.
     expect(() => changeOf("trustedFolders", {}, now)).toThrow('There is no setting "trustedFolders"');
+    expect(() => changeOf("repoCheckouts", {}, now)).toThrow('There is no setting "repoCheckouts"');
     expect(changeOf("forgetFolder", "/work/a", now)).toEqual({ trustedFolders: { "/work/b": "cd" } });
     expect(() => changeOf("forgetFolder", "/work/c", now)).toThrow("/work/c is not a remembered folder");
     expect(changeOf("readAgain", "shop/r1", { ...now, neverRead: { "shop/r1": "api", "shop/r2": "web" } })).toEqual({
       neverRead: { "shop/r2": "web" },
     });
     expect(() => changeOf("readAgain", "shop/r9", now)).toThrow("shop/r9 is not opted out");
+    expect(
+      changeOf("clearRepoCheckout", "shop/r1", {
+        ...now,
+        repoCheckouts: { "shop/r1": "/work/api", "shop/r2": "/work/web" },
+      }),
+    ).toEqual({
+      repoCheckouts: { "shop/r2": "/work/web" },
+    });
+    expect(() => changeOf("clearRepoCheckout", "shop/r9", now)).toThrow("shop/r9 has no local checkout");
+    expect(() => changeOf("clearRepoCheckout", "toString", now)).toThrow("toString has no local checkout");
   });
 
   it("archive a past session once, and restore it", () => {

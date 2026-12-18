@@ -124,4 +124,27 @@ describe("a pull request thread's menu", () => {
     expect(onReplyWith).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "The default still waits 60s.");
     expect(screen.getByText("Thread 2 open")).toBeTruthy();
   });
+
+  it("offers Open in Antigravity on thread rows, context menu, and open thread header when a repo checkout is mapped", async () => {
+    const onOpenFile = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("checkout moved"));
+    tab({ onOpenFile });
+
+    // Thread row inline open button.
+    fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: f1.ts:7" }));
+    expect(onOpenFile).toHaveBeenNthCalledWith(1, "src/f1.ts", 7);
+
+    // Context menu action on a thread row.
+    rightClick(rowOf("f2.ts:7"));
+    fireEvent.click(item("Open in Antigravity"));
+    expect(onOpenFile).toHaveBeenNthCalledWith(2, "src/f2.ts", 7);
+
+    // Open thread header button + visible error alert when opening fails.
+    fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: src/f1.ts" }));
+    expect(onOpenFile).toHaveBeenNthCalledWith(3, "src/f1.ts", 7);
+    expect((await screen.findByRole("alert")).textContent).toContain("checkout moved");
+  });
 });

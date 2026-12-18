@@ -91,6 +91,7 @@ Settings › Vim's Leader key, Command line and Hint key rows, and Your key map,
 | `trustedFolders` | folder path to the fingerprint of its project settings | `{}` | Folders trusted for good from the trust card ([decision 0011](../decisions/0011-remembered-trust.md)). A session skips the card while the fingerprint matches. The window can only forget one (`forgetFolder`). |
 | `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in Klådler's own clone. |
 | `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |
+| `repoCheckouts` | `organization/repository id` to local checkout folder path | `{}` | Local checkout folders for Azure DevOps repositories, so pull request file paths open in Antigravity ([decision 0025](../decisions/0025-open-files-in-antigravity.md)). Picked in Settings › Accounts and cleared with `clearRepoCheckout`. |
 
 The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile folder](profile.md).
 
