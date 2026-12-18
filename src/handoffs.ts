@@ -1,32 +1,23 @@
 // Handoffs between phases (plan M4, HO1a; decision 0017): what Klådler checks itself, and the file in the repository's
 // `docs/handoffs/`, ignored through `.git/info/exclude` so Klådler never edits a file the user commits. No Electron
-// import: main passes in how to ask the fork, and answers the page's handoff channels with `Handoffs`.
+// import, and no dependency on `src/plans.ts` or `src/sessions.ts`.
 
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { Pull } from "@kladler/azure-devops/protocol";
-import { findTranscript, sessionCwd } from "@kladler/core/cwd";
 import {
   askAnswerOf,
-  askSessionReadRequest,
   type Handoff,
   type HandoffChecks,
   type HandoffOutline,
   handoffMarkdown,
-  handoffReadRequest,
   outlineOf,
   readHandoff,
 } from "@kladler/core/handoff";
-import { SESSION_ID } from "@kladler/core/history";
 import type { PermissionMode } from "@kladler/core/protocol";
-import { type ReadOnlyRequest, readOnlyReplyOf } from "@kladler/core/read-only";
-import type { Log } from "./log.js";
+import { readOnlyReplyOf } from "@kladler/core/read-only";
 import { lastTestRun, openPull } from "./phase-checks.js";
-import type { PlanRuns } from "./plans.js";
-import type { Sessions } from "./sessions.js";
-import type { PhaseEnd } from "./settings.js";
-import { modelOf, modeOf } from "./shell.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
 export type WrittenHandoff = Handoff & { file: string };
@@ -37,9 +28,20 @@ export type WrittenHandoff = Handoff & { file: string };
  */
 export type HandoffLink = { file: string; phase: number; tokens: number; from: string; at: number };
 
+/** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
+export type PhaseNext =
+  | { from: string; step: "ask" }
+  | { from: string; step: "started"; id: string; message: string }
+  | { from: string; step: "failed"; error: string; file: string | null };
+
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */
 const FOLDER = join("docs", "handoffs");
 const EXCLUDE = "/docs/handoffs/";
+
+/** Approximate token count for a handoff file (~4 characters a token, as the handoff sheet counts). */
+export function estimateTokens(text: string): number {
+  return Math.round(text.length / 4);
+}
 
 /** The read-only host's answer to a handoff request, checked where it enters main: the outline, or its error thrown. */
 export function handoffReplyOf(value: unknown): HandoffOutline {
@@ -161,11 +163,22 @@ export async function saveHandoff(
 }
 
 /** The first message of a session started from a handoff: where the handoff is, and the files it says to read first. */
-export function handoffMessage(handoff: Handoff, file: string, cwd: string): string {
+function handoffMessage(handoff: Handoff, file: string, cwd: string): string {
   const intro = `Go on from the handoff the last phase wrote: read ${relative(cwd, file)} first.`;
   const files = handoff.outline.readFirst.map((f) => `- ${f}`).join("\n");
   return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
 }
+
+type SessionStarter = {
+  start(
+    cwd: string,
+    mode: PermissionMode | null,
+    resume: null,
+    title: null,
+    model: string | null,
+    handoff: HandoffLink,
+  ): Promise<string>;
+};
 
 /**
  * Start in the handoff sheet (HO1d): a fresh session in `cwd`, not a resumed one, so CLAUDE.md and the settings load
@@ -173,7 +186,7 @@ export function handoffMessage(handoff: Handoff, file: string, cwd: string): str
  * and the first message for the page to send, as the New session sheet's start does.
  */
 export async function startFromHandoff(
-  sessions: Pick<Sessions, "start">,
+  sessions: SessionStarter,
   file: string,
   { cwd, from }: { cwd: string; from: string },
   mode: PermissionMode | null,
@@ -181,123 +194,9 @@ export async function startFromHandoff(
 ): Promise<{ id: string; message: string }> {
   const text = await readFile(file, "utf8");
   const handoff = readHandoff(text);
-  // About four characters a token, as the handoff sheet counts.
-  const link = { file, phase: handoff.from, tokens: Math.round(text.length / 4), from, at: Date.now() };
+  const link = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
   const id = await sessions.start(cwd, mode, null, null, model, link);
   return { id, message: handoffMessage(handoff, file, cwd) };
-}
-
-/** What `Handoffs` needs from the rest of main. */
-type HandoffDeps = {
-  sessions: Pick<Sessions, "list" | "claudeSession" | "start">;
-  plans: Pick<PlanRuns, "after" | "handedOff" | "handoffSource" | "isHandoff" | "link" | "openSteps">;
-  /** Asks a read-only fork of a session in its own process; `parse` checks its one answer. */
-  ask<T>(request: ReadOnlyRequest, parse: (value: unknown) => T): Promise<T>;
-  /** The user's own pull requests in Azure DevOps; null while signed out. */
-  yourPulls(): readonly Pull[] | null;
-  log: Log;
-};
-
-/**
- * The page's handoff channels (`handoff:write`, `save`, `start`, `read`, `ask`), each checking what the page sent. It
- * keeps the handoff files main wrote since launch, with the folder and Claude Code session each came from: the only
- * files the page may save edits over or start from.
- */
-export class Handoffs {
-  private files = new Map<string, { cwd: string; from: string }>();
-
-  constructor(private deps: HandoffDeps) {}
-
-  /** Writes a handoff from one of the window's sessions: Claude's outline, Klådler's checks, the file in the repo. */
-  async write(id: unknown): Promise<WrittenHandoff> {
-    if (typeof id !== "string") throw new Error("Klådler got a handoff request it can't read.");
-    try {
-      return await this.writeFrom(id);
-    } catch (err) {
-      this.deps.log.error(`writing a handoff from session ${id}`, err);
-      throw err;
-    }
-  }
-
-  private async writeFrom(id: string): Promise<WrittenHandoff> {
-    const { sessions, plans, ask } = this.deps;
-    const info = sessions.list().find((s) => s.id === id);
-    if (!info) throw new Error(`No session ${id}`);
-    const sessionId = sessions.claudeSession(id);
-    if (!sessionId) throw new Error("This session has no conversation to hand off yet");
-    const outline = midPhase(
-      await ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf),
-      await plans.openSteps(id),
-    );
-    const transcript = await readFile(findTranscript(sessionId), "utf8");
-    const checks = await handoffChecks(info.cwd, transcript, this.deps.yourPulls());
-    const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
-    this.files.set(written.file, { cwd: info.cwd, from: sessionId });
-    await plans.handedOff(id, sessionId, written.file, checks.tokens);
-    return written;
-  }
-
-  /** The handoff sheet's edits over a handoff main wrote. */
-  async save(file: unknown, outline: unknown): Promise<WrittenHandoff> {
-    // The page names the file, so it can only be one main wrote: never any other path on disk.
-    if (typeof file !== "string" || !this.files.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
-    return editHandoff(file, outlineOf(outline));
-  }
-
-  /**
-   * Start from a handoff main wrote: when the session that wrote it ran a phase of a plan, the new one runs the plan's
-   * next. From one a plan's phase wrote before (History's Start again), the new session starts from it outside the run,
-   * so the phases already recorded keep their sessions and handoffs.
-   */
-  async start(file: unknown, mode: unknown, model: unknown): Promise<{ id: string; message: string }> {
-    const refused = new Error("Klådler starts only from handoffs it wrote.");
-    if (typeof file !== "string") throw refused;
-    const source = this.files.get(file);
-    if (!source) {
-      const planned = this.deps.plans.handoffSource(file);
-      if (!planned) throw refused;
-      return startFromHandoff(this.deps.sessions, file, planned, modeOf(mode), modelOf(model));
-    }
-    const { plans, log } = this.deps;
-    // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
-    const next = await plans.after(source.from).catch((err: unknown) => {
-      log.error("finding the plan phase after a handoff", err);
-      return null;
-    });
-    const started = await startFromHandoff(this.deps.sessions, file, source, modeOf(mode), modelOf(model));
-    if (!next) return started;
-    await plans.link(started.id, next.file, next.cwd, next.phase);
-    return { id: started.id, message: `${started.message}\n\n${next.message}` };
-  }
-
-  /** Reads a handoff back, for the banner's Open: only one main wrote, a plan ran, or a session started from. */
-  async read(file: unknown): Promise<WrittenHandoff> {
-    // The page names the file, so never any other path.
-    const known =
-      typeof file === "string" &&
-      (this.files.has(file) ||
-        this.deps.plans.isHandoff(file) ||
-        this.deps.sessions.list().some((s) => s.handoff?.file === file));
-    if (typeof file !== "string" || !known) throw new Error("Klådler reads only handoffs it wrote or started from.");
-    return { ...readHandoff(await readFile(file, "utf8")), file };
-  }
-
-  /** Ask phase N (HO3c): asks the Claude Code session `from` a question in a read-only fork of it. */
-  async ask(from: unknown, question: unknown): Promise<string> {
-    if (typeof from !== "string" || !SESSION_ID.test(from))
-      throw new Error("Ask phase N needs a Claude Code session id.");
-    if (typeof question !== "string" || !question.trim()) throw new Error("Ask phase N needs a question.");
-    // The folder comes from the session's own transcript, never from the page.
-    try {
-      return await this.deps.ask(
-        askSessionReadRequest({ cwd: sessionCwd(from), sessionId: from, question: question.trim() }),
-        answerOf,
-      );
-    } catch (err) {
-      this.deps.log.error(`asking session ${from}`, err);
-      throw err;
-    }
-  }
 }
 
 /**
@@ -308,42 +207,4 @@ export class Handoffs {
 export function midPhase(outline: HandoffOutline, open: readonly string[] | null): HandoffOutline {
   if (!open || open.length === 0) return outline;
   return { ...outline, next: [...open, ...outline.next.filter((step) => !open.includes(step))] };
-}
-
-/** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
-export type PhaseNext =
-  | { from: string; step: "ask" }
-  | { from: string; step: "started"; id: string; message: string }
-  | { from: string; step: "failed"; error: string; file: string | null };
-
-/**
- * After phase `phase` of window session `from` ended, as Settings' At the end of a phase says: nothing but the card
- * (off), the handoff sheet (ask), or the handoff written and the next phase started from it (auto). Once per session
- * and phase, kept in `seen`: a phase can end twice, when Claude says so and when the plan file ticks it. The plan's
- * last phase has no next to start, so it keeps only the card. A failure is sent to the page with the handoff file when
- * it was written, so the page can start from it rather than write another.
- */
-export async function afterPhase(
-  ended: { from: string; phase: number; phaseEnd: PhaseEnd; last: boolean },
-  seen: Set<string>,
-  handoffs: Pick<Handoffs, "write" | "start">,
-  send: (next: PhaseNext) => void,
-): Promise<void> {
-  const { from, phase, phaseEnd, last } = ended;
-  const key = `${from}#${phase}`;
-  if (phaseEnd === "off" || seen.has(key)) return;
-  seen.add(key);
-  if (phaseEnd === "ask") {
-    send({ from, step: "ask" });
-    return;
-  }
-  if (last) return;
-  let file: string | null = null;
-  try {
-    file = (await handoffs.write(from)).file;
-    const started = await handoffs.start(file, null, null);
-    send({ from, step: "started", ...started });
-  } catch (err) {
-    send({ from, step: "failed", error: err instanceof Error ? err.message : String(err), file });
-  }
 }

@@ -1,9 +1,18 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handoffMarkdown } from "@kladler/core";
-import { describe, expect, it } from "vitest";
-import { defaultPlanFile, PhasesDone, PlanRuns, type PlanView, runPlan } from "../src/plans.js";
+import type { Pull } from "@kladler/azure-devops/protocol";
+import type { HandoffChecks, HandoffOutline } from "@kladler/core/handoff";
+import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
+import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import { describe, expect, it, vi } from "vitest";
+import type { HandoffLink, PhaseNext } from "../src/handoffs.js";
+import { openLog } from "../src/log.js";
+import type { PhaseDone } from "../src/phase-checks.js";
+import { Plans, type PlansDeps, type PlanView } from "../src/plans.js";
+import type { SessionInfo } from "../src/sessions.js";
+import type { PhaseEnd } from "../src/settings.js";
 
 const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
 const OTHER = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2c";
@@ -23,523 +32,682 @@ const PLAN = `# Checkout rewrite
 - [ ] Release notes
 `;
 
-/** A project folder with `docs/plan.md`, and a profile folder for plans.json. */
-function folders() {
-  const root = mkdtempSync(join(tmpdir(), "plans-"));
-  const cwd = join(root, "project");
-  mkdirSync(join(cwd, "docs"), { recursive: true });
-  const plan = join(cwd, "docs", "plan.md");
-  writeFileSync(plan, PLAN);
-  return { cwd, plan, profile: join(root, "plans.json") };
-}
-
-const fail = (err: unknown) => {
-  throw err;
+const OUTLINE: HandoffOutline = {
+  goal: "Ship checkout.",
+  done: "Built cart and payment.",
+  decisions: ["Keys stay in the client."],
+  didntWork: [],
+  next: ["Fix the cart test I broke", "Pay"],
+  readFirst: ["src/payments/gateway.ts"],
+  questions: [],
 };
 
-describe("plan runs", () => {
-  it("picks docs/plan.md, else plan.md, else asks", async () => {
-    const { cwd, plan } = folders();
-    expect(await defaultPlanFile(cwd)).toBe(plan);
-    const bare = mkdtempSync(join(tmpdir(), "plans-bare-"));
-    expect(await defaultPlanFile(bare)).toBeNull();
-    writeFileSync(join(bare, "plan.md"), PLAN);
-    expect(await defaultPlanFile(bare)).toBe(join(bare, "plan.md"));
-  });
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+    encoding: "utf8",
+  }).trim();
 
-  it("starts at the first phase not done, naming it in the first message", async () => {
-    const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    expect(await runs.next(plan, cwd)).toEqual({
-      phase: 2,
-      message:
-        "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them, then call phase_done.",
-    });
-  });
+function writeTranscript(projectsDir: string, sessionId: string, cwd: string, tokens: number | null): string {
+  const folder = join(projectsDir, "proj");
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `${sessionId}.jsonl`);
+  const lines = [
+    JSON.stringify({ type: "user", cwd, message: { content: "Go" } }),
+    ...(tokens === null
+      ? []
+      : [
+          JSON.stringify({
+            type: "assistant",
+            cwd,
+            message: {
+              usage: {
+                input_tokens: tokens,
+                cache_creation_input_tokens: 0,
+                cache_read_input_tokens: 0,
+                output_tokens: 0,
+              },
+            },
+          }),
+        ]),
+  ];
+  writeFileSync(file, `${lines.join("\n")}\n`);
+  return file;
+}
 
-  it("brings a run back after a restart, by the Claude Code session that ran the phase", async () => {
-    const { cwd, plan, profile } = folders();
-    const before = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await before.link("1", plan, cwd, 2);
-    // The Claude Code session comes with the session's first turn.
-    await before.sync([{ id: "1", claude: null }]);
-    await before.sync([{ id: "1", claude: CLAUDE }]);
-    await before.sync([]);
+type FakeSession = {
+  info: SessionInfo;
+  claude: string | null;
+};
 
-    const after = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await after.load();
-    await after.sync([{ id: "4", claude: CLAUDE }]);
-    expect(after.view("4")).toEqual({
-      file: join("docs", "plan.md"),
-      path: plan,
-      title: "Checkout rewrite",
-      phases: [
-        { number: 1, name: "Payment API", done: true },
-        { number: 2, name: "Checkout screens", done: false },
-        { number: 3, name: "Ship it", done: false },
-      ],
-      current: 2,
-      handoffs: [],
-      error: null,
-    });
-    await after.sync([]);
-  });
+type HarnessOptions = {
+  phaseEnd?: PhaseEnd;
+  pickPlan?: (folder: string) => Promise<string | null>;
+  ask?: (request: ReadOnlyRequest) => Promise<unknown>;
+  check?: PlansDeps["check"];
+  failStart?: Error | null;
+  failArchive?: Error | null;
+  yourPulls?: readonly Pull[] | null;
+};
 
-  it("keeps each phase's handoff across a launch, and runs the next phase from it", async () => {
-    const { cwd, plan, profile } = folders();
-    const handoff = join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md");
-    const before = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await before.link("1", plan, cwd, 2);
-    await before.handedOff("2", CLAUDE, handoff, 1);
-    await before.sync([{ id: "1", claude: CLAUDE }]);
-    // Claude says phase 2 is done before its boxes are ticked, then writes the handoff; that it ended is kept across
-    // the launch.
-    before.calledDone("1");
-    await before.handedOff("1", CLAUDE, handoff, 612_000);
-    expect(before.view("1")?.handoffs).toEqual([{ number: 2, file: handoff, tokens: 612_000 }]);
-    await before.sync([]);
+/** Real temp git repo with `docs/plan.md`, temp profile `plans.json`, temp `~/.claude/projects`, and a `Plans` harness. */
+function makeHarness(opts: HarnessOptions = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "plans-")));
+  const cwd = join(root, "project");
+  mkdirSync(join(cwd, "docs"), { recursive: true });
+  git(cwd, "init", "-q", "-b", "checkout/payments");
+  const plan = join(cwd, "docs", "plan.md");
+  writeFileSync(plan, PLAN);
+  git(cwd, "add", "--all");
+  git(cwd, "commit", "-q", "-m", "start");
 
-    const after = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await after.load();
-    expect(after.isHandoff(handoff)).toBe(true);
-    expect(after.isHandoff(plan)).toBe(false);
-    expect(await after.after(OTHER)).toBeNull();
-    // Phase 2's boxes aren't ticked, but it ended before its handoff: the next session runs phase 3.
-    const next = await after.after(CLAUDE);
-    expect(next).toEqual({
-      file: plan,
-      cwd,
-      phase: 3,
-      message:
-        "Do phase 3 of docs/plan.md: Ship it. Tick its checkboxes in the file as you finish them, then call phase_done.",
-    });
-    await after.link("5", plan, cwd, 3);
-    expect(after.view("5")).toMatchObject({ current: 3, handoffs: [{ number: 2, file: handoff, tokens: 612_000 }] });
-    await after.sync([]);
-  });
+  const profile = join(root, "plans.json");
+  const projects = join(root, "claude-projects");
+  mkdirSync(projects, { recursive: true });
+  const log = openLog(join(root, "logs"), "main", 100_000);
 
-  it("forgets a phase that Stop ended, across a launch, and puts back the mid-phase record it took over", async () => {
-    const { cwd, plan, profile } = folders();
-    const handoff = join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md");
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    const sessionsOf = async (runs: PlanRuns) =>
-      (await runs.past(async () => null))[0]?.ran.map((r) => [r.number, r.session]);
-    await runs.link("1", plan, cwd, 2);
-    await runs.sync([{ id: "1", claude: CLAUDE }]);
-    await runs.handedOff("1", CLAUDE, handoff, 400_000);
-    // Phase 2's handoff was written mid-phase, so the session started from it goes on with phase 2.
-    await runs.link("2", plan, cwd, 2);
-    await runs.sync([
-      { id: "1", claude: CLAUDE },
-      { id: "2", claude: OTHER },
-    ]);
-    expect(await sessionsOf(runs)).toEqual([[2, OTHER]]);
-    // The writer is still open: later syncs, whatever their order, leave the phase with the session that took it over.
-    await runs.sync([
-      { id: "2", claude: OTHER },
-      { id: "1", claude: CLAUDE },
-    ]);
-    expect(await sessionsOf(runs)).toEqual([[2, OTHER]]);
-    await runs.stop("2", async () => {});
-    expect(await sessionsOf(runs)).toEqual([[2, CLAUDE]]);
-    expect(runs.isHandoff(handoff)).toBe(true);
-    // Once phase 2 ended, the next session runs phase 3; Stop forgets it, and the plan's record ends at phase 2 again.
-    runs.calledDone("1");
-    await runs.link("3", plan, cwd, 3);
-    await runs.sync([
-      { id: "1", claude: CLAUDE },
-      { id: "3", claude: THIRD },
-    ]);
-    expect(await sessionsOf(runs)).toEqual([
-      [2, CLAUDE],
-      [3, THIRD],
-    ]);
-    // A session that couldn't be ended keeps its phase.
-    await expect(
-      runs.stop("3", async () => {
-        throw new Error("It didn't stop");
-      }),
-    ).rejects.toThrow("It didn't stop");
-    expect(runs.view("3")).toMatchObject({ current: 3 });
-    await runs.stop("3", async () => {});
-    expect(runs.view("3")).toBeNull();
-    await runs.sync([{ id: "1", claude: CLAUDE }]);
+  let nextId = 1;
+  let phaseEnd: PhaseEnd = opts.phaseEnd ?? "off";
+  let failStart: Error | null = opts.failStart ?? null;
+  let failArchive: Error | null = opts.failArchive ?? null;
+  const live = new Map<string, FakeSession>();
+  const started: {
+    id: string;
+    cwd: string;
+    mode: PermissionMode | null;
+    model: string | null;
+    handoff: HandoffLink | null;
+  }[] = [];
+  const hostMessages: [string, Exclude<MainMsg, { type: "tab" }>][] = [];
+  const planChanges: [string, PlanView][] = [];
+  const phaseDones: [string, PhaseDone][] = [];
+  const phaseNexts: PhaseNext[] = [];
+  const asked: ReadOnlyRequest[] = [];
+  const picked: string[] = [];
 
-    const after = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await after.load();
-    expect(await sessionsOf(after)).toEqual([[2, CLAUDE]]);
-    expect(await after.after(THIRD)).toBeNull();
-    await runs.sync([]);
-  });
-
-  it("sends a session's plan once it is linked, for a page that asked before", async () => {
-    const { cwd, plan, profile } = folders();
-    const sent: [string, number][] = [];
-    const runs = new PlanRuns(
-      profile,
-      (id, view) => sent.push([id, view.current]),
-      fail,
-      () => {},
-    );
-    expect(runs.view("1")).toBeNull();
-    await runs.link("1", plan, cwd, 2);
-    expect(sent).toEqual([["1", 2]]);
-    await runs.sync([]);
-  });
-
-  it("follows edits to the plan file", async () => {
-    const { cwd, plan, profile } = folders();
-    let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(
-      profile,
-      (id, view) => id === "1" && changed(view),
-      fail,
-      () => {},
-    );
-    await runs.link("1", plan, cwd, 2);
-    const next = new Promise<PlanView>((resolve) => {
-      changed = (view) => view.phases[1]?.done && resolve(view);
-    });
-    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
-    expect((await next).phases.map((p) => p.done)).toEqual([true, true, false]);
-    await runs.sync([]);
-  });
-
-  it("says why the plan file can't be read, keeping the phases it read last", async () => {
-    const { cwd, plan, profile } = folders();
-    let changed: (view: PlanView) => void = () => {};
-    const runs = new PlanRuns(
-      profile,
-      (_id, view) => changed(view),
-      fail,
-      () => {},
-    );
-    await runs.link("1", plan, cwd, 2);
-    const next = new Promise<PlanView>((resolve) => {
-      changed = (view) => view.error && resolve(view);
-    });
-    writeFileSync(plan, "# Just notes\n");
-    const view = await next;
-    expect(view.error).toMatch(/no phases/);
-    expect(view.phases).toHaveLength(3);
-    await runs.sync([]);
-  });
-
-  it("tells once when an edit ticks a session's phase, not for a phase done before", async () => {
-    const { cwd, plan, profile } = folders();
-    const told: [string, number][] = [];
-    let edited: () => void = () => {};
-    const runs = new PlanRuns(
-      profile,
-      () => edited(),
-      fail,
-      (id, phase) => told.push([id, phase]),
-    );
-    await runs.link("1", plan, cwd, 2);
-    await runs.link("2", plan, cwd, 1);
-    const edit = async (text: string) => {
-      const seen = new Promise<void>((resolve) => {
-        edited = resolve;
-      });
-      writeFileSync(plan, text);
-      await seen;
-    };
-    const ticked = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
-    await edit(ticked);
-    await edit(PLAN);
-    await edit(ticked);
-    await edit(`${ticked}\nNotes.\n`);
-    expect(told).toEqual([["1", 2]]);
-    await runs.sync([]);
-  });
-
-  it("tells once for phase_done and a tick together, and again for a tick after a call that came too early", async () => {
-    const { cwd, plan, profile } = folders();
-    const told: [string, number][] = [];
-    let edited: () => void = () => {};
-    const runs = new PlanRuns(
-      profile,
-      () => edited(),
-      fail,
-      (id, phase) => told.push([id, phase]),
-    );
-    await runs.link("1", plan, cwd, 2);
-    await runs.link("2", plan, cwd, 1);
-    expect(runs.calledDone("3")).toBe(false);
-    expect(runs.calledDone("1")).toBe(true);
-    const seen = new Promise<void>((resolve) => {
-      edited = resolve;
-    });
-    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
-    await seen;
-    runs.calledDone("1");
-    runs.calledDone("2");
-    runs.calledDone("2");
-    expect(told).toEqual([
-      ["1", 2],
-      ["1", 2],
-      ["2", 1],
-    ]);
-    await runs.sync([]);
-  });
-
-  it("tells when the edit before the tick read the phase as missing, as a half-written file does", async () => {
-    const { cwd, plan, profile } = folders();
-    const told: [string, number][] = [];
-    let edited: () => void = () => {};
-    const runs = new PlanRuns(
-      profile,
-      () => edited(),
-      fail,
-      (id, phase) => told.push([id, phase]),
-    );
-    await runs.link("1", plan, cwd, 2);
-    const edit = async (text: string) => {
-      const seen = new Promise<void>((resolve) => {
-        edited = resolve;
-      });
-      writeFileSync(plan, text);
-      await seen;
-    };
-    await edit(PLAN.slice(0, PLAN.indexOf("## 2.")));
-    await edit(PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
-    expect(told).toEqual([["1", 2]]);
-    await runs.sync([]);
-  });
-
-  it("lists past runs for History, newest first, each phase that ran with its session and tokens", async () => {
-    const { cwd, plan, profile } = folders();
-    const other = join(cwd, "plan.md");
-    writeFileSync(other, PLAN);
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await runs.link("1", plan, cwd, 2);
-    await runs.sync([{ id: "1", claude: CLAUDE }]);
-    await runs.link("2", plan, cwd, 1);
-    await runs.sync([
-      { id: "1", claude: CLAUDE },
-      { id: "2", claude: OTHER },
-    ]);
-    await runs.link("3", other, cwd, 1);
-    await runs.sync([
-      { id: "1", claude: CLAUDE },
-      { id: "2", claude: OTHER },
-      { id: "3", claude: THIRD },
-    ]);
-    writeFileSync(other, "# Just notes\n");
-    const tokens: Record<string, number> = { [CLAUDE]: 612_000, [OTHER]: 318_000 };
-    const past = await runs.past(async (session) => {
-      if (session === THIRD) throw new Error("No transcript for that session");
-      return tokens[session] ?? null;
-    });
-    expect(past.map((p) => [p.file, p.title, p.phases, p.error !== null])).toEqual([
-      ["plan.md", null, 1, true],
-      [join("docs", "plan.md"), "Checkout rewrite", 3, false],
-    ]);
-    expect(past[0]?.ran).toEqual([
-      {
-        number: 1,
-        name: null,
-        session: THIRD,
-        tokens: null,
-        tokensError: "No transcript for that session",
-        handoff: null,
-      },
-    ]);
-    expect(past[1]?.ran).toEqual([
-      { number: 1, name: "Payment API", session: OTHER, tokens: 318_000, tokensError: null, handoff: null },
-      { number: 2, name: "Checkout screens", session: CLAUDE, tokens: 612_000, tokensError: null, handoff: null },
-    ]);
-    await runs.sync([]);
-  });
-
-  it("lists each phase's handoff for History, read from its file, or why it can't be read", async () => {
-    const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    const outline = {
-      goal: "Ship checkout",
-      done: "Payments",
-      decisions: ["Keys made in the client"],
-      didntWork: [],
-      next: ["Cart summary"],
-      readFirst: [],
-      questions: [],
-    };
-    const checks = { branch: null, commit: null, uncommitted: 0, tests: null, pull: null, tokens: 612_000 };
-    const file = join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md");
-    mkdirSync(join(cwd, "docs", "handoffs", "checkout-rewrite"), { recursive: true });
-    writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 1, to: 2, outline, checks }));
-    await runs.link("1", plan, cwd, 1);
-    await runs.sync([{ id: "1", claude: CLAUDE }]);
-    await runs.handedOff("1", CLAUDE, file, 612_000);
-    await runs.link("2", plan, cwd, 2);
-    await runs.sync([
-      { id: "1", claude: CLAUDE },
-      { id: "2", claude: OTHER },
-    ]);
-    await runs.handedOff("2", OTHER, join(cwd, "gone.md"), 1);
-    const [past] = await runs.past(async () => null);
-    expect(past?.ran[0]?.handoff).toMatchObject({
-      file,
-      name: join("docs", "handoffs", "checkout-rewrite", "1-to-2.md"),
-      to: 2,
-      outline,
-    });
-    expect(past?.ran[1]?.handoff).toMatchObject({ name: "gone.md", error: expect.stringMatching(/ENOENT/) });
-    expect(runs.handoffSource(file)).toEqual({ cwd, from: CLAUDE });
-    expect(runs.handoffSource(join(cwd, "other.md"))).toBeNull();
-    await runs.sync([]);
-  });
-});
-
-describe("runPlan", () => {
-  const setup = (pick: string | null) => {
-    const { cwd, profile } = folders();
-    const plans = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    const started: { cwd: string; mode: string | null; model: string | null }[] = [];
-    const picked: string[] = [];
-    const deps = {
-      sessions: {
-        start: async (folder: string, mode: string | null, _resume: unknown, _title: unknown, model: string | null) => {
-          started.push({ cwd: folder, mode, model });
-          return "7";
+  const sessions = {
+    list: () => [...live.values()].map((s) => ({ ...s.info })),
+    claudeSession: (id: string) => {
+      const entry = live.get(id);
+      if (!entry) throw new Error(`No session ${id}`);
+      return entry.claude;
+    },
+    start: async (
+      folder: string,
+      mode: PermissionMode | null,
+      resume: string | null = null,
+      title: string | null = null,
+      model: string | null = null,
+      handoff: HandoffLink | null = null,
+    ) => {
+      if (failStart) throw failStart;
+      const id = String(nextId++);
+      live.set(id, {
+        info: {
+          id,
+          cwd: folder,
+          state: "running",
+          startedAt: Date.now(),
+          ...(title ? { title } : {}),
+          ...(handoff ? { handoff } : {}),
         },
-      },
-      plans,
-      pick: async (folder: string) => {
-        picked.push(folder);
-        return pick;
-      },
-      folder: (path: string) => path,
-    };
-    return { cwd, plans, deps, started, picked };
+        claude: resume,
+      });
+      started.push({ id, cwd: folder, mode, model, handoff });
+      return id;
+    },
+    archive: async (id: string) => {
+      if (failArchive) throw failArchive;
+      if (!live.delete(id)) throw new Error(`No session ${id}`);
+      await plans.sync([...live.values()].map((s) => ({ id: s.info.id, claude: s.claude })));
+    },
+    send: (id: string, msg: Exclude<MainMsg, { type: "tab" }>) => {
+      if (!live.has(id)) return false;
+      hostMessages.push([id, msg]);
+      return true;
+    },
   };
 
-  it("starts a session in the folder on its default plan's next phase, and links it to the run", async () => {
-    const { cwd, plans, deps, started, picked } = setup(null);
-    const run = await runPlan({ cwd, mode: "plan", model: "opus" }, deps);
-    expect(run).toEqual({ id: "7", message: expect.stringContaining("Do phase 2 of docs/plan.md") });
-    expect(started).toEqual([{ cwd, mode: "plan", model: "opus" }]);
-    expect(picked).toEqual([]);
-    expect(plans.view("7")).toMatchObject({ file: "docs/plan.md", current: 2 });
-  });
-
-  it("asks for a plan file in a folder without one, and starts nothing when the user cancels", async () => {
-    const { deps, started, picked } = setup(null);
-    const bare = mkdtempSync(join(tmpdir(), "plans-bare-"));
-    expect(await runPlan({ cwd: bare }, deps)).toBeNull();
-    expect(picked).toEqual([bare]);
-    expect(started).toEqual([]);
-    await expect(runPlan({ cwd: 42 }, deps)).rejects.toThrow("A plan run's folder must be a string");
-  });
-});
-
-describe("PhasesDone", () => {
-  it("has no checks for a session until one of its phases ends, and refuses an id that isn't text", () => {
-    const phases = new PhasesDone({
-      session: () => null,
-      plans: { view: () => null },
-      yourPulls: () => null,
-      send: () => {},
+  const makePlans = (overrides: Partial<PlansDeps> = {}) =>
+    new Plans({
+      file: profile,
+      sessions: () => sessions,
+      ask: async (request, parse) => {
+        asked.push(request);
+        const raw = opts.ask
+          ? await opts.ask(request)
+          : request.schema
+            ? { type: "done", result: "", structuredOutput: OUTLINE }
+            : { type: "done", result: "Only network errors are retried." };
+        return parse(raw);
+      },
+      pickPlan: async (folder) => {
+        picked.push(folder);
+        return opts.pickPlan ? opts.pickPlan(folder) : null;
+      },
+      folder: (p) => p,
+      yourPulls: () => opts.yourPulls ?? null,
+      phaseEnd: () => phaseEnd,
+      onPlanChanged: (id, view) => planChanges.push([id, view]),
+      onPhaseDone: (id, done) => phaseDones.push([id, done]),
+      onPhaseNext: (next) => phaseNexts.push(next),
+      onRunError: (err) => {
+        throw err;
+      },
+      log,
+      claudeProjects: projects,
+      ...(opts.check ? { check: opts.check } : {}),
+      ...overrides,
     });
-    expect(phases.get("1")).toBeNull();
-    expect(() => phases.get(1)).toThrow("Klådler got a phase request it can't read.");
-  });
 
-  it("refuses to check a session with no conversation", async () => {
-    const sent: unknown[] = [];
-    const phases = new PhasesDone({
-      session: () => null,
-      plans: { view: () => null },
-      yourPulls: () => null,
-      send: (id, done) => sent.push([id, done]),
+  const plans = makePlans();
+
+  /** Associates Claude Code session `claude` with live session `id` and syncs `plans`. */
+  const learn = async (id: string, claude: string, tokens: number | null = 612_000) => {
+    const entry = live.get(id);
+    if (!entry) throw new Error(`No live session ${id}`);
+    entry.claude = claude;
+    writeTranscript(projects, claude, entry.info.cwd, tokens);
+    await plans.sync([...live.values()].map((s) => ({ id: s.info.id, claude: s.claude })));
+  };
+
+  const cleanup = async () => {
+    live.clear();
+    await plans.sync([]);
+  };
+
+  return {
+    root,
+    cwd,
+    plan,
+    profile,
+    projects,
+    plans,
+    sessions,
+    live,
+    started,
+    hostMessages,
+    planChanges,
+    phaseDones,
+    phaseNexts,
+    asked,
+    picked,
+    learn,
+    cleanup,
+    makePlans,
+    setPhaseEnd: (next: PhaseEnd) => {
+      phaseEnd = next;
+    },
+    setFailStart: (err: Error | null) => {
+      failStart = err;
+    },
+    setFailArchive: (err: Error | null) => {
+      failArchive = err;
+    },
+  };
+}
+
+describe("Plans", () => {
+  describe("run", () => {
+    it("picks docs/plan.md, starts on the first phase not done, links the run and tells the host", async () => {
+      const h = makeHarness();
+      const result = await h.plans.run({ cwd: h.cwd, mode: "plan", model: "opus" });
+      expect(result).toEqual({
+        id: "1",
+        message:
+          "Do phase 2 of docs/plan.md: Checkout screens. Tick its checkboxes in the file as you finish them, then call phase_done.",
+      });
+      expect(h.started).toEqual([{ id: "1", cwd: h.cwd, mode: "plan", model: "opus", handoff: null }]);
+      expect(h.picked).toEqual([]);
+      expect(h.plans.view("1")).toMatchObject({ file: join("docs", "plan.md"), current: 2, title: "Checkout rewrite" });
+      expect(h.planChanges).toEqual([["1", expect.objectContaining({ current: 2 })]]);
+      expect(h.hostMessages).toEqual([["1", { type: "plan" }]]);
+      await h.cleanup();
     });
-    await expect(phases.check("1", 2)).rejects.toThrow("Session 1 has no conversation to check");
-    expect(sent).toEqual([]);
+
+    it("falls back to plan.md, asks the user when neither exists, cancels cleanly, and rejects all-done plans", async () => {
+      const bare = mkdtempSync(join(tmpdir(), "plans-bare-"));
+      const customPlan = join(bare, "custom.md");
+      writeFileSync(customPlan, PLAN);
+
+      // Neither default exists and dialog cancels.
+      const cancelled = makeHarness({ pickPlan: async () => null });
+      expect(await cancelled.plans.run({ cwd: bare })).toBeNull();
+      expect(cancelled.picked).toEqual([bare]);
+      expect(cancelled.started).toEqual([]);
+      await expect(cancelled.plans.run({ cwd: 42 })).rejects.toThrow("A plan run's folder must be a string");
+
+      // Dialog picks custom.md.
+      const picked = makeHarness({ pickPlan: async () => customPlan });
+      const started = await picked.plans.run({ cwd: bare });
+      expect(started?.message).toContain("Do phase 2 of custom.md");
+      await picked.cleanup();
+
+      // Root plan.md is picked without dialog; all-done plan throws.
+      const rootPlan = join(bare, "plan.md");
+      writeFileSync(rootPlan, "# Done\n\n## 1. Finished\n- [x] Everything\n");
+      const done = makeHarness();
+      await expect(done.plans.run({ cwd: bare })).rejects.toThrow("Every phase of plan.md is done");
+      expect(done.picked).toEqual([]);
+    });
   });
 
-  it("gives the open checkboxes of the phase a session runs, as the file has them now, until the phase ends", async () => {
-    const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await runs.link("1", plan, cwd, 2);
-    expect(await runs.openSteps("1")).toEqual(["Cart", "Pay"]);
-    // Read when asked, not when the watcher next fires.
-    writeFileSync(plan, PLAN.replace("[ ] Cart", "[x] Cart"));
-    expect(await runs.openSteps("1")).toEqual(["Pay"]);
-    expect(await runs.openSteps("9")).toBeNull();
-    // Claude says the phase is done while "Pay" is still open: it isn't mid-phase any more.
-    runs.calledDone("1");
-    expect(await runs.openSteps("1")).toBeNull();
-    await runs.sync([]);
+  describe("persistence, sync and host ready", () => {
+    it("brings a run back after a restart by Claude Code session id and notifies the host on ready", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.plans.sync([{ id: "1", claude: null }]);
+      await h.learn("1", CLAUDE);
+      await h.cleanup();
+
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      await h.sessions.start(h.cwd, null, null);
+      h.hostMessages.length = 0;
+      await after.sync([
+        { id: "2", claude: CLAUDE },
+        { id: "3", claude: null },
+      ]);
+      expect(after.view("2")).toEqual({
+        file: join("docs", "plan.md"),
+        path: h.plan,
+        title: "Checkout rewrite",
+        phases: [
+          { number: 1, name: "Payment API", done: true },
+          { number: 2, name: "Checkout screens", done: false },
+          { number: 3, name: "Ship it", done: false },
+        ],
+        current: 2,
+        handoffs: [],
+        error: null,
+      });
+      h.hostMessages.length = 0;
+      after.onHostReady("2");
+      after.onHostReady("3");
+      expect(h.hostMessages).toEqual([["2", { type: "plan" }]]);
+      await after.sync([]);
+    });
+
+    it("refuses non-string ids on view, phaseChecks and stop", async () => {
+      const h = makeHarness();
+      expect(h.plans.view("1")).toBeNull();
+      expect(h.plans.phaseChecks("1")).toBeNull();
+      expect(() => h.plans.view(1)).toThrow("Klådler got a plan request it can't read.");
+      expect(() => h.plans.phaseChecks(1)).toThrow("Klådler got a phase request it can't read.");
+      await expect(h.plans.stop(1)).rejects.toThrow("A session id must be a string");
+    });
   });
 
-  it("goes on with the same phase from a handoff written mid-phase, and with the next once it ended", async () => {
-    const { cwd, plan, profile } = folders();
-    const runs = new PlanRuns(
-      profile,
-      () => {},
-      fail,
-      () => {},
-    );
-    await runs.link("1", plan, cwd, 2);
-    await runs.sync([{ id: "1", claude: CLAUDE }]);
-    expect((await runs.after(CLAUDE))?.phase).toBe(2);
-    runs.calledDone("1");
-    expect((await runs.after(CLAUDE))?.phase).toBe(3);
-    await runs.sync([]);
+  describe("plan file watching, phase_done and concurrency", () => {
+    it("follows edits, keeps last phases on parse errors, and handles half-written files before a tick", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      // Parse error keeps last valid phases.
+      writeFileSync(h.plan, "# Just notes\n");
+      await vi.waitFor(() => expect(h.plans.view("1")?.error).toMatch(/no phases/));
+      expect(h.plans.view("1")?.phases).toHaveLength(3);
+
+      // Half-written file drops phase 2; saving with phase 2 ticked still ends phase 2.
+      writeFileSync(h.plan, PLAN.slice(0, PLAN.indexOf("## 2.")));
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases).toHaveLength(1));
+
+      const ticked = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, ticked);
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      expect(h.phaseDones[0]).toEqual([
+        "1",
+        expect.objectContaining({
+          phase: 2,
+          name: "Checkout screens",
+          file: "plan.md",
+          ticked: true,
+          tokens: 612_000,
+        }),
+      ]);
+      expect(h.plans.phaseChecks("1")).toEqual(h.phaseDones[0]?.[1]);
+
+      // Unticking, re-ticking and calling phase_done after the tick don't check again.
+      writeFileSync(h.plan, PLAN);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.done).toBe(false));
+      writeFileSync(h.plan, ticked);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.done).toBe(true));
+      expect(h.plans.calledDone("1")).toBe(true);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.phaseDones).toHaveLength(1);
+      await h.cleanup();
+    });
+
+    it("re-runs checks when the file ticks after an early phase_done, while advancing only once", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      expect(h.plans.calledDone("99")).toBe(false);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      expect(h.plans.calledDone("1")).toBe(true);
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 2, ticked: false });
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
+
+      // Ticking the file updates the Phase done card (`ticked: true`) without sending a second `phase:next`.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(2));
+      expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 2, ticked: true });
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
+      await h.cleanup();
+    });
+
+    it("does not block afterPhase behind slow checks, and ignores stale checks finishing late", async () => {
+      const deferredChecks: { resolve: (c: HandoffChecks) => void; reject: (err: Error) => void }[] = [];
+      const h = makeHarness({
+        phaseEnd: "ask",
+        check: () =>
+          new Promise<HandoffChecks>((resolve, reject) => {
+            deferredChecks.push({ resolve, reject });
+          }),
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      // phase_done triggers check #1 (still pending!) and `ask` immediately in parallel.
+      h.plans.calledDone("1");
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
+      expect(h.phaseDones).toEqual([]);
+      await vi.waitFor(() => expect(deferredChecks).toHaveLength(1));
+
+      // Ticking the file starts check #2 while check #1 is still in flight.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(deferredChecks).toHaveLength(2));
+
+      // Check #2 resolves first with `ticked: true`.
+      deferredChecks[1]?.resolve({
+        branch: "main",
+        commit: "abc",
+        uncommitted: 0,
+        tokens: 500,
+        tests: null,
+        pull: null,
+      });
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      expect(h.plans.phaseChecks("1")).toMatchObject({ ticked: true, tokens: 500 });
+
+      // Stale check #1 resolves later and must NOT overwrite the newer `ticked: true` result.
+      deferredChecks[0]?.resolve({
+        branch: "main",
+        commit: "old",
+        uncommitted: 3,
+        tokens: 100,
+        tests: null,
+        pull: null,
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(h.phaseDones).toHaveLength(1);
+      expect(h.plans.phaseChecks("1")).toMatchObject({ ticked: true, tokens: 500 });
+      await h.cleanup();
+    });
+
+    it("runs auto progression concurrently while check is pending, and leaves the last phase on its card", async () => {
+      const gate: { release?: (c: HandoffChecks) => void } = {};
+      let checkCalls = 0;
+      const h = makeHarness({
+        phaseEnd: "auto",
+        check: (_cwd, _transcript, _yours) => {
+          checkCalls++;
+          // Hold the first call (from `#checkPhase`) open; let `writeHandoff`'s own check resolve right away.
+          if (checkCalls === 1) {
+            return new Promise<HandoffChecks>((resolve) => {
+              gate.release = resolve;
+            });
+          }
+          return Promise.resolve({
+            branch: "checkout/payments",
+            commit: "abc",
+            uncommitted: 0,
+            tokens: 612_000,
+            tests: null,
+            pull: null,
+          });
+        },
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      // Phase 2 ends: auto writes handoff and starts phase 3 BEFORE the phase check finishes!
+      h.plans.calledDone("1");
+      await vi.waitFor(() => expect(h.phaseNexts).toHaveLength(1));
+      expect(h.phaseDones).toEqual([]);
+      expect(h.phaseNexts[0]).toEqual({
+        from: "1",
+        step: "started",
+        id: "2",
+        message: expect.stringContaining("Do phase 3 of docs/plan.md: Ship it."),
+      });
+      expect(h.plans.view("2")).toMatchObject({ current: 3 });
+
+      // Releasing the slow phase check still fills phase 2's card.
+      gate.release?.({
+        branch: "checkout/payments",
+        commit: "abc",
+        uncommitted: 0,
+        tokens: 612_000,
+        tests: null,
+        pull: null,
+      });
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+
+      // Ending phase 3 (the last phase) checks the card and starts no new session.
+      await h.learn("2", OTHER, 200_000);
+      h.plans.calledDone("2");
+      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(2));
+      expect(h.phaseNexts).toHaveLength(1);
+      expect(h.started).toHaveLength(2);
+      await h.cleanup();
+    });
+
+    it("still advances after a phase when checks fail, and reports write/start failures on phase:next", async () => {
+      const h = makeHarness({
+        phaseEnd: "auto",
+        ask: async () => {
+          throw new Error("The fork stopped");
+        },
+        check: async () => {
+          throw new Error("git blew up");
+        },
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      h.plans.calledDone("1");
+      await vi.waitFor(() => expect(h.phaseNexts).toHaveLength(1));
+      expect(h.phaseNexts[0]).toEqual({ from: "1", step: "failed", error: "The fork stopped", file: null });
+      await h.cleanup();
+
+      // Failure during start after handoff is written includes the handoff path so the user can retry Start.
+      const h2 = makeHarness({ phaseEnd: "auto" });
+      await h2.plans.run({ cwd: h2.cwd });
+      await h2.learn("1", CLAUDE);
+      h2.setFailStart(new Error("No session could start"));
+      h2.plans.calledDone("1");
+      await vi.waitFor(() => expect(h2.phaseNexts).toHaveLength(1));
+      expect(h2.phaseNexts[0]).toEqual({
+        from: "1",
+        step: "failed",
+        error: "No session could start",
+        file: expect.stringMatching(/1-to-2\.md$/),
+      });
+      await h2.cleanup();
+    });
+  });
+
+  describe("handoffs lifecycle, stop rollback and askPhase", () => {
+    it("writes a mid-phase handoff with open checkboxes, saves edits, starts on the same phase, and rolls back on stop", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE, 400_000);
+      // Tick Cart without waiting for the watcher: writeHandoff reads the plan file fresh.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart"));
+
+      const written = await h.plans.writeHandoff("1");
+      expect(h.asked[0]).toMatchObject({
+        cwd: h.cwd,
+        resume: CLAUDE,
+        forkSession: true,
+        timeoutMs: 5 * 60_000,
+        what: "Claude's handoff",
+      });
+      // Open checkbox "Pay" goes first, deduplicated from Claude's own list.
+      expect(written.outline.next).toEqual(["Pay", "Fix the cart test I broke"]);
+      expect(h.plans.view("1")?.handoffs).toEqual([{ number: 2, file: written.file, tokens: 400_000 }]);
+
+      // Save edits over the handoff we wrote, and read it back; unknown paths are refused.
+      const edited = { ...written.outline, questions: ["Apple Pay in phase 3?"] };
+      expect(await h.plans.saveHandoff(written.file, edited)).toMatchObject({ file: written.file, outline: edited });
+      expect(await h.plans.readHandoff(written.file)).toMatchObject({ file: written.file, outline: edited });
+      const foreign = join(h.cwd, "docs", "plan.md");
+      await expect(h.plans.saveHandoff(foreign, edited)).rejects.toThrow("Klådler saves only handoffs it wrote.");
+      await expect(h.plans.startHandoff(foreign, null, null)).rejects.toThrow(
+        "Klådler starts only from handoffs it wrote.",
+      );
+      await expect(h.plans.readHandoff(foreign)).rejects.toThrow(
+        "Klådler reads only handoffs it wrote or started from.",
+      );
+      await expect(h.plans.readHandoff(42)).rejects.toThrow("Klådler reads only handoffs it wrote or started from.");
+
+      // Mid-phase handoff starts session 2 on the SAME phase (2).
+      const started = await h.plans.startHandoff(written.file, "acceptEdits", "sonnet");
+      expect(started.id).toBe("2");
+      expect(started.message).toContain("Do phase 2 of docs/plan.md: Checkout screens.");
+      await h.learn("2", OTHER, 150_000);
+      expect((await h.plans.past())[0]?.ran.map((r) => [r.number, r.session])).toEqual([[2, OTHER]]);
+
+      // Writer still open: syncing in any order leaves phase 2 with session 2.
+      await h.plans.sync([
+        { id: "2", claude: OTHER },
+        { id: "1", claude: CLAUDE },
+      ]);
+      expect((await h.plans.past())[0]?.ran.map((r) => [r.number, r.session])).toEqual([[2, OTHER]]);
+
+      // Stop rolls back session 2 and restores session 1's record (including its handoff).
+      await h.plans.stop("2");
+      expect(h.plans.view("2")).toBeNull();
+      expect((await h.plans.past())[0]?.ran.map((r) => [r.number, r.session])).toEqual([[2, CLAUDE]]);
+
+      // After phase 2 ends, writing and starting goes on to phase 3; failed stop leaves the run intact, good stop forgets phase 3.
+      h.plans.calledDone("1");
+      const endHandoff = await h.plans.writeHandoff("1");
+      // Once ended, open checkboxes are no longer prepended.
+      expect(endHandoff.outline.next).toEqual(OUTLINE.next);
+      const nextPhase = await h.plans.startHandoff(endHandoff.file, null, null);
+      expect(nextPhase.message).toContain("Do phase 3 of docs/plan.md: Ship it.");
+      await h.learn(nextPhase.id, THIRD, 100_000);
+
+      h.setFailArchive(new Error("It didn't stop"));
+      await expect(h.plans.stop(nextPhase.id)).rejects.toThrow("It didn't stop");
+      expect(h.plans.view(nextPhase.id)).toMatchObject({ current: 3 });
+
+      h.setFailArchive(null);
+      await h.plans.stop(nextPhase.id);
+      expect(h.plans.view(nextPhase.id)).toBeNull();
+      await h.cleanup();
+
+      // Reload after restart: History's Start again starts outside the plan run, and readHandoff still allows saved handoffs.
+      const reloaded = h.makePlans();
+      await reloaded.load();
+      expect((await reloaded.past())[0]?.ran.map((r) => [r.number, r.session])).toEqual([[2, CLAUDE]]);
+      expect(await reloaded.readHandoff(endHandoff.file)).toMatchObject({ file: endHandoff.file });
+      const again = await reloaded.startHandoff(endHandoff.file, null, null);
+      expect(reloaded.view(again.id)).toBeNull();
+      expect(again.message).not.toContain("Do phase 3");
+      await reloaded.sync([]);
+    });
+
+    it("reads back a handoff a session started from, validates writeHandoff and answers askPhase from the transcript's cwd", async () => {
+      const h = makeHarness();
+      await expect(h.plans.writeHandoff(9)).rejects.toThrow("Klådler got a handoff request it can't read.");
+      await expect(h.plans.writeHandoff("9")).rejects.toThrow("No session 9");
+      await h.sessions.start(h.cwd, null, null);
+      await expect(h.plans.writeHandoff("1")).rejects.toThrow("This session has no conversation to hand off yet");
+
+      // A session started from a handoff file may read it back even if Plans didn't write it in this launch.
+      await h.learn("1", CLAUDE, 300_000);
+      const written = await h.plans.writeHandoff("1");
+      const fresh = h.makePlans();
+      await h.sessions.start(h.cwd, null, null, null, null, {
+        file: written.file,
+        phase: 1,
+        tokens: 10,
+        from: CLAUDE,
+        at: 0,
+      });
+      expect(await fresh.readHandoff(written.file)).toMatchObject({ file: written.file });
+
+      // Ask phase N validates inputs and resolves cwd from the real transcript.
+      await expect(fresh.askPhase("../etc", "Why?")).rejects.toThrow("Ask phase N needs a Claude Code session id.");
+      await expect(fresh.askPhase(CLAUDE, "  ")).rejects.toThrow("Ask phase N needs a question.");
+      expect(await fresh.askPhase(CLAUDE, "  Which errors retry?  ")).toBe("Only network errors are retried.");
+      expect(h.asked.at(-1)).toMatchObject({ cwd: h.cwd, resume: CLAUDE, forkSession: true });
+      await h.cleanup();
+    });
+  });
+
+  describe("past and cached transcript tokens", () => {
+    it("lists past runs newest first with handoffs, errors, and mtime-cached transcript tokens", async () => {
+      const h = makeHarness();
+      const secondPlan = join(h.cwd, "plan.md");
+      writeFileSync(secondPlan, PLAN);
+
+      // Run 1: docs/plan.md with phase 2 and a handoff.
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE, 612_000);
+      const handoff = await h.plans.writeHandoff("1");
+
+      // Run 2: plan.md (picked via dialog on a second folder without docs/plan.md).
+      const otherFolder = join(h.root, "other");
+      mkdirSync(otherFolder, { recursive: true });
+      const otherPlan = join(otherFolder, "plan.md");
+      writeFileSync(otherPlan, PLAN);
+      await h.plans.run({ cwd: otherFolder });
+      // Associate OTHER with NO transcript file to verify per-session `tokensError`.
+      const session2 = h.live.get("2");
+      if (session2) session2.claude = OTHER;
+      await h.plans.sync([
+        { id: "1", claude: CLAUDE },
+        { id: "2", claude: OTHER },
+      ]);
+      // Corrupt second plan file to verify per-plan error reporting.
+      writeFileSync(otherPlan, "# Just notes\n");
+
+      const firstPast = await h.plans.past();
+      expect(firstPast.map((p) => [p.file, p.title, p.phases, p.error !== null])).toEqual([
+        ["plan.md", null, 2, true],
+        [join("docs", "plan.md"), "Checkout rewrite", 3, false],
+      ]);
+      expect(firstPast[0]?.ran).toEqual([
+        {
+          number: 2,
+          name: null,
+          session: OTHER,
+          tokens: null,
+          tokensError: expect.stringMatching(/No transcript/),
+          handoff: null,
+        },
+      ]);
+      expect(firstPast[1]?.ran[0]).toMatchObject({
+        number: 2,
+        name: "Checkout screens",
+        session: CLAUDE,
+        tokens: 612_000,
+        tokensError: null,
+        handoff: expect.objectContaining({ file: handoff.file, to: 2 }),
+      });
+
+      // Updating the transcript with a newer mtime invalidates the cache and reads the new token count.
+      const transcriptFile = writeTranscript(h.projects, CLAUDE, h.cwd, 750_000);
+      const future = new Date(Date.now() + 5_000);
+      utimesSync(transcriptFile, future, future);
+      const secondPast = await h.plans.past();
+      expect(secondPast[1]?.ran[0]?.tokens).toBe(750_000);
+      await h.cleanup();
+    });
   });
 });

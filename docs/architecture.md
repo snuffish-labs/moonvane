@@ -61,7 +61,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and screens; answers, undo and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/alerts.ts`, `src/settings.ts` | Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
-| Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
+| Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
 | Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
@@ -260,18 +260,21 @@ longer matches. A folder outside git fails only the diff, with git's own message
 The background is in [decision 0017](decisions/0017-handoffs-between-phases.md); how to use it is in the guide pages
 [run a plan as phases](guide/run-a-plan-as-phases.md) and [hand off to a new session](guide/hand-off-to-a-new-session.md).
 
-**Plan runs.** `kladler.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file
-dialog), reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not
-done. `PlanRuns` keeps which session runs which phase, in `plans.json`, so a resumed session finds its run after a
-launch. Main watches the plan file's folder, since editors often save by replacing the file, and pushes the phases to
-the window on each change.
+**Plan runs.** `Plans` (`src/plans.ts`) owns plan runs, phase-end checks and progression, handoffs and History's past
+plan list behind one interface, with `src/handoffs.ts` and `src/phase-checks.ts` as internal file, git and transcript
+helpers. `kladler.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog),
+reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not done.
+`Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
+watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
+window on each change.
 
-**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls vc's `phase_done` tool. Main then
-checks it rather than taking Claude's word: the last test run in the transcript (the last Bash call that runs a
-`test` or `check` script or a known test runner), the uncommitted paths, the context tokens, and the pull request open
-from the branch (Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub). What
-happens next follows Settings › Sessions' `phaseEnd`: nothing, the handoff sheet, or the handoff written and the next
-phase started (`afterPhase` in `src/handoffs.ts`).
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls vc's `phase_done` tool. `Plans` then
+runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
+Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open
+from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill
+the Phase done card, and it acts on Settings › Sessions' `phaseEnd` once per phase (nothing, the handoff sheet, or the
+handoff written and the next phase started). A phase where `phase_done` arrives before the file ticks re-runs its
+checks when the tick lands so the card catches up, while next-step progression still runs once.
 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with

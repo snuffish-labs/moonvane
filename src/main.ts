@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -24,7 +24,6 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
-import { findTranscript } from "@kladler/core/cwd";
 import { claudeSources, defaultModel } from "@kladler/core/default-model";
 import { hunkOf } from "@kladler/core/diff";
 import { buildSdkEnv, loadToken } from "@kladler/core/env";
@@ -74,7 +73,6 @@ import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import { redact } from "./feedback.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
-import { afterPhase, contextTokens, Handoffs } from "./handoffs.js";
 import type { PastDecision, PastScreen, PastSession, Project, SettingsSnapshot } from "./ipc.js";
 import {
   DEFAULT_KEY_MAP,
@@ -89,7 +87,7 @@ import {
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
 import { NeedsYou } from "./needs-you.js";
-import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
+import { Plans } from "./plans.js";
 import { type ReviewScope, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
 import { Sessions } from "./sessions.js";
@@ -347,50 +345,26 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
     claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };
 }
-/** Plans run as phases (plan M4, HO2b): which Claude Code session ran which phase of which plan file. */
-const plans = new PlanRuns(
-  join(app.getPath("userData"), "plans.json"),
-  (id, view) => {
-    win?.webContents.send(PLAN_CHANGED, id, view);
-    // The session runs a plan's phase: its host holds the first automatic compact (HO4d).
-    sessions?.send(id, { type: "plan" });
-  },
-  (err) => {
+/** Plan runs, phase checks and handoffs (plan M4, decision 0017): one deep module owning plans.json, watchers and handoffs. */
+const plans = new Plans({
+  file: join(app.getPath("userData"), "plans.json"),
+  sessions: () => sessions,
+  ask: (request, parse) => askHost(handoffHostOf(), request, parse),
+  pickPlan: pickPlanFile,
+  folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+  yourPulls: () => yourPulls(),
+  phaseEnd: () => settings.phaseEnd,
+  onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
+  onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
+  onRunError: (err) => {
     const id = log.error("following a plan run", err);
     dialog.showErrorBox(
       "Klådler lost track of a plan run",
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   },
-  (id, phase) =>
-    void phasesDone
-      .check(id, phase)
-      .catch((err: unknown) => log.error(`checking phase ${phase} of session ${id}`, err))
-      // What comes next doesn't wait on the checks: they only fill the card.
-      .then(() => goOn(id, phase)),
-);
-/** The phases whose end already went on to what comes next (HO4b), as `session#phase`. */
-const phasesGoneOn = new Set<string>();
-/** After a phase's end, by Settings › Sessions' At the end of a phase; the plan's last phase keeps only its card. */
-function goOn(id: string, phase: number): Promise<void> {
-  if (!handoffs) return Promise.resolve();
-  const view = plans.view(id);
-  const last = !view?.phases.some((p) => !p.done && p.number !== phase);
-  return afterPhase({ from: id, phase, phaseEnd: settings.phaseEnd, last }, phasesGoneOn, handoffs, (step) =>
-    win?.webContents.send(PHASE_NEXT, step),
-  );
-}
-/** The last phase each session ended, with Klådler's checks, for its Phase done card. */
-const phasesDone = new PhasesDone({
-  session(id) {
-    const info = sessions?.list().find((s) => s.id === id);
-    const claude = info && sessions?.claudeSession(id);
-    return info && claude ? { cwd: info.cwd, claude } : null;
-  },
-  plans,
-  // Called, not read: `yourPulls` is defined further down.
-  yourPulls: () => yourPulls(),
-  send: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
+  log,
 });
 
 function vcPassThrough(argv: string[]): string[] {
@@ -431,13 +405,11 @@ const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?
  */
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  // A host started again (a restart) hears again that its session runs a plan.
-  if (msg.type === "ready" && plans.view(id)) all.send(id, { type: "plan" });
+  if (msg.type === "ready") plans.onHostReady(id);
   if (msg.type === "turn") void reviews.turnStarted(id);
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
   if (msg.type === "trust") rememberTrust(msg.cwd, msg.fingerprint);
-  // Only a session that runs a plan has a phase to check.
-  if (msg.type === "phase-done" && !plans.calledDone(id)) log.warn(`session ${id} called phase_done but runs no plan`);
+  if (msg.type === "phase-done") plans.calledDone(id);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
   if (msg.type === "session") void needsYou.sessionLearned(id, msg.id);
@@ -1050,14 +1022,6 @@ const handoffHostOf = (): Host => ({
   log,
 });
 
-function serveHandoffs(handoffs: Handoffs): void {
-  handle(HANDOFF_WRITE, (id) => handoffs.write(id));
-  handle(HANDOFF_SAVE, (file, outline) => handoffs.save(file, outline));
-  handle(HANDOFF_START, (file, mode, model) => handoffs.start(file, mode, model));
-  handle(HANDOFF_READ, (file) => handoffs.read(file));
-  handle(HANDOFF_ASK, (from, question) => handoffs.ask(from, question));
-}
-
 /** Asks the user for the plan file to run in `folder`, which has no default one; null when they cancel. */
 async function pickPlanFile(folder: string): Promise<string | null> {
   const options: OpenDialogOptions = {
@@ -1076,21 +1040,16 @@ const yourPulls = (): InboxPull[] | null => {
   return inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null;
 };
 
-function servePlans(all: Sessions): void {
-  handle(PLAN_RUN, (arg) =>
-    runPlan(arg, {
-      sessions: all,
-      plans,
-      pick: pickPlanFile,
-      folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
-    }),
-  );
-  handle(PLAN_GET, (id) => {
-    if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
-    return plans.view(id);
-  });
-  handle(PHASE_GET, (id) => phasesDone.get(id));
-  handle(PLAN_STOP, (id) => plans.stop(idOf(id), () => all.archive(idOf(id))));
+function servePlans(): void {
+  handle(PLAN_RUN, (arg) => plans.run(arg));
+  handle(PLAN_GET, (id) => plans.view(id));
+  handle(PHASE_GET, (id) => plans.phaseChecks(id));
+  handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
+  handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
+  handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
+  handle(HANDOFF_READ, (file) => plans.readHandoff(file));
+  handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
 }
 
 /** A session id the page sent, checked where it enters. */
@@ -1315,7 +1274,7 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await inTurn(() => saveSettings(archiveChange(id, archived, settings)));
     return settings.archivedSessions;
   });
-  handle(HISTORY_PLANS, () => plans.past(phaseTokens));
+  handle(HISTORY_PLANS, () => plans.past());
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return historyPreview(id);
@@ -1330,24 +1289,8 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
   });
 }
 
-/** Each past session's transcript and its tokens as last read: a phase that ended doesn't change, so History reads it once. */
-const phaseTokensRead = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
-
-/** How full a past session's context was at its end, for History's plans; read again only once its transcript changed. */
-async function phaseTokens(sessionId: string): Promise<number | null> {
-  const known = phaseTokensRead.get(sessionId);
-  const file = known?.file ?? findTranscript(sessionId);
-  const { mtimeMs } = await stat(file);
-  if (known?.file === file && known.mtimeMs === mtimeMs) return known.tokens;
-  const tokens = contextTokens(await readFile(file, "utf8"));
-  phaseTokensRead.set(sessionId, { file, mtimeMs, tokens });
-  return tokens;
-}
-
 let sessions: Sessions | null = null;
 let sessionPool: SessionPool | null = null;
-/** The page's handoff channels, made with the sessions; a phase's end writes and starts from handoffs through them. */
-let handoffs: Handoffs | null = null;
 
 app.on("before-quit", (e) => {
   // Answers still in the outbox were meant: they leave first, and the quit comes back once their sessions took them.
@@ -2000,15 +1943,7 @@ app.whenReady().then(async () => {
     serveSessions(sessions, first, PAGE_URL);
     serveNeedsYou(PAGE_URL);
     serveReview();
-    handoffs = new Handoffs({
-      sessions,
-      plans,
-      ask: (request, parse) => askHost(handoffHostOf(), request, parse),
-      yourPulls,
-      log,
-    });
-    serveHandoffs(handoffs);
-    servePlans(sessions);
+    servePlans();
     serveUsage();
     serveFeedback(PAGE_URL);
     servePulls();
