@@ -1,0 +1,388 @@
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import * as fsPromises from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import type { MainMsg } from "@kladler/core/protocol";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type OpenSession, type SessionProcess, Sessions } from "../src/sessions.js";
+import { WorkspaceStore } from "../src/workspace-store.js";
+import { type Layout, panes, type Workspace } from "../src/workspaces.js";
+
+vi.mock("node:fs/promises", { spy: true });
+
+const ID = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+const link = { file: "/work/b/docs/handoffs/b/1-to-2.md", phase: 1, tokens: 520, from: ID, at: 1_766_000_000_000 };
+const A: OpenSession = {
+  cwd: "/work/a",
+  resume: null,
+  mode: null,
+  model: null,
+  title: null,
+  handoff: null,
+  done: false,
+};
+
+class FakeProcess extends EventEmitter implements SessionProcess {
+  pid = undefined;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  killed = false;
+  postMessage(_msg: MainMsg): void {}
+  ready(): void {
+    this.emit("message", { type: "ready" });
+  }
+  exit(code: number): void {
+    this.emit("exit", code);
+  }
+  kill(): boolean {
+    this.killed = true;
+    queueMicrotask(() => this.exit(0));
+    return true;
+  }
+}
+
+function tempDir(prefix = "workspace-store-"): string {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+function draw(rows: readonly Workspace[]): string[] {
+  const one = (l: Layout): string =>
+    l.kind === "pane"
+      ? `[${l.tabs.map((t) => (t === l.active ? `${t}*` : t)).join(" ")}]`
+      : `(${one(l.a)} ${l.dir === "row" ? "|" : "/"} ${one(l.b)})`;
+  return rows.map((r) => `${one(r.root)} @${r.focus}`);
+}
+
+const paneOf = (rows: readonly Workspace[], session: string) =>
+  rows.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(session))?.id as string;
+
+function harness(file = join(tempDir(), "open-sessions.json")) {
+  const forked: { cwd: string; proc: FakeProcess }[] = [];
+  const changes: Workspace[][] = [];
+  const saveErrors: unknown[] = [];
+  const errors: { what: string; err: unknown }[] = [];
+  let changedCalls = 0;
+
+  const store = new WorkspaceStore({
+    file,
+    onChange: (next) => changes.push(next),
+    onSaveError: (err) => saveErrors.push(err),
+    onError: (what, err) => {
+      errors.push({ what, err });
+      return `${what}: ${err instanceof Error ? err.message : String(err)}`;
+    },
+  });
+
+  const sessions = new Sessions(
+    (cwd) => {
+      const proc = new FakeProcess();
+      forked.push({ cwd, proc });
+      return proc;
+    },
+    {
+      forked: () => {},
+      changed: () => {
+        changedCalls += 1;
+        store.syncSessions(sessions);
+      },
+      died: () => {},
+    },
+  );
+
+  return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("WorkspaceStore", () => {
+  it("restores saved sessions and multi-pane workspaces in one batch with a single atomic write", async () => {
+    const dir = tempDir();
+    const file = join(dir, "open-sessions.json");
+    const savedSessions: OpenSession[] = [
+      { cwd: "/work/a", resume: ID, mode: "plan", model: "sonnet", title: "Fix the login", handoff: null, done: true },
+      { cwd: "/work/b", resume: null, mode: null, model: null, title: null, handoff: link, done: false },
+      { cwd: "/work/c", resume: null, mode: "acceptEdits", model: null, title: null, handoff: null, done: false },
+    ];
+    const savedWorkspaces = [
+      {
+        root: { dir: "row" as const, ratio: 0.4, a: { tabs: [1, 2], active: 2 }, b: { tabs: [0], active: 0 } },
+        focus: 0,
+      },
+    ];
+    writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces: savedWorkspaces }));
+
+    const { store, sessions, forked, changes, changedCalls } = harness(file);
+    const renameSpy = vi.mocked(fsPromises.rename);
+    renameSpy.mockClear();
+
+    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+    await store.flushed();
+
+    expect(first).toBe("1");
+    expect(changedCalls()).toBe(1);
+    expect(changes).toHaveLength(1);
+    expect(draw(store.list())).toEqual(["([2 3*] | [1*]) @1"]);
+    // One atomic write for the whole restored batch, not N+1 writes overwriting disk with single rows.
+    expect(renameSpy).toHaveBeenCalledTimes(1);
+    expect(existsSync(`${file}.kladler.tmp`)).toBe(false);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: savedSessions, workspaces: savedWorkspaces });
+
+    for (const f of forked) f.proc.ready();
+    expect(await failures).toEqual([]);
+    await store.flushed();
+  });
+
+  it("reads a legacy array-only file from before workspaces, names, Mark done and model", async () => {
+    const dir = tempDir();
+    const file = join(dir, "open-sessions.json");
+    writeFileSync(file, '[{"cwd":"/work/a","resume":null,"mode":null}]');
+
+    const { store, sessions, forked } = harness(file);
+    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+    await store.flushed();
+
+    expect(first).toBe("1");
+    expect(draw(store.list())).toEqual(["[1*] @1"]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      sessions: [A],
+      workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+    });
+    forked[0]?.proc.ready();
+    expect(await failures).toEqual([]);
+    await store.flushed();
+  });
+
+  it("preserves an unreadable file untouched on disk when no sessions start and reports why it failed", async () => {
+    const dir = tempDir();
+    const cases: readonly [string, RegExp][] = [
+      ["{", /JSON/],
+      ['{"cwd":"/work/a"}', /is not a list of sessions/],
+      ['[{"resume":null,"mode":null}]', /a session has no folder/],
+      ['[{"cwd":"/a","resume":"../../etc","mode":null}]', /is not a session id/],
+      ['[{"cwd":"/a","resume":null,"mode":"bypassPermissions"}]', /mode must be one of/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"title":3}]', /title is not text/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"done":"yes"}]', /done is not true or false/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]', /handoff is not one/],
+    ];
+    for (const [content, pattern] of cases) {
+      const file = join(tempDir(), "open-sessions.json");
+      writeFileSync(file, content);
+      const { store, sessions, changes } = harness(file);
+      const renameSpy = vi.mocked(fsPromises.rename);
+      renameSpy.mockClear();
+
+      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+      await store.flushed();
+
+      expect(first).toBeNull();
+      expect(changes).toEqual([]);
+      expect(renameSpy).not.toHaveBeenCalled();
+      expect(readFileSync(file, "utf8")).toBe(content);
+      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+    }
+  });
+
+  it("falls back to single-row workspaces with a layout error when the saved workspaces section is invalid", async () => {
+    const dir = tempDir();
+    const savedSessions = [A, { ...A, cwd: "/work/b" }];
+    const cases: readonly [unknown, RegExp][] = [
+      [{ root: { tabs: [0], active: 0 }, focus: 0 }, /workspaces is not a list/],
+      [[{ root: { tabs: [0], active: 0 }, focus: 1 }], /focuses a session it doesn't hold/],
+      [[{ root: { tabs: [2], active: 2 }, focus: 2 }], /isn't in the list/],
+      [
+        [{ root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [0], active: 0 } }, focus: 0 }],
+        /two places/,
+      ],
+      [[{ root: { tabs: [0], active: 1 }, focus: 0 }], /doesn't hold/],
+      [
+        [{ root: { dir: "up", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 0 }],
+        /split is not one/,
+      ],
+    ];
+    for (const [workspaces, pattern] of cases) {
+      const file = join(tempDir(), "open-sessions.json");
+      writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces }));
+      const { store, sessions, forked } = harness(file);
+
+      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir, askDir: async () => null });
+      expect(first).toBe("1");
+      expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
+      for (const f of forked) f.proc.ready();
+      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+      await store.flushed();
+    }
+  });
+
+  it("reuses a restored session matching --dir and starts a fresh one if that restored session fails ready", async () => {
+    const projectA = tempDir("proj-a-");
+    const fileOk = join(tempDir(), "open-sessions.json");
+    writeFileSync(fileOk, JSON.stringify({ sessions: [{ ...A, cwd: projectA, resume: ID }], workspaces: [] }));
+
+    // Case 1: restored session in --dir succeeds -> reused, no second process started.
+    const ok = harness(fileOk);
+    const resOk = await ok.store.restore(ok.sessions, { dir: projectA, baseDir: tmpdir(), askDir: async () => null });
+    expect(resOk.first).toBe("1");
+    expect(ok.forked).toHaveLength(1);
+    ok.forked[0]?.proc.ready();
+    expect(await resOk.failures).toEqual([]);
+    expect(ok.forked).toHaveLength(1);
+    await ok.store.flushed();
+
+    // Case 2: restored session in --dir fails before ready -> falls back to starting a fresh session in --dir.
+    const fileFail = join(tempDir(), "open-sessions.json");
+    writeFileSync(fileFail, JSON.stringify({ sessions: [{ ...A, cwd: projectA, resume: ID }], workspaces: [] }));
+    const fail = harness(fileFail);
+    const resFail = await fail.store.restore(fail.sessions, {
+      dir: projectA,
+      baseDir: tmpdir(),
+      askDir: async () => null,
+    });
+    expect(resFail.first).toBe("1");
+    expect(fail.forked).toHaveLength(1);
+
+    fail.forked[0]?.proc.exit(1);
+    await vi.waitFor(() => expect(fail.forked).toHaveLength(2));
+    expect(fail.forked[1]?.cwd).toBe(projectA);
+    fail.forked[1]?.proc.ready();
+
+    const list = await resFail.failures;
+    expect(list).toEqual([expect.stringContaining(`Resuming the session in ${projectA}`)]);
+    expect(fail.sessions.list()).toMatchObject([
+      { id: "1", cwd: projectA, state: "stopped" },
+      { id: "2", cwd: projectA, state: "running" },
+    ]);
+    await fail.store.flushed();
+  });
+
+  it("starts a new session for a --dir not in saved sessions and makes it first", async () => {
+    const projectA = tempDir("proj-a-");
+    const projectB = tempDir("proj-b-");
+    const file = join(tempDir(), "open-sessions.json");
+    writeFileSync(file, JSON.stringify({ sessions: [{ ...A, cwd: projectA }], workspaces: [] }));
+
+    const { store, sessions, forked } = harness(file);
+    const restoring = store.restore(sessions, { dir: projectB, baseDir: tmpdir(), askDir: async () => null });
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    forked[1]?.proc.ready();
+    const { first, failures } = await restoring;
+    expect(first).toBe("2");
+    forked[0]?.proc.ready();
+    expect(await failures).toEqual([]);
+    await store.flushed();
+    expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
+  });
+
+  it("asks for a folder when nothing is saved, and writes nothing when the user cancels", async () => {
+    const file = join(tempDir(), "open-sessions.json");
+    const renameSpy = vi.mocked(fsPromises.rename);
+    renameSpy.mockClear();
+
+    const cancelled = harness(file);
+    const r1 = await cancelled.store.restore(cancelled.sessions, {
+      dir: null,
+      baseDir: tmpdir(),
+      askDir: async () => null,
+    });
+    await cancelled.store.flushed();
+    expect(r1.first).toBeNull();
+    expect(await r1.failures).toEqual([]);
+    expect(renameSpy).not.toHaveBeenCalled();
+
+    const project = tempDir("proj-pick-");
+    const picked = harness(file);
+    const restorePromise = picked.store.restore(picked.sessions, {
+      dir: null,
+      baseDir: tmpdir(),
+      askDir: async () => project,
+    });
+    await vi.waitFor(() => expect(picked.forked).toHaveLength(1));
+    picked.forked[0]?.proc.ready();
+    const r2 = await restorePromise;
+    await picked.store.flushed();
+    expect(r2.first).toBe("1");
+    expect(await r2.failures).toEqual([]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      sessions: [{ ...A, cwd: project }],
+      workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+    });
+  });
+
+  it("mutates workspaces via move, activate, resize and even, notifying listeners and persisting by session index", async () => {
+    const { file, store, sessions, forked, changes } = harness();
+    const started = ["/work/a", "/work/b", "/work/c"].map((cwd) => sessions.start(cwd, null));
+    for (const f of forked) f.proc.ready();
+    await Promise.all(started);
+    changes.length = 0;
+
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
+    expect(draw(store.list())).toEqual(["([1*] | [2*]) @2", "[3*] @3"]);
+    store.move("3", { pane: paneOf(store.list(), "1"), zone: "centre" });
+    expect(draw(store.list())).toEqual(["([1 3*] | [2*]) @3"]);
+    store.activate("1");
+    expect(draw(store.list())).toEqual(["([1* 3] | [2*]) @1"]);
+
+    const row = store.list()[0];
+    const splitId = row?.root.kind === "split" ? row.root.id : "";
+    store.resize(splitId, 0.3);
+    store.resize(splitId, 0.72);
+    await store.flushed();
+
+    expect(changes).toHaveLength(5);
+    expect(JSON.parse(readFileSync(file, "utf8")).workspaces).toEqual([
+      { root: { dir: "row", ratio: 0.72, a: { tabs: [0, 2], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 0 },
+    ]);
+
+    store.even(row?.id as string);
+    await store.flushed();
+    expect(JSON.parse(readFileSync(file, "utf8")).workspaces).toEqual([
+      { root: { dir: "row", ratio: 0.5, a: { tabs: [0, 2], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 0 },
+    ]);
+
+    const countBeforeError = changes.length;
+    expect(() => store.move("99", "own")).toThrow("No session 99 in a workspace");
+    expect(changes).toHaveLength(countBeforeError);
+  });
+
+  it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {
+    const { file, store, sessions, forked } = harness();
+    const started = ["/work/a", "/work/b"].map((cwd) => sessions.start(cwd, null));
+    for (const f of forked) f.proc.ready();
+    await Promise.all(started);
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
+    await store.flushed();
+
+    const snapshot = readFileSync(file, "utf8");
+    const renameSpy = vi.mocked(fsPromises.rename);
+    renameSpy.mockClear();
+
+    store.freezeForQuit();
+    sessions.stopAll();
+    // Wait for FakeProcess.kill's microtask exit events and any queued promises.
+    await new Promise((r) => setImmediate(r));
+    await store.flushed();
+
+    expect(sessions.list().every((s) => s.state === "stopped")).toBe(true);
+    expect(renameSpy).not.toHaveBeenCalled();
+    expect(readFileSync(file, "utf8")).toBe(snapshot);
+  });
+
+  it("reports save failures through onSaveError only once across repeated failed writes", async () => {
+    const badFile = join(tempDir(), "missing-subdir", "open-sessions.json");
+    const { store, sessions, forked, saveErrors } = harness(badFile);
+
+    const a = sessions.start("/work/a", null);
+    forked[0]?.proc.ready();
+    await a;
+    const b = sessions.start("/work/b", null);
+    forked[1]?.proc.ready();
+    await b;
+    await store.flushed();
+
+    expect(saveErrors).toHaveLength(1);
+    expect(saveErrors[0]).toBeInstanceOf(Error);
+  });
+});

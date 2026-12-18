@@ -53,8 +53,8 @@ Each row is one concern, the files that own it, and the section below that expla
 
 | Part | Files | Job |
 | --- | --- | --- |
-| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/open-sessions.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
-| Workspaces | `src/workspaces.ts`, `src/main.ts` (`setWorkspaces`) | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
+| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
+| Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
@@ -103,15 +103,18 @@ and the Dock icon shows the window again. Elsewhere, closing quits.
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
 
-**Bringing sessions back.** Main keeps the open sessions in `open-sessions.json`: folder, Claude Code session, mode,
-model, a name the user gave and whether it is marked done. The file is replaced in one rename on every change, but
-not while quitting, since quitting stops them all. At launch the window opens at once and each session joins the
-sidebar as starting (`Sessions.bringBack`); sessions that fail are listed in one dialog once all have started or
-failed. The launch folder (`--dir` or `KLADLER_DIR`) gets a session too, unless one is coming back there.
+**Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
+folder, Claude Code session, mode, model, a name the user gave and whether it is marked done. The file is replaced in
+one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
+stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
+applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
+disk. Sessions that fail are listed in one dialog once all have started or failed. The launch folder (`--dir` or
+`KLADLER_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
-session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). Main owns them: the window asks to
-move a session, show a tab or set a divider, and main applies it and sends the new list. A new session gets a row of
+session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
+(`src/workspace-store.ts`) owns the live list in main: the window asks to move a session, show a tab or set a divider,
+and the store applies it, notifies the window and writes `open-sessions.json`. A new session gets a row of
 its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.

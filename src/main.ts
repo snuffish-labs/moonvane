@@ -92,7 +92,6 @@ import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./lo
 import { setAutostart } from "./login-item.js";
 import { NeedsYou, type Waiting } from "./needs-you.js";
 import { needsYouHistory, resolutionOf } from "./needs-you-history.js";
-import { readOpenSessions, writeOpenSessions } from "./open-sessions.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { inQuietHours } from "./quiet-hours.js";
 import { type ReviewScope, Reviews } from "./review.js";
@@ -139,18 +138,8 @@ import {
   vcHost,
 } from "./shell.js";
 import { spendFile } from "./spend.js";
-import {
-  activate,
-  counter,
-  even,
-  fromSaved,
-  move,
-  resize,
-  sync,
-  targetOf,
-  toSaved,
-  type Workspace,
-} from "./workspaces.js";
+import { WorkspaceStore } from "./workspace-store.js";
+import { targetOf } from "./workspaces.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -339,8 +328,22 @@ async function askProjectDir(): Promise<string | null> {
   return r.canceled ? null : (r.filePaths[0] ?? null);
 }
 
-/** In the profile, beside the logs' folder: the sessions open when Klådler last ran (plan M2). */
-const openSessionsFile = () => join(app.getPath("userData"), "open-sessions.json");
+/** In the profile, beside the logs' folder: the sessions open when Klådler last ran and their workspaces (plan M2, M8). */
+const workspaceStore = new WorkspaceStore({
+  file: join(app.getPath("userData"), "open-sessions.json"),
+  onChange: (next) => win?.webContents.send(WORKSPACES_CHANGED, next),
+  onSaveError: (err) => {
+    const id = log.error("saving the open sessions", err);
+    dialog.showErrorBox(
+      "Klådler can't remember its sessions",
+      withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
+    );
+  },
+  onError: (what, err) => {
+    const id = log.error(what, err);
+    return withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id);
+  },
+});
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 /** The asks that left Needs you, for its Earlier list (issue 518). */
@@ -420,36 +423,6 @@ const phasesDone = new PhasesDone({
   yourPulls: () => yourPulls(),
   send: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
 });
-let saving = Promise.resolve();
-let savingFailed = false;
-
-/** The sidebar's workspaces (plan M8): main keeps them beside the sessions and the page draws them. */
-let workspaces: Workspace[] = [];
-const workspaceId = counter();
-
-/** The workspaces now: sent to the page and, unless quitting, saved with the open sessions. */
-function setWorkspaces(all: Sessions, next: Workspace[]): void {
-  workspaces = next;
-  win?.webContents.send(WORKSPACES_CHANGED, next);
-  if (!quitting) saveOpenSessions(all);
-}
-
-/** Saves the open sessions and their workspaces, one write at a time, so an older file never lands after a newer one. */
-function saveOpenSessions(all: Sessions): void {
-  const open = { sessions: all.open(), workspaces: toSaved(workspaces, all.openIds()) };
-  saving = saving
-    .then(() => writeOpenSessions(openSessionsFile(), open))
-    .catch((err: unknown) => {
-      const id = log.error("saving the open sessions", err);
-      // Once: it fails the same way on every change, and the sessions themselves still work.
-      if (savingFailed) return;
-      savingFailed = true;
-      dialog.showErrorBox(
-        "Klådler can't remember its sessions",
-        withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
-      );
-    });
-}
 
 function vcPassThrough(argv: string[]): string[] {
   const i = argv.indexOf("--");
@@ -579,15 +552,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of describeGen.keys()) if (!list.some((s) => s.id === id)) describeGen.delete(id);
         applyDock();
         win?.webContents.send(SESSIONS_CHANGED, list);
-        // Quitting stops every session: the list as it was before that is the one the next launch brings back.
-        setWorkspaces(
-          all,
-          sync(
-            workspaces,
-            list.map((s) => s.id),
-            workspaceId,
-          ),
-        );
+        workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
         claudeSessions.forEach(earlierLearns);
@@ -599,74 +564,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     },
   );
   return all;
-}
-
-/**
- * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in `--dir`
- * unless one of those works there; with neither, asks for a folder. Resolves with the session the page shows first,
- * or null when there is none, and `failures`, which resolves once every session has started or failed, with why each
- * one that didn't come back failed.
- */
-async function openSessions(
-  sessions: Sessions,
-  argv: string[],
-): Promise<{ first: string | null; failures: Promise<string[]> }> {
-  const failures: string[] = [];
-  const fail = (what: string, err: unknown) => {
-    const id = log.error(what, err);
-    failures.push(withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id));
-  };
-  const saved = await readOpenSessions(openSessionsFile()).catch((err: unknown) => {
-    fail("Reading the open sessions", err);
-    return { sessions: [], workspaces: [], layoutError: null };
-  });
-  if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
-  const started = sessions.bringBack(saved.sessions);
-  // Each session got a row of its own as it joined the list; the saved rows take their place, and are saved again.
-  // With none back, nothing is saved yet: a file that couldn't be read stays as it was until a session starts.
-  if (started.length > 0) {
-    setWorkspaces(
-      sessions,
-      sync(
-        fromSaved(
-          saved.workspaces,
-          started.map((s) => s.id),
-          workspaceId,
-        ),
-        sessions.list().map((s) => s.id),
-        workspaceId,
-      ),
-    );
-  }
-  const back = started.map((s) => ({
-    ...s,
-    back: s.ready.then(
-      () => true,
-      (err: unknown) => {
-        fail(`Resuming the session in ${s.cwd}`, err);
-        return false;
-      },
-    ),
-  }));
-  const settled = (...more: Promise<unknown>[]) =>
-    Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-  const dir = projectDir(argv) ?? (back.length > 0 ? null : await askProjectDir());
-  if (!dir) return { first: back[0]?.id ?? null, failures: settled() };
-  const cwd = projectFolder(dir, process.env.INIT_CWD ?? process.cwd());
-  const there = back.find((s) => s.cwd === cwd);
-  if (there) {
-    // Should it not come back, the launch folder gets a new session all the same.
-    const fresh = there.back.then((ok) =>
-      ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
-    );
-    return { first: there.id, failures: settled(fresh) };
-  }
-  try {
-    return { first: await sessions.start(cwd, null), failures: settled() };
-  } catch (err) {
-    fail(`Starting a session in ${cwd}`, err);
-    return { first: back[0]?.id ?? null, failures: settled() };
-  }
 }
 
 /** vc's built page, from `webDist`, with the policy vc's own server would send. */
@@ -1396,20 +1293,20 @@ function serveSessions(sessions: Sessions, first: string, appUrl: string): void 
     await needsYou.flush(QUIT_FLUSH_MS, idOf(id));
     await sessions.archive(idOf(id));
   });
-  handle(WORKSPACES_LIST, () => workspaces);
+  handle(WORKSPACES_LIST, () => workspaceStore.list());
   handle(WORKSPACE_MOVE, (arg) => {
     const { session, to } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
-    setWorkspaces(sessions, move(workspaces, idOf(session), targetOf(to), workspaceId));
+    workspaceStore.move(idOf(session), targetOf(to));
   });
-  handle(WORKSPACE_ACTIVATE, (session) => setWorkspaces(sessions, activate(workspaces, idOf(session))));
+  handle(WORKSPACE_ACTIVATE, (session) => workspaceStore.activate(idOf(session)));
   handle(WORKSPACE_RESIZE, (arg) => {
     const { split, ratio } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
     if (typeof split !== "string" || typeof ratio !== "number") throw new Error("A divider takes its split and place");
-    setWorkspaces(sessions, resize(workspaces, split, ratio));
+    workspaceStore.resize(split, ratio);
   });
   handle(WORKSPACE_EVEN, (row) => {
     if (typeof row !== "string") throw new Error("Even sizes takes a workspace");
-    setWorkspaces(sessions, even(workspaces, row));
+    workspaceStore.even(row);
   });
   handle(FOLDERS_PICK, async () => {
     const options: OpenDialogOptions = {
@@ -1544,6 +1441,7 @@ app.on("before-quit", (e) => {
     return;
   }
   quitting = true;
+  workspaceStore.freezeForQuit();
   clearNotices();
   sessions?.stopAll();
   sessionPool?.dispose();
@@ -2189,7 +2087,11 @@ app.whenReady().then(async () => {
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
-    const { first, failures } = await openSessions(all, argv);
+    const { first, failures } = await workspaceStore.restore(all, {
+      dir: projectDir(argv),
+      baseDir: process.env.INIT_CWD ?? process.cwd(),
+      askDir: askProjectDir,
+    });
     const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
