@@ -42,7 +42,7 @@ do.
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
 | Screen | A page Claude makes in vc for you to look at and decide on. |
-| Session | Claude Code working in one folder. Each session runs in a process of its own. |
+| Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
 | Stage | The pane beside a session's chat where vc shows screens and Live. |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |

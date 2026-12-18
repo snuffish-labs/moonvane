@@ -1,16 +1,16 @@
 {
   "bundle": {
-    "totalJsBytes": 2100000,
-    "largestChunkBytes": 431000,
-    "highlightJsBytes": 1600000
+    "totalJsBytes": 1300000,
+    "largestChunkBytes": 255000,
+    "highlightJsBytes": 1570000
   },
   "startup": {
-    "windowShownMs": 1800,
-    "sessionsReadyMs": 2250
+    "windowShownMs": 900,
+    "sessionsReadyMs": 1200
   },
   "memory": {
-    "mainBytes": 400000000,
-    "rendererBytes": 300000000,
-    "perSessionBytes": 300000000
+    "mainBytes": 275000000,
+    "rendererBytes": 215000000,
+    "perSessionBytes": 210000000
   }
 }
