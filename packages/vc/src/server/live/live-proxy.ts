@@ -71,11 +71,34 @@ export function liveRequestAllowed(
   return false;
 }
 
+/** Keeps only cookies carrying `cookiePrefix` and strips the prefix so upstream sees its own names. */
+function filterCookies(raw: string | string[], cookiePrefix: string): string | null {
+  const header = Array.isArray(raw) ? raw.join("; ") : raw;
+  const kept: string[] = [];
+  for (const part of header.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const name = trimmed.slice(0, eq).trim();
+    if (!name.startsWith(cookiePrefix) || name.length <= cookiePrefix.length) continue;
+    kept.push(`${name.slice(cookiePrefix.length)}${trimmed.slice(eq)}`);
+  }
+  return kept.length > 0 ? kept.join("; ") : null;
+}
+
 /**
  * Request headers for `target` (the app, or a server it calls): Host as `target`'s own, Origin and
  * Referer as the page's own origin `pageOrigin` (the app's), as if the browser had loaded the app itself.
+ * When `cookiePrefix` is set, only cookies scoped to this Live proxy are forwarded, with the prefix stripped.
  */
-export function upstreamHeaders(headers: IncomingHttpHeaders, target: URL, liveOrigin: string, pageOrigin = target.origin): Record<string, string | string[]> {
+export function upstreamHeaders(
+  headers: IncomingHttpHeaders,
+  target: URL,
+  liveOrigin: string,
+  pageOrigin = target.origin,
+  cookiePrefix = "",
+): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(headers)) {
     if (v === undefined || HOP.has(k) || k === KLADLER_LIVE_HEADER) continue;
@@ -84,6 +107,11 @@ export function upstreamHeaders(headers: IncomingHttpHeaders, target: URL, liveO
   out.host = target.host;
   if (typeof out.origin === "string") out.origin = pageOrigin;
   if (typeof out.referer === "string" && out.referer.startsWith(liveOrigin)) out.referer = pageOrigin + out.referer.slice(liveOrigin.length);
+  if (cookiePrefix && out.cookie !== undefined) {
+    const scoped = filterCookies(out.cookie, cookiePrefix);
+    if (scoped !== null) out.cookie = scoped;
+    else delete out.cookie;
+  }
   // The page is decoded to add the runtime; ask for it plain (zlib handles a server that compresses anyway).
   out["accept-encoding"] = "identity";
   return out;
@@ -111,9 +139,21 @@ export function rewriteLocation(location: string, target: URL, liveOrigin: strin
  * `Domain=localhost` would not match 127.0.0.1: a cookie the app sets stays a host cookie of the live port.
  * A routed origin's cookie with a path below `/` gets its route in front (`pathPrefix`), so it reaches
  * that server's path; `Path=/` stays, as a cookie on localhost is shared by every port there too.
+ * When `cookiePrefix` is set, the cookie's name is prefixed so cookies on `127.0.0.1` (which RFC 6265 scopes
+ * by host, not port) never bleed across sessions' Live proxies; `__Host-` / `__Secure-` names stay valid
+ * in the browser while prefixed and are restored verbatim on the way back upstream.
  */
-export function rewriteSetCookie(cookie: string, pathPrefix = "", crossSitePage = false): string {
-  const kept = cookie.replace(/;\s*domain=[^;]*/gi, "");
+export function rewriteSetCookie(cookie: string, pathPrefix = "", crossSitePage = false, cookiePrefix = ""): string {
+  let kept = cookie.replace(/;\s*domain=[^;]*/gi, "");
+  if (cookiePrefix) {
+    const semi = kept.indexOf(";");
+    const head = semi >= 0 ? kept.slice(0, semi) : kept;
+    const eq = head.indexOf("=");
+    if (eq > 0) {
+      const name = head.slice(0, eq).trim();
+      if (name.length > 0) kept = `${cookiePrefix}${name}${head.slice(eq)}${semi >= 0 ? kept.slice(semi) : ""}`;
+    }
+  }
   // Under Klådler's page (app://) the pane is a third-party frame, where a Lax or Strict cookie is never sent and the
   // app's login would not stick. The live port refuses cross-site browser requests itself (liveRequestAllowed).
   const out = crossSitePage ? `${kept.replace(/;\s*(samesite=[^;]*|secure)\s*(?=;|$)/gi, "")}; SameSite=None; Secure` : kept;
@@ -167,15 +207,18 @@ export function injectRuntime(html: string, nonce: string, appOrigin?: string): 
 
 /**
  * Response headers for the pane: X-Frame-Options gone, the CSP rewritten, cookies kept on this host
- * (a routed origin's under its route, `cookiePath`).
+ * (a routed origin's under its route, `cookiePath`, and scoped to this proxy with `cookiePrefix`).
  */
-export function downstreamHeaders(headers: IncomingHttpHeaders, opts: { appOrigins: string[]; nonce: string; dropLength: boolean; cookiePath?: string; crossSitePage?: boolean }): Record<string, string | string[]> {
+export function downstreamHeaders(
+  headers: IncomingHttpHeaders,
+  opts: { appOrigins: string[]; nonce: string; dropLength: boolean; cookiePath?: string; crossSitePage?: boolean; cookiePrefix?: string },
+): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(headers)) {
     if (v === undefined || HOP.has(k) || k === "x-frame-options" || k === "content-security-policy-report-only") continue;
     if (opts.dropLength && (k === "content-length" || k === "content-encoding" || k === "etag")) continue;
     if (k === "content-security-policy") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteCsp(c, opts.appOrigins, opts.nonce));
-    else if (k === "set-cookie") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteSetCookie(c, opts.cookiePath, opts.crossSitePage));
+    else if (k === "set-cookie") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteSetCookie(c, opts.cookiePath, opts.crossSitePage, opts.cookiePrefix));
     else out[k] = v;
   }
   if (!out["content-security-policy"]) out["content-security-policy"] = `frame-ancestors ${opts.appOrigins.join(" ")}`;
@@ -218,6 +261,8 @@ export type RouteGate = (origin: URL) => Promise<boolean>;
  */
 export class LiveProxy {
   readonly server: Server;
+  /** Per-proxy cookie name prefix isolating cookies across loopback ports in a shared browser session. */
+  readonly cookiePrefix = `__vc_${randomBytes(6).toString("hex")}_`;
   private port = 0;
   private target: URL | null = null;
   private routeGate: RouteGate | null = null;
@@ -350,7 +395,7 @@ export class LiveProxy {
         port: portOf(to),
         method: req.method,
         path: dest.path,
-        headers: upstreamHeaders(req.headers, to, this.origin, target.origin),
+        headers: upstreamHeaders(req.headers, to, this.origin, target.origin, this.cookiePrefix),
         // A dev server on this machine with its own certificate.
         ...(to.protocol === "https:" ? { rejectUnauthorized: false } : {}),
       },
@@ -379,6 +424,7 @@ export class LiveProxy {
     const appOrigins = this.opts.appOrigins();
     const crossSitePage = this.opts.kladlerKey !== undefined;
     const cookiePath = routed ? routePath(routed).replace(/\/$/, "") : undefined;
+    const cookiePrefix = this.cookiePrefix;
     const location = upRes.headers.location;
     if (location !== undefined) {
       const to = rewriteLocation(location, target, this.origin, routed ?? undefined);
@@ -394,7 +440,7 @@ export class LiveProxy {
     const isPage = !routed && /^text\/html\b/i.test(type) && req.method !== "HEAD" && (dest === undefined || dest === "document" || dest === "iframe");
     const length = Number(upRes.headers["content-length"] ?? 0);
     if (!isPage || length > LIVE_HTML_MAX) {
-      res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, ...(cookiePath ? { cookiePath } : {}) }));
+      res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, cookiePrefix, ...(cookiePath ? { cookiePath } : {}) }));
       upRes.pipe(res);
       return;
     }
@@ -408,7 +454,7 @@ export class LiveProxy {
       if (size > LIVE_HTML_MAX) {
         // Too big to rewrite: send what came so far and the rest as is.
         passed = true;
-        res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage }));
+        res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, cookiePrefix }));
         res.write(Buffer.concat(chunks));
         upRes.pipe(res);
       }
@@ -421,7 +467,7 @@ export class LiveProxy {
       } catch (e) {
         return this.reply(res, 502, "The page could not be read", escapeHtml((e as Error).message));
       }
-      res.writeHead(status, { ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true, crossSitePage }), "content-length": String(body.length) });
+      res.writeHead(status, { ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true, crossSitePage, cookiePrefix }), "content-length": String(body.length) });
       res.end(body);
     });
   }
@@ -446,8 +492,8 @@ export class LiveProxy {
     if (socket.destroyed) return;
     if ("refused" in dest) return refuse(dest.refused[0] === 503 ? "404 Not Found" : `${dest.refused[0]} ${dest.refused[1]}`);
     const target = this.forwardTo()!;
-    const { to } = dest;
-    const headers = upstreamHeaders(req.headers, to, this.origin, target.origin);
+    const { to, routed } = dest;
+    const headers = upstreamHeaders(req.headers, to, this.origin, target.origin, this.cookiePrefix);
     delete headers["accept-encoding"];
     headers.connection = "Upgrade";
     headers.upgrade = String(req.headers.upgrade ?? "websocket");
@@ -467,8 +513,15 @@ export class LiveProxy {
     up.on("upgrade", (upRes, upSocket: Socket, upHead) => {
       socket.off("close", drop);
       if (socket.destroyed) return void upSocket.destroy();
+      const crossSitePage = this.opts.kladlerKey !== undefined;
+      const cookiePath = routed ? routePath(routed).replace(/\/$/, "") : undefined;
       const lines = [`HTTP/1.1 ${upRes.statusCode ?? 101} ${upRes.statusMessage ?? "Switching Protocols"}`];
-      for (let i = 0; i < upRes.rawHeaders.length; i += 2) lines.push(`${upRes.rawHeaders[i]}: ${upRes.rawHeaders[i + 1]}`);
+      for (let i = 0; i < upRes.rawHeaders.length; i += 2) {
+        const name = upRes.rawHeaders[i]!;
+        const value = upRes.rawHeaders[i + 1]!;
+        const out = name.toLowerCase() === "set-cookie" ? rewriteSetCookie(value, cookiePath, crossSitePage, this.cookiePrefix) : value;
+        lines.push(`${name}: ${out}`);
+      }
       socket.write(lines.join("\r\n") + "\r\n\r\n");
       if (upHead.length) socket.write(upHead);
       if (head.length) upSocket.write(head);

@@ -14,6 +14,7 @@ import {
   rewriteCsp,
   rewriteLocation,
   rewriteSetCookie,
+  upstreamHeaders,
 } from "../../../src/server/live/live-proxy.js";
 
 const APP = ["http://127.0.0.1:4000", "http://localhost:4000"];
@@ -82,6 +83,39 @@ describe("live-proxy: the rules", () => {
     // A cookie whose value has the word in it keeps it.
     expect(rewriteSetCookie("note=secure; Path=/", "", true)).toBe("note=secure; Path=/; SameSite=None; Secure");
     expect(rewriteSetCookie("sid=1; SameSite=Lax")).toBe("sid=1; SameSite=Lax");
+  });
+
+  it("prefixes Set-Cookie names and filters/unprefixes incoming Cookie headers per proxy instance", () => {
+    const pA = "__vc_aaaaaa_";
+    const pB = "__vc_bbbbbb_";
+    expect(rewriteSetCookie("sid=1; Path=/; SameSite=Lax; HttpOnly", "", true, pA)).toBe(
+      `${pA}sid=1; Path=/; HttpOnly; SameSite=None; Secure`,
+    );
+    // __Host- and __Secure- prefixes stay valid in the browser while prefixed and round-trip verbatim.
+    expect(rewriteSetCookie("__Host-sid=a=b; Path=/; Secure; HttpOnly", "", true, pA)).toBe(
+      `${pA}__Host-sid=a=b; Path=/; HttpOnly; SameSite=None; Secure`,
+    );
+    expect(rewriteSetCookie("__Secure-tok=xyz; Path=/auth; Secure", "/__vc/to/http/localhost/5033", false, pA)).toBe(
+      `${pA}__Secure-tok=xyz; Path=/__vc/to/http/localhost/5033/auth; Secure`,
+    );
+    // Deletion cookies (empty value) keep their name prefixed so they clear the scoped cookie.
+    expect(rewriteSetCookie("sid=; Max-Age=0; Path=/", "", true, pA)).toBe(
+      `${pA}sid=; Max-Age=0; Path=/; SameSite=None; Secure`,
+    );
+
+    const target = new URL("http://localhost:5173");
+    const liveOrigin = "http://127.0.0.1:7000";
+    // Shared 127.0.0.1 cookie jar contains cookies from proxy A, proxy B, and an unprefixed app.
+    const sharedJar = `${pA}sid=secretA; ${pA}__Host-csrf=tok=1; ${pB}sid=secretB; plain=other; ${pA}=nameless`;
+    const forA = upstreamHeaders({ cookie: sharedJar }, target, liveOrigin, target.origin, pA);
+    expect(forA.cookie).toBe("sid=secretA; __Host-csrf=tok=1");
+
+    const forB = upstreamHeaders({ cookie: sharedJar }, target, liveOrigin, target.origin, pB);
+    expect(forB.cookie).toBe("sid=secretB");
+
+    // Proxy C owns none of the cookies in the shared jar: Cookie header is omitted entirely.
+    const forC = upstreamHeaders({ cookie: sharedJar }, target, liveOrigin, target.origin, "__vc_cccccc_");
+    expect(forC.cookie).toBeUndefined();
   });
 
   it("lets in Klådler's cross-site and same-site frame loads only with the key it gave vc", () => {
@@ -231,7 +265,9 @@ describe("live-proxy: forwarding", () => {
     expect((await raw("/", { host, "sec-fetch-site": "cross-site", "x-kladler-live": "k1" })).status).toBe(200);
     expect(app.seen).toHaveLength(1);
     expect(app.seen[0]).not.toHaveProperty("x-kladler-live");
-    expect((await raw("/", { host, "x-kladler-live": "k1" })).headers["set-cookie"]).toEqual(["sid=1; Path=/; SameSite=None; Secure"]);
+    expect((await raw("/", { host, "x-kladler-live": "k1" })).headers["set-cookie"]).toEqual([
+      `${proxy.cookiePrefix}sid=1; Path=/; SameSite=None; Secure`,
+    ]);
   });
 
   it("forwards nothing until an app is opened", async () => {
@@ -246,7 +282,7 @@ describe("live-proxy: forwarding", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("x-frame-options")).toBeNull();
     expect(r.headers.get("content-security-policy")).toBe(`default-src 'self'; frame-ancestors ${APP.join(" ")}`);
-    expect(r.headers.get("set-cookie")).toBe("sid=1; Path=/");
+    expect(r.headers.get("set-cookie")).toBe(`${proxy.cookiePrefix}sid=1; Path=/`);
     const html = await r.text();
     expect(html).toContain(`<script src="${LIVE_RUNTIME_PATH}"`);
     expect(html.indexOf(LIVE_RUNTIME_PATH)).toBeLessThan(html.indexOf("</head>"));
@@ -378,8 +414,8 @@ describe("live-proxy: forwarding", () => {
       expect(asked).toEqual([`http://localhost:${api.port}`]);
       expect(app.seen).toHaveLength(0);
       expect(api.seen[0]).toMatchObject({ host: `localhost:${api.port}`, origin: `http://localhost:${app.port}`, referer: `http://localhost:${app.port}/login` });
-      // Path=/ stays, so the app's page and the server share the cookie as on localhost.
-      expect(r.headers["set-cookie"]).toEqual(["sid=1; Path=/"]);
+      // Path=/ stays, so the app's page and the server share the cookie as on localhost, still scoped to this proxy.
+      expect(r.headers["set-cookie"]).toEqual([`${proxy.cookiePrefix}sid=1; Path=/`]);
       // Its pages are passed through: the runtime goes only into the app's own.
       expect(r.body).not.toContain(LIVE_RUNTIME_PATH);
       const redirect = await fetch(routed("/here"), { redirect: "manual" });
@@ -451,6 +487,72 @@ describe("live-proxy: forwarding", () => {
       s.on("end", () => resolve(out.split("\r\n")[0]!));
     });
     expect(line).toContain("403");
+  });
+
+  it("isolates cookies between two LiveProxy instances sharing a 127.0.0.1 browser cookie jar", async () => {
+    const appB = await fixtureApp();
+    const proxyA = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => [], kladlerKey: "k1" });
+    const proxyB = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => [], kladlerKey: "k1" });
+    try {
+      await proxyA.listen();
+      await proxyB.listen();
+      expect(proxyA.cookiePrefix).not.toBe(proxyB.cookiePrefix);
+      proxyA.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
+      proxyB.setTarget(new URL(`http://127.0.0.1:${appB.port}/`));
+
+      const get = (port: number, cookie?: string) =>
+        new Promise<{ status: number; headers: IncomingHttpHeaders }>((resolve, reject) => {
+          const headers: Record<string, string> = { host: `127.0.0.1:${port}`, "x-kladler-live": "k1" };
+          if (cookie) headers.cookie = cookie;
+          const req = request({ host: "127.0.0.1", port, path: "/", headers }, (res) => {
+            res.resume();
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+          });
+          req.on("error", reject);
+          req.end();
+        });
+
+      // App A sets sid=1 through proxy A; Chromium stores it under host 127.0.0.1 (port-agnostic).
+      const fromA = await get(proxyA.livePort);
+      const setA = fromA.headers["set-cookie"]?.[0] ?? "";
+      expect(setA).toBe(`${proxyA.cookiePrefix}sid=1; Path=/; SameSite=None; Secure`);
+      const cookieA = setA.split(";")[0]!;
+
+      // Simulating Chromium sending every 127.0.0.1 cookie to BOTH ports:
+      // Proxy A forwards its own cookie with prefix stripped.
+      await get(proxyA.livePort, `${cookieA}; foreign=leak`);
+      expect(app.seen.at(-1)?.cookie).toBe("sid=1");
+
+      // Proxy B NEVER forwards proxy A's cookie (nor foreign cookies) to app B.
+      await get(proxyB.livePort, `${cookieA}; foreign=leak`);
+      expect(appB.seen.at(-1)?.cookie).toBeUndefined();
+
+      // App B's own cookie works on proxy B while still excluding proxy A's cookie.
+      const fromB = await get(proxyB.livePort);
+      const cookieB = (fromB.headers["set-cookie"]?.[0] ?? "").split(";")[0]!;
+      await get(proxyB.livePort, `${cookieA}; ${cookieB}`);
+      expect(appB.seen.at(-1)?.cookie).toBe("sid=1");
+
+      // WebSocket upgrades also filter out sibling proxy cookies.
+      const wsSeenB: (string | undefined)[] = [];
+      appB.wss.once("connection", (_ws, req) => wsSeenB.push(req.headers.cookie));
+      await new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${proxyB.livePort}/`, {
+          headers: { origin: proxyB.origin, "x-kladler-live": "k1", cookie: `${cookieA}; ${cookieB}` },
+        });
+        ws.once("message", () => {
+          ws.close();
+          resolve();
+        });
+        ws.once("error", reject);
+      });
+      expect(wsSeenB).toEqual(["sid=1"]);
+    } finally {
+      await proxyA.close();
+      await proxyB.close();
+      appB.wss.close();
+      await new Promise<void>((r) => appB.server.close(() => r()));
+    }
   });
 
   it("AppServer refuses forwarding or routing to sibling pool ports supplied via reservedPorts", async () => {
