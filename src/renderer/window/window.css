@@ -1180,3 +1180,49 @@ body,
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-ui);
 }
+
+/* Banners under the title bar (non-modal runtime errors and plan limits), stacked without overlapping. */
+.kd-window-banners {
+  grid-area: banner;
+  display: flex;
+  flex-direction: column;
+}
+.kd-error-banners {
+  display: flex;
+  flex-direction: column;
+}
+.kd-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--error-surface);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-error-banner-mark {
+  flex: none;
+  color: var(--error);
+  font-weight: 600;
+}
+.kd-error-banner-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+.kd-error-banner-title {
+  font-weight: 600;
+}
+.kd-error-banner-detail {
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-error-banner .kd-button {
+  flex: none;
+  height: var(--control-sm);
+  color: var(--fg);
+}

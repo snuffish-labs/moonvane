@@ -63,12 +63,12 @@ Each row is one concern, the files that own it, and the section below that expla
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
-| Settings | `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings and the key map. [Settings](#settings) |
+| Settings | `src/main-settings.ts`, `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings, the key map and per-window look. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
 | Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`, `servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
 | Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
-| Logs | `src/log.ts`, `src/diagnostics.ts` | One log per process, error ids and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
+| Logs | `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts` | One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
 | Feature contract | `packages/core/src/feature.ts`, vc's `src/server/feature.ts` | What a feature adds to a session. [Core and features](#core-and-features) |
@@ -86,7 +86,7 @@ service name "vc session", and `SessionPool` (`src/session-pool.ts`) spawns each
 a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
-so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an error dialog. A missing vc build is an error
+so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an inline error banner. A missing vc build is an error
 that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every spawned session.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
@@ -108,7 +108,7 @@ folder, Claude Code session, mode, model, a name the user gave and whether it is
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
-disk. Sessions that fail are listed in one dialog once all have started or failed. The launch folder (`--dir` or
+disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
 `KLADLER_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
@@ -312,11 +312,13 @@ claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessio
 
 ## Settings
 
-Klådler's settings live in one `settings.json` in the profile, read at launch and replaced in one rename on every
-change. An unreadable file is shown and the defaults hold. The Settings window (`settings.html`) reads and changes
-them through `kladler.settings`; main answers only that window, checks each change (`changeOf`), and applies it to
-every window as it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's
-media emulation, and density, code font and accent as inserted CSS. Each key is on the
+`MainSettings` (`src/main-settings.ts`) owns Klådler's settings, key map, Claude Code defaults, project overrides and
+per-window look behind narrow Electron callbacks so tests exercise real files directly. Klådler's settings live in one
+`settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
+in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
+`kladler.settings`; main answers only that window, checks each change (`changeOf`), and applies it to every window as
+it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's media emulation,
+and density, code font and accent as inserted CSS. Each key is on the
 [settings reference](reference/settings.md).
 
 Claude Code's own settings (model, mode, permissions, projects) are read from its files each time the window asks or
@@ -326,8 +328,8 @@ never a path the window names. Trusted folders ([decision 0011](decisions/0011-r
 as `KLADLER_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
-and vc already hold; a file that can't be used is shown in a dialog. Spend is kept per local day in `spend.json` for a
-week, from the cost each host reports after each turn.
+and vc already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
+`spend.json` for a week, from the cost each host reports after each turn.
 
 ## Azure DevOps
 
@@ -428,8 +430,10 @@ settings through `readSettings()` at each read, and drops the queued first reads
 `~/.config/kladler/logs` on Linux): `main.log`, and `session-<id>.log` for each host's stdout and stderr. Only main
 writes them, so no two processes rotate one file. Each rotates before 1 MB and keeps two old files
 ([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
-six-character id, and the dialog shows the id. Help › Copy diagnostics puts the versions, the OS, each session's state
-and the end of `main.log` on the clipboard.
+six-character id and shown in a dismissible inline banner under the title bar (`ErrorBannerQueue` in
+`src/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
+before a window can open. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
+`main.log` on the clipboard.
 
 **Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user
 marks it and writes what happened. Main checks the report, adds the version, commit and diagnostics, saves it under

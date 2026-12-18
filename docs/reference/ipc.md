@@ -132,6 +132,9 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
+| `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
+| `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
+| `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
 | `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Keyboard settings button sends "Keyboard"). |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. Settings window only. |

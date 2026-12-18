@@ -138,6 +138,12 @@ describe("preload subscribe helpers", () => {
       start: (b: KladlerBridge, fn: (v: unknown) => void) => b.needsYou.onEarlier(fn as never),
     },
     {
+      name: "errors.onChange",
+      pushChannel: "errors:changed",
+      getChannel: "errors:get",
+      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.errors.onChange(fn as never),
+    },
+    {
       name: "settings.onChange",
       pushChannel: "settings:changed",
       getChannel: "settings:get",
@@ -446,5 +452,41 @@ describe("preload session:port forwarding", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("preload settings.onFind and errors.dismiss", () => {
+  it("takes pending finds, catches settings:take-find rejections, and stays silent after unsubscribe", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const received: string[] = [];
+    const stop = env.bridge.settings.onFind((text) => received.push(text));
+
+    // Initial take receives a pending search; null is ignored.
+    env.nextInvoke("settings:take-find").resolve("Keyboard");
+    await flush();
+    expect(received).toEqual(["Keyboard"]);
+
+    // Nudge triggers a second take; a rejection is logged rather than escaping unhandled.
+    const boom = new Error("window closed");
+    env.emit("settings:find");
+    env.nextInvoke("settings:take-find").reject(boom);
+    await flush();
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith("IPC settings:take-find failed:", boom);
+
+    // Unsubscribing suppresses in-flight replies/errors and detaches settings:find.
+    env.emit("settings:find");
+    const late = env.nextInvoke("settings:take-find");
+    stop();
+    late.reject(new Error("late failure"));
+    env.emit("settings:find");
+    await flush();
+    expect(received).toEqual(["Keyboard"]);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("invokes errors:dismiss with the error id", () => {
+    void env.bridge.errors.dismiss("42");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "errors:dismiss", args: ["42"] });
   });
 });
