@@ -2,6 +2,8 @@
 // (plan M3, R2). Azure DevOps lists pull requests per project, so this lists each organization's projects first, and
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
+import { isObject } from "@kladler/core/json-file";
+import { getJson, type Json } from "./get.js";
 import type {
   Checks,
   Policy,
@@ -16,30 +18,12 @@ import type {
 import { pullStats } from "./stats.js";
 
 const API = "api-version=7.1";
-const TIMEOUT_MS = 60_000;
 const VOTES: readonly Vote[] = [10, 5, 0, -5, -10];
 
-type Json = Record<string, unknown>;
-
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, what: string): string => {
   if (typeof v !== "string") throw new Error(`Azure DevOps sent ${what} without text`);
   return v;
 };
-
-async function getJson(url: string, auth: string, get: typeof fetch): Promise<Json> {
-  // A stalled request would hold up every later sync, since main waits for each answer.
-  const res = await get(url, {
-    headers: { Authorization: auth, Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  // A refused sign-in comes back as a sign-in page with 203, not a 401.
-  if (res.status === 401 || res.status === 203) throw new Error("Azure DevOps refused the sign-in");
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
-  const data: unknown = await res.json();
-  if (!isObject(data)) throw new Error(`Azure DevOps sent no object for ${new URL(url).pathname}`);
-  return data;
-}
 
 async function list(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
   const data = await getJson(url, auth, get);
@@ -254,6 +238,8 @@ async function organizationPulls(
   get: typeof fetch,
   trace: string[],
   failures: SyncFailure[],
+  sizes: Map<string, PullStats>,
+  active: Set<string>,
 ): Promise<Pull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const me = await whoIn(org, base, req.auth, get);
@@ -284,38 +270,56 @@ async function organizationPulls(
   const pulls: Pull[] = [];
   for (const { pull, projectId } of found.values()) {
     const checks = await pullChecks(base, projectId, pull.id, req.auth, get);
-    const repoUrl = `${base}/${encodeURIComponent(projectId)}/_apis/git/repositories/${encodeURIComponent(pull.repositoryId)}`;
-    pulls.push({ ...pull, checks, stats: await statsOf(repoUrl, pull, req.auth, get) });
+    if (pull.head) active.add(sizeKey(pull));
+    pulls.push({ ...pull, checks, stats: await statsOf(pull, req.auth, get, sizes) });
   }
   return pulls;
 }
 
-/**
- * Sizes by pull request and push, kept for the process's life: a push's size never changes, and counting it takes a
- * request per hundred files, so each push is counted once. Failures aren't kept, so the next sync tries again.
- */
-const sizes = new Map<string, PullStats>();
+const sizeKey = (pull: Pick<Pull, "organization" | "repositoryId" | "id" | "head">) =>
+  `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head}`;
 
-async function statsOf(repoUrl: string, pull: Omit<Pull, "checks" | "stats">, auth: string, get: typeof fetch) {
-  const key = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head}`;
+/**
+ * Counts a pull request's size once per push; failures aren't kept so the next sync tries again.
+ * Callers own `sizes` and `syncPulls` drops entries for closed pull requests or older pushes after each sync.
+ */
+async function statsOf(
+  pull: Omit<Pull, "checks" | "stats">,
+  auth: string,
+  get: typeof fetch,
+  sizes: Map<string, PullStats>,
+) {
+  const key = sizeKey(pull);
   const kept = pull.head ? sizes.get(key) : undefined;
   if (kept) return kept;
-  const stats = await pullStats(repoUrl, pull.id, auth, get);
+  const stats = await pullStats(pull, auth, get);
   if (pull.head && !("error" in stats)) sizes.set(key, stats);
   return stats;
 }
 
 /** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */
-export async function syncPulls(req: SyncRequest, get: typeof fetch): Promise<SyncReply> {
+export async function syncPulls(
+  req: SyncRequest,
+  get: typeof fetch,
+  sizes: Map<string, PullStats> = new Map(),
+): Promise<SyncReply> {
   const pulls: Pull[] = [];
   const failures: SyncFailure[] = [];
   const trace: string[] = [];
+  const active = new Set<string>();
+  const failedOrgs = new Set<string>();
   for (const organization of req.organizations) {
     try {
-      pulls.push(...(await organizationPulls(organization, req, get, trace, failures)));
+      pulls.push(...(await organizationPulls(organization, req, get, trace, failures, sizes, active)));
     } catch (err) {
+      failedOrgs.add(organization);
       failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
     }
+  }
+  // Drop sizes for closed PRs, older pushes, and removed organizations; keep cached sizes for orgs that failed this sync.
+  for (const key of sizes.keys()) {
+    const org = key.slice(0, key.indexOf("/"));
+    if (!active.has(key) && !failedOrgs.has(org)) sizes.delete(key);
   }
   pulls.sort((a, b) => b.created.localeCompare(a.created));
   return { type: "synced", pulls, failures, trace };

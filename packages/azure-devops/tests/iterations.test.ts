@@ -82,9 +82,44 @@ describe("a pull request's pushes", () => {
       },
     ]);
     // Each push's files are counted against the push before it; the first against the target branch.
-    expect(asked).toContain("/iterations/2/changes?$compareTo=1&$top=2000&api-version=7.1");
-    expect(asked).toContain("/iterations/1/changes?$compareTo=0&$top=2000&api-version=7.1");
+    expect(asked).toContain("/iterations/2/changes?$compareTo=1&$top=2000&$skip=0&api-version=7.1");
+    expect(asked).toContain("/iterations/1/changes?$compareTo=0&$top=2000&$skip=0&api-version=7.1");
     expect((await pullIterations(REF, null, "Basic x", devOps([]))).some((p) => p.reviewed)).toBe(false);
+  });
+
+  it("follows nextSkip across pages of an iteration's changes", async () => {
+    const asked: string[] = [];
+    const paged = (async (url: string | URL | Request) => {
+      const at = String(url);
+      asked.push(at);
+      if (at.includes("/iterations?"))
+        return json({
+          value: [
+            {
+              id: 1,
+              author: { displayName: "Anna L." },
+              createdDate: "2026-12-17T00:00:00Z",
+              sourceRefCommit: { commitId: "c1" },
+            },
+          ],
+        });
+      if (at.includes("/commits")) return json({ value: [] });
+      const skip = Number(new URL(at).searchParams.get("$skip"));
+      if (skip === 0)
+        return json({
+          changeEntries: [blob("/a.ts"), { item: { isFolder: true, path: "/src" } }],
+          nextSkip: 2,
+        });
+      if (skip === 2) return json({ changeEntries: [blob("/b.ts")], nextSkip: 3 });
+      return json({ changeEntries: [blob("/c.ts")] });
+    }) as typeof fetch;
+    const pushes = await pullIterations(REF, null, "Basic x", paged);
+    expect(pushes[0]).toMatchObject({ files: 3, paths: ["a.ts", "b.ts", "c.ts"] });
+    expect(asked.filter((u) => u.includes("/changes")).map((u) => new URL(u).searchParams.get("$skip"))).toEqual([
+      "0",
+      "2",
+      "3",
+    ]);
   });
 
   it("tells the latest push from an older one", async () => {

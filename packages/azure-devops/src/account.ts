@@ -5,6 +5,7 @@
 import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { getJson, type Json, SignInRefused } from "./get.js";
 
 /** How Klådler signs in to Azure DevOps. */
 export type DevOpsSignIn = { kind: "token"; token: string } | { kind: "cli" };
@@ -107,32 +108,30 @@ export async function authHeader(signIn: DevOpsSignIn, runAz?: Run): Promise<str
 const PROFILE = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1";
 const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
-/** One GET to Azure DevOps, as JSON. It answers a refused sign-in with a sign-in page, not a 401, so that is checked. */
-async function getJson(url: string, auth: string, get: typeof fetch): Promise<Record<string, unknown>> {
-  // Main waits on this before each sync, so a stalled connection must end.
-  const res = await get(url, {
-    headers: { Authorization: auth, Accept: "application/json" },
-    signal: AbortSignal.timeout(60_000),
-  });
-  const json = res.headers.get("content-type")?.includes("application/json");
-  if (res.status === 401 || res.status === 203 || (res.ok && !json)) {
-    throw new Error(
-      "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write), Build (Read) and Identity (Read).",
-    );
+const SIGN_IN_REFUSED =
+  "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write), Build (Read) and Identity (Read).";
+
+/** One GET to Azure DevOps, as JSON, with the PAT scopes named when sign-in is refused. */
+async function accountJson(url: string, auth: string, fetcher: typeof fetch): Promise<Json> {
+  try {
+    return await getJson(url, auth, fetcher);
+  } catch (err) {
+    if (err instanceof SignInRefused) throw new Error(SIGN_IN_REFUSED);
+    throw err;
   }
-  if (!res.ok) throw new Error(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}`);
-  const data: unknown = await res.json();
-  if (typeof data !== "object" || data === null) throw new Error(`Azure DevOps sent no object for ${url}`);
-  return data as Record<string, unknown>;
 }
 
 /** Who `auth` signs in as, and the organizations they are a member of, A to Z. */
 export async function whoAmI(auth: string, get: typeof fetch = fetch): Promise<DevOpsAccount> {
-  const { id, displayName, emailAddress, publicAlias } = await getJson(PROFILE, auth, get);
+  const { id, displayName, emailAddress, publicAlias } = await accountJson(PROFILE, auth, get);
   if (typeof id !== "string" || typeof displayName !== "string" || typeof publicAlias !== "string") {
     throw new Error("Azure DevOps sent a profile without a name");
   }
-  const { value } = await getJson(`${ACCOUNTS}?memberId=${encodeURIComponent(publicAlias)}&api-version=7.1`, auth, get);
+  const { value } = await accountJson(
+    `${ACCOUNTS}?memberId=${encodeURIComponent(publicAlias)}&api-version=7.1`,
+    auth,
+    get,
+  );
   if (!Array.isArray(value)) throw new Error("Azure DevOps sent no list of organizations");
   const organizations = value
     .map((a: unknown) => (typeof a === "object" && a !== null ? (a as Record<string, unknown>).accountName : null))
