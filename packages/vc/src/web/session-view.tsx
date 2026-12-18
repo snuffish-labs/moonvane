@@ -51,6 +51,7 @@ export function mountSessionView(
   render();
   return {
     show: (next) => {
+      if (next === visible) return;
       visible = next;
       render();
     },

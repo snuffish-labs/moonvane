@@ -131,6 +131,28 @@ describe("history.ts", () => {
     expect(await searchHistory("rewind", [ID, ID2], { root, stale: () => true })).toEqual([]);
   });
 
+  it("searchHistory streams multi-line transcripts with escaped quotes, skips sidechain/harness and notices new files", async () => {
+    const root = tempDir();
+    const dir = join(root, "-p-stream");
+    mkdirSync(dir);
+    const say = (rec: object) => JSON.stringify(rec);
+    writeFileSync(
+      join(dir, `${ID}.jsonl`),
+      [
+        say({ type: "user", message: { content: "<command-name>/clear</command-name> secret" } }),
+        say({ type: "assistant", isSidechain: true, message: { content: 'subagent "secret"' } }),
+        say({ type: "assistant", message: { content: [{ type: "text", text: 'found "secret" here' }] } }),
+        say({ type: "user", message: { content: "later noise" } }),
+      ].join("\n"),
+    );
+    const first = await searchHistory('"secret"', [ID, ID2], { root });
+    expect(first).toEqual([{ sessionId: ID, snippet: 'found "secret" here' }]);
+    // A second file written right after into the same directory is still picked up.
+    writeFileSync(join(dir, `${ID2}.jsonl`), say({ type: "user", message: { content: 'second "secret"' } }));
+    const second = await searchHistory('"secret"', [ID, ID2], { root });
+    expect(second.map((m) => m.sessionId)).toEqual([ID, ID2]);
+  });
+
   it("searchHistory finds nothing in a missing folder or transcript, and reports any other read error", async () => {
     const root = tempDir();
     expect(await searchHistory("rewind", [ID], { root: join(root, "gone") })).toEqual([]);

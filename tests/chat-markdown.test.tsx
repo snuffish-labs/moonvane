@@ -148,8 +148,10 @@ describe("ReplyMarkdown", () => {
 
   it("previews a Markdown block rendered, with its source a tab away", async () => {
     render(<ReplyMarkdown source={"```md\n# Title\n```"} />);
+    expect(document.querySelector(".kd-preview")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
+    expect(document.querySelector(".kd-preview")).not.toBeNull();
     expect(dialog.querySelector("h1")?.textContent).toBe("Title");
     expect(screen.getByRole("tab", { name: "Source" })).toBeTruthy();
     // Closing keeps the dialog mounted while it leaves; its tabs must not lose their root and crash the page.

@@ -15,6 +15,7 @@ const mounts = vi.hoisted(() => ({
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
+  showCalls: [] as { id: string; visible: boolean }[],
   /** Each view's Back to CLI asks, by session. */
   back: [] as string[],
 }));
@@ -63,7 +64,10 @@ vi.mock("visual-companion/session-view", () => ({
     mounts.log.push(`mount ${session.id}`);
     mounts.visible.set(session.id, true);
     return {
-      show: (visible: boolean) => mounts.visible.set(session.id, visible),
+      show: (visible: boolean) => {
+        mounts.visible.set(session.id, visible);
+        mounts.showCalls.push({ id: session.id, visible });
+      },
       backToCli: () => mounts.back.push(session.id),
       unmount: () => {
         mounts.live = mounts.live.filter((id) => id !== session.id);
@@ -88,6 +92,7 @@ beforeEach(() => {
   mounts.live = [];
   mounts.log = [];
   mounts.visible.clear();
+  mounts.showCalls = [];
   mounts.back = [];
 });
 
@@ -229,5 +234,24 @@ describe("SessionViews", () => {
     views.show("2");
     mounts.chats.get("2")?.({}).props.onReview();
     expect(asked).toEqual(["2"]);
+  });
+
+  it("only calls show() on views whose visibility changed when switching across many mounted sessions", () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    views.sync(["1", "2", "3", "4", "5"].map((id) => info(id, "running")));
+    for (const id of ["1", "2", "3", "4", "5"]) views.show(id);
+    mounts.showCalls = [];
+    views.show("1");
+    expect(mounts.showCalls).toEqual([
+      { id: "1", visible: true },
+      { id: "5", visible: false },
+    ]);
+    // Identical places do not re-render either.
+    mounts.showCalls = [];
+    views.show("1", [{ session: "1", x: 0, y: 0, w: 1, h: 1 }]);
+    mounts.showCalls = [];
+    views.show("1", [{ session: "1", x: 0, y: 0, w: 1, h: 1 }]);
+    expect(mounts.showCalls).toEqual([]);
   });
 });
