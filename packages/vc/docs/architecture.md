@@ -55,7 +55,6 @@ Each row is one concern, the files that own it, and the section below that expla
 | Decision records | `src/server/decisions/records.ts`, `decision-record.ts` | Save to repo, supersede and the record files. [Decision records](#decision-records) |
 | Records in use | `why.ts`, `context.ts`, `session/records-view.ts` | Records in the prompt, on edits and in History. [Records in use](#records-in-use) |
 | Live pane | `src/server/live/live-proxy.ts`, `src/server/session/live-controller.ts`, `src/runtime/live.ts`, `src/web/panes/LivePane.tsx` | The user's running app in the pane, with notes. [Live pane](#live-pane) |
-| Surfaces (experimental) | `src/server/surfaces/`, `src/shared/surface-catalog.ts`, `src/web/surfaces/`, `src/web/panes/SurfacePane.tsx` | A2UI surfaces rendered from data. [Surfaces](#surfaces) |
 | Session settings | `SettingsController.change`, `Agent.control` | Model, effort and mode changes from Klådler's session menu. [Session settings](#session-settings) |
 | Agent | `src/server/agent/agent.ts`, `agui.ts`, `src/server/cli/env.ts` | The SDK `query()`, its turns and `!` shell commands. [Agent](#agent) |
 | Bundled plugin | `src/plugin/`, `buildOptions`, `hasPluginCommands` | vc's own `/vc:` skills. [Bundled plugin](#bundled-plugin) |
@@ -272,20 +271,6 @@ Send posts `live-submit`. `LiveController.submit` then:
 
 That is the path a `wait: false` screen's answer takes, so it works mid-turn and with no screen open. It logs a `live-notes` event. The tab gets `live-sent` and clears its queue.
 
-## Surfaces
-
-Surfaces are experimental A2UI v1.0 surfaces. Claude calls `show_surface({title, messages})` and `update_surface({messages})`; both are auto-allowed and return at once.
-
-vc's catalog (`vc.local:catalog/v1`) is the A2UI basic catalog plus vc's `Rank` and `Recommendation`. It is declared once, as JSON, in `src/shared/surface-catalog.ts`.
-
-**Checking a call.** `SurfaceController` (`src/server/surfaces/`) checks each call's envelopes: v1.0, one operation, a surface id, at most 50 messages and 200 000 characters. It then replays the surface's earlier messages and the new ones through a fresh `@a2ui/web_core` `MessageProcessor` under `STRICT_VALIDATION`. That catches unknown components, bad properties, dangling or orphan children and a missing root. A rejected call changes nothing and returns the renderer's errors.
-
-**Keeping them.** The controller keeps each surface's messages, so a hello replays them. It broadcasts `surface` (`reset` for a new or re-shown surface) and `surface-closed`.
-
-**Rendering.** The view loads the A2UI code (Lit, the core, `@a2ui/react`) as its own chunk with the first surface (`LazySurfaces`). It renders in the view's own DOM, with no frame: surfaces are data, never HTML or script. A Button's action goes to the server as `surface-action`. The controller checks it names an open surface and hands `surfaceActionText` to `Hub.submit`, the `wait: false` answer path.
-
-Surfaces are not kept across a vc restart, and not in the session export.
-
 ## Session settings
 
 Klådler's session menu (`src/renderer/session-menu/SessionMenu.tsx` at the repository root, in the status bar) sends `set-model`, `set-mode` and `set-effort` over the session port.
@@ -344,7 +329,6 @@ An error in the check lets the edit through and warns on stderr.
 - `result-fields.ts`: the result fields' validators and summaries.
 - `limits.ts`: the limits the runtime enforces too: text, label and entry caps, drawing and token limits.
 - `screen-versions.ts`: screen version helpers.
-- `surface-catalog.ts`: the surface catalog.
 - `css-escape.ts`: a `CSS.escape` with a fallback.
 - `markdown/`: the chat's Markdown.
 

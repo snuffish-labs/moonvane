@@ -61,7 +61,6 @@ export async function vcFeature(s: VcFeatureSpec): Promise<Feature> {
         confirm: (tool, detail) => hub.cards.confirm(tool, detail),
         drawings: s.drawings,
         openLive: (url) => hub.live.open(url, "claude"),
-        surfaces: hub.surfaces,
         head: () => headSha(hub.context.cwd),
         phaseDone: () => live() && s.phaseDone(),
         why: async ({ path, line }) => {

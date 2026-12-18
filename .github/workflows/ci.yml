@@ -126,12 +126,11 @@ jobs:
         run: |
           npm run gallery
           CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual
-      # High-severity advisories in what ships fail the build. vc is held to critical until the @a2ui/web_core
-      # zod 3 advisory (GHSA-mrhx-c7xc-m3w5, no fix on zod 3) is gone; see docs/development.md.
+      # High-severity advisories in what ships fail the build.
       - name: Dependency audit
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false
-          npm audit --omit=dev --audit-level=critical --workspace visual-companion
+          npm audit --omit=dev --audit-level=high --workspace visual-companion
       - name: Upload the screenshots
         if: always()
         uses: actions/upload-artifact@v7
