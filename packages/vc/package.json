@@ -33,7 +33,6 @@
     "@kladler/core": "0.1.0",
     "@tanstack/ai": "^1.13.1",
     "@tanstack/ai-claude-code": "^1.3.0",
-    "@tanstack/ai-react": "^1.4.0",
     "@tanstack/ai-sandbox": "^1.7.2",
     "@tanstack/markdown": "^1.2.1",
     "@tanstack/react-hotkeys": "^0.37.1",
