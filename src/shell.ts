@@ -150,7 +150,7 @@ const PAGES: Record<string, string> = {
  */
 export const PAGE_CSP =
   "default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-  "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const PAGE_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
