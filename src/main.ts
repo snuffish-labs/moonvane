@@ -62,7 +62,6 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import type { Closing } from "./card-watcher.js";
 import { answerFor, noticeFor, summaryOf, trayEntries } from "./cards.js";
 import {
   claudeChangeOf,
@@ -90,7 +89,7 @@ import {
 } from "./key-map.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { setAutostart } from "./login-item.js";
-import { NeedsYou, type Waiting } from "./needs-you.js";
+import { type Closing, NeedsYou, type Waiting } from "./needs-you.js";
 import { needsYouHistory, resolutionOf } from "./needs-you-history.js";
 import { PhasesDone, PlanRuns, runPlan } from "./plans.js";
 import { inQuietHours } from "./quiet-hours.js";
@@ -527,8 +526,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs(extra, start), JSON.stringify(settings.trustedFolders)),
     {
       forked(id, child) {
-        // Before the first message: the session posts its open cards as soon as it listens.
-        needsYou.watch(id, child);
+        // Any lingering cards from a replaced run leave before the new host posts its list.
+        needsYou.onSessionEnded(id);
         // Any in-flight title read from an earlier run of this session id is now stale.
         describeGen.set(id, (describeGen.get(id) ?? 0) + 1);
         const sessionLog = sessionLogOf(id);
@@ -540,10 +539,14 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         child.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
       },
       message(id, msg) {
+        needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
+      },
+      exited(id) {
+        needsYou.onSessionEnded(id);
       },
       changed(list) {
         for (const s of list) void reviews.track(s.id, s.cwd);
@@ -953,9 +956,7 @@ const needsYou = new NeedsYou(
       showTray(waiting);
     },
   },
-  () => {
-    // Sessions logs malformed host messages once at the single-parse seam.
-  },
+  (sessionId, msg) => sessions?.send(sessionId, msg) ?? false,
   () => ({ outboxMs: settings.undoWindow * 1000, screens: settings.countScreens, order: settings.queueOrder }),
 );
 

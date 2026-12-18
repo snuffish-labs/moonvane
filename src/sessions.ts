@@ -63,12 +63,14 @@ export type SessionProcess = {
 };
 
 export type SessionEvents = {
-  /** Its process was forked: main follows its cards and log here, before the first message. */
+  /** Its process was forked: main clears lingering cards and follows its log here, before the first message. */
   forked(id: string, child: SessionProcess): void;
   /** A valid message from the session's active host, parsed once at the seam. */
   message?(id: string, msg: HostMsg): void;
   /** A payload from the session's active host that didn't parse as a `HostMsg`. */
   badMessage?(id: string, data: unknown): void;
+  /** The session's active host process exited (stopped, archived, restarted, timed out or died). */
+  exited?(id: string): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
@@ -415,6 +417,7 @@ export class Sessions {
         entry.info = { ...entry.info, state: "stopped", exitCode: code };
         if (!entry.stopping) entry.info.error = err.trim() || `vc exited (${code})`;
         this.changed();
+        this.events.exited?.(id);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
