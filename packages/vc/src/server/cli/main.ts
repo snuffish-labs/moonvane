@@ -16,6 +16,7 @@ import {
   sessionCwd,
   storedMessages,
 } from "@kladler/core";
+import { type PoolHostMsg, poolMainMsgOf } from "@kladler/core/protocol";
 import { compactHold, hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
@@ -471,12 +472,123 @@ async function main(): Promise<void> {
   });
 }
 
-type PoolParentPort = {
-  postMessage(msg: unknown): void;
+export type PoolParentPort = {
+  postMessage(msg: PoolHostMsg): void;
   on(event: "message", fn: (e: { data: unknown; ports?: HostPort[] }) => void): unknown;
 };
 
-type PoolEntry = { stop: ((reason: string) => void) | null; stopped: boolean; port: HostPort };
+type PoolEntry = {
+  stop: ((reason: string) => void) | null;
+  stopped: boolean;
+  requestStop: (reason: string) => void;
+};
+
+/** How long `runPool` waits for a session's `shutdown` after `stop` before closing its port and reporting exit. */
+export const POOL_STOP_MS = 3_500;
+
+export type PoolRuntime = {
+  pageOrigin: string;
+  liveKey: string;
+  runSession?: (opts: SessionRunOpts) => Promise<void>;
+  onDrainExit: () => void;
+};
+
+/**
+ * Wires a `--pool` parent port to multiplex sessions inside one host process (decision 0030, 0031).
+ * Returns `drain` so signal handlers can stop every active session before exiting.
+ */
+export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime): (reason: string) => void {
+  const startSession = runtime.runSession ?? runSession;
+  const active = new Map<string, PoolEntry>();
+  let draining = false;
+  let exited = false;
+  let drainTimer: ReturnType<typeof setTimeout> | null = null;
+  const exitPool = () => {
+    if (exited) return;
+    exited = true;
+    if (drainTimer) clearTimeout(drainTimer);
+    drainTimer = null;
+    runtime.onDrainExit();
+  };
+  const finishPoolIfDrained = () => {
+    if (draining && active.size === 0) exitPool();
+  };
+
+  parentPort.on("message", (e) => {
+    const msg = poolMainMsgOf(e.data);
+    if (!msg) return;
+    if (msg.type === "stop") {
+      active.get(msg.id)?.requestStop("stopped");
+      return;
+    }
+    const id = msg.id;
+    const port = e.ports?.[0];
+    if (!port) {
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: spawn missing session port\n" });
+      parentPort.postMessage({ type: "exit", id, code: 1 });
+      return;
+    }
+    port.start?.();
+    let closed = false;
+    let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    const done = (code: number) => {
+      if (closed) return;
+      closed = true;
+      if (stopTimer) clearTimeout(stopTimer);
+      stopTimer = null;
+      active.delete(id);
+      port.close?.();
+      parentPort.postMessage({ type: "exit", id, code });
+      finishPoolIfDrained();
+    };
+    const invokeStop = (stop: (reason: string) => void, reason: string) => {
+      try {
+        stop(reason);
+      } catch (err) {
+        parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+        done(1);
+      }
+    };
+    const requestStop = (reason: string) => {
+      if (entry.stopped) return;
+      entry.stopped = true;
+      // Even if `runSession` hangs before `onStopReady` or stalls inside `shutdown`, main still hears exit.
+      stopTimer = setTimeout(() => done(0), POOL_STOP_MS);
+      stopTimer.unref();
+      if (entry.stop) invokeStop(entry.stop, reason);
+    };
+    const entry: PoolEntry = { stop: null, stopped: false, requestStop };
+    active.set(id, entry);
+    void startSession({
+      argv: msg.args,
+      cwd: msg.cwd,
+      pageOrigin: runtime.pageOrigin,
+      liveKey: runtime.liveKey,
+      trustedEnv: msg.trusted || undefined,
+      host: port,
+      stdout: (text) => parentPort.postMessage({ type: "log", id, stream: "stdout", text }),
+      stderr: (text) => parentPort.postMessage({ type: "log", id, stream: "stderr", text }),
+      installProcessHandlers: false,
+      onStopReady: (stop) => {
+        entry.stop = stop;
+        if (entry.stopped) invokeStop(stop, "stopped");
+      },
+      onExit: done,
+    }).catch((err) => {
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+      done(1);
+    });
+  });
+
+  return (reason) => {
+    if (draining) return;
+    draining = true;
+    drainTimer = setTimeout(exitPool, POOL_STOP_MS);
+    drainTimer.unref();
+    for (const entry of active.values()) entry.requestStop(reason);
+    finishPoolIfDrained();
+  };
+}
 
 /**
  * Shared utilityProcess entrypoint (`--pool`): hosts every Klådler session on its own transferred `MessagePort`
@@ -497,76 +609,12 @@ export function runPool(): void {
   delete process.env.KLADLER_LIVE_KEY;
   delete process.env.KLADLER_TRUSTED;
 
-  const active = new Map<string, PoolEntry>();
-  let draining = false;
-  const finishPoolIfDrained = () => {
-    if (draining && active.size === 0) process.exit(process.exitCode ?? 0);
-  };
-  installStopHandlers(process, (reason) => {
-    if (draining) return;
-    draining = true;
-    const timer = setTimeout(() => process.exit(process.exitCode ?? 0), 3500);
-    timer.unref();
-    for (const entry of active.values()) {
-      entry.stopped = true;
-      entry.stop?.(reason);
-    }
-    finishPoolIfDrained();
+  const drain = attachPoolPort(parentPort, {
+    pageOrigin,
+    liveKey,
+    onDrainExit: () => process.exit(process.exitCode ?? 0),
   });
-
-  parentPort.on("message", (e) => {
-    const raw = e.data;
-    if (!raw || typeof raw !== "object") return;
-    const msg = raw as Record<string, unknown>;
-    if (msg.type === "stop" && typeof msg.id === "string") {
-      const entry = active.get(msg.id);
-      if (!entry) return;
-      entry.stopped = true;
-      entry.stop?.("stopped");
-      return;
-    }
-    if (msg.type !== "spawn" || typeof msg.id !== "string" || typeof msg.cwd !== "string") return;
-    const id = msg.id;
-    const port = e.ports?.[0];
-    if (!port) {
-      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: spawn missing session port\n" });
-      parentPort.postMessage({ type: "exit", id, code: 1 });
-      return;
-    }
-    port.start?.();
-    const entry: PoolEntry = { stop: null, stopped: false, port };
-    active.set(id, entry);
-    let closed = false;
-    const done = (code: number) => {
-      if (closed) return;
-      closed = true;
-      active.delete(id);
-      port.close?.();
-      parentPort.postMessage({ type: "exit", id, code });
-      finishPoolIfDrained();
-    };
-    const args = Array.isArray(msg.args) ? msg.args.filter((a): a is string => typeof a === "string") : [];
-    const trustedEnv = typeof msg.trusted === "string" ? msg.trusted : undefined;
-    void runSession({
-      argv: args,
-      cwd: msg.cwd,
-      pageOrigin,
-      liveKey,
-      trustedEnv,
-      host: port,
-      stdout: (text) => parentPort.postMessage({ type: "log", id, stream: "stdout", text }),
-      stderr: (text) => parentPort.postMessage({ type: "log", id, stream: "stderr", text }),
-      installProcessHandlers: false,
-      onStopReady: (stop) => {
-        entry.stop = stop;
-        if (entry.stopped) stop("stopped");
-      },
-      onExit: done,
-    }).catch((err) => {
-      parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
-      done(1);
-    });
-  });
+  installStopHandlers(process, drain);
 }
 
 /** Entry for the session host (`host.ts`), which Klådler forks. */

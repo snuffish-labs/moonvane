@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { answerMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
+
+describe("protocol edge parsers", () => {
+  it("parses valid HostMsg variants and rejects malformed payloads", () => {
+    const screen = { id: "s1", file: "a.html", asker: "Main", confidence: "low" as const, openedAt: 100 };
+    const card = { id: "c1", kind: "approval" as const, tool: "Bash", detail: "ls", rule: null };
+    expect(hostMsgOf({ type: "ready" })).toEqual({ type: "ready" });
+    expect(hostMsgOf({ type: "session", id: "abc" })).toEqual({ type: "session", id: "abc" });
+    expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
+    expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
+    expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
+    expect(hostMsgOf({ type: "spent", usd: 0.42 })).toEqual({ type: "spent", usd: 0.42 });
+    expect(hostMsgOf({ type: "trust", cwd: "/a", fingerprint: "fp" })).toEqual({
+      type: "trust",
+      cwd: "/a",
+      fingerprint: "fp",
+    });
+    expect(hostMsgOf({ type: "cards", cards: [card] })).toEqual({ type: "cards", cards: [card] });
+    expect(hostMsgOf({ type: "card", card })).toEqual({ type: "card", card });
+    expect(hostMsgOf({ type: "card-closed", id: "c1", outcome: { cancelled: "stopped" } })).toEqual({
+      type: "card-closed",
+      id: "c1",
+      outcome: { cancelled: "stopped" },
+    });
+    expect(hostMsgOf({ type: "card-closed", id: "c1", outcome: "bad" })).toEqual({ type: "card-closed", id: "c1" });
+    expect(hostMsgOf({ type: "screens", screens: [screen] })).toEqual({ type: "screens", screens: [screen] });
+    expect(hostMsgOf({ type: "screen", screen })).toEqual({ type: "screen", screen });
+    expect(hostMsgOf({ type: "screen-closed", id: "s1", outcome: { status: "sent", choices: ["A"] } })).toEqual({
+      type: "screen-closed",
+      id: "s1",
+      outcome: { status: "sent", choices: ["A"] },
+    });
+    expect(hostMsgOf({ type: "screen-closed", id: "s1", outcome: { status: "lost", choices: [] } })).toEqual({
+      type: "screen-closed",
+      id: "s1",
+    });
+
+    for (const bad of [
+      null,
+      "ready",
+      { type: "unknown" },
+      { type: "session", id: 1 },
+      { type: "spent", usd: 0 },
+      { type: "spent", usd: Number.NaN },
+      { type: "spent", usd: -1 },
+      { type: "trust", cwd: "/a" },
+      { type: "cards", cards: "none" },
+      { type: "card", card: null },
+      { type: "card-closed" },
+      { type: "screen", screen: { ...screen, confidence: "very" } },
+      { type: "screens", screens: [null] },
+      { type: "screen-closed", id: 2 },
+    ]) {
+      expect(hostMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses AnswerMsg and drops extra fields or wrong shapes", () => {
+    const answer = { type: "answer", id: "a", answer: { decision: "allow" } };
+    expect(answerMsgOf({ ...answer, extra: 1 })).toEqual(answer);
+    for (const bad of [null, "x", { ...answer, type: "send" }, { ...answer, id: 1 }, { ...answer, answer: null }]) {
+      expect(answerMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses PoolMainMsg and rejects malformed control messages", () => {
+    expect(poolMainMsgOf({ type: "stop", id: "1", extra: true })).toEqual({ type: "stop", id: "1" });
+    expect(poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}" })).toEqual({
+      type: "spawn",
+      id: "2",
+      cwd: "/a",
+      args: ["--mode=plan"],
+      trusted: "{}",
+    });
+    for (const bad of [
+      null,
+      "stop",
+      { type: "stop", id: 1 },
+      { type: "spawn", id: "1", cwd: "/a", args: [1], trusted: "{}" },
+      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: null },
+      { type: "spawn", id: "1", args: [], trusted: "{}" },
+      { type: "other", id: "1" },
+    ]) {
+      expect(poolMainMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses PoolHostMsg and rejects malformed pool replies", () => {
+    expect(poolHostMsgOf({ type: "log", id: "1", stream: "stdout", text: "hi\n" })).toEqual({
+      type: "log",
+      id: "1",
+      stream: "stdout",
+      text: "hi\n",
+    });
+    expect(poolHostMsgOf({ type: "log", id: "1", stream: "stderr", text: "err\n" })).toEqual({
+      type: "log",
+      id: "1",
+      stream: "stderr",
+      text: "err\n",
+    });
+    expect(poolHostMsgOf({ type: "exit", id: "1", code: 0 })).toEqual({ type: "exit", id: "1", code: 0 });
+    for (const bad of [
+      null,
+      "exit",
+      { type: "log", id: "1", stream: "other", text: "hi" },
+      { type: "log", id: "1", stream: "stdout", text: 5 },
+      { type: "exit", id: "1", code: "0" },
+      { type: "exit", id: "1", code: Number.POSITIVE_INFINITY },
+      { type: "exit", id: 1, code: 0 },
+    ]) {
+      expect(poolHostMsgOf(bad)).toBeNull();
+    }
+  });
+});

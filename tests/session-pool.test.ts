@@ -1,7 +1,8 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
+import type { PoolMainMsg } from "@kladler/core/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
 
 class FakePort extends EventEmitter implements PoolPort {
   started = false;
@@ -37,10 +38,10 @@ class FakePoolProcess extends EventEmitter implements PoolProcess {
   pid = 4242;
   stdout = new PassThrough();
   stderr = new PassThrough();
-  sent: { msg: unknown; ports: FakePort[] }[] = [];
+  sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];
   killed = false;
 
-  postMessage(msg: unknown, transfer: unknown[] = []): void {
+  postMessage(msg: PoolMainMsg, transfer: unknown[] = []): void {
     this.sent.push({ msg, ports: transfer as FakePort[] });
   }
 
@@ -65,6 +66,10 @@ function readAll(stream: NodeJS.ReadableStream | null): Promise<string> {
   });
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("SessionPool", () => {
   it("runs multiple sessions inside one shared process with isolated ports and logs", async () => {
     const procs: FakePoolProcess[] = [];
@@ -77,8 +82,8 @@ describe("SessionPool", () => {
       makeChannel: makePair,
     });
 
-    const s1 = pool.spawn("/repo-a", ["--mode=plan"], "{}");
-    const s2 = pool.spawn("/repo-b", ["--mode=default"], '{"/repo-b":"abc"}');
+    const s1 = pool.spawn("1", "/repo-a", ["--mode=plan"], "{}");
+    const s2 = pool.spawn("2", "/repo-b", ["--mode=default"], '{"/repo-b":"abc"}');
     expect(procs).toHaveLength(1);
     const proc = procs[0] as FakePoolProcess;
     expect(proc.sent).toHaveLength(2);
@@ -111,6 +116,9 @@ describe("SessionPool", () => {
 
     const out1 = readAll(s1.stdout);
     const out2 = readAll(s2.stdout);
+    // Malformed pool control messages are ignored cleanly.
+    proc.emit("message", { type: "log", id: "1", stream: "other", text: "ignored\n" });
+    proc.emit("message", { type: "exit", id: "1", code: "bad" });
     proc.emit("message", { type: "log", id: "1", stream: "stdout", text: "hello one\n" });
     proc.emit("message", { type: "log", id: "2", stream: "stdout", text: "hello two\n" });
     proc.emit("message", { type: "exit", id: "1", code: 0 });
@@ -120,12 +128,43 @@ describe("SessionPool", () => {
     expect(await out2).toBe("hello two\n");
   });
 
-  it("stops a single session without killing the shared process or sibling sessions", async () => {
+  it("uses monotonic run ids so a restarted session's late log or exit never collides with the new run", async () => {
     const proc = new FakePoolProcess();
     const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
 
-    const s1 = pool.spawn("/a", [], "{}");
-    const s2 = pool.spawn("/b", [], "{}");
+    const first = pool.spawn("1", "/a", [], "{}");
+    proc.emit("message", { type: "exit", id: "1", code: 0 });
+
+    const second = pool.spawn("1", "/a", [], "{}");
+    expect(proc.sent.at(-1)?.msg).toMatchObject({ type: "spawn", id: "2" });
+
+    let secondExited = false;
+    second.on("exit", () => {
+      secondExited = true;
+    });
+    const out2 = readAll(second.stdout);
+    // Late messages from run 1 must not reach run 2.
+    proc.emit("message", { type: "log", id: "1", stream: "stdout", text: "stale\n" });
+    proc.emit("message", { type: "exit", id: "1", code: 1 });
+    expect(secondExited).toBe(false);
+
+    proc.emit("message", { type: "log", id: "2", stream: "stdout", text: "fresh\n" });
+    proc.emit("message", { type: "exit", id: "2", code: 0 });
+    expect(secondExited).toBe(true);
+    expect(await out2).toBe("fresh\n");
+    expect(first.pid).toBe(proc.pid);
+  });
+
+  it("stops a single session without killing the shared process or sibling sessions", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const killTree = vi.fn();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    const s2 = pool.spawn("2", "/b", [], "{}");
     let s1Exited = false;
     let s2ExitCode: number | null = null;
     s1.on("exit", () => {
@@ -136,12 +175,93 @@ describe("SessionPool", () => {
     });
 
     expect(s2.kill()).toBe(true);
+    // A second kill while already stopping sends no duplicate stop control message.
+    expect(s2.kill()).toBe(true);
     expect(proc.killed).toBe(false);
-    expect(proc.sent.at(-1)?.msg).toEqual({ type: "stop", id: "2" });
+    expect(proc.sent.filter((s) => s.msg.type === "stop")).toEqual([{ msg: { type: "stop", id: "2" }, ports: [] }]);
 
     proc.emit("message", { type: "exit", id: "2", code: 0 });
     expect(s2ExitCode).toBe(0);
     expect(s1Exited).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(KILL_MS + 100);
+    expect(killTree).not.toHaveBeenCalled();
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(onHung).not.toHaveBeenCalled();
+  });
+
+  it("detaches a hung session without SIGKILLing the shared pool while a sibling is active", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const killTree = vi.fn();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    const s2 = pool.spawn("2", "/b", [], "{}");
+    let s1ExitCode: number | null = null;
+    let s2Exited = false;
+    const s2Msgs: unknown[] = [];
+    s1.on("exit", (code) => {
+      s1ExitCode = code;
+    });
+    s2.on("exit", () => {
+      s2Exited = true;
+    });
+    s2.on("message", (m) => s2Msgs.push(m));
+
+    s1.kill();
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+
+    expect(s1ExitCode).toBe(0);
+    expect(s2Exited).toBe(false);
+    expect(proc.killed).toBe(false);
+    expect(killTree).not.toHaveBeenCalled();
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(onHung).toHaveBeenCalledWith("1");
+
+    // Sibling keeps working normally on the shared pool.
+    const p2Host = proc.sent[1]?.ports[0] as FakePort;
+    p2Host.postMessage({ type: "turn" });
+    expect(s2Msgs).toEqual([{ type: "turn" }]);
+  });
+
+  it("escalates to SIGKILL when the sole active session in the pool hangs past KILL_MS, and retires the pool", async () => {
+    vi.useFakeTimers();
+    const procs: FakePoolProcess[] = [];
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const killTree = vi.fn(async (_pid: number) => {
+      queueMicrotask(() => procs[0]?.crash(137));
+      return { killed: true, also: [9001] };
+    });
+    const pool = new SessionPool({
+      fork: () => {
+        const proc = new FakePoolProcess();
+        procs.push(proc);
+        return proc;
+      },
+      makeChannel: makePair,
+      killTree,
+      onKilled,
+      onHung,
+    });
+
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    const exited = new Promise<number>((resolve) => s1.on("exit", resolve));
+    s1.kill();
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+
+    expect(await exited).toBe(137);
+    expect(killTree).toHaveBeenCalledTimes(1);
+    expect(killTree).toHaveBeenCalledWith(4242, expect.any(Function));
+    expect(onKilled).toHaveBeenCalledWith("1", 4242, [9001]);
+    expect(onHung).not.toHaveBeenCalled();
+
+    // A new session forks a fresh pool process.
+    pool.spawn("2", "/b", [], "{}");
+    expect(procs).toHaveLength(2);
   });
 
   it("exits all active sessions on pool crash and forks a fresh pool for new sessions", () => {
@@ -155,8 +275,8 @@ describe("SessionPool", () => {
       makeChannel: makePair,
     });
 
-    const s1 = pool.spawn("/a", [], "{}");
-    const s2 = pool.spawn("/b", [], "{}");
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    const s2 = pool.spawn("2", "/b", [], "{}");
     const codes: number[] = [];
     s1.on("exit", (c) => codes.push(c));
     s2.on("exit", (c) => codes.push(c));
@@ -164,15 +284,23 @@ describe("SessionPool", () => {
     procs[0]?.crash(137);
     expect(codes).toEqual([137, 137]);
 
-    pool.spawn("/c", [], "{}");
+    pool.spawn("3", "/c", [], "{}");
     expect(procs).toHaveLength(2);
   });
 
-  it("kills the shared pool process on dispose", () => {
+  it("kills the shared pool process and clears escalation timers on dispose", async () => {
+    vi.useFakeTimers();
     const proc = new FakePoolProcess();
-    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
-    pool.spawn("/a", [], "{}");
+    const killTree = vi.fn();
+    const onHung = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onHung });
+    const s1 = pool.spawn("1", "/a", [], "{}");
+    s1.kill();
     pool.dispose();
     expect(proc.killed).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(KILL_MS + 100);
+    expect(killTree).not.toHaveBeenCalled();
+    expect(onHung).not.toHaveBeenCalled();
   });
 });
