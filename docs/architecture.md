@@ -58,7 +58,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Session port | `src/main.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host. [The session port](#the-session-port) |
 | Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
 | Window | `src/main.ts` (`createWindow`), `src/shell.ts`, `src/context-menu.ts` | Isolation, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
-| Cards and Needs you | `src/card-watcher.ts`, `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
+| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts`, `src/needs-you-history.ts` | One queue of every session's cards; answers, undo, alerts and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/cards.ts`, `src/dock-state.ts`, `src/quiet-hours.ts` | Notifications, the Dock badge and icon, and the menu-bar ring. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts`, `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, check each phase, write handoffs. [Plans and handoffs](#plans-and-handoffs) |
@@ -187,15 +187,15 @@ its system frame.
 ## Needs you
 
 Each host connects its parent port to vc's Hub as one more tab and posts its open cards and waiting screens to main
-as typed `HostMsg`s (`@kladler/core/protocol`). A `CardWatcher` per session checks each message where it enters and
-keeps that session's cards. When the host exits, its cards close; a restarted session under the same id drops the
-old process's cards.
+as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
+`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and screens in one queue. When a session
+exits or restarts under the same id, `NeedsYou.onSessionEnded` closes its open cards and screens as ended.
 
-`NeedsYou` keeps one queue of every session's cards and screens, ordered as Settings › Needs you & alerts says (least
-sure first, then oldest; or oldest first). An answer from the window waits in an outbox for the undo window (8 s by
-default) before main sends it to the card's session, checked first (`answerMsgOf`). A card that closes takes its held
-answer with it. Quitting sends what is held and waits up to 3 s for the sessions to take it. With Screens to review
-off, screens are followed but left out of the queue, the badge and the alerts.
+`NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
+An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
+(`answerMsgOf`) and sends it through `Sessions.send`. A card that closes takes its held answer with it. Quitting
+sends what is held and waits up to 3 s for the sessions to take it. With Screens to review off, screens are followed
+but left out of the queue, the badge and the alerts.
 
 A card closes with its outcome: the core's `CardBroker` reports the answer the session took, or why it was cancelled,
 and vc's host passes it on in `card-closed`, as it does a screen's status and picks in `screen-closed`. When a card
@@ -449,7 +449,7 @@ general one waits for a second caller.
 ## Tests
 
 `npm test` runs Vitest. Klådler's tests that cross into vc start vc's real `Hub` from source and talk to it through
-the same port a host uses; `tests/card-watcher.test.ts` answers a real `AskUserQuestion` card that way. Only what
+the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
 size to their budgets. The full list is in [Development › What CI checks](development.md#what-ci-checks).

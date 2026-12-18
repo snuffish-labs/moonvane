@@ -1,8 +1,18 @@
-// Klådler: the Needs you queue (plan step 4). Every card that waits on the user, across all sessions, in the order
-// it came. No Electron import here, so Vitest runs it in plain Node.
+// Klådler: the Needs you queue (plan step 4). Every card and waiting screen across all sessions, in the order
+// Settings asks for. Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
 
-import type { AnswerMsg, Card } from "@kladler/core/protocol";
-import { type Ask, type CardPort, CardWatcher, type Closing } from "./card-watcher.js";
+import type { AnswerMsg, Card, CardOutcome, HostMsg, ScreenOutcome, WaitingScreen } from "@kladler/core/protocol";
+
+/** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
+export type ScreenAsk = WaitingScreen & { kind: "screen" };
+/** Whatever waits on the user in a session: a card it answers in Klådler, or a screen it answers in vc's stage. */
+export type Ask = Card | ScreenAsk;
+
+/**
+ * How an ask left: a card's answer or why it was cancelled, a screen's status and picks, "ended" when its session's
+ * process ended with it still open, or undefined when the session didn't say (a list that no longer has it).
+ */
+export type Closing = CardOutcome | ScreenOutcome | "ended" | undefined;
 
 /**
  * One card or screen waiting on the user, the session it blocks, and since when (ms since the epoch): when a card
@@ -47,10 +57,10 @@ export type NeedsYouEvents = {
 };
 
 /**
- * Follows each session's cards through its own CardWatcher and keeps one queue of them. A session is watched again
- * when it restarts under the same id, and the old process's cards and messages no longer count. An answer from the
- * window waits in an outbox first (`outboxMs`); its card stays open in its session until then, and leaving the queue
- * (answered in the chat, its session ended) takes the held answer with it.
+ * Tracks every session's open cards and waiting screens in one queue from parsed `HostMsg`s. When a session exits or
+ * restarts under the same id, `onSessionEnded` closes its open items as `"ended"`. An answer from the window waits in
+ * an outbox first (`outboxMs`); its card stays open in its session until then, and leaving the queue (answered in the
+ * chat, its session ended) takes the held answer with it.
  */
 export class NeedsYou {
   private items: Waiting[] = [];
@@ -58,33 +68,34 @@ export class NeedsYou {
   private counted: readonly Waiting[] = [];
   /** Answers in the outbox, by card id, oldest first. */
   private held = new Map<string, Held>();
-  private watchers = new Map<string, CardWatcher>();
 
   /**
+   * `sendAnswer`: forwards an answer to `sessionId`'s active host; returns false if the session can't take it.
    * `rules`: Settings' Undo window, Screens to review and Order. The outbox (docs/design/README.md, "Needs you") lets
    * Undo take an answer back; main holds it, not the window, so quitting or closing can't lose it. Read at each
    * change, so a new setting applies to the next answer, or at once after `recount`.
    */
   constructor(
     private events: NeedsYouEvents,
-    private onBadMessage: (sessionId: string, data: unknown) => void,
+    private sendAnswer: (sessionId: string, msg: AnswerMsg) => boolean,
     private rules: () => QueueRules,
   ) {}
 
-  /** Starts following a session's process. Call it before the process's first message: it posts its cards then. */
-  watch(sessionId: string, port: CardPort): void {
-    this.drop(sessionId);
-    const watcher: CardWatcher = new CardWatcher(
-      port,
-      {
-        opened: (card) =>
-          this.current(sessionId, watcher) &&
-          this.add({ sessionId, card, since: card.kind === "screen" ? card.openedAt : Date.now() }),
-        closed: (id, how) => this.current(sessionId, watcher) && this.remove(sessionId, id, how),
-      },
-      (data) => this.current(sessionId, watcher) && this.onBadMessage(sessionId, data),
-    );
-    this.watchers.set(sessionId, watcher);
+  /** Applies a parsed host message for `sessionId`: card and screen updates join or leave the queue; others are ignored. */
+  onHostMessage(sessionId: string, msg: HostMsg): void {
+    if (msg.type === "cards") this.resetCards(sessionId, msg.cards);
+    else if (msg.type === "card") this.addCard(sessionId, msg.card);
+    else if (msg.type === "card-closed") this.remove(sessionId, msg.id, false, msg.outcome);
+    else if (msg.type === "screens") this.resetScreens(sessionId, msg.screens);
+    else if (msg.type === "screen") this.addScreen(sessionId, msg.screen);
+    else if (msg.type === "screen-closed") this.remove(sessionId, msg.id, true, msg.outcome);
+  }
+
+  /** Closes every open card and screen of `sessionId` as `"ended"` when its process exits or is replaced. */
+  onSessionEnded(sessionId: string): void {
+    for (const item of this.items.filter((w) => w.sessionId === sessionId)) {
+      this.removeItem(item, "ended");
+    }
   }
 
   /** The cards still waiting, in the settings' order: the queue less the answers in the outbox and what doesn't count. */
@@ -117,7 +128,8 @@ export class NeedsYou {
   }
 
   card(sessionId: string, cardId: string): Card | undefined {
-    return this.watchers.get(sessionId)?.card(cardId);
+    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId && w.card.kind !== "screen");
+    return item && item.card.kind !== "screen" ? item.card : undefined;
   }
 
   /** ⌘J: the waiting card after `cardId`, round to the first; the first when `cardId` is not given or gone. */
@@ -129,7 +141,8 @@ export class NeedsYou {
 
   /** Sends an answer to the card's session now; false when the card is gone (answered elsewhere first). */
   answer(sessionId: string, msg: AnswerMsg): boolean {
-    return this.watchers.get(sessionId)?.answer(msg) ?? false;
+    if (!this.card(sessionId, msg.id)) return false;
+    return this.sendAnswer(sessionId, msg);
   }
 
   /**
@@ -137,7 +150,7 @@ export class NeedsYou {
    * wait it still passes through the outbox, so the card folds at once and a second answer to it is refused.
    */
   hold(sessionId: string, msg: AnswerMsg): number | null {
-    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id);
+    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === msg.id && w.card.kind !== "screen");
     if (!item || this.held.has(msg.id)) return null;
     const wait = this.rules().outboxMs;
     this.held.set(msg.id, { item, msg, timer: setTimeout(() => this.send(msg.id), wait) });
@@ -187,14 +200,38 @@ export class NeedsYou {
     this.changed();
   }
 
-  private current(sessionId: string, watcher: CardWatcher): boolean {
-    return this.watchers.get(sessionId) === watcher;
+  /** A list is the whole set: cards it lacks closed meanwhile. */
+  private resetCards(sessionId: string, cards: readonly Card[]): void {
+    const ids = new Set(cards.map((c) => c.id));
+    for (const item of this.items.filter((w) => w.sessionId === sessionId && w.card.kind !== "screen")) {
+      if (!ids.has(item.card.id)) this.removeItem(item, undefined);
+    }
+    for (const card of cards) this.addCard(sessionId, card);
   }
 
-  /** A replaced process's cards leave at once: its session no longer waits on them. */
-  private drop(sessionId: string): void {
-    if (!this.watchers.delete(sessionId)) return;
-    for (const w of this.items.filter((w) => w.sessionId === sessionId)) this.remove(sessionId, w.card.id, "ended");
+  private addCard(sessionId: string, card: Card): void {
+    if (this.items.some((w) => w.sessionId === sessionId && w.card.kind !== "screen" && w.card.id === card.id)) {
+      return;
+    }
+    this.add({ sessionId, card, since: Date.now() });
+  }
+
+  /** As for cards: the list is the whole set. */
+  private resetScreens(sessionId: string, screens: readonly WaitingScreen[]): void {
+    const ids = new Set(screens.map((s) => s.id));
+    for (const item of this.items.filter((w) => w.sessionId === sessionId && w.card.kind === "screen")) {
+      if (!ids.has(item.card.id)) this.removeItem(item, undefined);
+    }
+    for (const screen of screens) this.addScreen(sessionId, screen);
+  }
+
+  /** A screen updated in place comes again under its id: the first stays. */
+  private addScreen(sessionId: string, screen: WaitingScreen): void {
+    if (this.items.some((w) => w.sessionId === sessionId && w.card.kind === "screen" && w.card.id === screen.id)) {
+      return;
+    }
+    const ask: ScreenAsk = { ...screen, kind: "screen" };
+    this.add({ sessionId, card: ask, since: screen.openedAt });
   }
 
   private add(item: Waiting): void {
@@ -205,14 +242,21 @@ export class NeedsYou {
     this.changed();
   }
 
-  private remove(sessionId: string, cardId: string, how: Closing): void {
-    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId);
-    if (!item) return;
+  private remove(sessionId: string, id: string, screen: boolean, how: Closing): void {
+    const item = this.items.find(
+      (w) => w.sessionId === sessionId && (w.card.kind === "screen") === screen && w.card.id === id,
+    );
+    if (item) this.removeItem(item, how);
+  }
+
+  private removeItem(item: Waiting, how: Closing): void {
     const counted = this.rules().screens || item.card.kind !== "screen";
     this.items = this.items.filter((w) => w !== item);
-    const h = this.held.get(cardId);
-    if (h) clearTimeout(h.timer);
-    this.held.delete(cardId);
+    const h = this.held.get(item.card.id);
+    if (h && h.item === item) {
+      clearTimeout(h.timer);
+      this.held.delete(item.card.id);
+    }
     this.events.closed(item);
     if (counted) this.events.left(item, how);
     this.changed();
