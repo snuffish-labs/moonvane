@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+// `kladler [folder]` CLI launcher (MM6c): resolves a folder against cwd and opens Klådler there.
+
+import { spawn } from "node:child_process";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CLI_USAGE, launchCommand, parseCliArgs } from "../dist/cli-launch.js";
+
+const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+try {
+  const parsed = parseCliArgs(process.argv.slice(2), process.cwd());
+  if (parsed.help) {
+    process.stdout.write(`${CLI_USAGE}\n`);
+    process.exit(0);
+  }
+  const { command, args } = launchCommand({
+    dir: parsed.dir,
+    extra: parsed.extra,
+    platform: process.platform,
+    home: homedir(),
+    packageRoot,
+  });
+  const child = spawn(command, args, {
+    cwd: parsed.dir ?? process.cwd(),
+    detached: true,
+    stdio: "ignore",
+  });
+  child.on("error", (err) => {
+    process.stderr.write(`kladler: failed to launch ${command}: ${err.message}\n`);
+    process.exit(1);
+  });
+  child.unref();
+} catch (err) {
+  process.stderr.write(`kladler: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+}

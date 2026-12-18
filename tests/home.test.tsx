@@ -114,6 +114,29 @@ describe("the home composer", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("That isn't a folder on this computer.");
   });
 
+  it("stops folder drop propagation so a window-wide drop handler does not also start a session", () => {
+    const outerDrop = vi.fn();
+    const { container } = render(
+      <section aria-label="Window" onDrop={outerDrop}>
+        <Home
+          mac={false}
+          recent={recent}
+          now={NOW}
+          defaultModel="Opus 5.5 · high"
+          covered={false}
+          pickFolder={vi.fn(async () => null)}
+          onStart={vi.fn(async () => undefined)}
+          onRunPlan={vi.fn(async () => undefined)}
+          onResume={vi.fn()}
+          pathOf={() => "/home/me/work/shop-web"}
+        />
+      </section>,
+    );
+    const region = container.querySelector(".kd-home") as HTMLElement;
+    fireEvent.drop(region, { dataTransfer: { files: [new File([], "shop-web")] } });
+    expect(outerDrop).not.toHaveBeenCalled();
+  });
+
   it("chooses any folder with Ctrl+O or the folder chip", async () => {
     const { pickFolder } = home();
     fireEvent.keyDown(window, { key: "o", ctrlKey: true });

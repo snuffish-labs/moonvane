@@ -47,6 +47,7 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
+import { FolderDrop } from "./home/FolderDrop.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { modKey, type ShortcutScope, shortcutGroups } from "./keys.js";
@@ -1047,7 +1048,8 @@ function App({ views }: { views: SessionViews }) {
     },
     backKey: backKey(),
   };
-  return (
+  const dropFolder = (folder: File) => startDropped(folder, setPicked, setNotice);
+  const content = (
     <Window
       mac={mac}
       rows={rows}
@@ -1062,7 +1064,7 @@ function App({ views }: { views: SessionViews }) {
         setNotice(null);
         setStarting(true);
       }}
-      onDropFolder={(folder) => startDropped(folder, setPicked, setNotice)}
+      onDropFolder={dropFolder}
       drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
@@ -1306,6 +1308,11 @@ function App({ views }: { views: SessionViews }) {
         </div>
       </div>
     </Window>
+  );
+  return (
+    <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
+      {content}
+    </FolderDrop>
   );
 }
 

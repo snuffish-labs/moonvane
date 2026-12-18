@@ -1226,3 +1226,30 @@ body,
   height: var(--control-sm);
   color: var(--fg);
 }
+
+/* While a folder is dragged over the window (MM6c): subtle drop frame and pill using role tokens only. */
+.kd-folder-drop {
+  position: relative;
+  height: 100%;
+}
+.kd-folder-drop-overlay {
+  position: fixed;
+  inset: var(--space-2);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: var(--focus-width) dashed var(--pick);
+  border-radius: var(--radius-2);
+  background: color-mix(in srgb, var(--pick) 16%, transparent);
+  pointer-events: none;
+}
+.kd-folder-drop-pill {
+  padding: var(--space-2) var(--space-4);
+  border: var(--rule) solid var(--pick);
+  border-radius: var(--radius-full);
+  background: var(--pick-surface);
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
