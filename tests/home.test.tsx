@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "./setup-ui-sdk.js";
 import { Home } from "../src/renderer/home/Home.js";
 
 afterEach(cleanup);
@@ -157,5 +158,21 @@ describe("the home composer", () => {
     fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
     fireEvent.click(screen.getByRole("button", { name: "Run as phases" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Every phase of docs/plan.md is done");
+  });
+});
+
+describe("a folder row's menu", () => {
+  it("has no top, and Start here picks the folder for the composer as the row does", async () => {
+    home();
+    const row = screen.getByRole("button", { name: /dotfiles/ });
+    fireEvent.contextMenu(row, { button: 2, clientX: 5, clientY: 5 });
+    const menu = screen.getByRole("menu", { name: "/home/me/dotfiles" });
+    expect(menu.querySelector(".kd-ctx-head, .kd-ctx-title")).toBeNull();
+    // A right-click chooses nothing.
+    expect(row.getAttribute("aria-pressed")).toBe("false");
+    expect(row.parentElement?.hasAttribute("data-open")).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Start here" }));
+    await waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
+    expect(document.querySelectorAll('.kd-home-folder[aria-pressed="true"]')).toHaveLength(1);
   });
 });

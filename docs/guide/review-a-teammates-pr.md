@@ -25,7 +25,9 @@ Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups wh
 
 Tab and ⇧Tab step through **Assigned to me**, **Mine** and **All active**. Move with J and K. The preview on the
 right follows, showing Claude's first read, the reviewers and the policies. Press **Start review** (↵), or
-**Review next** at the top for the first one that waits. Esc in a review brings you back to its row, where J and K go
+**Review next** at the top for the first one that waits. Right-click a row, or focus it and press ⇧F10, for **Start
+review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). A
+right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.
 
 Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
@@ -71,6 +73,10 @@ without a change. These wait as drafts with your comments.
 
 When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers
 it. **Turn into a reply** makes Claude's reply your draft.
+
+Right-click a thread in the list, or focus it and press ⇧F10, for its menu, titled with the file and line. It offers
+**Turn into a reply** (where Claude has a reply), **Resolve** and **Won't fix** (on an open thread you haven't settled),
+**Show in Files** and **Reply**, each as its button or key does. A right-click does not pick the thread.
 
 Comments read as Azure DevOps shows them: Markdown with its links, tables, quotes and emoji, and a bot's **Details**
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.

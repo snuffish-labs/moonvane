@@ -62,6 +62,16 @@ export function modKey(mac: boolean, key: string, shift = false): string {
   return `Ctrl${shift ? "⇧" : ""}${key}`;
 }
 
+/** The chip for ⌥⌘N, which starts a session in the shown session's folder: CtrlAltN off a Mac, as ⌥⌘J's is. */
+export const startsHereKey = (mac: boolean) => (mac ? "⌥⌘N" : "CtrlAltN");
+
+/** Whether a key press is ⌥⌘N (Ctrl+Alt+N off a Mac); `code`, since Option+N types a dead key on a Mac. */
+export function startsHere(e: KeyboardEvent, mac: boolean): boolean {
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  // Windows sends AltGr as Ctrl+Alt, so without this AltGr+N (ń on a Polish layout) would start a session.
+  return mod && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") && e.code === "KeyN";
+}
+
 /** vc's groups by the sheet's column: the chat and layout keys act on the session, the screen and pane keys on screens. */
 const SESSION_GROUPS = ["Chat", "Layout", "App"];
 const SCREEN_GROUPS = ["Screen", "Pane"];
@@ -80,6 +90,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "K"), name: "Jump with the palette" },
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "N", true), name: "Show home: what should Claude work on?" },
+        { keys: startsHereKey(mac), name: "Start a session in the shown session's folder" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "P", true), name: "Show pull requests" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
@@ -93,6 +104,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review",
         },
         { keys: "[ / ]", name: "Step through the filters in a pull request's Threads tab" },
+        { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
         { keys: "gg / G", name: "Go to the list's first or last row" },

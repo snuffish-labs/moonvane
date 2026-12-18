@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@kladler/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { useColours } from "../src/renderer/review/highlight.js";
 import { FileDiffView } from "../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -71,4 +72,35 @@ it("shows a file it has no grammar for as plain text", () => {
   );
   expect(document.querySelectorAll(".kd-code")).toHaveLength(0);
   expect(rowOf("    int x = 1;")).toBeTruthy();
+});
+
+it("discards stale highlight results when switching files rapidly", async () => {
+  const fileB: FileDiff = {
+    path: "src/b.ts",
+    status: "modified",
+    binary: false,
+    added: 1,
+    removed: 0,
+    blob: "b2",
+    hunks: [
+      {
+        oldStart: 1,
+        oldLines: 1,
+        newStart: 1,
+        newLines: 1,
+        section: "",
+        lines: [{ kind: "add", text: "const answer = 99;", new: 1 }],
+      },
+    ],
+  };
+  const { result, rerender } = renderHook(
+    ({ f, whole }: { f: FileDiff; whole: readonly string[] | null }) => useColours(f, whole),
+    { initialProps: { f: file, whole: NOW as readonly string[] | null } },
+  );
+  rerender({ f: fileB, whole: ["const answer = 99;"] });
+  await waitFor(() => {
+    const tokens = result.current.tokensOf({ kind: "add", text: "const answer = 99;", new: 1 });
+    expect(tokens.some((t) => t.role === "number" && t.text === "99")).toBe(true);
+  });
+  expect(result.current.error).toBeNull();
 });

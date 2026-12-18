@@ -4,7 +4,7 @@ import { summaryOf } from "../../cards.js";
 import type { Waiting } from "../../needs-you.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
-import { SECTIONS } from "../settings/SettingsView.js";
+import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";

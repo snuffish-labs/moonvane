@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
 import type { PastPlan } from "../src/plans.js";
+import "./setup-ui-sdk.js";
 import { cliCommand, HistoryView, historyRows, plainText } from "../src/renderer/history/HistoryView.js";
 
 afterEach(() => {
@@ -550,5 +551,81 @@ describe("History", () => {
     fireEvent.keyDown(row, { key: "Enter", metaKey: true });
     expect(history.continueFrom).not.toHaveBeenCalled();
     expect(handoff.start).not.toHaveBeenCalled();
+  });
+});
+
+describe("a row's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+  const rowOf = async (title: string) =>
+    (await screen.findByRole("button", { name: new RegExp(title) })).closest("div");
+  const show = (history = fakeHistory(), onReopened = vi.fn()) => {
+    render(
+      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+    );
+    return { history, onReopened };
+  };
+
+  it("is headed by the session's name and folder, and offers what the preview's buttons do", async () => {
+    show();
+    const row = await rowOf("Tidy the dotfiles");
+    rightClick(row as Element);
+    const menu = screen.getByRole("menu", { name: "Tidy the dotfiles" });
+    expect(menu.querySelector(".kd-ctx-name")?.textContent).toBe("Tidy the dotfiles");
+    expect(menu.querySelector(".kd-ctx-folder")?.textContent).toBe("~/dotfiles");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Reopen↵", "Continue in a new session⌘↵", "Back to CLI", "Archive"]);
+    expect(row?.hasAttribute("data-open")).toBe(true);
+  });
+
+  it("reopens and continues the row's own session, not the one the preview shows", async () => {
+    const { history, onReopened } = show();
+    const second = sessions[1]?.sessionId ?? "";
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Reopen"));
+    await waitFor(() => expect(onReopened).toHaveBeenCalledWith("3"));
+    expect(history.reopen).toHaveBeenCalledWith(second);
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Continue in a new session"));
+    await waitFor(() => expect(onReopened).toHaveBeenLastCalledWith("4"));
+    expect(history.continueFrom).toHaveBeenCalledWith(second);
+  });
+
+  it("copies the CLI command, and says when it couldn't", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    show();
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Back to CLI"));
+    expect(writeText).toHaveBeenCalledWith(cliCommand(sessions[1] as PastSession));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied. Paste it in a terminal to go on there.");
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Back to CLI"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't copy the command: denied");
+    vi.unstubAllGlobals();
+  });
+
+  it("archives the row's session, and restores it from the Archived filter", async () => {
+    const { history } = show();
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Archive"));
+    await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
+    expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);
+    fireEvent.click(await screen.findByRole("radio", { name: "Archived" }));
+    rightClick((await rowOf("Tidy the dotfiles")) as Element);
+    fireEvent.click(item("Restore"));
+    await waitFor(() => expect(history.archive).toHaveBeenLastCalledWith(sessions[1]?.sessionId, false));
+  });
+
+  it("opens for the focused row on ⇧F10", async () => {
+    show();
+    const button = await screen.findByRole("button", { name: /Tidy the dotfiles/ });
+    button.focus();
+    act(() => void fireEvent.contextMenu(button));
+    expect(screen.getByRole("menu", { name: "Tidy the dotfiles" })).toBeTruthy();
   });
 });

@@ -55,7 +55,6 @@ Each row is one concern, the files that own it, and the section below that expla
 | Decision records | `src/server/decisions/records.ts`, `decision-record.ts` | Save to repo, supersede and the record files. [Decision records](#decision-records) |
 | Records in use | `why.ts`, `context.ts`, `session/records-view.ts` | Records in the prompt, on edits and in History. [Records in use](#records-in-use) |
 | Live pane | `src/server/live/live-proxy.ts`, `src/server/session/live-controller.ts`, `src/runtime/live.ts`, `src/web/panes/LivePane.tsx` | The user's running app in the pane, with notes. [Live pane](#live-pane) |
-| Surfaces (experimental) | `src/server/surfaces/`, `src/shared/surface-catalog.ts`, `src/web/surfaces/`, `src/web/panes/SurfacePane.tsx` | A2UI surfaces rendered from data. [Surfaces](#surfaces) |
 | Session settings | `SettingsController.change`, `Agent.control` | Model, effort and mode changes from Klådler's session menu. [Session settings](#session-settings) |
 | Agent | `src/server/agent/agent.ts`, `agui.ts`, `src/server/cli/env.ts` | The SDK `query()`, its turns and `!` shell commands. [Agent](#agent) |
 | Bundled plugin | `src/plugin/`, `buildOptions`, `hasPluginCommands` | vc's own `/vc:` skills. [Bundled plugin](#bundled-plugin) |
@@ -272,20 +271,6 @@ Send posts `live-submit`. `LiveController.submit` then:
 
 That is the path a `wait: false` screen's answer takes, so it works mid-turn and with no screen open. It logs a `live-notes` event. The tab gets `live-sent` and clears its queue.
 
-## Surfaces
-
-Surfaces are experimental A2UI v1.0 surfaces. Claude calls `show_surface({title, messages})` and `update_surface({messages})`; both are auto-allowed and return at once.
-
-vc's catalog (`vc.local:catalog/v1`) is the A2UI basic catalog plus vc's `Rank` and `Recommendation`. It is declared once, as JSON, in `src/shared/surface-catalog.ts`.
-
-**Checking a call.** `SurfaceController` (`src/server/surfaces/`) checks each call's envelopes: v1.0, one operation, a surface id, at most 50 messages and 200 000 characters. It then replays the surface's earlier messages and the new ones through a fresh `@a2ui/web_core` `MessageProcessor` under `STRICT_VALIDATION`. That catches unknown components, bad properties, dangling or orphan children and a missing root. A rejected call changes nothing and returns the renderer's errors.
-
-**Keeping them.** The controller keeps each surface's messages, so a hello replays them. It broadcasts `surface` (`reset` for a new or re-shown surface) and `surface-closed`.
-
-**Rendering.** The view loads the A2UI code (Lit, the core, `@a2ui/react`) as its own chunk with the first surface (`LazySurfaces`). It renders in the view's own DOM, with no frame: surfaces are data, never HTML or script. A Button's action goes to the server as `surface-action`. The controller checks it names an open surface and hands `surfaceActionText` to `Hub.submit`, the `wait: false` answer path.
-
-Surfaces are not kept across a vc restart, and not in the session export.
-
 ## Session settings
 
 Klådler's session menu (`src/renderer/session-menu/SessionMenu.tsx` at the repository root, in the status bar) sends `set-model`, `set-mode` and `set-effort` over the session port.
@@ -344,7 +329,6 @@ An error in the check lets the edit through and warns on stderr.
 - `result-fields.ts`: the result fields' validators and summaries.
 - `limits.ts`: the limits the runtime enforces too: text, label and entry caps, drawing and token limits.
 - `screen-versions.ts`: screen version helpers.
-- `surface-catalog.ts`: the surface catalog.
 - `css-escape.ts`: a `CSS.escape` with a fallback.
 - `markdown/`: the chat's Markdown.
 
@@ -352,7 +336,7 @@ An error in the check lets the edit through and warns on stderr.
 
 `src/web` is what Klådler's renderer mounts with `mountSessionView` (`session-view.tsx`), one per session. Its handle shows or hides the view, and `backToCli()` opens Back to CLI's dialog for Klådler's session menu, as ⇧⌘E does. `App.tsx` holds the panes (`panes/`), the cards, the state (`state/`) and vc's chrome (`chrome/`).
 
-Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state on `useChat` (`state/session.ts`, `state/chat-connection.ts`).
+Klådler hands the view its chat column (`ChatColumn`) for the chat slot, and draws the title bar, sidebar and status bar itself. The view keeps the chat's state in `ChatConnection` (`state/session.ts`, `state/chat-connection.ts`).
 
 vc's top bar (`chrome/TopBar.tsx`) shows only on the hand-over page, after Back: the session's name, its status, Export and the shortcuts. Below 768 px the view draws a phone bar instead (`chrome/PhoneBar.tsx`), whose ⋯ menu (`OverflowMenu.tsx`) holds the status, contract, model and usage, then Alerts, Export, History and Back.
 
@@ -376,13 +360,13 @@ The Live pane's runtime (`live.ts`, `live-element.ts`, `live-route.ts`) is built
 
 ## Chat over AG-UI
 
-The chat is TanStack `useChat` over the window's session port. vc's view hands the messages to Klådler's chat column. The backend stays on the Agent SDK.
+The chat is a typed AG-UI stream store (`ChatConnection`) over the window's session port. vc's view hands the messages to Klådler's chat column. The backend stays on the Agent SDK.
 
-1. Klådler's message box calls the slot's `send`, which calls `sendMessage`. `ChatConnection.send` posts `{type: "send", text, runId}`, where `runId` is the id `useChat` made.
+1. Klådler's message box calls the slot's `send`, which calls `ChatConnection.send`. It posts `{type: "send", text, runId}` (or queues the message while a turn is running).
 2. The Hub adds the user message to its `Transcript` (a server-side `StreamProcessor`) and broadcasts a `MESSAGES_SNAPSHOT` to every tab. It then calls `Agent.send(text, runId)`.
 3. The agent opens a turn per `send()`. The SDK answers turns in order, so each result closes the head turn. Each turn gets its own `translateSdkStream`, with the window's `runId` and the app's thread id. `includePartialMessages` makes the text stream token by token.
 4. Each chunk goes to `Hub.onAgentChunk`. Tool results are cut at `CAPS.value`. The chunk joins the transcript and is broadcast as `{type: "agui", chunk}`. A `RUN_ERROR` adds a notice: "Stopped.", the token message, or the error text.
-5. A tab that connects gets the transcript in `hello`, and `useChat` starts from it. A reconnect replaces it with a fresh snapshot.
+5. A tab that connects gets the transcript in `hello`, and `ChatConnection` initializes from it. A reconnect replaces it with a fresh snapshot.
 6. Notices are system messages with `metadata.vcNotice`, so a snapshot keeps them in order. `AskUserQuestion` tool parts are not rendered; its card shows the question.
 
 Approvals, questions, trust and screens do not go through AG-UI. They stay `card` and `screen` messages.
@@ -521,7 +505,7 @@ The first shot of each origin waits for an approval card. Screenshots are writte
 
 `tests/plugin/plugin-load.test.ts` starts a real Claude Code child with the plugin, in a fresh temp folder, and a prompt that never yields: no model turn, no tokens. It checks `supportedCommands()`. It runs only with `VC_PLUGIN_SMOKE=1`, since it needs `claude` and the token file.
 
-On 2026-12-04 (SDK 0.3.335) it listed the skill as `vc:redesign` with `settingSources: ["user"]` (an untrusted folder) and with all three sources. So the plugin loads whether or not the user trusts the folder. It now expects all thirteen skills under both settings: `vc:redesign`, `vc:explain`, `vc:triage`, `vc:suggest`, `vc:debug`, `vc:onboard`, `vc:testgap`, `vc:postmortem`, `vc:upgrade`, `vc:schema`, `vc:circuit`, `vc:perf` and `vc:api`.
+On 2026-12-04 (SDK 0.3.335) it listed the skill as `vc:redesign` with `settingSources: ["user"]` (an untrusted folder) and with all three sources. So the plugin loads whether or not the user trusts the folder. It now expects all eleven skills under both settings: `vc:redesign`, `vc:explain`, `vc:triage`, `vc:suggest`, `vc:debug`, `vc:onboard`, `vc:testgap`, `vc:postmortem`, `vc:upgrade`, `vc:schema` and `vc:api`.
 
 Locally the suite is skipped when no Chrome (`VC_CHROME`, `CHROME` or the usual paths) or no build is found. In CI either one missing is an error.
 

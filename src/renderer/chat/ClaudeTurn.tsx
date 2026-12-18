@@ -1,5 +1,5 @@
 import type { UIMessage } from "@tanstack/ai";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -86,6 +86,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 /** Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. */
 function Reply({ block }: { block: Extract<Block, { kind: "text" }> }) {
   const [open, setOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
   const body = (
     <div className="kd-msg" data-who={block.named ? "Claude" : undefined}>
       <ReplyMarkdown source={block.content} />
@@ -96,11 +97,17 @@ function Reply({ block }: { block: Extract<Block, { kind: "text" }> }) {
     <div className="kd-reply">
       {body}
       <div className="kd-reply-actions">
-        <Button variant="quiet" onClick={() => setOpen(true)}>
+        <Button
+          variant="quiet"
+          onClick={() => {
+            setEverOpened(true);
+            setOpen(true);
+          }}
+        >
           Preview
         </Button>
       </div>
-      <CodePreview text={block.content} lang="md" open={open} onClose={() => setOpen(false)} />
+      {everOpened && <CodePreview text={block.content} lang="md" open={open} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -114,8 +121,22 @@ interface ClaudeTurnProps {
   replies: ReadonlySet<string>;
 }
 
+function samePart(part: UIMessage["parts"][number], at: number, prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
+  if (part.type === "tool-call") return prev.results.get(part.id) === next.results.get(part.id);
+  if (part.type === "text" && part.content.trim()) {
+    const key = `${prev.message.id}:${at}`;
+    return prev.replies.has(key) === next.replies.has(key);
+  }
+  return true;
+}
+
+function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
+  if (prev.live || next.live || prev.message !== next.message) return false;
+  return prev.message.parts.every((part, at) => samePart(part, at, prev, next));
+}
+
 /** Claude's side of one message: replies, thinking and tool calls in order (`turnBlocks`). */
-export function ClaudeTurn({ message, results, live, replies }: ClaudeTurnProps) {
+export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, replies }: ClaudeTurnProps) {
   const status = (call: ToolCall) => toolStatus(call, results, live);
   return (
     <>
@@ -133,4 +154,4 @@ export function ClaudeTurn({ message, results, live, replies }: ClaudeTurnProps)
       })}
     </>
   );
-}
+}, sameTurn);

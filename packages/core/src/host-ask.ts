@@ -21,44 +21,83 @@ export type Host = {
   fork(cwd: string): HostProcess;
   /** Where the host's start and its stdout and stderr lines go. */
   log: { info(text: string): void; warn(text: string): void };
-  /** How long main waits before it stops the process; absent, the host stops itself. */
+  /** How long main waits before it stops the process; absent, a request's own timeoutMs gets a grace window. */
   timeoutMs?: number;
 };
+
+/** Grace past a request's own time limit before main kills a wedged child process. */
+export const WATCHDOG_GRACE_MS = 10_000;
+
+function watchdogFor(
+  hostTimeoutMs: number | undefined,
+  requestTimeoutMs: number | undefined,
+): { waitMs: number; labelMs: number } | null {
+  if (requestTimeoutMs !== undefined) {
+    const graceMs = requestTimeoutMs + WATCHDOG_GRACE_MS;
+    if (hostTimeoutMs !== undefined && hostTimeoutMs < graceMs) {
+      return { waitMs: hostTimeoutMs, labelMs: hostTimeoutMs };
+    }
+    return { waitMs: graceMs, labelMs: requestTimeoutMs };
+  }
+  if (hostTimeoutMs !== undefined) return { waitMs: hostTimeoutMs, labelMs: hostTimeoutMs };
+  return null;
+}
 
 /**
  * Forks `host` in `request.cwd`, sends it `request` and resolves with its one answer, which `parse` checks. Rejects
  * when the answer doesn't parse, or the process ends or runs out of time first.
  */
-export function askHost<R extends { cwd: string }, T>(
+export function askHost<R extends { cwd: string; timeoutMs?: number | undefined }, T>(
   host: Host,
   request: R,
   parse: (value: unknown) => T,
 ): Promise<T> {
-  const { name, log, timeoutMs } = host;
+  const { name, log } = host;
+  const watchdog = watchdogFor(host.timeoutMs, request.timeoutMs);
   const child = host.fork(request.cwd);
   log.info(`${name} started in ${request.cwd} (pid ${child.pid})`);
-  if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`${name}: ${l}`));
-  if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`${name}: ${l}`));
+  const stdout = child.stdout ? createInterface({ input: child.stdout }) : null;
+  const stderr = child.stderr ? createInterface({ input: child.stderr }) : null;
+  stdout?.on("line", (l) => log.info(`${name}: ${l}`));
+  stderr?.on("line", (l) => log.warn(`${name}: ${l}`));
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stdout?.close();
+      stderr?.close();
+      fn();
+    };
     const timer =
-      timeoutMs === undefined
+      watchdog === null
         ? undefined
         : setTimeout(() => {
-            reject(new Error(`${name} took longer than ${timeoutMs / 60_000} minutes and was stopped`));
-            child.kill();
-          }, timeoutMs);
+            finish(() => {
+              child.kill();
+              reject(new Error(`${name} took longer than ${watchdog.labelMs / 60_000} minutes and was stopped`));
+            });
+          }, watchdog.waitMs);
     child.once("message", (value) => {
-      clearTimeout(timer);
-      try {
-        resolve(parse(value));
-      } catch (err) {
-        reject(err);
-      }
+      finish(() => {
+        try {
+          resolve(parse(value));
+        } catch (err) {
+          reject(err);
+        }
+      });
     });
     child.once("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`${name} ended (code ${code}) before it answered`));
+      finish(() => reject(new Error(`${name} ended (code ${code}) before it answered`)));
     });
-    child.postMessage(request);
+    try {
+      child.postMessage(request);
+    } catch (err) {
+      finish(() => {
+        child.kill();
+        reject(err);
+      });
+    }
   });
 }

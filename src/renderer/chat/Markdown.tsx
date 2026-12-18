@@ -13,6 +13,7 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
@@ -87,6 +88,18 @@ function useCopy(): [string, (text: string) => void] {
   return [COPY_LABEL[state], copy];
 }
 
+/** The right-click menu of board B3 for a code block: its header's Copy, Wrap (not on a rendered Markdown block) and Open. */
+function codeMenu(a: { copy: () => void; wrap: { wrapped: boolean; toggle: () => void } | null; open: () => void }) {
+  const { wrap } = a;
+  return [
+    [
+      { label: "Copy", onSelect: a.copy },
+      ...(wrap ? [{ label: wrap.wrapped ? "Unwrap" : "Wrap", keys: "W", onSelect: wrap.toggle }] : []),
+      { label: "Open", keys: "↵", onSelect: a.open },
+    ],
+  ];
+}
+
 /**
  * A code block in the code view (board A, decision 0024): its language and line count, Copy, Wrap (W) and Open (↵,
  * the large dialog) over the coloured code, which scrolls sideways inside the block until wrapped. A Markdown block
@@ -98,6 +111,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const [source, setSource] = useState(false);
   // The text last opened stays after close, so the dialog can finish closing and give focus back.
   const [opened, setOpened] = useState("");
+  const [everOpened, setEverOpened] = useState(false);
   const [open, setOpen] = useState(false);
   const lang = fenceLang(props.children);
   const text = fenceText(props.children).replace(/\n$/, "");
@@ -105,6 +119,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   const prose = lang !== null && MARKDOWN_LANGS.has(lang);
   const show = () => {
     setOpened(text);
+    setEverOpened(true);
     setOpen(true);
   };
   // W and ↵ act on the block the focus is in; ↵ on one of its buttons is that button's.
@@ -117,49 +132,61 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
     e.stopPropagation();
   };
   return (
-    <section className="kd-code-block" aria-label={`${lang ?? "Code"}, ${count === 1 ? "1 line" : `${count} lines`}`}>
-      <header className="kd-code-head">
-        <span className="kd-code-lang">{lang ?? "text"}</span>
-        <span className="kd-code-count">{count === 1 ? "1 line" : `${count} lines`}</span>
-        {prose && (
-          <fieldset className="kd-review-scopes">
-            <legend className="kd-sr-only">Show</legend>
-            <button type="button" className="kd-review-scope" aria-pressed={!source} onClick={() => setSource(false)}>
-              Preview
-            </button>
-            <button type="button" className="kd-review-scope" aria-pressed={source} onClick={() => setSource(true)}>
-              Source
-            </button>
-          </fieldset>
-        )}
-        <Button variant="quiet" onClick={() => copy(text)}>
-          {copyLabel}
-        </Button>
-        {(!prose || source) && (
-          <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
-            Wrap
+    <>
+      <ContextMenu
+        className="kd-code-block"
+        role="region"
+        aria-label={`${lang ?? "Code"}, ${count === 1 ? "1 line" : `${count} lines`}`}
+        top={{ kind: "title", title: lang ?? "text" }}
+        groups={codeMenu({
+          copy: () => copy(text),
+          wrap: prose && !source ? null : { wrapped: wrap, toggle: () => setWrap(!wrap) },
+          open: show,
+        })}
+      >
+        <header className="kd-code-head">
+          <span className="kd-code-lang">{lang ?? "text"}</span>
+          <span className="kd-code-count">{count === 1 ? "1 line" : `${count} lines`}</span>
+          {prose && (
+            <fieldset className="kd-review-scopes">
+              <legend className="kd-sr-only">Show</legend>
+              <button type="button" className="kd-review-scope" aria-pressed={!source} onClick={() => setSource(false)}>
+                Preview
+              </button>
+              <button type="button" className="kd-review-scope" aria-pressed={source} onClick={() => setSource(true)}>
+                Source
+              </button>
+            </fieldset>
+          )}
+          <Button variant="quiet" onClick={() => copy(text)}>
+            {copyLabel}
           </Button>
+          {(!prose || source) && (
+            <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+              Wrap
+            </Button>
+          )}
+          <Button variant="quiet" kbd="↵" onClick={show}>
+            Open
+          </Button>
+        </header>
+        {prose && !source ? (
+          <div className="kd-md kd-code-prose">
+            <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
+              {parseFile(text)}
+            </Markdown>
+          </div>
+        ) : (
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+          <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
+            <code>
+              <ColouredCode text={text} lang={lang} />
+            </code>
+          </pre>
         )}
-        <Button variant="quiet" kbd="↵" onClick={show}>
-          Open
-        </Button>
-      </header>
-      {prose && !source ? (
-        <div className="kd-md kd-code-prose">
-          <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
-            {parseFile(text)}
-          </Markdown>
-        </div>
-      ) : (
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-        <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
-          <code>
-            <ColouredCode text={text} lang={lang} />
-          </code>
-        </pre>
-      )}
-      <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />
-    </section>
+      </ContextMenu>
+      {everOpened && <CodePreview text={opened} lang={lang} open={open} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

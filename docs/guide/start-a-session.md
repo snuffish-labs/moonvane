@@ -13,7 +13,7 @@ Home shows when no session is open, or press ⇧⌘N.
 1. Type the task in **What should Claude work on?**
 2. Press **Choose folder…** (⌘O) and pick the project, or press **Start here** on one of the folders listed below
    the box. They come from your Claude Code history. A long name or path is cut short; hover the row for the full
-   path.
+   path. Right-click a folder, or focus it and press ⇧F10, for **Start here** without choosing it first.
 3. Pick a mode and a model under the box, or leave them on your Claude Code settings.
 4. Press **Start** (⌘↵). It stays off until there is text.
 

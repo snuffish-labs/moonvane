@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FirstRead } from "@kladler/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FirstReads, pullAskReplyOf, replyOf } from "../src/first-reads.js";
 import type { GroupedPull } from "../src/inbox.js";
 import type { Pull } from "../src/protocol.js";
@@ -148,22 +148,21 @@ describe("Claude's first reads", () => {
     expect(reads.stateOf(yours)).toBeNull();
     reads.ask(yours);
     expect(reads.stateOf(yours)).toEqual({ state: "queued" });
+    // Each read starts once the one before is kept on disk, which can take a slow runner longer than `settle`.
     r.end();
-    await settle();
     // Ahead of pull request 2, which waited before you asked.
-    expect(r.asked.map((p) => p.id)).toEqual([1, 4]);
+    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4]));
     r.end();
-    await settle();
-    expect(reads.stateOf(yours)).toEqual({ state: "read", read: readOf(yours) });
+    await vi.waitFor(() => expect(reads.stateOf(yours)).toEqual({ state: "read", read: readOf(yours) }));
     // Asking again for a head already read reads nothing more.
     reads.ask(yours);
-    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2]);
+    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2]));
     r.end();
     await settle();
 
     const pushed = pull(4, { group: "yours", head: "c2" });
     reads.want([pushed], []);
-    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
+    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]));
     r.end();
     await settle();
     reads.stop();

@@ -2,7 +2,7 @@
 // user's Claude Code settings name a model alias or none, and only Claude Code knows which model that is today.
 
 import { homedir } from "node:os";
-import { type ModelInfo, query, resolveSettings, type Settings } from "@anthropic-ai/claude-agent-sdk";
+import type { ModelInfo, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { claudePath } from "./env.js";
 import { EFFORT_LEVELS, type EffortLevel } from "./protocol.js";
 
@@ -52,8 +52,12 @@ export function claudeSources(env: Record<string, string | undefined>): DefaultM
   const cwd = homedir();
   return {
     env,
-    settings: async () => (await resolveSettings({ cwd, settingSources: ["user"] })).effective,
+    settings: async () => {
+      const { resolveSettings } = await import("@anthropic-ai/claude-agent-sdk");
+      return (await resolveSettings({ cwd, settingSources: ["user"] })).effective;
+    },
     models: async () => {
+      const { query } = await import("@anthropic-ai/claude-agent-sdk");
       // Sends nothing, and ends once the list is in, so Claude Code isn't left waiting for a message.
       let done: () => void = () => undefined;
       const idle = (async function* () {

@@ -17,20 +17,20 @@ export default defineConfig({
         settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
       },
-      // TanStack AI, under vc's session view, gets a chunk of its own so the window's main chunk stays under 500 kB
-      // (PB5). React has its own too: otherwise TanStack's chunk takes React along, and Settings and the panel load it.
+      // React has its own chunk so Settings and the Answer panel can share it with the main window cleanly.
       output: {
-        // Shiki and its grammars load only when code is first coloured (decision 0024): their own folder, so the
+        // Shiki and its grammars load only when code is first coloured (decisions 0024, 0029): their own folder, so the
         // bundle budget counts them apart from what the window loads.
         chunkFileNames: (chunk) =>
-          chunk.moduleIds.some((id) => /node_modules[\\/](@shikijs|oniguruma-to-es|regex)/.test(id))
+          chunk.moduleIds.some((id) =>
+            /node_modules[\\/](@shikijs|oniguruma-to-es|regex)|src[\\/]renderer[\\/]review[\\/]highlight(-core|\.worker)/.test(
+              id,
+            ),
+          )
             ? "assets/highlight/[name]-[hash].js"
             : "assets/[name]-[hash].js",
         codeSplitting: {
-          groups: [
-            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
-            { name: "tanstack-ai", test: /node_modules[\\/]@tanstack[\\/]ai/, priority: 1 },
-          ],
+          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 }],
         },
       },
     },
@@ -40,5 +40,14 @@ export default defineConfig({
     // Electron 45 runs Chromium 142. Targeting it keeps light-dark() as written instead of a polyfill.
     target: "chrome142",
     cssTarget: "chrome142",
+  },
+  worker: {
+    format: "es",
+    rollupOptions: {
+      output: {
+        entryFileNames: "assets/highlight/[name]-[hash].js",
+        chunkFileNames: "assets/highlight/[name]-[hash].js",
+      },
+    },
   },
 });

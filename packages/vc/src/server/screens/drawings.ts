@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PNG } from "pngjs";
+import type { PNG } from "pngjs";
 import type { ShootFn, ShotKind } from "./browser.js";
-import { SHOT_HEIGHT } from "../util/png-diff.js";
 import type { ScreenResult } from "../../shared/protocol.js";
 
 export type DrawingShape = NonNullable<ScreenResult["drawings"]>[number];
@@ -44,14 +43,14 @@ const MARGIN = 16;
 /** Length of each of the two lines of an arrowhead, in px. */
 const HEAD = 10;
 
-function crop(img: PNG, box: DrawingShape): PNG | null {
+function crop(PngCtor: typeof PNG, img: PNG, box: DrawingShape): PNG | null {
   const x = Math.max(0, Math.floor(box.x - MARGIN));
   const y = Math.max(0, Math.floor(box.y - MARGIN));
   const w = Math.min(img.width - x, Math.ceil(box.w + 2 * MARGIN));
   const h = Math.min(img.height - y, Math.ceil(box.h + 2 * MARGIN));
   if (w <= 0 || h <= 0) return null;
-  const out = new PNG({ width: w, height: h });
-  PNG.bitblt(img, out, x, y, w, h, 0, 0);
+  const out = new PngCtor({ width: w, height: h });
+  PngCtor.bitblt(img, out, x, y, w, h, 0, 0);
   const paint = (px: number, py: number) => {
     if (px < 0 || py < 0 || px >= w || py >= h) return;
     const i = (py * w + px) * 4;
@@ -110,6 +109,7 @@ export async function cropDrawings(deps: DrawingDeps, file: string, shapes: Draw
   if (!url) return notCropped(shapes, "the screen is no longer available");
   const folder = join(deps.dir, "drawings");
   const stem = deps.stem ?? file.replace(/\.html$/, "");
+  const [{ PNG }, { SHOT_HEIGHT }] = await Promise.all([import("pngjs"), import("../util/png-diff.js")]);
   const shots = new Map<number, PNG>();
   const made: CroppedShape[] = [];
   try {
@@ -121,7 +121,7 @@ export async function cropDrawings(deps: DrawingDeps, file: string, shapes: Draw
         img = PNG.sync.read(shot.png);
         shots.set(width, img);
       }
-      const part = crop(img, s);
+      const part = crop(PNG, img, s);
       if (!part) {
         made.push({ drawing: s });
         continue;

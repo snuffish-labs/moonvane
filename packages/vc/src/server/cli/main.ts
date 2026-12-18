@@ -16,6 +16,7 @@ import {
   sessionCwd,
   storedMessages,
 } from "@kladler/core";
+import { type PoolHostMsg, poolMainMsgOf } from "@kladler/core/protocol";
 import { compactHold, hasPluginCommands } from "../agent/hooks.js";
 import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
 import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
@@ -33,11 +34,8 @@ import { SessionFiles } from "../session/session-files.js";
 import { AskerIndex } from "../agent/askers.js";
 import { vcFeature } from "../feature.js";
 import { connectHostPort, type HostPort, rememberedTrustOf } from "../host-port.js";
-import { CompareBrowser, resolveChrome } from "../screens/browser.js";
-import { compareScreen } from "../screens/compare.js";
-import { codeSince } from "../screens/compare-code.js";
-import { diffScreens } from "../screens/screen-diff.js";
-import { cropDrawings, type DrawingShape } from "../screens/drawings.js";
+import type { CompareBrowser, ShootFn } from "../screens/browser.js";
+import type { DrawingShape } from "../screens/drawings.js";
 import { gitCommonDir, headSha } from "../util/git.js";
 import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarget, writeLastSession, type ContinueTarget } from "../session/last-session.js";
 
@@ -70,43 +68,58 @@ export function claudePath(env = process.env): string {
   return existsSync(local) ? local : "claude";
 }
 
-async function main(): Promise<number> {
+export type SessionRunOpts = {
+  argv: string[];
+  cwd: string;
+  pageOrigin: string;
+  liveKey: string;
+  trustedEnv?: string | undefined;
+  host: HostPort;
+  stdout?: (text: string) => void;
+  stderr?: (text: string) => void;
+  installProcessHandlers?: boolean;
+  onStopReady?: (stop: (reason: string) => void) => void;
+  onExit: (code: number) => void;
+};
+
+/** Runs one vc session host over `opts.host`, reporting exit through `opts.onExit` instead of killing the process. */
+export async function runSession(opts: SessionRunOpts): Promise<void> {
+  const host = opts.host;
+  const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
+  const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
+  let finished = false;
+  const finish = (code: number) => {
+    if (finished) return;
+    finished = true;
+    opts.onExit(code);
+  };
   let args: ReturnType<typeof parseArgs>;
   try {
-    args = parseArgs(process.argv.slice(2));
+    args = parseArgs(opts.argv);
   } catch (e) {
     if (e instanceof UsageError) {
-      process.stderr.write(`vc: ${e.message}\n\n${USAGE}\n`);
-      return 2;
+      errOut(`vc: ${e.message}\n\n${USAGE}\n`);
+      finish(2);
+      return;
     }
     throw e;
   }
   if (args.help) {
-    process.stdout.write(USAGE + "\n");
-    return 0;
+    out(`${USAGE}\n`);
+    finish(0);
+    return;
   }
 
   const root = projectRoot();
   const missing = missingBuild(root);
   if (missing) {
-    process.stderr.write(missing + "\n");
-    return 1;
+    errOut(`${missing}\n`);
+    finish(1);
+    return;
   }
-  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
-  // window, whose origin may frame screens and Live, reaches the session over a port of its own (plan 0d3).
-  const parentPort = (process as { parentPort?: HostPort }).parentPort;
-  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey } = process.env;
-  if (!parentPort || !pageOrigin || !liveKey) {
-    process.stderr.write("vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n");
-    return 1;
-  }
-  // Checked above; agents start in functions declared below, which don't see that check.
-  const host: HostPort = parentPort;
-  // Claude Code and the commands it runs inherit this environment: the key stays in vc.
-  delete process.env.KLADLER_LIVE_KEY;
-  // The folders the user trusted for good, by the fingerprint of their settings then (plan M2, S3).
-  const remembered = rememberedTrustOf(process.env.KLADLER_TRUSTED);
-  delete process.env.KLADLER_TRUSTED;
+
+  const { pageOrigin, liveKey } = opts;
+  const remembered = rememberedTrustOf(opts.trustedEnv);
 
   let token: string;
   let brief: string | null = null;
@@ -116,13 +129,14 @@ async function main(): Promise<number> {
   try {
     token = loadToken();
     if (args.brief) brief = readBrief(args.brief);
-    cwd = args.fork ? sessionCwd(args.fork) : process.cwd();
+    cwd = args.fork ? sessionCwd(args.fork) : opts.cwd;
     if (args.continue) cont = continueTarget(readLastSession(artifactRoot(cwd)), cwd, args.force);
     else if (args.resume) cont = resumeTarget(args.resume, readLastSession(artifactRoot(cwd)), cwd);
   } catch (e) {
     if (e instanceof AuthError || e instanceof UsageError || e instanceof Error) {
-      process.stderr.write(`vc: ${e.message}\n`);
-      return 1;
+      errOut(`vc: ${e.message}\n`);
+      finish(1);
+      return;
     }
     throw e;
   }
@@ -139,8 +153,9 @@ async function main(): Promise<number> {
     try {
       startLock = { id: lockId, release: lockFork(artifacts, lockId) };
     } catch (e) {
-      process.stderr.write(`vc: ${(e as Error).message}\n`);
-      return 1;
+      errOut(`vc: ${(e as Error).message}\n`);
+      finish(1);
+      return;
     }
   }
 
@@ -163,6 +178,17 @@ async function main(): Promise<number> {
   // The History search covers the sessions the panel lists; a newer search stops the one before it.
   let listed: string[] = [];
   let searches = 0;
+  /** Headless Chromium for compare_screen and drawing crops, loaded and started on its first use. */
+  let browserPromise: Promise<CompareBrowser> | null = null;
+  const getBrowser = (): Promise<CompareBrowser> =>
+    (browserPromise ??= import("../screens/browser.js").then(
+      ({ CompareBrowser, resolveChrome }) =>
+        new CompareBrowser(
+          () => resolveChrome(process.env),
+          () => ({ reservedOrigins: server!.ports.map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
+        ),
+    ));
+  const shootBrowser: ShootFn = async (url, opts) => (await getBrowser()).shoot(url, opts);
   const hub = new Hub({
     files,
     // `origin`: the session this run's copy came from; a fork from History changes it, a rewind or new session keeps it.
@@ -192,20 +218,27 @@ async function main(): Promise<number> {
     // The compare view's notes: drawn boxes cropped as show_screen crops them.
     cropScreen: (file, shapes) => drawings(file, shapes),
     // The compare view's Diff: two of this session's own screens, through compare_screen's browser.
-    diffScreens: (before, after, width) =>
-      diffScreens({ shoot: browser.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) }, before, after, width),
+    diffScreens: async (before, after, width) => {
+      const { diffScreens } = await import("../screens/screen-diff.js");
+      return diffScreens(
+        { shoot: shootBrowser, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) },
+        before,
+        after,
+        width,
+      );
+    },
     onHandover: (h) => {
       if (h.returnTo === "desktop" && h.appUrl) {
         const what = h.toOriginal ? "the original session" : "it";
         const how = h.openedApp ? `Opened ${what} in the Claude app` : `Open ${what} in the Claude app`;
-        process.stdout.write(`\nHanded over. ${how}:\n  ${h.appUrl}\nor continue in a terminal:\n  ${h.command}\n`);
+        out(`\nHanded over. ${how}:\n  ${h.appUrl}\nor continue in a terminal:\n  ${h.command}\n`);
       } else if (h.toOriginal) {
-        process.stdout.write(`\nHanded over. Go back to the session you started vc from (${h.sessionId.slice(0, 8)}); closed it? Run:\n  ${h.command}\n`);
+        out(`\nHanded over. Go back to the session you started vc from (${h.sessionId.slice(0, 8)}); closed it? Run:\n  ${h.command}\n`);
       } else {
-        process.stdout.write(`\nHanded over. Continue in your terminal:\n  ${h.command}\n`);
+        out(`\nHanded over. Continue in your terminal:\n  ${h.command}\n`);
       }
       // Started as a background job, this line reaches the original session when vc exits.
-      if (h.handback) process.stdout.write(`${h.handback.message}\n`);
+      if (h.handback) out(`${h.handback.message}\n`);
       try {
         if (h.sessionId) markHandedOver(artifactRoot(h.cwd), h.sessionId);
       } catch {
@@ -229,7 +262,7 @@ async function main(): Promise<number> {
       rememberedTrust: (c) => remembered.get(c) ?? null,
       rememberTrust: (c, fingerprint) => {
         remembered.set(c, fingerprint);
-        parentPort.postMessage({ type: "trust", cwd: c, fingerprint });
+        host.postMessage({ type: "trust", cwd: c, fingerprint });
       },
     },
     startLock,
@@ -240,39 +273,42 @@ async function main(): Promise<number> {
   const printResume = (sessionId: string | null, sessionCwdNow: string) => {
     if (!sessionId || printed.has(sessionId)) return;
     printed.add(sessionId);
-    process.stdout.write(resumeLine(sessionId, sessionCwdNow));
+    out(resumeLine(sessionId, sessionCwdNow));
   };
 
-  const shutdown = (reason: string) => {
+  const shutdown = (reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
-    process.stderr.write(`vc: stopping (${reason})\n`);
+    errOut(`vc: stopping (${reason})\n`);
     // After Back to CLI the hand-over message already printed the command.
     if (reason !== "handed over") printResume(runner.agent?.sessionId ?? hub.context.sessionId, hub.context.cwd);
     runner.agent?.close();
-    void browser.close();
+    if (browserPromise) void browserPromise.then((b) => b.close());
     hub.stop(true);
     idle.stop();
     runner.release();
-    const done = () => process.exit(process.exitCode ?? 0);
-    setTimeout(done, 3000).unref();
+    const timer = setTimeout(() => finish(exitCode), 3000);
+    timer.unref();
+    const done = () => {
+      clearTimeout(timer);
+      finish(exitCode);
+    };
     void server?.close().then(done, done);
   };
   const idle = new IdleWatch(() => shutdown("idle for 4 hours"));
-  /** Headless Chromium for compare_screen, started on its first use. */
-  const browser = new CompareBrowser(
-    () => resolveChrome(process.env),
-    () => ({ reservedOrigins: server!.ports.map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
-  );
   /** Origins the user allowed compare_screen to screenshot in this run. */
   const approvedOrigins = new Set<string>();
-  const compare = (input: unknown, asker?: Asker) =>
-    compareScreen(
+  const compare = async (input: unknown, asker?: Asker) => {
+    const [{ compareScreen }, { codeSince }] = await Promise.all([
+      import("../screens/compare.js"),
+      import("../screens/compare-code.js"),
+    ]);
+    return compareScreen(
       {
         broker: hub.screens,
         contracts: hub.contracts,
         files,
-        shoot: browser.shoot,
+        shoot: shootBrowser,
         mockupUrl: (id) => server!.screenUrl(id),
         reservedPorts: () => server!.ports,
         approvedOrigins,
@@ -283,41 +319,51 @@ async function main(): Promise<number> {
       input,
       asker,
     );
+  };
   /** Crops the boxes a user drew on a screen, for show_screen. */
-  const drawings = (file: string, shapes: DrawingShape[]) => {
+  const drawings = async (file: string, shapes: DrawingShape[]) => {
+    const { cropDrawings } = await import("../screens/drawings.js");
     const url = (f: string) => {
       const id = hub.screens.idOf(f);
       return id && hub.screens.html(id) !== null ? server!.screenUrl(id) : null;
     };
-    return cropDrawings({ shoot: browser.shoot, screenUrl: url, dir: files.dir }, file, shapes);
+    return cropDrawings({ shoot: shootBrowser, screenUrl: url, dir: files.dir }, file, shapes);
   };
-  installStopHandlers(process, shutdown);
+  if (opts.installProcessHandlers) installStopHandlers(process, shutdown);
 
   server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey });
   await server.listen();
-  process.stdout.write(`Visual Companion: screens on ${server.screenOrigin}\n`);
+  out(`Visual Companion: screens on ${server.screenOrigin}\n`);
   // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
   const hold = compactHold((signal) => hub.cards.askCompact(signal));
-  connectHostPort(hub, parentPort, hold.plan);
+  connectHostPort(hub, host, hold.plan);
+  opts.onStopReady?.(shutdown);
   hub.live.configure({
     proxy: server.live,
     reservedPorts: () => server!.ports,
     askOrigin: (origin) => hub.cards.confirm("Live: show a local app in the pane", origin),
     askRoute: (origin) => hub.cards.confirm("Live: let the app in the pane call another local server", origin),
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
-    crop: (url, shapes) => cropDrawings({ shoot: browser.shoot, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes),
+    crop: async (url, shapes) => {
+      const { cropDrawings } = await import("../screens/drawings.js");
+      return cropDrawings({ shoot: shootBrowser, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes);
+    },
   });
   if (args.fork) {
-    process.stdout.write(
+    out(
       backTo === "original"
         ? `This app continues session ${args.fork} as a copy; the original is left as it was. ⟲ Back returns to it with a note of what was decided.\n`
         : `This app now continues session ${args.fork} as a fork. Stop using the original terminal session.\n`,
     );
   }
-  if (cont) process.stdout.write(cont.note ? `${cont.note}\n` : `Resuming session ${cont.sessionId} in place.\n`);
+  if (cont) out(cont.note ? `${cont.note}\n` : `Resuming session ${cont.sessionId} in place.\n`);
 
-  await runner.start({ cwd, forkOf: startFork, resumeId: startResume, trusted: startFork ? true : cont ? cont.trusted : null, brief });
-  return 0;
+  try {
+    await runner.start({ cwd, forkOf: startFork, resumeId: startResume, trusted: startFork ? true : cont ? cont.trusted : null, brief });
+  } catch (e) {
+    errOut(`vc: ${(e as Error).stack ?? e}\n`);
+    shutdown("start failed", 1);
+  }
 
   /** The agent for one session; its callbacks act only while `live()` (the runner bumps a generation on every switch). */
   async function newAgent(target: LaunchSpec, effectiveTrust: boolean, live: () => boolean): Promise<Agent> {
@@ -360,14 +406,14 @@ async function main(): Promise<number> {
           try {
             writeLastSession(artifactRoot(target.cwd), { sessionId, cwd: target.cwd, trusted: effectiveTrust, handedOver: false, at: Date.now() });
           } catch (e) {
-            process.stderr.write(`vc: could not save the session for --continue: ${(e as Error).message}\n`);
+            errOut(`vc: could not save the session for --continue: ${(e as Error).message}\n`);
           }
         },
         onAuthFailed: (e) => {
           if (!live()) return;
           hub.setAuth("failed", e.message);
           hub.notice(e.message);
-          process.stderr.write(`vc: ${e.message}\n`);
+          errOut(`vc: ${e.message}\n`);
         },
         onBusy: (b) => live() && hub.setBusy(b),
         onUsage: (u) => live() && hub.updateUsage(u),
@@ -378,7 +424,7 @@ async function main(): Promise<number> {
           hub.setCommands(c);
           if (!pluginWarned && !hasPluginCommands(c)) {
             pluginWarned = true;
-            process.stderr.write(`vc: the bundled plugin did not load (no /vc: commands); /vc:redesign is missing. Plugin folder: ${pluginDir}\n`);
+            errOut(`vc: the bundled plugin did not load (no /vc: commands); /vc:redesign is missing. Plugin folder: ${pluginDir}\n`);
           }
         },
         onExit: (e) => {
@@ -401,17 +447,182 @@ export function launchSettings(s: SessionSettings, flagMode: VcPermissionMode | 
   return { permissionMode: mode, model: s.model, effort: s.effort };
 }
 
+/** Runs one standalone session inside a dedicated Electron `utilityProcess`. */
+async function main(): Promise<void> {
+  // Run by Klådler in a utilityProcess: its main process follows the cards over the parent port (plan 0d2), and its
+  // window, whose origin may frame screens and Live, reaches the session over a port of its own (plan 0d3).
+  const parentPort = (process as { parentPort?: HostPort }).parentPort;
+  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey, KLADLER_TRUSTED: trustedEnv } = process.env;
+  if (!parentPort || !pageOrigin || !liveKey) {
+    process.stderr.write("vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n");
+    process.exit(1);
+  }
+  // Claude Code and the commands it runs inherit this environment: the key stays in vc.
+  delete process.env.KLADLER_LIVE_KEY;
+  delete process.env.KLADLER_TRUSTED;
+  await runSession({
+    argv: process.argv.slice(2),
+    cwd: process.cwd(),
+    pageOrigin,
+    liveKey,
+    trustedEnv,
+    host: parentPort,
+    installProcessHandlers: true,
+    onExit: (code) => process.exit(process.exitCode ?? code),
+  });
+}
+
+export type PoolParentPort = {
+  postMessage(msg: PoolHostMsg): void;
+  on(event: "message", fn: (e: { data: unknown; ports?: HostPort[] }) => void): unknown;
+};
+
+type PoolEntry = {
+  stop: ((reason: string) => void) | null;
+  stopped: boolean;
+  requestStop: (reason: string) => void;
+};
+
+/** How long `runPool` waits for a session's `shutdown` after `stop` before closing its port and reporting exit. */
+export const POOL_STOP_MS = 3_500;
+
+export type PoolRuntime = {
+  pageOrigin: string;
+  liveKey: string;
+  runSession?: (opts: SessionRunOpts) => Promise<void>;
+  onDrainExit: () => void;
+};
+
+/**
+ * Wires a `--pool` parent port to multiplex sessions inside one host process (decision 0030, 0031).
+ * Returns `drain` so signal handlers can stop every active session before exiting.
+ */
+export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime): (reason: string) => void {
+  const startSession = runtime.runSession ?? runSession;
+  const active = new Map<string, PoolEntry>();
+  let draining = false;
+  let exited = false;
+  let drainTimer: ReturnType<typeof setTimeout> | null = null;
+  const exitPool = () => {
+    if (exited) return;
+    exited = true;
+    if (drainTimer) clearTimeout(drainTimer);
+    drainTimer = null;
+    runtime.onDrainExit();
+  };
+  const finishPoolIfDrained = () => {
+    if (draining && active.size === 0) exitPool();
+  };
+
+  parentPort.on("message", (e) => {
+    const msg = poolMainMsgOf(e.data);
+    if (!msg) return;
+    if (msg.type === "stop") {
+      active.get(msg.id)?.requestStop("stopped");
+      return;
+    }
+    const id = msg.id;
+    const port = e.ports?.[0];
+    if (!port) {
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: spawn missing session port\n" });
+      parentPort.postMessage({ type: "exit", id, code: 1 });
+      return;
+    }
+    port.start?.();
+    let closed = false;
+    let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    const done = (code: number) => {
+      if (closed) return;
+      closed = true;
+      if (stopTimer) clearTimeout(stopTimer);
+      stopTimer = null;
+      active.delete(id);
+      port.close?.();
+      parentPort.postMessage({ type: "exit", id, code });
+      finishPoolIfDrained();
+    };
+    const invokeStop = (stop: (reason: string) => void, reason: string) => {
+      try {
+        stop(reason);
+      } catch (err) {
+        parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+        done(1);
+      }
+    };
+    const requestStop = (reason: string) => {
+      if (entry.stopped) return;
+      entry.stopped = true;
+      // Even if `runSession` hangs before `onStopReady` or stalls inside `shutdown`, main still hears exit.
+      stopTimer = setTimeout(() => done(0), POOL_STOP_MS);
+      stopTimer.unref();
+      if (entry.stop) invokeStop(entry.stop, reason);
+    };
+    const entry: PoolEntry = { stop: null, stopped: false, requestStop };
+    active.set(id, entry);
+    void startSession({
+      argv: msg.args,
+      cwd: msg.cwd,
+      pageOrigin: runtime.pageOrigin,
+      liveKey: runtime.liveKey,
+      trustedEnv: msg.trusted || undefined,
+      host: port,
+      stdout: (text) => parentPort.postMessage({ type: "log", id, stream: "stdout", text }),
+      stderr: (text) => parentPort.postMessage({ type: "log", id, stream: "stderr", text }),
+      installProcessHandlers: false,
+      onStopReady: (stop) => {
+        entry.stop = stop;
+        if (entry.stopped) invokeStop(stop, "stopped");
+      },
+      onExit: done,
+    }).catch((err) => {
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: `vc: ${(err as Error).stack ?? err}\n` });
+      done(1);
+    });
+  });
+
+  return (reason) => {
+    if (draining) return;
+    draining = true;
+    drainTimer = setTimeout(exitPool, POOL_STOP_MS);
+    drainTimer.unref();
+    for (const entry of active.values()) entry.requestStop(reason);
+    finishPoolIfDrained();
+  };
+}
+
+/**
+ * Shared utilityProcess entrypoint (`--pool`): hosts every Klådler session on its own transferred `MessagePort`
+ * while sharing one Node/V8 runtime across sessions (decision 0030).
+ */
+export function runPool(): void {
+  const parentPort = (process as { parentPort?: PoolParentPort }).parentPort;
+  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey } = process.env;
+  if (!parentPort || !pageOrigin || !liveKey) {
+    process.stderr.write("vc: the session pool runs only inside Klådler.\n");
+    process.exit(1);
+  }
+  const missing = missingBuild(projectRoot());
+  if (missing) {
+    process.stderr.write(`${missing}\n`);
+    process.exit(1);
+  }
+  delete process.env.KLADLER_LIVE_KEY;
+  delete process.env.KLADLER_TRUSTED;
+
+  const drain = attachPoolPort(parentPort, {
+    pageOrigin,
+    liveKey,
+    onDrainExit: () => process.exit(process.exitCode ?? 0),
+  });
+  installStopHandlers(process, drain);
+}
+
 /** Entry for the session host (`host.ts`), which Klådler forks. */
 export function run(): void {
-  main().then(
-    (code) => {
-      if (code !== 0) process.exit(code);
-    },
-    (e) => {
-      process.stderr.write(`vc: ${(e as Error).stack ?? e}\n`);
-      process.exit(1);
-    },
-  );
+  main().catch((e) => {
+    process.stderr.write(`vc: ${(e as Error).stack ?? e}\n`);
+    process.exit(1);
+  });
 }
 
 export { main };

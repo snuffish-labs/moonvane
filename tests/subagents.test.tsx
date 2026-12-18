@@ -150,3 +150,52 @@ describe("the subagents", () => {
     expect(screen.getByLabelText("Note to Claude about this agent")).toHaveProperty("disabled", true);
   });
 });
+
+describe("an agent's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const names = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+
+  it("on the bar opens the agent as the bar does, or stops it as Stop does, with the bar outlined", () => {
+    const slot = slotOf();
+    render(<Subagents cards={[]} slot={slot} />);
+    const bar = screen.getByRole("button", { name: /1 agent running/ }).closest(".kd-agents-bar") as Element;
+    rightClick(bar);
+    expect(screen.getByRole("menu", { name: "Explore · Find auth code" })).toBeTruthy();
+    expect(bar.hasAttribute("data-open")).toBe(true);
+    expect(names()).toEqual([expect.stringMatching(/^Open.*A$/), "Stop"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
+    expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
+    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    rightClick(bar);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Open/ }));
+    expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
+  });
+
+  it("on the bar offers no Stop where the session can't stop an agent", () => {
+    render(<Subagents cards={[]} slot={slotOf({ stop: undefined })} />);
+    rightClick(screen.getByRole("button", { name: /1 agent running/ }).closest(".kd-agents-bar") as Element);
+    expect(names()).toEqual([expect.stringMatching(/^Open/)]);
+  });
+
+  it("in the panel opens an agent from its row, and stops it only while it runs", () => {
+    const slot = slotOf({
+      list: [agent({ id: "old", description: "Old", status: "completed", endedAt: 4_000 }), agent()],
+    });
+    render(<Subagents cards={[]} slot={slot} />);
+    fireEvent.click(screen.getByRole("button", { name: /1 agent running/ }));
+    const panel = screen.getByRole("dialog", { name: "Subagents" });
+    const rowOf = (name: RegExp) => within(panel).getByRole("button", { name }).closest(".kd-agents-menu") as Element;
+    rightClick(rowOf(/^Explore · Old/));
+    expect(screen.getByRole("menu", { name: "Explore · Old" })).toBeTruthy();
+    expect(rowOf(/^Explore · Old/).hasAttribute("data-open")).toBe(true);
+    // A right-click is not a pick: the agent shown stays.
+    expect(within(panel).getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
+    expect(names()).toEqual(["Open"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(within(panel).getByRole("region", { name: "Explore · Old" })).toBeTruthy();
+    rightClick(rowOf(/^Explore · Find auth code/));
+    expect(names()).toEqual(["Open", "Stop"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
+    expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
+  });
+});

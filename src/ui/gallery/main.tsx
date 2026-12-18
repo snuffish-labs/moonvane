@@ -41,7 +41,9 @@ import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
-import { workspaceRows } from "../../renderer/window/sessions.js";
+import { Panes } from "../../renderer/window/Panes.js";
+import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
+import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../workspaces.js";
@@ -511,15 +513,28 @@ const inboxSample: Inbox = {
   error: null,
 };
 
+const noActions: RowActions = {
+  newIn: () => undefined,
+  rename: () => undefined,
+  markDone: () => undefined,
+  handOff: () => undefined,
+  runPlan: () => undefined,
+  backToCli: () => undefined,
+  archive: () => undefined,
+  backKey: "⇧⌘E",
+};
+
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   const drag = useSessionDrag(() => undefined);
+  const rows = windowRows();
+  const stage = stageOf(rows, selected);
   return (
     <div className="gallery-window">
       <Window
         pullsCrumb={null}
         mac
-        rows={windowRows()}
+        rows={rows}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         pullsStatus={null}
@@ -540,6 +555,7 @@ function WindowSample() {
         onArchive={() => undefined}
         onHandOff={() => undefined}
         onPanes={() => undefined}
+        rowActions={noActions}
         selected={selected}
         onSelect={setSelected}
         notice={null}
@@ -591,7 +607,25 @@ function WindowSample() {
             post={() => Promise.resolve({ posted: 0, settled: 0, error: null, unsure: false })}
           />
         ) : (
-          <p className="gallery-window-stage">The selected session's view</p>
+          <>
+            <p className="gallery-window-stage">The selected session's view</p>
+            {stage && selected && (
+              <div className="kd-window-area">
+                <Panes
+                  row={stage}
+                  shown={selected}
+                  onSelect={setSelected}
+                  onOwnRow={() => undefined}
+                  onResize={() => undefined}
+                  drag={drag}
+                  mac
+                  vimKeys
+                  actions={noActions}
+                  onPlace={() => undefined}
+                />
+              </div>
+            )}
+          </>
         )}
       </Window>
     </div>
@@ -858,6 +892,25 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onSelect={() => undefined}
         />
       </div>
+      <h2 className="gallery-caps">MENU</h2>
+      <RowMenu
+        className="gallery-menu-area"
+        tabIndex={0}
+        session={{
+          id: "1",
+          name: "kladler",
+          ring: "waiting",
+          status: "Question",
+          age: "2m",
+          path: "~/src/kladler",
+        }}
+        mac
+        vimKeys
+        actions={noActions}
+        onPlace={() => undefined}
+      >
+        <p className="gallery-text">Right-click here, or focus it and press ⇧F10.</p>
+      </RowMenu>
       <h2 className="gallery-caps">PANE</h2>
       <Pane
         title="Spark spinners"

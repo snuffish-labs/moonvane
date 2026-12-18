@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { EMPTY_USAGE } from "@kladler/core/protocol";
-import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,7 @@ import {
 } from "../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
 import { counter, move, panes, sync, type Target, type Workspace } from "../src/workspaces.js";
+import { rowActions } from "./row-actions.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -117,6 +118,7 @@ function win(
       onArchive={onArchive}
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
+      rowActions={rowActions()}
       selected="a"
       meters={null}
       setup={null}
@@ -158,6 +160,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onArchive={vi.fn()}
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
+      rowActions={rowActions()}
       selected={selected}
       meters={null}
       setup={null}
@@ -433,6 +436,118 @@ describe("the window", () => {
   });
 });
 
+describe("a session row's right-click menu", () => {
+  /** Two sessions with "a" shown; the menu opens on "b", the one that isn't. */
+  function menuWin(over: Partial<Parameters<typeof Window>[0]> = {}, actions = rowActions()) {
+    const onSelect = vi.fn();
+    const onPanes = vi.fn();
+    const rows = oneRowEach([entry("a", "kladler"), { ...entry("b", "dotfiles"), done: true, stopped: true }]);
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows,
+      onSelect,
+      onPanes,
+      rowActions: actions,
+      ...over,
+    });
+    return { onSelect, onPanes, actions };
+  }
+  const rowOf = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const open = (name: string) => fireEvent.contextMenu(rowOf(name), { button: 2, clientX: 30, clientY: 40 });
+  const choose = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+
+  it("is headed by the row's own ring, name and folder, with each item's key", () => {
+    menuWin();
+    open("dotfiles");
+    const menu = screen.getByRole("menu", { name: "dotfiles" });
+    expect(within(menu).getByText("~/Projects/dotfiles")).toBeTruthy();
+    const items = within(menu)
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).toEqual([
+      "New session in this folder⌥⌘N",
+      "Rename⌘R",
+      "Mark not done⌘D",
+      "Hand off…⇧⌘H",
+      "Run as phases…",
+      "Back to CLI",
+      "Place in this workspace›",
+      "Archive⌘⌫",
+    ]);
+  });
+
+  it("acts on the right-clicked session, not the shown one, and doesn't show it", () => {
+    const { onSelect, actions } = menuWin();
+    for (const [item, action] of [
+      ["New session in this folder", actions.newIn],
+      ["Rename", actions.rename],
+      ["Mark not done", actions.markDone],
+      ["Hand off", actions.handOff],
+      ["Run as phases", actions.runPlan],
+      ["Archive", actions.archive],
+    ] as const) {
+      open("dotfiles");
+      choose(item);
+      expect(action).toHaveBeenCalledExactlyOnceWith("b");
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("outlines the row it is open on and leaves it unselected", () => {
+    menuWin();
+    open("dotfiles");
+    expect(rowOf("dotfiles").parentElement?.hasAttribute("data-open")).toBe(true);
+    expect(rowOf("kladler").parentElement?.hasAttribute("data-open")).toBe(false);
+    expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
+    expect(rowOf("dotfiles").getAttribute("aria-current")).toBeNull();
+  });
+
+  it("offers Back to CLI with the session's key, and off while the session isn't running", () => {
+    const { actions } = menuWin({}, rowActions({ backKey: "⇧⌘E" }));
+    open("dotfiles");
+    const back = screen.getByRole("menuitem", { name: /^Back to CLI/ });
+    expect(back.textContent).toBe("Back to CLI⇧⌘E");
+    expect(back.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(back);
+    expect(actions.backToCli).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
+    open("kladler");
+    choose("Back to CLI");
+    expect(actions.backToCli).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
+  it("places the right-clicked session beside, below or as a tab of the shown one, as V, S and T do", async () => {
+    const { onPanes } = menuWin();
+    for (const [item, zone] of [
+      ["Beside", "right"],
+      ["Below", "bottom"],
+      ["As a tab", "centre"],
+    ] as const) {
+      open("dotfiles");
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Place in this workspace/ }));
+      await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(2));
+      choose(item);
+      expect(onPanes).toHaveBeenLastCalledWith({ move: "b", to: { pane: "pa", zone } });
+    }
+  });
+
+  it("starts a session in the shown session's folder with ⌥⌘N, or Ctrl+Alt+N off a Mac but not AltGr+N, and not with none shown", () => {
+    const { actions } = menuWin();
+    fireEvent.keyDown(window, { key: "˜", code: "KeyN", metaKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: "n", code: "KeyN", metaKey: true });
+    fireEvent.keyDown(window, { key: "N", code: "KeyN", metaKey: true, altKey: true, shiftKey: true });
+    expect(actions.newIn).toHaveBeenCalledExactlyOnceWith("a");
+    cleanup();
+    const off = menuWin({ mac: false });
+    fireEvent.keyDown(window, { key: "n", code: "KeyN", ctrlKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: "ń", code: "KeyN", ctrlKey: true, altKey: true, modifierAltGraph: true });
+    expect(off.actions.newIn).toHaveBeenCalledExactlyOnceWith("a");
+    cleanup();
+    const none = menuWin({ review: null });
+    fireEvent.keyDown(window, { key: "˜", code: "KeyN", metaKey: true, altKey: true });
+    expect(none.actions.newIn).not.toHaveBeenCalled();
+  });
+});
+
 describe("the window's normal mode", () => {
   const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
 
@@ -646,6 +761,7 @@ describe("the Space leader", () => {
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
+        rowActions={rowActions()}
         selected="a"
         meters={null}
         setup={null}
@@ -871,6 +987,7 @@ describe("hints", () => {
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
+        rowActions={rowActions()}
         selected="a"
         meters={null}
         setup={null}
@@ -1009,6 +1126,7 @@ describe("the command line", () => {
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
+        rowActions={rowActions()}
         selected="a"
         meters={null}
         setup={null}
@@ -1597,6 +1715,44 @@ describe("the sidebar's workspaces", () => {
     expect(document.activeElement).toBe(group);
   });
 
+  describe("a slide-out member's right-click menu", () => {
+    function groupWin() {
+      const actions = rowActions();
+      const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(layouts(), sessions),
+        selected: "b",
+        rowActions: actions,
+      });
+      const group = list().getByRole("button", { name: /dotfiles \+1/ });
+      const member = within(group.closest(".kd-workspace") as HTMLElement)
+        .getByText("kladler", {
+          selector: ".kd-session-name",
+        })
+        .closest("button") as HTMLElement;
+      return { actions, onSelect, group, member };
+    }
+
+    it("acts on that member's session, not the row's or the shown one, and shows nothing", () => {
+      const { actions, onSelect, member } = groupWin();
+      fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
+      expect(screen.getByRole("menu", { name: "kladler" })).toBeTruthy();
+      expect(member.hasAttribute("data-open")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Mark done/ }));
+      expect(actions.markDone).toHaveBeenCalledExactlyOnceWith("a");
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("marks the member open while its menu is, and Esc closes the menu and returns focus to the member", async () => {
+      const { member } = groupWin();
+      fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
+      await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(document.activeElement).toBe(member);
+      expect(member.hasAttribute("data-open")).toBe(false);
+    });
+  });
+
   it("steps in and out with → and ← alone while Settings' Vim keys are off", () => {
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
@@ -1642,7 +1798,8 @@ describe("the sidebar's workspaces", () => {
   });
 
   function stage(shown: string) {
-    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn() };
+    const menu = { mac: true, vimKeys: true, actions: rowActions(), onPlace: vi.fn() };
+    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn(), ...menu };
     const onMove = vi.fn();
     const row = stageOf(workspaceRows(layouts(), sessions), shown);
     if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
@@ -1651,6 +1808,23 @@ describe("the sidebar's workspaces", () => {
   }
 
   describe("the panes", () => {
+    it("opens a tab's session menu on a right-click, acting on that tab's session and leaving the shown one and the focused pane", () => {
+      const { onSelect, actions, onPlace } = stage("d");
+      const notes = screen.getByRole("tab", { name: "notes" });
+      fireEvent.contextMenu(notes, { button: 2, clientX: 20, clientY: 30 });
+      expect(screen.getByRole("menu", { name: "notes" })).toBeTruthy();
+      expect(notes.hasAttribute("data-open")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));
+      expect(actions.rename).toHaveBeenCalledExactlyOnceWith("c");
+      fireEvent.contextMenu(notes, { button: 2, clientX: 20, clientY: 30 });
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Place in this workspace/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Beside/ }));
+      expect(onPlace).toHaveBeenCalledExactlyOnceWith("c", "v");
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(screen.getAllByRole("region").map((p) => p.hasAttribute("data-focused"))).toEqual([false, true]);
+      expect(screen.getByRole("tab", { name: "shop" }).getAttribute("aria-selected")).toBe("true");
+    });
+
     it("draws a tab strip per pane, outlines the shown session's pane, and shows a session from its tab", () => {
       const { onSelect, onOwnRow, container } = stage("d");
       const panes = screen.getAllByRole("region");

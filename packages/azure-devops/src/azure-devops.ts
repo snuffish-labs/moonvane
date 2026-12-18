@@ -3,21 +3,17 @@
 // one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
 
 import { join } from "node:path";
-import {
-  type Answer,
-  askHost,
-  blobLines,
-  cacheRepo,
-  type FirstRead,
-  type FirstReadRequest,
-  type Host,
-  type HostProcess,
-  type PullAskReply,
-  type PullAskRequest,
-  type PushRead,
-  type QuestionAsk,
-  type ThreadSuggestion,
-} from "@kladler/core";
+import { blobLines, cacheRepo } from "@kladler/core/diff";
+import type { FirstRead, FirstReadRequest } from "@kladler/core/first-read";
+import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
+import type {
+  Answer,
+  PullAskReply,
+  PullAskRequest,
+  PushRead,
+  QuestionAsk,
+  ThreadSuggestion,
+} from "@kladler/core/pull-ask";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import {
   addedComments,

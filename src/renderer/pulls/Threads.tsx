@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { useColours } from "../review/highlight.js";
@@ -31,6 +32,10 @@ export const ChangedSince = () => (
 /** "Not answered yet." and the rest of Claude's note on a thread, as the board starts it. */
 const ANSWERED = { yes: "Answered.", partly: "Partly answered.", no: "Not answered yet." } as const;
 
+/** Claude's note on a thread from its read of the latest push, once the read is in. */
+const noteOn = (reading: PushReading, thread: PullThread) =>
+  reading.state === "read" ? reading.read.threads.find((n) => n.thread === thread.id) : undefined;
+
 /**
  * Claude's note on the open thread from its read of the latest push (board PRD-Threads): whether the push answers it,
  * and Turn into a reply, which makes its suggested reply your draft.
@@ -41,7 +46,7 @@ function ThreadNoteView(props: {
   onReplyWith: (t: PullThread, text: string) => void;
 }) {
   const { reading, thread, onReplyWith } = props;
-  const note = reading.state === "read" ? reading.read.threads.find((n) => n.thread === thread.id) : undefined;
+  const note = noteOn(reading, thread);
   if (!note) return null;
   return (
     <section className="kd-push-note" aria-label="Claude's note on this thread">
@@ -105,6 +110,13 @@ type Filter = (typeof FILTERS)[number];
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 export const placeOf = (path: string | null, line: number | null) =>
   path === null ? "The pull request" : line ? `${path.slice(path.lastIndexOf("/") + 1)}:${line}` : path;
+
+/** The title line of a thread's menu: its file and line, or the label the view shows for the whole pull request. */
+const menuTop = (t: PullThread): MenuTop => ({
+  kind: "title",
+  title: t.path ?? "The pull request",
+  ...(t.line ? { at: `line ${t.line}` } : {}),
+});
 
 /** The lines of the diff around the one a thread is on, as the pull request has them now. */
 function linesAround(files: FileDiff[], t: PullThread) {
@@ -197,34 +209,64 @@ export function ThreadsTab(props: {
     e.stopPropagation();
   };
 
+  // The right-click menu of board B3 for a row's thread. Its keys show on the picked thread only, since they act on it.
+  const menu = (t: PullThread): MenuAction[][] => {
+    const here = t === current;
+    const key = (k: string) => (here ? { keys: k } : {});
+    const reply = noteOn(reading, t)?.reply;
+    // Turn into a reply and Reply put the draft in the thread the right pane shows, so they pick it first.
+    const pick = (then: () => void) => () => {
+      setPicked(t.id);
+      then();
+    };
+    const path = t.path;
+    return [
+      [
+        ...(reply ? [{ label: "Turn into a reply", onSelect: pick(() => props.onReplyWith(t, reply)) }] : []),
+        ...(isOpen(t) && !pending(t)
+          ? [
+              { label: "Resolve", ...key("X"), onSelect: () => onSettle(t, "fixed") },
+              { label: "Won't fix", onSelect: () => onSettle(t, "wontFix") },
+            ]
+          : []),
+      ],
+      [
+        ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => onShow(path, t.id) }] : []),
+        { label: "Reply", ...key("R"), onSelect: pick(() => onReply(t)) },
+      ],
+    ].filter((group) => group.length > 0);
+  };
+
   const row = (t: PullThread) => {
     const first = t.comments[0];
     const last = t.comments.at(-1);
     return (
       <li key={t.id}>
-        <button
-          type="button"
-          className="kd-threads-row"
-          aria-current={t === current || undefined}
-          onClick={() => setPicked(t.id)}
-        >
-          <span className="kd-threads-row-head">
-            <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
-            {changedSince(t, pushes) && <ChangedSince />}
-            <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
-              {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
+        <ContextMenu className="kd-threads-menu" top={menuTop(t)} groups={menu(t)}>
+          <button
+            type="button"
+            className="kd-threads-row"
+            aria-current={t === current || undefined}
+            onClick={() => setPicked(t.id)}
+          >
+            <span className="kd-threads-row-head">
+              <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
+              {changedSince(t, pushes) && <ChangedSince />}
+              <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
+                {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
+              </span>
             </span>
-          </span>
-          {first && (
-            <span className="kd-threads-said">
-              <b>{first.author}</b> {commentPreview(first.text)}
+            {first && (
+              <span className="kd-threads-said">
+                <b>{first.author}</b> {commentPreview(first.text)}
+              </span>
+            )}
+            <span className="kd-threads-meta">
+              {t.comments.length === 1 ? "1 comment" : `${t.comments.length} comments`}
+              {last?.published && ` · ${ageOf(Math.max(0, now - Date.parse(last.published)))}`}
             </span>
-          )}
-          <span className="kd-threads-meta">
-            {t.comments.length === 1 ? "1 comment" : `${t.comments.length} comments`}
-            {last?.published && ` · ${ageOf(Math.max(0, now - Date.parse(last.published)))}`}
-          </span>
-        </button>
+          </button>
+        </ContextMenu>
       </li>
     );
   };

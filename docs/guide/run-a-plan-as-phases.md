@@ -52,7 +52,7 @@ this session's outlined. The chips follow the file, so a box Claude ticks shows 
 
 Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
 with the tokens its context holds, then Done, Next or Not started. A phase that wrote a handoff shows the tokens it used
-and a link, **Handoff 1 → 2**, that opens the handoff to read. **Screens** hides the pane; **Review** opens the
+and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the row for **Open handoff**. **Screens** hides the pane; **Review** opens the
 Review tab.
 
 ## When a phase is done

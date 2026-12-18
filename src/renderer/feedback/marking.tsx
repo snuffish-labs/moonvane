@@ -1,6 +1,6 @@
 // Drawing marks on an image with the pointer: Send feedback's screenshot and a pasted image in the message box.
 
-import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, type RefObject, useRef, useState } from "react";
 import { MAX_POINTS, type Mark, type Point } from "../../feedback.js";
 import { arrowHead } from "./draw.js";
 // Ink's strokes are styled there, with the rest of the marks.
@@ -77,7 +77,10 @@ export function useMarking(tool: Tool, image: RefObject<HTMLImageElement | null>
     setDrag(null);
     if (made && (made.kind !== "pen" || made.points.length >= 2)) put(made);
   };
-  return { drag, handlers: { onPointerDown, onPointerMove, onPointerUp } };
+  // A right-click on the image would open the OS's menu and cut a drag short; Chromium skips Electron's
+  // `context-menu` event when the page cancels this one.
+  const onContextMenu = (e: MouseEvent) => e.preventDefault();
+  return { drag, handlers: { onPointerDown, onPointerMove, onPointerUp, onContextMenu } };
 }
 
 /** A pen stroke's or an arrow's line as SVG points; null for marks drawn another way. */
