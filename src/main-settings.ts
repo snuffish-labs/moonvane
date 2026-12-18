@@ -2,8 +2,8 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise real files directly.
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { neverReadChange } from "@kladler/azure-devops";
+import { isAbsolute, join } from "node:path";
+import { inboxRepos, neverReadChange } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
 import { recentFolders } from "@kladler/core/history";
 import type { StoredSession } from "@kladler/core/protocol";
@@ -14,6 +14,7 @@ import {
   readProjectOverrides,
   writeClaudeDefault,
 } from "./claude-settings.js";
+import { editorLink } from "./editor.js";
 import type { Project, SettingsSnapshot } from "./ipc.js";
 import {
   DEFAULT_KEY_MAP,
@@ -84,6 +85,7 @@ export interface MainSettingsDeps {
     handoffAt: (percent: number) => void;
     workingSpinner: (spinner: WorkingSpinner) => void;
     vimKeys: (vim: VimKeys) => void;
+    repoCheckouts: (checkouts: Record<string, string>) => void;
   };
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
@@ -308,6 +310,7 @@ export class MainSettings {
     if ("handoffAt" in change) this.deps.notifyMain.handoffAt(this.settings.handoffAt);
     if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
     if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
+    if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);
   }
 
   /** Applies window-wide appearance settings (text size, reduced motion, density, code font, accent). */
@@ -447,6 +450,49 @@ export class MainSettings {
       await writeClaudeDefault(join(project.path, ".claude", "settings.local.json"), change);
       return this.projects();
     });
+  }
+
+  /** Checks that `key` names a repository in the inbox or one that already has a configured local checkout. */
+  checkRepoKey(key: unknown): string {
+    if (typeof key !== "string" || key.trim() === "") throw new Error("A repository key must be a non-empty string");
+    const known =
+      Object.hasOwn(this.settings.repoCheckouts, key) || inboxRepos(this.deps.syncedPulls()).some((r) => r.key === key);
+    if (!known) throw new Error(`${key} is not a repository in the pull request inbox`);
+    return key;
+  }
+
+  /** Persists the local checkout folder for an Azure DevOps repository, serialized with other settings writes. */
+  setRepoCheckout(key: unknown, folder: unknown): Promise<void> {
+    if (typeof folder !== "string" || folder.trim() === "" || !isAbsolute(folder)) {
+      return Promise.reject(new Error("A local checkout must be an absolute folder path"));
+    }
+    return this.inTurn(async () => {
+      const checked = this.checkRepoKey(key);
+      await this.saveSettings({ repoCheckouts: { ...this.settings.repoCheckouts, [checked]: folder } });
+      await this.pushSettings();
+    });
+  }
+
+  /**
+   * Builds the Antigravity link for `path` (at `line`, or null for the top) inside the configured checkout of
+   * `repoKey`. Rejects unknown repos, unconfigured checkouts, and paths escaping the checkout folder.
+   */
+  repoFileLink(repoKey: unknown, path: unknown, line: unknown): string {
+    if (
+      typeof repoKey !== "string" ||
+      repoKey.trim() === "" ||
+      typeof path !== "string" ||
+      (line !== null && (typeof line !== "number" || !Number.isInteger(line)))
+    ) {
+      throw new Error("Klådler got an open-in-editor request it can't read.");
+    }
+    const checkout = Object.hasOwn(this.settings.repoCheckouts, repoKey)
+      ? this.settings.repoCheckouts[repoKey]
+      : undefined;
+    if (!checkout) {
+      throw new Error("No local checkout is set for this repository. Pick one in Settings › Accounts.");
+    }
+    return editorLink(checkout, path, line);
   }
 
   /** Applies one setting change from the Settings window, serialized with other writes. */

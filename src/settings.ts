@@ -119,6 +119,11 @@ export type Settings = {
    * id", each with its name as the inbox showed it when added.
    */
   neverRead: Record<string, string>;
+  /**
+   * Settings › Accounts' Local checkouts (issue 543, decision 0025): local checkout folder for each Azure DevOps
+   * repository, by "organization/repository id", so pull request file paths open in Antigravity.
+   */
+  repoCheckouts: Record<string, string>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
   /** Settings › Vim's Hint letters. */
@@ -168,6 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockBounce: "once",
   trustedFolders: {},
   neverRead: {},
+  repoCheckouts: {},
   systemJump: true,
   notifications: true,
   dockBadge: true,
@@ -213,6 +219,7 @@ export async function readSettings(file: string): Promise<Settings> {
     quietHours = DEFAULT_SETTINGS.quietHours,
     trustedFolders = {},
     neverRead = {},
+    repoCheckouts = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
@@ -246,6 +253,7 @@ export async function readSettings(file: string): Promise<Settings> {
     quietHours: quietHoursOf(quietHours),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     neverRead: neverReadOf(neverRead, file),
+    repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
@@ -303,6 +311,13 @@ function removalOf(key: unknown, value: unknown, now: Settings): Partial<Setting
     if (typeof value !== "string" || !(value in now.neverRead)) throw new Error(`${String(value)} is not opted out`);
     const { [value]: _again, ...rest } = now.neverRead;
     return { neverRead: rest };
+  }
+  if (key === "clearRepoCheckout") {
+    if (typeof value !== "string" || !Object.hasOwn(now.repoCheckouts, value)) {
+      throw new Error(`${String(value)} has no local checkout`);
+    }
+    const { [value]: _cleared, ...rest } = now.repoCheckouts;
+    return { repoCheckouts: rest };
   }
   return null;
 }
@@ -392,6 +407,16 @@ function neverReadOf(value: unknown, file: string): Record<string, string> {
     !Array.isArray(value) &&
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "neverRead" is not a map of repository to its name`);
+  return value as Record<string, string>;
+}
+
+function repoCheckoutsOf(value: unknown, file: string): Record<string, string> {
+  const ok =
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((v) => typeof v === "string" && v.trim() !== "");
+  if (!ok) throw new Error(`${file}: "repoCheckouts" is not a map of repository to checkout folder`);
   return value as Record<string, string>;
 }
 

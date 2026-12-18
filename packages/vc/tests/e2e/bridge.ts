@@ -155,6 +155,8 @@ export function installKladler(cwd: string): void {
       repos: async () => [],
       neverRead: refused,
       readAgain: refused,
+      pickRepoCheckout: refused,
+      clearRepoCheckout: refused,
       revealLogs: refused,
       copyDiagnostics: refused,
       openKeyMap: refused,
@@ -188,6 +190,11 @@ export function installKladler(cwd: string): void {
       },
       seen: async () => undefined,
       read: async () => undefined,
+      openFile: refused,
+      onRepoCheckouts(fn) {
+        fn({});
+        return () => {};
+      },
     },
     // Help › Send feedback is main's menu; vc's tests never open it.
     feedback: { onOpen: off, send: refused, ask: () => undefined },

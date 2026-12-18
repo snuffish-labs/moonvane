@@ -24,6 +24,8 @@ const noOptOut: OptOut = {
   repos: vi.fn(async () => []),
   neverRead: vi.fn(async (_key: string) => undefined),
   readAgain: vi.fn(async (_key: string) => undefined),
+  pickRepoCheckout: vi.fn(async (_key: string) => null),
+  clearRepoCheckout: vi.fn(async (_key: string) => undefined),
 };
 
 function view(
@@ -500,13 +502,15 @@ describe("the Settings window", () => {
   });
 
   it("opts a repo out from the inbox's repos, and reads one again", async () => {
-    const optOut = {
+    const optOut: OptOut = {
       repos: vi.fn(async () => [
         { key: "shop/r1", name: "shop / Payments / api" },
         { key: "shop/r2", name: "shop / Payments / web" },
       ]),
       neverRead: vi.fn(async (_key: string) => undefined),
       readAgain: vi.fn(async (_key: string) => undefined),
+      pickRepoCheckout: vi.fn(async (_key: string) => null),
+      clearRepoCheckout: vi.fn(async (_key: string) => undefined),
     };
     const settings = { ...snapshot, neverRead: { "shop/r2": "shop / Payments / web" } };
     view(vi.fn(), settings, vi.fn(), vi.fn(), vi.fn(), "", [], vi.fn(), vi.fn(), optOut);
@@ -518,6 +522,40 @@ describe("the Settings window", () => {
     expect(screen.queryByRole("button", { name: "Never read shop / Payments / web" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Read shop / Payments / web again" }));
     expect(optOut.readAgain).toHaveBeenCalledWith("shop/r2");
+  });
+
+  it("picks, changes, and clears local checkouts for Azure DevOps repositories under Accounts", async () => {
+    const optOut: OptOut = {
+      repos: vi.fn(async () => [
+        { key: "shop/r1", name: "shop / Payments / api" },
+        { key: "shop/r2", name: "shop / Payments / web" },
+      ]),
+      neverRead: vi.fn(async (_key: string) => undefined),
+      readAgain: vi.fn(async (_key: string) => undefined),
+      pickRepoCheckout: vi.fn(async (_key: string) => "/Users/me/api"),
+      clearRepoCheckout: vi.fn(async (_key: string) => undefined),
+    };
+    const settings = {
+      ...snapshot,
+      repoCheckouts: { "shop/r2": "/Users/me/web", "shop/r3": "/Users/me/legacy" },
+    };
+    view(vi.fn(), settings, vi.fn(), vi.fn(), vi.fn(), "", [], vi.fn(), vi.fn(), optOut);
+    fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Choose checkout for shop / Payments / api" }));
+    expect(optOut.pickRepoCheckout).toHaveBeenCalledWith("shop/r1");
+
+    expect(screen.getByText("/Users/me/web")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change checkout for shop / Payments / web" }));
+    expect(optOut.pickRepoCheckout).toHaveBeenCalledWith("shop/r2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear checkout for shop / Payments / web" }));
+    expect(optOut.clearRepoCheckout).toHaveBeenCalledWith("shop/r2");
+
+    // A saved checkout whose repo currently has no open PR still shows so it can be changed or cleared.
+    expect(screen.getByText("/Users/me/legacy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear checkout for shop/r3" }));
+    expect(optOut.clearRepoCheckout).toHaveBeenCalledWith("shop/r3");
   });
 
   it("lets Claude's reading of pull request code be turned off, and links the data terms", async () => {

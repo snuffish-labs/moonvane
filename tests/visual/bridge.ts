@@ -217,6 +217,8 @@ export function installBridge(data: BridgeData): void {
       repos: async () => [],
       neverRead: refused,
       readAgain: refused,
+      pickRepoCheckout: refused,
+      clearRepoCheckout: refused,
       revealLogs: refused,
       copyDiagnostics: refused,
       openKeyMap: refused,
@@ -250,6 +252,11 @@ export function installBridge(data: BridgeData): void {
       },
       seen: async () => undefined,
       read: async () => undefined,
+      openFile: refused,
+      onRepoCheckouts: (fn) => {
+        fn({});
+        return () => {};
+      },
     },
     feedback: {
       onOpen: (fn) => {

@@ -639,6 +639,57 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
     await within(view).findByRole("heading", { name: "3 comments to work through" });
     expect(view.querySelector("[aria-current='true']")?.getAttribute("aria-label")).toBe("Anna L on AdminTable.tsx:12");
   });
+
+  it("opens Your PR card places, comment path:line links, and Files headers in Antigravity when a checkout is mapped", async () => {
+    const openFile = vi.fn(async () => undefined);
+    const prev = (window as unknown as { kladler?: unknown }).kladler;
+    const stubCheckouts = (checkouts: Record<string, string>) => {
+      (window as unknown as { kladler?: unknown }).kladler = {
+        pulls: {
+          openFile,
+          onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
+            fn(checkouts);
+            return () => {};
+          },
+        },
+      };
+    };
+    const threadsWithRef = [
+      thread(1, "Jonas B", "See `src/layout.css:14` too.", { path: "src/AdminTable.tsx", line: 48 }),
+    ];
+    try {
+      // Without a configured checkout, no Open in Antigravity button appears.
+      stubCheckouts({});
+      open(
+        synced([pull()]),
+        vi.fn(() => Promise.resolve(threadsWithRef)),
+      );
+      await screen.findByRole("heading", { name: "1 comment to work through" });
+      expect(screen.queryByRole("button", { name: /Open in Antigravity/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Open src\/layout\.css/ })).toBeNull();
+
+      // With a configured checkout, card file place, comment link, and Files diff header all open via pulls.openFile.
+      cleanup();
+      stubCheckouts({ "contoso/r-web-shop": "/Users/me/web-shop" });
+      open(
+        synced([pull()]),
+        vi.fn(() => Promise.resolve(threadsWithRef)),
+      );
+      await screen.findByRole("heading", { name: "1 comment to work through" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: AdminTable.tsx:48" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/AdminTable.tsx", 48);
+
+      fireEvent.click(screen.getByRole("button", { name: "Open src/layout.css line 14 in Antigravity" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/layout.css", 14);
+
+      fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/AdminTable.tsx" }));
+      expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/AdminTable.tsx", 48);
+    } finally {
+      (window as unknown as { kladler?: unknown }).kladler = prev;
+    }
+  });
 });
 
 describe("a fix session's first message", () => {

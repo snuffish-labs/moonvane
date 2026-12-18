@@ -217,6 +217,10 @@ export type SettingsBridge = {
   neverRead(key: string): Promise<void>;
   /** Takes a repository off the opt out again. */
   readAgain(key: string): Promise<void>;
+  /** Opens the system folder picker to set the local checkout folder for repository `key`; null when canceled. */
+  pickRepoCheckout(key: string): Promise<string | null>;
+  /** Removes the local checkout folder set for repository `key`. */
+  clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
   /** Puts the leader, hint and command line keys back to Space, f and :. */
@@ -463,4 +467,14 @@ export type PullsBridge = {
     settles: PostSettle[],
     vote: PostVote,
   ): Promise<PostOutcome>;
+  /**
+   * Opens `path` inside the local checkout configured for `repoKey` ("organization/repository id") in Antigravity, at
+   * `line` (null: the top). Rejects when no checkout is configured or the path leads outside it.
+   */
+  openFile(repoKey: string, path: string, line: number | null): Promise<void>;
+  /**
+   * Calls `fn` with the configured repository checkouts ("organization/repository id" -> folder) now and after each
+   * change, `onError` if main can't be asked; returns an unsubscribe.
+   */
+  onRepoCheckouts(fn: (checkouts: Record<string, string>) => void, onError: (err: Error) => void): () => void;
 };

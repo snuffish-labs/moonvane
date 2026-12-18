@@ -173,6 +173,8 @@ const bridge: KladlerBridge = {
     pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
+    openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
+    onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
   },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
@@ -246,6 +248,8 @@ const bridge: KladlerBridge = {
     repos: () => ipcRenderer.invoke("settings:repos"),
     neverRead: (key) => ipcRenderer.invoke("settings:set", "neverRead", key),
     readAgain: (key) => ipcRenderer.invoke("settings:set", "readAgain", key),
+    pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
+    clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
     resetKeyMap: () => ipcRenderer.invoke("settings:set", "resetKeys", null),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),

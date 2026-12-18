@@ -87,6 +87,9 @@ sending to the page, which listens with `on`.
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
 | `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote. |
+| `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
+| `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
+| `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |
 
 ## Handoffs
 
@@ -141,9 +144,10 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
-| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
-| `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out. |
+| `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out and local checkouts. |
+| `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
 | `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |
 | `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |

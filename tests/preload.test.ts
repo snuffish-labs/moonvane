@@ -489,4 +489,27 @@ describe("preload settings.onFind and errors.dismiss", () => {
     void env.bridge.errors.dismiss("42");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "errors:dismiss", args: ["42"] });
   });
+
+  it("forwards pulls.openFile, pulls.onRepoCheckouts, and settings repo checkout channels", async () => {
+    void env.bridge.pulls.openFile("contoso/r1", "src/main.ts", 42);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:open-file",
+      args: ["contoso/r1", "src/main.ts", 42],
+    });
+
+    const received: Record<string, string>[] = [];
+    const stop = env.bridge.pulls.onRepoCheckouts((map) => received.push(map), vi.fn());
+    env.nextInvoke("pulls:repo-checkouts").resolve({ "contoso/r1": "/work/r1" });
+    await flush();
+    expect(received).toEqual([{ "contoso/r1": "/work/r1" }]);
+    env.emit("pulls:repo-checkouts-changed", { "contoso/r1": "/work/r1-v2" });
+    expect(received).toEqual([{ "contoso/r1": "/work/r1" }, { "contoso/r1": "/work/r1-v2" }]);
+    stop();
+
+    void env.bridge.settings.pickRepoCheckout("contoso/r1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:pick-repo-checkout", args: ["contoso/r1"] });
+
+    void env.bridge.settings.clearRepoCheckout("contoso/r1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["clearRepoCheckout", "contoso/r1"] });
+  });
 });

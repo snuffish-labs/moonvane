@@ -193,4 +193,63 @@ describe("ChatColumn", () => {
     column();
     expect(screen.queryByText(/Started from the phase/)).toBeNull();
   });
+
+  it("opens path:line links in Claude's reply via bridge().review.open using the stage's data-session and surfaces errors", async () => {
+    const open = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Antigravity not found"));
+    const prev = (window as unknown as { kladler?: unknown }).kladler;
+    (window as unknown as { kladler?: unknown }).kladler = { review: { open } };
+    try {
+      render(
+        <div data-session="sess-7">
+          <ChatColumn
+            messages={[
+              {
+                id: "a1",
+                role: "assistant",
+                parts: [{ type: "text", content: "Updated `src/main.ts:42` and README.md:5." }],
+              },
+            ]}
+            busy={false}
+            working={false}
+            queued={[]}
+            live={true}
+            draft=""
+            rewind={undefined}
+            commands={[]}
+            history={[]}
+            attachments={[]}
+            focusSignal={0}
+            starters={[]}
+            cards={[]}
+            subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+            handoff={undefined}
+            setDraft={vi.fn()}
+            send={vi.fn()}
+            stop={vi.fn()}
+            attach={vi.fn()}
+            removeAttachment={vi.fn()}
+            replaceAttachment={vi.fn()}
+            answer={vi.fn()}
+            onReview={vi.fn()}
+            onOpenHandoff={vi.fn()}
+            askPhase={vi.fn()}
+            onWriteHandoff={vi.fn()}
+            onItsOwn={false}
+            onStop={vi.fn()}
+            watchPhases={vi.fn(() => () => {})}
+          />
+        </div>,
+      );
+      const first = await screen.findByRole("button", { name: "Open src/main.ts line 42 in Antigravity" });
+      fireEvent.click(first);
+      expect(open).toHaveBeenCalledWith("sess-7", "src/main.ts", 42);
+
+      const second = screen.getByRole("button", { name: "Open README.md line 5 in Antigravity" });
+      fireEvent.click(second);
+      expect(open).toHaveBeenCalledWith("sess-7", "README.md", 5);
+      expect((await screen.findByRole("alert")).textContent).toContain("Antigravity not found");
+    } finally {
+      (window as unknown as { kladler?: unknown }).kladler = prev;
+    }
+  });
 });

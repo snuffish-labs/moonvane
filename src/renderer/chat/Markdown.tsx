@@ -1,13 +1,16 @@
+import type { ParseOptions } from "@tanstack/markdown";
 import { Markdown } from "@tanstack/markdown/react";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   type AnchorHTMLAttributes,
+  createContext,
   type HTMLAttributes,
   isValidElement,
   type KeyboardEvent,
   memo,
   type ReactNode,
+  useContext,
   useMemo,
   useState,
 } from "react";
@@ -15,7 +18,13 @@ import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
+import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
+
+export type OpenFileHandler = (path: string, line: number | null) => void;
+
+/** Provides an open-in-Antigravity handler to nested Markdown replies and comments when a session or checkout is known. */
+export const FileLinkContext = createContext<OpenFileHandler | undefined>(undefined);
 
 /** Links open outside the app, never in place of it. */
 function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
@@ -259,29 +268,89 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   );
 }
 
-const components = { a: ExternalLink, pre: CodeBlock };
+function FileRefButton({
+  path,
+  line,
+  code,
+  children,
+}: {
+  path?: string;
+  line?: string;
+  code?: string;
+  children?: ReactNode;
+}) {
+  const open = useContext(FileLinkContext);
+  if (!open || !path) return code ? <code>{children}</code> : children;
+  const parsed = line ? Number.parseInt(line, 10) : null;
+  const validLine = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  const label = validLine ? `${path} line ${validLine}` : path;
+  return (
+    <button
+      type="button"
+      className={code ? "kd-file-link kd-file-link-code" : "kd-file-link"}
+      aria-label={`Open ${label} in Antigravity`}
+      title={`Open ${label} in Antigravity`}
+      onClick={(e) => {
+        e.stopPropagation();
+        open(path, validLine);
+      }}
+    >
+      {code ? <code>{children}</code> : children}
+    </button>
+  );
+}
+
+const components = { a: ExternalLink, pre: CodeBlock, "kd-file-ref": FileRefButton };
+
+const REPLY_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
+  ...REPLY,
+  extensions: [...(REPLY.extensions ?? []), fileRefsExtension],
+});
+
+const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
+  ...COMMENT,
+  extensions: [...(COMMENT.extensions ?? []), fileRefsExtension],
+});
 
 /**
  * Claude's text in the chat as Markdown, which may still be streaming. Each render parses the whole text; nothing
  * is kept between updates.
  */
-export const ReplyMarkdown = memo(function ReplyMarkdown({ source }: { source: string }) {
-  return (
+export const ReplyMarkdown = memo(function ReplyMarkdown({
+  source,
+  onOpenFile,
+}: {
+  source: string;
+  onOpenFile?: OpenFileHandler | undefined;
+}) {
+  const inherited = useContext(FileLinkContext);
+  const open = onOpenFile ?? inherited;
+  const body = (
     <div className="kd-md">
-      <Markdown {...REPLY} components={components}>
+      <Markdown {...(open ? REPLY_WITH_LINKS : REPLY)} components={components}>
         {source}
       </Markdown>
     </div>
   );
+  return onOpenFile ? <FileLinkContext.Provider value={onOpenFile}>{body}</FileLinkContext.Provider> : body;
 });
 
 /** A comment on a pull request, as Azure DevOps renders it: Markdown, its bots' folds and emoji, no images. */
-export const CommentMarkdown = memo(function CommentMarkdown({ source }: { source: string }) {
-  return (
+export const CommentMarkdown = memo(function CommentMarkdown({
+  source,
+  onOpenFile,
+}: {
+  source: string;
+  onOpenFile?: OpenFileHandler | undefined;
+}) {
+  const inherited = useContext(FileLinkContext);
+  const open = onOpenFile ?? inherited;
+  const body = (
     <div className="kd-md kd-comment-md">
-      <Markdown {...COMMENT} components={components}>
+      <Markdown {...(open ? COMMENT_WITH_LINKS : COMMENT)} components={components}>
         {source}
       </Markdown>
     </div>
   );
+  return onOpenFile ? <FileLinkContext.Provider value={onOpenFile}>{body}</FileLinkContext.Provider> : body;
 });

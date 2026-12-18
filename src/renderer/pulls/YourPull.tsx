@@ -11,11 +11,12 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { CommentMarkdown } from "../chat/Markdown.js";
+import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey } from "../keys.js";
 import { FileDiffView } from "../review/ReviewView.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
+import { openWithError, useRepoOpener } from "./Threads.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
@@ -125,6 +126,8 @@ export function YourPull(props: {
   /** The thread to pick first, as Needs you asked; null for the first card. */
   start: number | null;
   onBack: () => void;
+  /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
+  openFile?: (path: string, line: number | null) => Promise<void>;
 }) {
   const { pull, threads, actions, start, onBack } = props;
   const [tab, setTab] = useState<"comments" | "files" | null>(null);
@@ -132,6 +135,7 @@ export function YourPull(props: {
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(start);
   const [seenError, setSeenError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
   // The thread whose reply box is open, and whether it pushes back; one at a time.
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
@@ -144,6 +148,8 @@ export function YourPull(props: {
   suggest.current = actions.suggest;
   const root = useRef<HTMLElement>(null);
   const { organization, repositoryId, id, head } = pull;
+  const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, props.openFile);
+  const openMarkdownFile = openWithError(openInCheckout, setOpenError);
 
   // Read again when the author pushes: the threads move with the lines they are on.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `replied` are why it reads again.
@@ -298,7 +304,7 @@ export function YourPull(props: {
         </button>
       </div>
       <div className="kd-yours-body">
-        {shown === "files" && <YourFiles pull={pull} diff={props.diff} lines={props.lines} />}
+        {shown === "files" && <YourFiles pull={pull} diff={props.diff} lines={props.lines} openFile={openInCheckout} />}
         <div className="kd-yours-main" hidden={shown !== "comments"}>
           {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
           {loaded.state === "error" && (
@@ -325,11 +331,7 @@ export function YourPull(props: {
                   say so.
                 </p>
               )}
-              {seenError && (
-                <p className="kd-yours-lede" role="alert">
-                  {seenError}
-                </p>
-              )}
+              <YoursAlerts seenError={seenError} openError={openError} />
               <ul className="kd-yours-list">
                 {open.map((t) => (
                   <Card
@@ -342,6 +344,7 @@ export function YourPull(props: {
                     onPick={() => setPicked(t.id)}
                     onAct={(a) => act(t, a)}
                     onOpenSession={onOpenSession}
+                    onOpenFile={openMarkdownFile}
                     ringOf={actions.ringOf}
                     writing={writing?.thread === t.id ? writing : null}
                     onCancel={() => setWriting(null)}
@@ -411,8 +414,9 @@ function YourFiles(props: {
   pull: InboxPull;
   diff: (pull: Ref) => Promise<FileDiff[]>;
   lines: (blob: string) => Promise<string[]>;
+  openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
 }) {
-  const { pull, diff, lines } = props;
+  const { pull, diff, lines, openFile } = props;
   const { organization, repositoryId, id, head } = pull;
   const [files, setFiles] = useState<FilesLoading>({ state: "loading" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
@@ -441,9 +445,33 @@ function YourFiles(props: {
       )}
       {files.state === "ready" &&
         files.files.map((f) => (
-          <FileDiffView key={f.path} file={f} folded={false} lines={() => lines(f.blob ?? "")} split={false} />
+          <FileDiffView
+            key={f.path}
+            file={f}
+            folded={false}
+            lines={() => lines(f.blob ?? "")}
+            {...(openFile ? { onOpen: (line: number | null) => openFile(f.path, line) } : {})}
+            split={false}
+          />
         ))}
     </section>
+  );
+}
+
+function YoursAlerts({ seenError, openError }: { seenError: string | null; openError: string | null }) {
+  return (
+    <>
+      {seenError && (
+        <p className="kd-yours-lede" role="alert">
+          {seenError}
+        </p>
+      )}
+      {openError && (
+        <p className="kd-review-error" role="alert">
+          {openError}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -474,14 +502,28 @@ function Card(props: {
   onPick: () => void;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
+  onOpenFile?: OpenFileHandler | undefined;
   ringOf: (session: string) => RingState | null;
   /** The reply box, when open on this card. */
   writing: { pushBack: boolean } | null;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
-  const { thread, picked, fix, suggestion, main, onPick, onAct, onOpenSession, ringOf, writing, onCancel, onReply } =
-    props;
+  const {
+    thread,
+    picked,
+    fix,
+    suggestion,
+    main,
+    onPick,
+    onAct,
+    onOpenSession,
+    onOpenFile,
+    ringOf,
+    writing,
+    onCancel,
+    onReply,
+  } = props;
   // Fix it is Fix in a session with a shorter ask, so a card offers one or the other.
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
@@ -501,9 +543,23 @@ function Card(props: {
       <div className="kd-yours-said">
         <p className="kd-yours-who">
           <b>{first.author}</b>
-          <span className="kd-yours-place">{placeOf(thread)}</span>
+          {onOpenFile && thread.path ? (
+            <button
+              type="button"
+              className="kd-yours-place kd-file-link"
+              aria-label={`Open in Antigravity: ${placeOf(thread)}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (thread.path) onOpenFile(thread.path, thread.line);
+              }}
+            >
+              {placeOf(thread)} <span aria-hidden="true">↗</span>
+            </button>
+          ) : (
+            <span className="kd-yours-place">{placeOf(thread)}</span>
+          )}
         </p>
-        <CommentMarkdown source={first.text} />
+        <CommentMarkdown source={first.text} onOpenFile={onOpenFile} />
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
         {suggestion && (
           <p className="kd-yours-claude">

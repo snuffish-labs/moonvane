@@ -3,7 +3,7 @@ import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { CodePreview, ReplyMarkdown } from "./Markdown.js";
+import { CodePreview, type OpenFileHandler, ReplyMarkdown } from "./Markdown.js";
 import {
   type Block,
   shortName,
@@ -84,12 +84,18 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 }
 
 /** Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. */
-function Reply({ block }: { block: Extract<Block, { kind: "text" }> }) {
+function Reply({
+  block,
+  onOpenFile,
+}: {
+  block: Extract<Block, { kind: "text" }>;
+  onOpenFile?: OpenFileHandler | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const body = (
     <div className="kd-msg" data-who={block.named ? "Claude" : undefined}>
-      <ReplyMarkdown source={block.content} />
+      <ReplyMarkdown source={block.content} onOpenFile={onOpenFile} />
     </div>
   );
   if (!block.final) return body;
@@ -119,6 +125,8 @@ interface ClaudeTurnProps {
   live: boolean;
   /** The turns' final replies (`finalReplies`): each gets Preview under it. */
   replies: ReadonlySet<string>;
+  /** Opens a `path:line` reference in Antigravity when known directly (else inherited from FileLinkContext). */
+  onOpenFile?: OpenFileHandler | undefined;
 }
 
 function samePart(part: UIMessage["parts"][number], at: number, prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
@@ -131,12 +139,12 @@ function samePart(part: UIMessage["parts"][number], at: number, prev: ClaudeTurn
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
-  if (prev.live || next.live || prev.message !== next.message) return false;
+  if (prev.live || next.live || prev.message !== next.message || prev.onOpenFile !== next.onOpenFile) return false;
   return prev.message.parts.every((part, at) => samePart(part, at, prev, next));
 }
 
 /** Claude's side of one message: replies, thinking and tool calls in order (`turnBlocks`). */
-export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, replies }: ClaudeTurnProps) {
+export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, replies, onOpenFile }: ClaudeTurnProps) {
   const status = (call: ToolCall) => toolStatus(call, results, live);
   return (
     <>
@@ -149,7 +157,7 @@ export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, rep
           case "thinking":
             return <Thinking key={`t${block.at}`} text={block.content} live={block.live} />;
           default:
-            return <Reply key={`r${block.at}`} block={block} />;
+            return <Reply key={`r${block.at}`} block={block} onOpenFile={onOpenFile} />;
         }
       })}
     </>
