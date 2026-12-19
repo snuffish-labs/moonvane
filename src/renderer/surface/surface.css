@@ -243,7 +243,8 @@
 }
 .kd-surf-badge[data-tone="accent"] {
   background: var(--pick-surface);
-  color: var(--accent);
+  color: var(--fg);
+  border: var(--rule) solid var(--accent);
 }
 .kd-surf-badge[data-tone="ok"] {
   background: var(--done-surface);
@@ -623,7 +624,7 @@
 .kd-surf-pin[data-has-note="true"] {
   border-color: var(--accent);
   background: var(--pick-surface);
-  color: var(--accent);
+  color: var(--fg);
 }
 
 .kd-surf-comment-bar {
