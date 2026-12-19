@@ -6,19 +6,22 @@ import { copyFileSync, cpSync, mkdirSync, rmSync } from "node:fs";
 
 const out = "vc-deps";
 rmSync(out, { recursive: true, force: true });
-for (const dir of ["packages/vc", "packages/core"]) mkdirSync(`${out}/${dir}`, { recursive: true });
+for (const dir of ["packages/vc", "packages/core", "packages/dsl"]) mkdirSync(`${out}/${dir}`, { recursive: true });
 for (const file of [
   "package.json",
   "package-lock.json",
   ".npmrc",
   "packages/vc/package.json",
   "packages/core/package.json",
+  "packages/dsl/package.json",
 ]) {
   copyFileSync(file, `${out}/${file}`);
 }
 execFileSync("npm", ["ci", "--omit=dev", "--workspace", "visual-companion"], { cwd: out, stdio: "inherit" });
-// The install links @kladler/core to its workspace folder; the packaged vc gets the built package in its place.
-const core = `${out}/node_modules/@kladler/core`;
-rmSync(core, { recursive: true, force: true });
-cpSync("packages/core/package.json", `${core}/package.json`);
-cpSync("packages/core/dist", `${core}/dist`, { recursive: true });
+// The install links workspace packages to their workspace folders; packaged vc gets their built output instead.
+for (const pkg of ["core", "dsl"]) {
+  const dest = `${out}/node_modules/@kladler/${pkg}`;
+  rmSync(dest, { recursive: true, force: true });
+  cpSync(`packages/${pkg}/package.json`, `${dest}/package.json`);
+  cpSync(`packages/${pkg}/dist`, `${dest}/dist`, { recursive: true });
+}
