@@ -21,19 +21,26 @@ export function lastUserImages(messages: ReadonlyArray<unknown>): ImageInput[] {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i] as UIMessage;
     if (m?.role !== "user") continue;
-    return m.parts.flatMap((p) => (p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : []));
+    return m.parts.flatMap((p) =>
+      p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : [],
+    );
   }
   return [];
 }
 
 function userParts(text: string, images: ImageInput[]): MessagePart[] {
-  const parts: MessagePart[] = images.map((i) => ({ type: "image", source: { type: "data", value: i.data, mimeType: i.mimeType } }));
+  const parts: MessagePart[] = images.map((i) => ({
+    type: "image",
+    source: { type: "data", value: i.data, mimeType: i.mimeType },
+  }));
   if (text.trim() || parts.length === 0) parts.push({ type: "text", content: text });
   return parts;
 }
 
 function newId(prefix: string): string {
-  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function updateMessageAt(messages: UIMessage[], index: number, transform: (m: UIMessage) => UIMessage): UIMessage[] {
@@ -44,7 +51,11 @@ function updateMessageAt(messages: UIMessage[], index: number, transform: (m: UI
   return next;
 }
 
-function updateToolCallPart(parts: MessagePart[], toolCallId: string, transform: (p: ToolCallPart) => ToolCallPart): MessagePart[] {
+function updateToolCallPart(
+  parts: MessagePart[],
+  toolCallId: string,
+  transform: (p: ToolCallPart) => ToolCallPart,
+): MessagePart[] {
   const idx = parts.findLastIndex((p) => p.type === "tool-call" && p.id === toolCallId);
   if (idx < 0) return parts;
   const next = parts.slice();
@@ -52,7 +63,12 @@ function updateToolCallPart(parts: MessagePart[], toolCallId: string, transform:
   return next;
 }
 
-function appendStreamText(parts: MessagePart[], kind: "text" | "thinking", delta: string, appendToLast: boolean): MessagePart[] {
+function appendStreamText(
+  parts: MessagePart[],
+  kind: "text" | "thinking",
+  delta: string,
+  appendToLast: boolean,
+): MessagePart[] {
   const last = parts[parts.length - 1];
   if (appendToLast && last && last.type === kind) {
     const next = parts.slice();
@@ -155,7 +171,10 @@ export class ChatConnection {
         this.openThinking = false;
         this.snap = {
           ...this.snap,
-          messages: updateMessageAt(this.snap.messages, idx, (m) => ({ ...m, parts: appendStreamText(m.parts, "text", chunk.delta as string, append) })),
+          messages: updateMessageAt(this.snap.messages, idx, (m) => ({
+            ...m,
+            parts: appendStreamText(m.parts, "text", chunk.delta as string, append),
+          })),
         };
         this.emit();
         return true;
@@ -176,7 +195,10 @@ export class ChatConnection {
         this.openText = false;
         this.snap = {
           ...this.snap,
-          messages: updateMessageAt(this.snap.messages, idx, (m) => ({ ...m, parts: appendStreamText(m.parts, "thinking", chunk.delta as string, append) })),
+          messages: updateMessageAt(this.snap.messages, idx, (m) => ({
+            ...m,
+            parts: appendStreamText(m.parts, "thinking", chunk.delta as string, append),
+          })),
         };
         this.emit();
         return true;
@@ -194,71 +216,89 @@ export class ChatConnection {
     const id = typeof chunk.toolCallId === "string" ? chunk.toolCallId : "";
     if (!id) return;
     switch (type) {
-      case "TOOL_CALL_START": {
-        const name = typeof chunk.toolCallName === "string" ? chunk.toolCallName : "";
-        const idx = this.ensureAssistantIndex();
-        this.openText = false;
-        this.openThinking = false;
-        this.snap = {
-          ...this.snap,
-          messages: updateMessageAt(this.snap.messages, idx, (m) =>
-            m.parts.some((p) => p.type === "tool-call" && p.id === id)
-              ? m
-              : { ...m, parts: [...m.parts, { type: "tool-call", id, name, arguments: "", state: "awaiting-input" }] },
-          ),
-        };
-        this.emit();
+      case "TOOL_CALL_START":
+        this.handleToolStart(id, chunk);
         return;
-      }
-      case "TOOL_CALL_ARGS": {
-        if (typeof chunk.delta !== "string") return;
-        const idx = this.findMessageWithTool(id);
-        if (idx < 0) return;
-        this.snap = {
-          ...this.snap,
-          messages: updateMessageAt(this.snap.messages, idx, (m) => ({
-            ...m,
-            parts: updateToolCallPart(m.parts, id, (p) => ({ ...p, arguments: p.arguments + (chunk.delta as string), state: "input-streaming" })),
-          })),
-        };
-        this.emit();
+      case "TOOL_CALL_ARGS":
+        this.handleToolArgs(id, chunk);
         return;
-      }
-      case "TOOL_CALL_END": {
-        const idx = this.findMessageWithTool(id);
-        if (idx < 0) return;
-        const hasInput = "input" in chunk && chunk.input !== undefined;
-        this.snap = {
-          ...this.snap,
-          messages: updateMessageAt(this.snap.messages, idx, (m) => ({
-            ...m,
-            parts: updateToolCallPart(m.parts, id, (p) => ({
-              ...p,
-              state: "input-complete",
-              ...(hasInput ? { input: chunk.input, arguments: p.arguments || JSON.stringify(chunk.input) } : {}),
-            })),
-          })),
-        };
-        this.emit();
+      case "TOOL_CALL_END":
+        this.handleToolEnd(id, chunk);
         return;
-      }
-      case "TOOL_CALL_RESULT": {
-        const idx = this.findMessageWithTool(id);
-        const targetIdx = idx >= 0 ? idx : this.ensureAssistantIndex();
-        const content = typeof chunk.content === "string" ? chunk.content : JSON.stringify(chunk.content ?? "");
-        const state = isErrorResult(chunk) ? "error" : "complete";
-        this.openText = false;
-        this.openThinking = false;
-        this.snap = {
-          ...this.snap,
-          messages: updateMessageAt(this.snap.messages, targetIdx, (m) => ({
-            ...m,
-            parts: [...m.parts, { type: "tool-result", toolCallId: id, content, state }],
-          })),
-        };
-        this.emit();
-      }
+      case "TOOL_CALL_RESULT":
+        this.handleToolResult(id, chunk);
+        return;
     }
+  }
+
+  private handleToolStart(id: string, chunk: Record<string, unknown>): void {
+    const name = typeof chunk.toolCallName === "string" ? chunk.toolCallName : "";
+    const idx = this.ensureAssistantIndex();
+    this.openText = false;
+    this.openThinking = false;
+    this.snap = {
+      ...this.snap,
+      messages: updateMessageAt(this.snap.messages, idx, (m) =>
+        m.parts.some((p) => p.type === "tool-call" && p.id === id)
+          ? m
+          : { ...m, parts: [...m.parts, { type: "tool-call", id, name, arguments: "", state: "awaiting-input" }] },
+      ),
+    };
+    this.emit();
+  }
+
+  private handleToolArgs(id: string, chunk: Record<string, unknown>): void {
+    if (typeof chunk.delta !== "string") return;
+    const idx = this.findMessageWithTool(id);
+    if (idx < 0) return;
+    const delta = chunk.delta;
+    this.snap = {
+      ...this.snap,
+      messages: updateMessageAt(this.snap.messages, idx, (m) => ({
+        ...m,
+        parts: updateToolCallPart(m.parts, id, (p) => ({
+          ...p,
+          arguments: p.arguments + delta,
+          state: "input-streaming",
+        })),
+      })),
+    };
+    this.emit();
+  }
+
+  private handleToolEnd(id: string, chunk: Record<string, unknown>): void {
+    const idx = this.findMessageWithTool(id);
+    if (idx < 0) return;
+    const hasInput = "input" in chunk && chunk.input !== undefined;
+    this.snap = {
+      ...this.snap,
+      messages: updateMessageAt(this.snap.messages, idx, (m) => ({
+        ...m,
+        parts: updateToolCallPart(m.parts, id, (p) => ({
+          ...p,
+          state: "input-complete",
+          ...(hasInput ? { input: chunk.input, arguments: p.arguments || JSON.stringify(chunk.input) } : {}),
+        })),
+      })),
+    };
+    this.emit();
+  }
+
+  private handleToolResult(id: string, chunk: Record<string, unknown>): void {
+    const idx = this.findMessageWithTool(id);
+    const targetIdx = idx >= 0 ? idx : this.ensureAssistantIndex();
+    const content = typeof chunk.content === "string" ? chunk.content : JSON.stringify(chunk.content ?? "");
+    const state = isErrorResult(chunk) ? "error" : "complete";
+    this.openText = false;
+    this.openThinking = false;
+    this.snap = {
+      ...this.snap,
+      messages: updateMessageAt(this.snap.messages, targetIdx, (m) => ({
+        ...m,
+        parts: [...m.parts, { type: "tool-result", toolCallId: id, content, state }],
+      })),
+    };
+    this.emit();
   }
 
   private ensureAssistantIndex(preferredId?: string): number {

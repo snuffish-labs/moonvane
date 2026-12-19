@@ -1,5 +1,5 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cssEscape } from "../../shared/css-escape";
 import type { RecordSummary, SkillRecordSummary } from "../../shared/protocol";
 import { ChatMarkdown } from "../chat/ChatMarkdown";
@@ -18,13 +18,25 @@ export type DecisionsProps = {
   initial?: string;
 };
 
-const STATUS_LABEL: Record<RecordSummary["status"], string> = { active: "active", superseded: "superseded", revoked: "revoked", legacy: "legacy", invalid: "invalid" };
+const STATUS_LABEL: Record<RecordSummary["status"], string> = {
+  active: "active",
+  superseded: "superseded",
+  revoked: "revoked",
+  legacy: "legacy",
+  invalid: "invalid",
+};
 
 /** Records whose number, title, topic or any file has the words. */
 export function filterRecords(list: RecordSummary[], query: string): RecordSummary[] {
   const q = query.trim().toLowerCase();
   if (!q) return list;
-  return list.filter((r) => r.id.includes(q) || r.title.toLowerCase().includes(q) || (r.topic ?? "").toLowerCase().includes(q) || r.files.some((f) => f.toLowerCase().includes(q)));
+  return list.filter(
+    (r) =>
+      r.id.includes(q) ||
+      r.title.toLowerCase().includes(q) ||
+      (r.topic ?? "").toLowerCase().includes(q) ||
+      r.files.some((f) => f.toLowerCase().includes(q)),
+  );
 }
 
 /** Skill records whose skill, slug or file name has the words. */
@@ -39,6 +51,111 @@ export const withoutTitle = (md: string) => md.replace(/^# [^\n]*\n+/, "");
 
 function StatusBadge({ status }: { status: RecordSummary["status"] }) {
   return <span className={`record-status ${status}`}>{STATUS_LABEL[status]}</span>;
+}
+
+function RecordLinks({ chosen, onPick }: { chosen: RecordSummary; onPick: (id: string) => void }) {
+  const { supersededBy, supersedes, revoked } = chosen;
+  if (!supersededBy && !supersedes && !revoked) return null;
+  return (
+    <div className="record-links">
+      {supersededBy && (
+        <>
+          Replaced by
+          <button type="button" onClick={() => onPick(supersededBy)}>
+            {supersededBy}
+          </button>
+        </>
+      )}
+      {supersedes && (
+        <>
+          Replaces
+          <button type="button" onClick={() => onPick(supersedes)}>
+            {supersedes}
+          </button>
+        </>
+      )}
+      {revoked && <span>Revoked: {revoked}</span>}
+    </div>
+  );
+}
+
+function DecisionPreview({
+  chosen,
+  chosenSkill,
+  record,
+  bodyRef,
+  onPick,
+}: {
+  chosen: RecordSummary | null;
+  chosenSkill: SkillRecordSummary | null;
+  record: { id: string; md: string; mockupUrl: string | null } | null;
+  bodyRef: React.RefObject<HTMLDivElement | null>;
+  onPick: (id: string) => void;
+}) {
+  if (chosenSkill) {
+    return (
+      <>
+        <div className="history-preview-head">
+          <div>
+            <div className="history-title-row">
+              <div className="history-preview-title">{chosenSkill.file}</div>
+              <span className="record-status skill">/vc:{chosenSkill.skill}</span>
+            </div>
+            <div className="history-meta">{`slug ${chosenSkill.slug} · saved ${chosenSkill.saved.slice(0, 16).replace("T", " ")} · a session note, not in the repository`}</div>
+          </div>
+        </div>
+        <div className="record-body" ref={bodyRef}>
+          {record === null ? (
+            <div className="history-empty">Loading the record…</div>
+          ) : (
+            <div className="record-md">
+              <ChatMarkdown source={record.md} profile="record" />
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+  if (!chosen) {
+    return <div className="history-empty">Pick a record to read it here, with the mockup it was approved against.</div>;
+  }
+  const filesLabel = chosen.files.length ? `${chosen.files.length} file${chosen.files.length === 1 ? "" : "s"}` : null;
+  return (
+    <>
+      <div className="history-preview-head">
+        <div>
+          <div className="history-title-row">
+            <div className="history-preview-title">{chosen.title}</div>
+            <StatusBadge status={chosen.status} />
+          </div>
+          <div className="history-meta">
+            {[chosen.topic && `topic ${chosen.topic}`, chosen.date, filesLabel].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+      </div>
+      <RecordLinks chosen={chosen} onPick={onPick} />
+      <div className="record-body" ref={bodyRef}>
+        {record === null ? (
+          <div className="history-empty">Loading the record…</div>
+        ) : (
+          <>
+            {record.mockupUrl ? (
+              <iframe className="record-mockup" title={`Mockup of ${chosen.title}`} src={record.mockupUrl} />
+            ) : (
+              chosen.status !== "legacy" && <div className="history-empty">This record has no mockup copy.</div>
+            )}
+            <div className="record-md">
+              {record.md ? (
+                <ChatMarkdown source={withoutTitle(record.md)} profile="record" />
+              ) : (
+                <span className="history-empty">No Markdown beside this record.</span>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
 }
 
 /** History's Decisions tab: the repository's decision records, filtered by file or topic, each read-only with its mockup copy. */
@@ -70,7 +187,9 @@ export function DecisionsBody(props: DecisionsProps) {
   const pick = (id: string) => {
     setSelected(id);
     onOpen(id);
-    document.querySelector<HTMLElement>(`.history-item[data-record-id="${cssEscape(id)}"]`)?.scrollIntoView?.({ block: "nearest" });
+    document
+      .querySelector<HTMLElement>(`.history-item[data-record-id="${cssEscape(id)}"]`)
+      ?.scrollIntoView?.({ block: "nearest" });
   };
   // The newest record opens on its own, so the tab never starts empty.
   useEffect(() => {
@@ -95,7 +214,7 @@ export function DecisionsBody(props: DecisionsProps) {
   }, [selected]);
 
   return (
-    <div className="history-body" onKeyDown={clearFilterOnEscape}>
+    <div className="history-body" onKeyDownCapture={clearFilterOnEscape}>
       <div className="history-list">
         <div className="history-top">
           <div className="history-head">
@@ -107,12 +226,16 @@ export function DecisionsBody(props: DecisionsProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button className="btn-ghost" onClick={props.onClose} aria-label="Close history">
+            <button type="button" className="btn-ghost" onClick={props.onClose} aria-label="Close history">
               ✕
               <Kbd hotkey="Escape" />
             </button>
           </div>
-          {props.records && <div className="history-note" title={props.records.root}>docs/decisions in {props.records.root.split("/").filter(Boolean).at(-1)}</div>}
+          {props.records && (
+            <div className="history-note" title={props.records.root}>
+              docs/decisions in {props.records.root.split("/").filter(Boolean).at(-1)}
+            </div>
+          )}
         </div>
         <div className="history-scroll">
           {props.records === null && <div className="history-empty">Loading decision records…</div>}
@@ -123,23 +246,47 @@ export function DecisionsBody(props: DecisionsProps) {
               Save to repo on an approved build writes one.
             </div>
           )}
-          {props.records && props.records.list.length + skills.length > 0 && shown.length + shownSkills.length === 0 && <div className="history-empty">No record matches “{query.trim()}”.</div>}
+          {props.records &&
+            props.records.list.length + skills.length > 0 &&
+            shown.length + shownSkills.length === 0 && (
+              <div className="history-empty">No record matches “{query.trim()}”.</div>
+            )}
           <div className="history-group">
             {shown.map((r) => (
-              <button key={r.id} data-record-id={r.id} className={r.id === selected ? "history-item selected" : "history-item"} onClick={() => pick(r.id)}>
+              <button
+                type="button"
+                key={r.id}
+                data-record-id={r.id}
+                className={r.id === selected ? "history-item selected" : "history-item"}
+                onClick={() => pick(r.id)}
+              >
                 <span className="history-row">
                   <span className="history-title">{r.title}</span>
                   <StatusBadge status={r.status} />
                 </span>
-                <span className="history-meta">{[r.topic, r.date, r.pick && `picked ${r.pick}`].filter(Boolean).join(" · ") || r.error || "Markdown only, not checked"}</span>
+                <span className="history-meta">
+                  {[r.topic, r.date, r.pick && `picked ${r.pick}`].filter(Boolean).join(" · ") ||
+                    r.error ||
+                    "Markdown only, not checked"}
+                </span>
               </button>
             ))}
           </div>
           {shownSkills.length > 0 && (
-            <div className="history-group" role="group" aria-label="Skill records">
+            <fieldset
+              className="history-group"
+              aria-label="Skill records"
+              style={{ border: 0, margin: 0, padding: 0, minInlineSize: 0 }}
+            >
               <h5>Skill records in this session</h5>
               {shownSkills.map((r) => (
-                <button key={r.id} data-record-id={r.id} className={r.id === selected ? "history-item selected" : "history-item"} onClick={() => pick(r.id)}>
+                <button
+                  type="button"
+                  key={r.id}
+                  data-record-id={r.id}
+                  className={r.id === selected ? "history-item selected" : "history-item"}
+                  onClick={() => pick(r.id)}
+                >
                   <span className="history-row">
                     <span className="history-title">{r.file}</span>
                     <span className="record-status skill">/vc:{r.skill}</span>
@@ -147,7 +294,7 @@ export function DecisionsBody(props: DecisionsProps) {
                   <span className="history-meta">{`${r.slug} · ${r.saved.slice(0, 16).replace("T", " ")}`}</span>
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
         </div>
         <div className="history-keys" aria-hidden="true">
@@ -163,75 +310,7 @@ export function DecisionsBody(props: DecisionsProps) {
         </div>
       </div>
       <div className="history-preview">
-        {chosenSkill ? (
-          <>
-            <div className="history-preview-head">
-              <div>
-                <div className="history-title-row">
-                  <div className="history-preview-title">{chosenSkill.file}</div>
-                  <span className="record-status skill">/vc:{chosenSkill.skill}</span>
-                </div>
-                <div className="history-meta">{`slug ${chosenSkill.slug} · saved ${chosenSkill.saved.slice(0, 16).replace("T", " ")} · a session note, not in the repository`}</div>
-              </div>
-            </div>
-            <div className="record-body" ref={body}>
-              {record === null ? (
-                <div className="history-empty">Loading the record…</div>
-              ) : (
-                <div className="record-md">
-                  <ChatMarkdown source={record.md} profile="record" />
-                </div>
-              )}
-            </div>
-          </>
-        ) : !chosen ? (
-          <div className="history-empty">Pick a record to read it here, with the mockup it was approved against.</div>
-        ) : (
-          <>
-            <div className="history-preview-head">
-              <div>
-                <div className="history-title-row">
-                  <div className="history-preview-title">{chosen.title}</div>
-                  <StatusBadge status={chosen.status} />
-                </div>
-                <div className="history-meta">{[chosen.topic && `topic ${chosen.topic}`, chosen.date, chosen.files.length ? `${chosen.files.length} file${chosen.files.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")}</div>
-              </div>
-            </div>
-            {(chosen.supersededBy || chosen.supersedes || chosen.revoked) && (
-              <div className="record-links">
-                {chosen.supersededBy && (
-                  <>
-                    Replaced by
-                    <button onClick={() => pick(chosen.supersededBy!)}>{chosen.supersededBy}</button>
-                  </>
-                )}
-                {chosen.supersedes && (
-                  <>
-                    Replaces
-                    <button onClick={() => pick(chosen.supersedes!)}>{chosen.supersedes}</button>
-                  </>
-                )}
-                {chosen.revoked && <span>Revoked: {chosen.revoked}</span>}
-              </div>
-            )}
-            <div className="record-body" ref={body}>
-              {record === null ? (
-                <div className="history-empty">Loading the record…</div>
-              ) : (
-                <>
-                  {record.mockupUrl ? (
-                    <iframe className="record-mockup" title={`Mockup of ${chosen.title}`} src={record.mockupUrl} />
-                  ) : (
-                    chosen.status !== "legacy" && <div className="history-empty">This record has no mockup copy.</div>
-                  )}
-                  <div className="record-md">
-                    {record.md ? <ChatMarkdown source={withoutTitle(record.md)} profile="record" /> : <span className="history-empty">No Markdown beside this record.</span>}
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
+        <DecisionPreview chosen={chosen} chosenSkill={chosenSkill} record={record} bodyRef={body} onPick={pick} />
       </div>
     </div>
   );

@@ -5,7 +5,8 @@ import { OPTIONS_LAYOUTS, type OptionsLayoutName } from "../shared/frame-protoco
 const LAYOUT_KEY = "vc.optionsLayout";
 const THEME_KEY = "vc.screenTheme";
 
-export const isOptionsLayout = (v: unknown): v is OptionsLayoutName => (OPTIONS_LAYOUTS as readonly unknown[]).includes(v);
+export const isOptionsLayout = (v: unknown): v is OptionsLayoutName =>
+  (OPTIONS_LAYOUTS as readonly unknown[]).includes(v);
 
 /** The layout the user last picked, for screens that ask for none; Rows when none is saved. */
 export function savedOptionsLayout(): OptionsLayoutName {

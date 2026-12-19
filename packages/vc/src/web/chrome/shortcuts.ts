@@ -1,10 +1,10 @@
 import {
+  type CustomHotkeys,
   defineAppHotkeys,
   formatForDisplay,
-  resolvePlatformHotkey,
-  type CustomHotkeys,
   type Hotkey,
   type PlatformHotkeys,
+  resolvePlatformHotkey,
 } from "@tanstack/react-hotkeys";
 import { DOUBLE_ESC_MS } from "../../shared/frame-protocol";
 import { PANE_KEYS } from "./pane-keys";
@@ -17,20 +17,41 @@ import { PANE_KEYS } from "./pane-keys";
 export const appHotkeys = defineAppHotkeys({
   "chat.focus": { hotkey: "Mod+L", meta: { name: "Focus the message box", group: "Chat" } },
   "chat.stop": { hotkey: "Mod+.", meta: { name: "Stop Claude", group: "Chat" } },
-  "chat.top": { hotkey: ["G", "G"], meta: { name: "Scroll the chat to the top", group: "Chat" }, options: { timeout: 800 } },
-  "chat.end": { hotkey: ["G", "E"], meta: { name: "Scroll the chat to the end", group: "Chat" }, options: { timeout: 800 } },
+  "chat.top": {
+    hotkey: ["G", "G"],
+    meta: { name: "Scroll the chat to the top", group: "Chat" },
+    options: { timeout: 800 },
+  },
+  "chat.end": {
+    hotkey: ["G", "E"],
+    meta: { name: "Scroll the chat to the end", group: "Chat" },
+    options: { timeout: 800 },
+  },
   "screen.send": { hotkey: "Mod+Shift+Enter", meta: { name: "Send the screen to Claude", group: "Screen" } },
   "screen.back": { hotkey: "Alt+[BracketLeft]", meta: { name: "Step back to the previous topic", group: "Screen" } },
   "screen.forward": { hotkey: "Alt+[BracketRight]", meta: { name: "Step forward to the next topic", group: "Screen" } },
   // Arrow pair for the same steps: Alt keeps them out of text fields, where Alt+Arrow moves by word.
-  "screen.back.arrow": { hotkey: "Alt+ArrowLeft", meta: { name: "Step back to the previous topic (arrow)", group: "Screen" } },
-  "screen.forward.arrow": { hotkey: "Alt+ArrowRight", meta: { name: "Step forward to the next topic (arrow)", group: "Screen" } },
+  "screen.back.arrow": {
+    hotkey: "Alt+ArrowLeft",
+    meta: { name: "Step back to the previous topic (arrow)", group: "Screen" },
+  },
+  "screen.forward.arrow": {
+    hotkey: "Alt+ArrowRight",
+    meta: { name: "Step forward to the next topic (arrow)", group: "Screen" },
+  },
   "layout.narrower": { hotkey: "Mod+Alt+[BracketLeft]", meta: { name: "Narrow the chat", group: "Layout" } },
   "layout.wider": { hotkey: "Mod+Alt+[BracketRight]", meta: { name: "Widen the chat", group: "Layout" } },
-  "layout.maximize": { hotkey: "Z", meta: { name: "Maximize the screen (hide the chat), or restore", group: "Layout" } },
+  "layout.maximize": {
+    hotkey: "Z",
+    meta: { name: "Maximize the screen (hide the chat), or restore", group: "Layout" },
+  },
   // Escape keys reach text fields, so this works while typing; the screen frame does the same for its own fields.
   // preventDefault off: a prevented first Escape no longer closes ui-sdk popups (the composer's / menu).
-  "field.leave": { hotkey: ["Escape", "Escape"], meta: { name: "Leave the text field (unfocus it)", group: "App" }, options: { timeout: DOUBLE_ESC_MS, preventDefault: false } },
+  "field.leave": {
+    hotkey: ["Escape", "Escape"],
+    meta: { name: "Leave the text field (unfocus it)", group: "App" },
+    options: { timeout: DOUBLE_ESC_MS, preventDefault: false },
+  },
   "app.back": { hotkey: "Mod+Shift+E", meta: { name: "Back to CLI", group: "App" } },
 });
 
@@ -72,7 +93,9 @@ export function keyLabel(hotkey: Hotkey | PlatformHotkeys<Hotkey>, format: typeo
   if (!binding) return "";
   const parts = format(binding, { parts: true }) as string[] | string[][];
   const chord = (keys: string[]) => keys.map((k) => KEY_SYMBOLS[k] ?? k).join("");
-  return parts.length > 0 && Array.isArray(parts[0]) ? (parts as string[][]).map(chord).join(" ") : chord(parts as string[]);
+  return parts.length > 0 && Array.isArray(parts[0])
+    ? (parts as string[][]).map(chord).join(" ")
+    : chord(parts as string[]);
 }
 
 /** One row of Klådler's shortcuts sheet: a session key, as the user bound it. */
@@ -92,8 +115,15 @@ export function sessionShortcuts(): SessionShortcut[] {
   const rows = ids.flatMap((id) => {
     const bound = id in custom ? custom[id] : appHotkeys[id].hotkey;
     const meta: { name?: string; group?: string } | undefined = appHotkeys[id].meta;
-    const row = { group: meta?.group ?? "Other", name: meta?.name ?? id, keys: bound ? keyLabel(bound, formatForDisplay) : "" };
+    const row = {
+      group: meta?.group ?? "Other",
+      name: meta?.name ?? id,
+      keys: bound ? keyLabel(bound, formatForDisplay) : "",
+    };
     return bound ? [row] : [];
   });
-  return [...rows, ...PANE_KEYS.map(({ key, name }) => ({ group: "Pane", name, keys: keyLabel(key, formatForDisplay) }))];
+  return [
+    ...rows,
+    ...PANE_KEYS.map(({ key, name }) => ({ group: "Pane", name, keys: keyLabel(key, formatForDisplay) })),
+  ];
 }

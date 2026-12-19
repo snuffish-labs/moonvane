@@ -28,10 +28,24 @@ export interface AppDialogProps {
  * It is controlled: the owner decides when it is open. It renders in place, not in a portal, so a parent's
  * descendant selectors (`.msg-images img`) reach its content: scope them to the parent's own children.
  */
-export function AppDialog({ scope, label, open, onOpenChange, onClosed, dismissible = true, className, children }: AppDialogProps) {
+export function AppDialog({
+  scope,
+  label,
+  open,
+  onOpenChange,
+  onClosed,
+  dismissible = true,
+  className,
+  children,
+}: AppDialogProps) {
   return (
     <OverlayScope scope={scope}>
-      <Dialog open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(next) => !next && onClosed?.()} dismissible={dismissible}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => onOpenChange(next)}
+        onOpenChangeComplete={(next) => !next && onClosed?.()}
+        dismissible={dismissible}
+      >
         <DialogBackdrop className="shade" />
         <DialogContent className={className ? `dialog ${className}` : "dialog"} aria-label={label}>
           {children}

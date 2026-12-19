@@ -9,12 +9,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const bar = (extra: Partial<Parameters<typeof PhoneBar>[0]> = {}) => {
+const bar = (extra: Partial<Omit<Parameters<typeof PhoneBar>[0], "screenAt">> & { screenAt?: { index: number; total: number } | undefined } = {}) => {
   const handlers = { onTab: vi.fn(), onExport: vi.fn(), onHistory: vi.fn(), onBack: vi.fn() };
+  const { screenAt, ...rest } = extra;
+  const effectiveScreenAt = "screenAt" in extra ? screenAt : { index: 3, total: 7 };
   render(
     <PhoneBar
       tab="chat"
-      screenAt={{ index: 3, total: 7 }}
+      {...(effectiveScreenAt ? { screenAt: effectiveScreenAt } : {})}
       contextPercent={38}
       connected
       stopped={false}
@@ -25,7 +27,7 @@ const bar = (extra: Partial<Parameters<typeof PhoneBar>[0]> = {}) => {
       usage="38% · 5h 22% · $1.84"
       returnTo="desktop"
       {...handlers}
-      {...extra}
+      {...rest}
     />,
   );
   return handlers;

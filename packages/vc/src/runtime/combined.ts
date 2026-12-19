@@ -18,7 +18,9 @@ export type CombinedHandle = {
 };
 
 const partIn = (option: Element, part: string): HTMLElement | null =>
-  Array.from(option.querySelectorAll<HTMLElement>("[data-part]")).find((el) => el.dataset.part === part && el.closest("[data-choice]") === option) ?? null;
+  Array.from(option.querySelectorAll<HTMLElement>("[data-part]")).find(
+    (el) => el.dataset.part === part && el.closest("[data-choice]") === option,
+  ) ?? null;
 
 /** A copy of a part for the pick: ids dropped, so selectors and labels stay unique. */
 function copyOf(part: HTMLElement): HTMLElement {
@@ -32,7 +34,11 @@ function copyOf(part: HTMLElement): HTMLElement {
  * `pristine`: a copy of the screen root taken before any runtime code changed it. Options are matched
  * between it and the live root by their order, which the runtime never changes.
  */
-export function installCombined(ctx: RuntimeCtx, pristine: HTMLElement, title: (choice: string) => string): CombinedHandle {
+export function installCombined(
+  ctx: RuntimeCtx,
+  pristine: HTMLElement,
+  title: (choice: string) => string,
+): CombinedHandle {
   const { doc, root, post, report } = ctx;
   const options = () => Array.from(root.querySelectorAll<HTMLElement>("[data-choice]"));
   const pristineOptions = () => Array.from(pristine.querySelectorAll<HTMLElement>("[data-choice]"));
@@ -82,34 +88,51 @@ export function installCombined(ctx: RuntimeCtx, pristine: HTMLElement, title: (
     return complete;
   };
 
+  const combinedNote = (what: string): string => {
+    if (!on) return what;
+    return built?.complete
+      ? `Combined: ${what}`
+      : `Combined in part: ${what}. Some parts have no place in this option.`;
+  };
+
   const show = () => {
-    if (!current) {
+    const cur = current;
+    const option = cur ? options().find((el) => el.dataset.choice === cur.pick) : undefined;
+    if (!cur || !option) {
       bar.remove();
       return;
     }
-    const option = options().find((el) => el.dataset.choice === current!.pick);
-    if (!option) return void bar.remove();
     // Under the option's text when it has the frame's content wrapper: an option is often a flex row.
     const host = option.querySelector<HTMLElement>(":scope > .content, :scope > .card-body") ?? option;
     if (bar.parentElement !== host) host.appendChild(bar);
-    const what = Object.entries(current.mix)
+    const what = Object.entries(cur.mix)
       .map(([part, from]) => `${part} from ${title(from)}`)
       .join(", ");
     button.textContent = on ? "Show as written" : "Show combined";
     button.setAttribute("aria-pressed", String(on));
-    button.title = on ? "Show the option as Claude wrote it" : `Show this option with the parts you took from other options: ${what}`;
-    note.textContent = on ? (built?.complete ? `Combined: ${what}` : `Combined in part: ${what}. Some parts have no place in this option.`) : what;
+    button.title = on
+      ? "Show the option as Claude wrote it"
+      : `Show this option with the parts you took from other options: ${what}`;
+    note.textContent = combinedNote(what);
+  };
+
+  const nextCombined = (picked: string[], mix: Record<string, string> | undefined) => {
+    const first = picked[0];
+    if (picked.length !== 1 || first === undefined || !mix || !Object.keys(mix).length) return null;
+    return { pick: first, mix };
+  };
+
+  const syncBuilt = (key: string | null) => {
+    if (built?.key === key) return;
+    undo();
+    if (key && current) built = { key, complete: build(current.pick, current.mix) };
   };
 
   const refresh = (picked: string[], mix: Record<string, string> | undefined) => {
-    current = picked.length === 1 && mix && Object.keys(mix).length ? { pick: picked[0]!, mix } : null;
-    if (on && (!current || (onPick !== null && onPick !== current.pick))) on = false;
+    current = nextCombined(picked, mix);
+    if (!current || (onPick !== null && onPick !== current.pick)) on = false;
     if (on && current) onPick = current.pick;
-    const key = current && on ? JSON.stringify([current.pick, current.mix]) : null;
-    if (built?.key !== key) {
-      undo();
-      if (key && current) built = { key, complete: build(current.pick, current.mix) };
-    }
+    syncBuilt(current && on ? JSON.stringify([current.pick, current.mix]) : null);
     show();
   };
 
@@ -132,12 +155,13 @@ export function installCombined(ctx: RuntimeCtx, pristine: HTMLElement, title: (
   const seen = () => on && Boolean(built?.complete);
 
   const html = (): string | null => {
-    if (!seen() || !current) return null;
+    const cur = current;
+    if (!seen() || !cur) return null;
     const copy = pristine.cloneNode(true) as HTMLElement;
     const opts = Array.from(copy.querySelectorAll<HTMLElement>("[data-choice]"));
-    const option = opts.find((el) => el.dataset.choice === current!.pick);
+    const option = opts.find((el) => el.dataset.choice === cur.pick);
     if (!option) return null;
-    for (const [part, from] of Object.entries(current.mix)) {
+    for (const [part, from] of Object.entries(cur.mix)) {
       const target = partIn(option, part);
       const source = opts.find((el) => el.dataset.choice === from);
       const sourcePart = source && partIn(source, part);

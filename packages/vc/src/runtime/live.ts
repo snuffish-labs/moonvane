@@ -3,15 +3,15 @@
 // Comment (C), Draw (D) and Pick (P) over the app; each change posts every annotation of this load
 // of the page, and the pane keeps the queue. It posts only to the parent and only `vc: "live"`
 // messages. Its styles go in through a constructed sheet, which the app's CSP style-src does not govern.
-import overlayCss from "./overlay.css?inline";
+
 import {
   DRAW_TOOLS,
+  type DrawTool,
+  type FrameMsg,
   LIVE_MATCH_MAX,
   LIVE_MAX_ANNOTATIONS,
   LIVE_NOTE_MAX,
   LIVE_URL_MAX,
-  type DrawTool,
-  type FrameMsg,
   type LiveAnnotation,
   type LiveElement,
   type LiveMode,
@@ -19,10 +19,11 @@ import {
   type LiveParentMsg,
 } from "../shared/frame-protocol";
 import { installComments } from "./comments";
-import { installDraw } from "./draw";
 import type { RuntimeCtx } from "./dom";
+import { installDraw } from "./draw";
 import { describeElement } from "./live-element";
 import { installRouting } from "./live-route";
+import overlayCss from "./overlay.css?inline";
 
 export type LivePost = (m: LiveMsg) => void;
 
@@ -76,8 +77,36 @@ function addStyles(doc: Document): void {
 /** Is this one of the runtime's own elements (a pin, a note, the comment list)? */
 const ours = (t: Element) => Boolean(t.closest(".vc-comment, .vc-comments, .vc-box-note, .vc-pin, .vc-pick"));
 
-export function installLive(doc: Document, post: LivePost, load = Math.random().toString(36).slice(2, 12)): LiveRuntime {
-  const win = doc.defaultView! as Window & typeof globalThis;
+const LIVE_DRAW_KEY_TOOL: Record<string, DrawTool> = { b: "box", w: "pen", a: "arrow" };
+
+function parseLiveMode(value: unknown): LiveMode | null {
+  return value === "comment" || value === "draw" || value === "pick" ? value : null;
+}
+
+function safeQuery(doc: Document, selector: string): Element | null {
+  try {
+    return doc.querySelector(selector);
+  } catch {
+    return null;
+  }
+}
+
+function safeClosest(el: Element, selector: string): boolean {
+  try {
+    return Boolean(el.closest(selector));
+  } catch {
+    // a bad selector from a record: skipped
+    return false;
+  }
+}
+
+export function installLive(
+  doc: Document,
+  post: LivePost,
+  load = Math.random().toString(36).slice(2, 12),
+): LiveRuntime {
+  const win = doc.defaultView as (Window & typeof globalThis) | null;
+  if (!win) throw new Error("document has no defaultView");
   const body = doc.body;
   addStyles(doc);
   // The pane drops a message with a longer URL or note, and with it every note of the batch.
@@ -117,7 +146,10 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
   /** An element a note is on, and how it was described the last time it was in the page. */
   type Seen = { el: Element; last?: LiveElement };
   /** The element as it is now, or once the app took it out (another route of a single-page app) as it last was. */
-  const describe = (s: Seen): LiveElement => (s.el.isConnected || !s.last ? (s.last = describeElement(s.el, body)) : s.last);
+  const describe = (s: Seen): LiveElement => {
+    if (s.el.isConnected || !s.last) s.last = describeElement(s.el, body);
+    return s.last;
+  };
 
   /** Picked elements, in pick order, each with its outline and the URL it was picked on. */
   const picks: (Seen & { box: HTMLElement; url: string })[] = [];
@@ -127,18 +159,26 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
   body.appendChild(hover);
   const place = (box: HTMLElement, el: Element) => {
     const r = el.getBoundingClientRect();
-    Object.assign(box.style, { left: `${r.left + win.scrollX - 2}px`, top: `${r.top + win.scrollY - 2}px`, width: `${r.width + 4}px`, height: `${r.height + 4}px` });
+    Object.assign(box.style, {
+      left: `${r.left + win.scrollX - 2}px`,
+      top: `${r.top + win.scrollY - 2}px`,
+      width: `${r.width + 4}px`,
+      height: `${r.height + 4}px`,
+    });
   };
-  const relayoutPicks = () => picks.forEach((p, i) => {
-    place(p.box, p.el);
-    p.box.firstElementChild!.textContent = String(i + 1);
-  });
+  const relayoutPicks = () => {
+    picks.forEach((p, i) => {
+      place(p.box, p.el);
+      const badge = p.box.firstElementChild;
+      if (badge) badge.textContent = String(i + 1);
+    });
+  };
   win.addEventListener("resize", relayoutPicks);
   win.addEventListener("scroll", relayoutPicks, true);
   const pick = (el: Element, add: boolean) => {
     const at = picks.findIndex((p) => p.el === el);
     if (add && at >= 0) {
-      picks.splice(at, 1)[0]!.box.remove();
+      picks.splice(at, 1)[0]?.box.remove();
     } else {
       if (!add) for (const p of picks.splice(0)) p.box.remove();
       if (picks.length < LIVE_MAX_ANNOTATIONS) {
@@ -167,10 +207,11 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
       return null;
     }
   };
-  const seenAll = (selectors: string[]): Seen[] => selectors.flatMap((s) => {
-    const el = find(s);
-    return el ? [{ el }] : [];
-  });
+  const seenAll = (selectors: string[]): Seen[] =>
+    selectors.flatMap((s) => {
+      const el = find(s);
+      return el ? [{ el }] : [];
+    });
   const made = (card: Element | undefined, url: string, selectors: () => string[]) => {
     let m = card && madeOn.get(card);
     if (!m) {
@@ -188,7 +229,14 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
       const m = made(commentCards[i], url, () => [c.selector]);
       if (!m.els.length && m.url === url) m.els = seenAll([c.selector]);
       const seen = m.els[0];
-      if (seen) out.push({ kind: "comment", id: `comment-${i + 1}`, url: m.url, note: cutNote(c.note), element: describe(seen) });
+      if (seen)
+        out.push({
+          kind: "comment",
+          id: `comment-${i + 1}`,
+          url: m.url,
+          note: cutNote(c.note),
+          element: describe(seen),
+        });
     });
     const drawCards = Array.from(doc.querySelectorAll(".vc-box-note"));
     draw.state().forEach((d, i) => {
@@ -196,9 +244,18 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
       // On the page it was drawn on, its elements follow the drawing (a mark grows stroke by stroke).
       if (m.url === url) m.els = seenAll(d.elements.slice(0, 4)).map((s) => m.els.find((o) => o.el === s.el) ?? s);
       const note = cutNote(d.note);
-      out.push({ kind: "draw", id: `draw-${i + 1}`, url: m.url, note, drawing: { ...d, note }, elements: m.els.map(describe) });
+      out.push({
+        kind: "draw",
+        id: `draw-${i + 1}`,
+        url: m.url,
+        note,
+        drawing: { ...d, note },
+        elements: m.els.map(describe),
+      });
     });
-    picks.forEach((p, i) => out.push({ kind: "pick", id: `pick-${i + 1}`, url: p.url, note: "", element: describe(p) }));
+    for (const [i, p] of picks.entries()) {
+      out.push({ kind: "pick", id: `pick-${i + 1}`, url: p.url, note: "", element: describe(p) });
+    }
     return out.slice(0, LIVE_MAX_ANNOTATIONS);
   };
   const report = () => post({ vc: "live", type: "annotations", load, items: annotations() });
@@ -243,7 +300,8 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
     e.preventDefault();
     e.stopPropagation();
   };
-  for (const type of ["pointerdown", "mousedown", "mouseup", "pointerup", "dblclick", "submit"]) doc.addEventListener(type, swallow, true);
+  for (const type of ["pointerdown", "mousedown", "mouseup", "pointerup", "dblclick", "submit"])
+    doc.addEventListener(type, swallow, true);
   doc.addEventListener(
     "click",
     (e) => {
@@ -267,39 +325,71 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
     "mousemove",
     (e) => {
       const t = e.target as Element | null;
-      if (mode !== "pick" || !t || ours(t) || t === doc.documentElement) return void (hover.hidden = true);
+      if (mode !== "pick" || !t || ours(t) || t === doc.documentElement) {
+        hover.hidden = true;
+        return;
+      }
       hover.hidden = false;
       place(hover, t);
     },
     true,
   );
 
+  const toggleMode = (m: LiveMode) => {
+    setMode(mode === m ? null : m);
+    postMode();
+  };
+
+  const handleDrawShortcut = (e: KeyboardEvent, k: string): boolean => {
+    if (mode !== "draw") return false;
+    const nextTool = !e.altKey ? LIVE_DRAW_KEY_TOOL[k] : undefined;
+    if (nextTool) {
+      tool = nextTool;
+      setMode("draw", tool);
+      postMode();
+      return true;
+    }
+    if (!e.altKey && k === "z") {
+      draw.undoPart();
+      return true;
+    }
+    if (e.key === "Enter" && draw.hasOpenMark()) {
+      draw.closeMark();
+      return true;
+    }
+    return false;
+  };
+
+  const handleLiveShortcut = (e: KeyboardEvent, k: string): boolean => {
+    if (!e.altKey && k === "c") {
+      toggleMode("comment");
+      return true;
+    }
+    if (!e.altKey && k === "d") {
+      toggleMode("draw");
+      return true;
+    }
+    if (!e.altKey && k === "p") {
+      toggleMode("pick");
+      return true;
+    }
+    if (e.key === "Escape" && mode) {
+      setMode(null);
+      postMode();
+      return true;
+    }
+    return handleDrawShortcut(e, k);
+  };
+
   doc.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement | null;
     const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     if (typing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.key === "Shift" || e.key === "Alt") return;
-    const k = e.key.toLowerCase();
-    const toggle = (m: LiveMode) => {
-      setMode(mode === m ? null : m);
-      postMode();
-    };
-    if (!e.altKey && k === "c") toggle("comment");
-    else if (!e.altKey && k === "d") toggle("draw");
-    else if (!e.altKey && k === "p") toggle("pick");
-    else if (e.key === "Escape" && mode) {
-      setMode(null);
-      postMode();
-    } else if (mode === "draw" && !e.altKey && /^[bwa]$/.test(k)) {
-      tool = ({ b: "box", w: "pen", a: "arrow" } as const)[k as "b" | "w" | "a"];
-      setMode("draw", tool);
-      postMode();
-    } else if (mode === "draw" && !e.altKey && k === "z") draw.undoPart();
-    else if (mode === "draw" && e.key === "Enter" && draw.hasOpenMark()) draw.closeMark();
-    else {
-      post({ vc: "live", type: "key", key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey });
+    if (handleLiveShortcut(e, e.key.toLowerCase())) {
+      e.preventDefault();
       return;
     }
-    e.preventDefault();
+    post({ vc: "live", type: "key", key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey });
   });
 
   // A single-page app changes the URL without a load: history calls and popstate tell the pane.
@@ -314,32 +404,36 @@ export function installLive(doc: Document, post: LivePost, load = Math.random().
   win.addEventListener("hashchange", ready);
 
   const handle = (m: LiveParentMsg) => {
-    if (m.type === "view") setDark(doc, m.dark === true);
-    else if (m.type === "live-mode") {
-      const next = m.mode === null || m.mode === "comment" || m.mode === "draw" || m.mode === "pick" ? m.mode : null;
-      setMode(next, (DRAW_TOOLS as readonly unknown[]).includes(m.tool) ? m.tool : undefined);
-      postMode();
-    } else if (m.type === "live-remove" && typeof m.id === "string") remove(m.id);
-    else if (m.type === "live-clear") clear();
-    else if (m.type === "live-match") match(m);
+    switch (m.type) {
+      case "view":
+        setDark(doc, m.dark === true);
+        return;
+      case "live-mode":
+        setMode(parseLiveMode(m.mode), (DRAW_TOOLS as readonly unknown[]).includes(m.tool) ? m.tool : undefined);
+        postMode();
+        return;
+      case "live-remove":
+        if (typeof m.id === "string") remove(m.id);
+        return;
+      case "live-clear":
+        clear();
+        return;
+      case "live-match":
+        match(m);
+        return;
+    }
   };
 
   /** D7: which rows' selectors the picked element sits in. A selector that does not parse is skipped. */
   const match = (m: Extract<LiveParentMsg, { type: "live-match" }>) => {
     if (typeof m.pick !== "string" || typeof m.selector !== "string" || !Array.isArray(m.rows)) return;
-    let el: Element | null = null;
-    try {
-      el = doc.querySelector(m.selector);
-    } catch {
-      el = null;
-    }
+    const el = safeQuery(doc, m.selector);
     const hits: string[] = [];
-    for (const r of m.rows.slice(0, LIVE_MATCH_MAX)) {
-      if (!el || typeof r?.key !== "string" || typeof r.selector !== "string") continue;
-      try {
-        if (el.closest(r.selector)) hits.push(r.key);
-      } catch {
-        // a bad selector from a record: skipped
+    if (el) {
+      for (const r of m.rows.slice(0, LIVE_MATCH_MAX)) {
+        if (typeof r?.key === "string" && typeof r.selector === "string" && safeClosest(el, r.selector)) {
+          hits.push(r.key);
+        }
       }
     }
     post({ vc: "live", type: "match", pick: m.pick.slice(0, 100), hits });

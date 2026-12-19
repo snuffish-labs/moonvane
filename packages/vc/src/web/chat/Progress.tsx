@@ -3,7 +3,11 @@ import type { MessagePart } from "@tanstack/ai";
 export type ToolStatus = "running" | "done" | "error" | "idle";
 
 /** A call with no result is running while the turn is live; once the turn ended it is just idle. */
-export function toolStatus(part: Extract<MessagePart, { type: "tool-call" }>, results: Map<string, "done" | "error">, live: boolean): ToolStatus {
+export function toolStatus(
+  part: Extract<MessagePart, { type: "tool-call" }>,
+  results: Map<string, "done" | "error">,
+  live: boolean,
+): ToolStatus {
   const r = results.get(part.id);
   if (r) return r;
   if (part.state === "error") return "error";

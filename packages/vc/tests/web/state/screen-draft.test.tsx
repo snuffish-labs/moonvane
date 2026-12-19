@@ -15,8 +15,13 @@ const KEY = screenDraftKey("t1", "layout.html");
 const EMPTY: ScreenState = { choices: [], fields: {}, ranks: {}, sliders: {}, comments: [] };
 const PICKED: ScreenState = { ...EMPTY, choices: ["b"], comments: [{ selector: "#hdr", note: "taller" }] };
 
-function mount(props: Partial<Parameters<typeof ScreenPane>[0]> = {}) {
-  const { container } = render(<ScreenPane screen={card} disabled={false} onSend={() => {}} onEvent={() => {}} draftKey={KEY} {...props} />, { wrapper: AppHotkeysRoot });
+function mount(props: Partial<Omit<Parameters<typeof ScreenPane>[0], "draftKey">> & { draftKey?: string | undefined } = {}) {
+  const { draftKey, ...rest } = props;
+  const effectiveDraftKey = "draftKey" in props ? draftKey : KEY;
+  const { container } = render(
+    <ScreenPane screen={card} disabled={false} onSend={() => {}} onEvent={() => {}} {...(effectiveDraftKey !== undefined ? { draftKey: effectiveDraftKey } : {})} {...rest} />,
+    { wrapper: AppHotkeysRoot },
+  );
   const win = container.querySelector("iframe")!.contentWindow!;
   const toParent = vi.spyOn(win, "postMessage").mockImplementation(() => {});
   /** The frame reports its state, as the runtime does on load and after every change. */

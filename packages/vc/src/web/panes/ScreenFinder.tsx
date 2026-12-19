@@ -1,10 +1,10 @@
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@ui-sdk/react/command";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 import type { ScreenCard } from "../../shared/protocol";
 import { Kbd } from "../chrome/Hotkeys";
 import { FINDER_KEY } from "../chrome/pane-keys";
-import { pad, stateOf, type ScreenMark, type Topic } from "../state/screen-topics";
+import { pad, type ScreenMark, stateOf, type Topic } from "../state/screen-topics";
 import { PHONE_QUERY, useMediaQuery } from "../state/useMediaQuery";
 import { AppDialog } from "../ui/AppDialog";
 import { AppPopover } from "../ui/AppPopover";
@@ -18,7 +18,33 @@ const FILTERS: { value: FinderFilter; label: string }[] = [
 ];
 
 /** One finder row: a screen version, with its topic and the match to mark. */
-export type FinderRow = { card: ScreenCard; topic: Topic; version: number; mark: ScreenMark; match: [number, number] | null };
+export type FinderRow = {
+  card: ScreenCard;
+  topic: Topic;
+  version: number;
+  mark: ScreenMark;
+  match: [number, number] | null;
+};
+
+function matchesFilter(card: ScreenCard, mark: ScreenMark, filter: FinderFilter): boolean {
+  return filter === "commented" ? (card.outcome?.commentCount ?? 0) > 0 : filter === mark;
+}
+
+function matchFinderCard(
+  card: ScreenCard,
+  topic: Topic,
+  version: number,
+  q: string,
+  numberHit: boolean,
+  inbox: ScreenCard[],
+  filters: FinderFilter[],
+): FinderRow | null {
+  const at = q ? card.file.toLowerCase().indexOf(q) : -1;
+  if (q && at < 0 && !numberHit) return null;
+  const mark = stateOf(card, inbox);
+  if (filters.length && !filters.some((f) => matchesFilter(card, mark, f))) return null;
+  return { card, topic, version, mark, match: at >= 0 ? [at, at + q.length] : null };
+}
 
 /**
  * The rows for `query` and the pressed chips: every screen version, topics in first-shown order and
@@ -31,12 +57,10 @@ export function finderRows(topics: Topic[], inbox: ScreenCard[], query: string, 
   for (const topic of topics) {
     const numberHit = q !== "" && /^\d+$/.test(q) && (Number(q) === topic.number || pad(topic.number).startsWith(q));
     for (let i = topic.versions.length - 1; i >= 0; i--) {
-      const card = topic.versions[i]!;
-      const at = q ? card.file.toLowerCase().indexOf(q) : -1;
-      if (q && at < 0 && !numberHit) continue;
-      const mark = stateOf(card, inbox);
-      if (filters.length && !filters.some((f) => (f === "commented" ? (card.outcome?.commentCount ?? 0) > 0 : f === mark))) continue;
-      rows.push({ card, topic, version: i + 1, mark, match: at >= 0 ? [at, at + q.length] : null });
+      const card = topic.versions[i];
+      if (!card) continue;
+      const row = matchFinderCard(card, topic, i + 1, q, numberHit, inbox, filters);
+      if (row) rows.push(row);
     }
   }
   return rows;
@@ -54,7 +78,12 @@ function Name({ file, match }: { file: string; match: FinderRow["match"] }) {
   );
 }
 
-const markText = (r: FinderRow) => (r.mark === "waiting" ? " · waiting" : r.mark === "sent" ? ` · ✓${r.card.outcome?.choices.length ? ` ${r.card.outcome.choices.join(" ")}` : ""}` : "");
+const markText = (r: FinderRow) =>
+  r.mark === "waiting"
+    ? " · waiting"
+    : r.mark === "sent"
+      ? ` · ✓${r.card.outcome?.choices.length ? ` ${r.card.outcome.choices.join(" ")}` : ""}`
+      : "";
 
 /** Input, chips and rows; shared by the desktop popover and the phone panel. */
 function FinderBody({ browse, onPick }: { browse: ScreenBrowse; onPick: (id: string) => void }) {
@@ -67,10 +96,16 @@ function FinderBody({ browse, onPick }: { browse: ScreenBrowse; onPick: (id: str
     if (e.key.length === 1) e.stopPropagation();
   };
   return (
-    <div className="finder-body" onKeyDown={keepKeys}>
-      <Command filter={false} query={query} onQueryChange={(q) => setQuery(q)} onAction={onPick}>
+    <div className="finder-body">
+      <Command filter={false} query={query} onQueryChange={(q) => setQuery(q)} onAction={onPick} onKeyDown={keepKeys}>
         <CommandInput className="finder-input" aria-label="Name or number" placeholder="Name or number" />
-        <ToggleGroup className="finder-chips" aria-label="Show only" multiple value={filters} onValueChange={(v) => setFilters(v as FinderFilter[])}>
+        <ToggleGroup
+          className="finder-chips"
+          aria-label="Show only"
+          multiple
+          value={filters}
+          onValueChange={(v) => setFilters(v as FinderFilter[])}
+        >
           {FILTERS.map((f) => (
             <Toggle key={f.value} value={f.value} className={filters.includes(f.value) ? "mode-on" : "mode-off"}>
               {f.label}
@@ -80,7 +115,12 @@ function FinderBody({ browse, onPick }: { browse: ScreenBrowse; onPick: (id: str
         <CommandEmpty className="finder-empty">No screens match</CommandEmpty>
         <CommandList className="finder-list" aria-label="Screens">
           {rows.map((r) => (
-            <CommandItem key={r.card.id} value={r.card.id} className="finder-row" aria-label={`${pad(r.topic.number)} ${r.card.file}, v${r.version}${r.mark === "waiting" ? ", waiting" : r.mark === "sent" ? ", sent" : ""}`}>
+            <CommandItem
+              key={r.card.id}
+              value={r.card.id}
+              className="finder-row"
+              aria-label={`${pad(r.topic.number)} ${r.card.file}, v${r.version}${r.mark === "waiting" ? ", waiting" : r.mark === "sent" ? ", sent" : ""}`}
+            >
               <span className="finder-no" aria-hidden="true">
                 {pad(r.topic.number)}
               </span>
@@ -128,10 +168,21 @@ export function ScreenFinder({ browse }: { browse: ScreenBrowse }) {
   if (phone)
     return (
       <>
-        <button type="button" className={open ? "mode-on" : "mode-off"} aria-expanded={open} onClick={() => browse.onFinder(!open)}>
+        <button
+          type="button"
+          className={open ? "mode-on" : "mode-off"}
+          aria-expanded={open}
+          onClick={() => browse.onFinder(!open)}
+        >
           {label}
         </button>
-        <AppDialog scope="finder" label="Go to screen" open={open} onOpenChange={browse.onFinder} className="finder-panel">
+        <AppDialog
+          scope="finder"
+          label="Go to screen"
+          open={open}
+          onOpenChange={browse.onFinder}
+          className="finder-panel"
+        >
           <div className="finder-panel-h">
             <h2>Go to screen</h2>
             <button type="button" className="finder-close" aria-label="Close" onClick={() => browse.onFinder(false)}>
@@ -159,4 +210,3 @@ export function ScreenFinder({ browse }: { browse: ScreenBrowse }) {
     </AppPopover>
   );
 }
-

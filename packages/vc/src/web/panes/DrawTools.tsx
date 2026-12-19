@@ -17,10 +17,25 @@ export type DrawToolSpec = {
  * stops once and the arrow keys move between the tools and pick them. `children` follow the tools in
  * the same row (a hint, like "Z undo").
  */
-export function DrawTools({ tools, value, onPick, children }: { tools: DrawToolSpec[]; value: DrawTool; onPick: (tool: DrawTool) => void; children?: ReactNode }) {
+export function DrawTools({
+  tools,
+  value,
+  onPick,
+  children,
+}: {
+  tools: DrawToolSpec[];
+  value: DrawTool;
+  onPick: (tool: DrawTool) => void;
+  children?: ReactNode;
+}) {
   return (
     <span className="row draw-tools">
-      <RadioGroup className="row draw-radios" aria-label="Drawing tool" value={value} onValueChange={(next) => next && onPick(next as DrawTool)}>
+      <RadioGroup
+        className="row draw-radios"
+        aria-label="Drawing tool"
+        value={value}
+        onValueChange={(next) => next && onPick(next as DrawTool)}
+      >
         {tools.map((t) => (
           <Radio key={t.tool} value={t.tool} className={value === t.tool ? "mode-on" : "mode-off"} title={t.title}>
             {t.label}

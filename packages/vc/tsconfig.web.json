@@ -11,6 +11,16 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "useUnknownInCatchVariables": true,
+    "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": false
   },
   "include": ["src/web/**/*.ts", "src/web/**/*.tsx", "src/runtime/**/*.ts", "src/shared/**/*.ts", "tests/web/**/*.ts", "tests/web/**/*.tsx", "tests/runtime/**/*.ts"]

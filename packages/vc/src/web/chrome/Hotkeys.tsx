@@ -1,19 +1,19 @@
 import {
+  type AppHotkey,
+  type AppHotkeyId,
+  type Hotkey,
   HotkeysProvider,
+  type PlatformHotkeys,
+  type RecorderRejection,
   useAppHotkeyList,
   useCustomHotkeys,
   useFormatForDisplay,
   useHotkeyRecorder,
-  type AppHotkey,
-  type AppHotkeyId,
-  type Hotkey,
-  type PlatformHotkeys,
-  type RecorderRejection,
 } from "@tanstack/react-hotkeys";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { AppDialog } from "../ui/AppDialog";
 import { PANE_KEYS } from "./pane-keys";
-import { appHotkeys, keyLabel, loadCustom, saveCustom, type SessionShortcut, sessionShortcuts } from "./shortcuts";
+import { appHotkeys, keyLabel, loadCustom, type SessionShortcut, saveCustom, sessionShortcuts } from "./shortcuts";
 
 export { appHotkeys, type SessionShortcut, sessionShortcuts };
 
@@ -54,9 +54,9 @@ export function Kbd({ hotkey }: { hotkey: AppHotkey | Hotkey | PlatformHotkeys<H
   const label = binding ? format(binding) : "";
   if (!label) return null;
   return (
-    <kbd className="kbd" aria-hidden="true">
+    <span className="kbd" aria-hidden="true">
       {label}
-    </kbd>
+    </span>
   );
 }
 
@@ -71,6 +71,18 @@ const REJECTIONS: Record<RecorderRejection["reason"], string> = {
 /** The cheat sheet: every app shortcut with its status, and a recorder to rebind it. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return <ShortcutsBody onClose={onClose} />;
+}
+
+function shortcutButtonLabel(
+  recording: boolean,
+  steps: readonly Hotkey[],
+  hotkey: Hotkey | PlatformHotkeys<Hotkey> | null | undefined,
+  format: ReturnType<typeof useFormatForDisplay>,
+): string {
+  if (recording) {
+    return steps.length ? `${steps.map((s) => format(s)).join(" ")} …` : "Press keys…";
+  }
+  return hotkey ? format(hotkey) : "Unassigned";
 }
 
 function ShortcutsBody({ onClose }: { onClose: () => void }) {
@@ -88,8 +100,8 @@ function ShortcutsBody({ onClose }: { onClose: () => void }) {
     validate: (hotkey, context) => {
       if (!editing) return false;
       const recordedWith = context.kind === "chord" ? { event: context.event } : { events: context.events };
-      const clash = findConflicts(editing, hotkey, recordedWith);
-      return clash.length === 0 || `Already used by “${clash[0]!.meta?.name ?? clash[0]!.id}”.`;
+      const firstClash = findConflicts(editing, hotkey, recordedWith)[0];
+      return !firstClash || `Already used by “${firstClash.meta?.name ?? firstClash.id}”.`;
     },
     onReject: (rejection) => setProblem(rejection.message ?? REJECTIONS[rejection.reason]),
     onRecord: (hotkey, context) => {
@@ -125,75 +137,80 @@ function ShortcutsBody({ onClose }: { onClose: () => void }) {
 
   return (
     // Escape cancels a recording, so the dialog is not dismissible while one is running.
-    <AppDialog scope="shortcuts" label="Keyboard shortcuts" className="shortcuts" open onOpenChange={(open) => !open && onClose()} dismissible={!recorder.isRecording}>
-        <h4>Keyboard shortcuts</h4>
-        {[...groups].map(([group, rows]) => (
-          <section key={group}>
-            <h5>{group}</h5>
-            <table>
-              <tbody>
-                {rows.map(({ appHotkey, status, isCustom }) => {
-                  const recording = recorder.isRecording && editing === appHotkey.id;
-                  const name = appHotkey.meta?.name ?? appHotkey.id;
-                  return (
-                    <tr key={appHotkey.id} data-status={status}>
-                      <td className="shortcut-name">{name}</td>
-                      <td className="shortcut-keys">
-                        <button
-                          className={recording ? "btn-key recording" : "btn-key"}
-                          aria-label={`Change shortcut for ${name}`}
-                          onClick={() => record(appHotkey.id)}
-                        >
-                          {recording
-                            ? recorder.steps.length
-                              ? `${recorder.steps.map((s) => format(s)).join(" ")} …`
-                              : "Press keys…"
-                            : appHotkey.hotkey
-                              ? format(appHotkey.hotkey)
-                              : "Unassigned"}
-                        </button>
-                        {isCustom && !recording && (
-                          <button className="btn-link" onClick={() => resetCustomHotkey(appHotkey.id)}>
-                            Reset
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
-        ))}
-        <section>
-          <h5>Pane</h5>
+    <AppDialog
+      scope="shortcuts"
+      label="Keyboard shortcuts"
+      className="shortcuts"
+      open
+      onOpenChange={(open) => !open && onClose()}
+      dismissible={!recorder.isRecording}
+    >
+      <h4>Keyboard shortcuts</h4>
+      {[...groups].map(([group, rows]) => (
+        <section key={group}>
+          <h5>{group}</h5>
           <table>
             <tbody>
-              {PANE_KEYS.map(({ key, name }) => (
-                <tr key={name}>
-                  <td className="shortcut-name">{name}</td>
-                  <td className="shortcut-keys">
-                    <span className="btn-key fixed" title="A key of the pane itself; it cannot be changed">
-                      {format(key)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {rows.map(({ appHotkey, status, isCustom }) => {
+                const recording = recorder.isRecording && editing === appHotkey.id;
+                const name = appHotkey.meta?.name ?? appHotkey.id;
+                return (
+                  <tr key={appHotkey.id} data-status={status}>
+                    <td className="shortcut-name">{name}</td>
+                    <td className="shortcut-keys">
+                      <button
+                        type="button"
+                        className={recording ? "btn-key recording" : "btn-key"}
+                        aria-label={`Change shortcut for ${name}`}
+                        onClick={() => record(appHotkey.id)}
+                      >
+                        {shortcutButtonLabel(recording, recorder.steps, appHotkey.hotkey, format)}
+                      </button>
+                      {isCustom && !recording && (
+                        <button type="button" className="btn-link" onClick={() => resetCustomHotkey(appHotkey.id)}>
+                          Reset
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </section>
-        <p className="shortcuts-help" role="status">
-          {problem ?? (recorder.isRecording ? "Press the new shortcut. Enter saves, Esc cancels, Backspace unassigns." : "Click a shortcut to change it.")}
-        </p>
-        <div className="row">
-          <button className="btn-ghost" onClick={resetCustomHotkeys} disabled={recorder.isRecording}>
-            Reset all
-          </button>
-          <button className="btn-blue" onClick={onClose} disabled={recorder.isRecording}>
-            Done
-            <Kbd hotkey="Escape" />
-          </button>
-        </div>
+      ))}
+      <section>
+        <h5>Pane</h5>
+        <table>
+          <tbody>
+            {PANE_KEYS.map(({ key, name }) => (
+              <tr key={name}>
+                <td className="shortcut-name">{name}</td>
+                <td className="shortcut-keys">
+                  <span className="btn-key fixed" title="A key of the pane itself; it cannot be changed">
+                    {format(key)}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <p className="shortcuts-help" role="status">
+        {problem ??
+          (recorder.isRecording
+            ? "Press the new shortcut. Enter saves, Esc cancels, Backspace unassigns."
+            : "Click a shortcut to change it.")}
+      </p>
+      <div className="row">
+        <button type="button" className="btn-ghost" onClick={resetCustomHotkeys} disabled={recorder.isRecording}>
+          Reset all
+        </button>
+        <button type="button" className="btn-blue" onClick={onClose} disabled={recorder.isRecording}>
+          Done
+          <Kbd hotkey="Escape" />
+        </button>
+      </div>
     </AppDialog>
   );
 }

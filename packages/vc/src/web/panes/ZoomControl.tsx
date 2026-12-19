@@ -1,14 +1,14 @@
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { OPTIONS_LAYOUTS, type OptionsLayoutName } from "../../shared/frame-protocol";
 import { ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
-import { VIEWPORTS } from "../../shared/frame-protocol";
+import { type OptionsLayoutName, VIEWPORTS } from "../../shared/frame-protocol";
 
 /** Zoom steps for a pane's frame; 1 is the screen at its own size. */
 export const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
+const MAX_ZOOM = ZOOMS[ZOOMS.length - 1] ?? 2;
 
-export const step = (zoom: number, dir: 1 | -1) => {
-  const at = ZOOMS.findIndex((z) => z === zoom);
-  return ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (at < 0 ? ZOOMS.indexOf(1) : at) + dir))];
+export const step = (zoom: number, dir: 1 | -1): number => {
+  const at = (ZOOMS as readonly number[]).indexOf(zoom);
+  return ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (at < 0 ? ZOOMS.indexOf(1) : at) + dir))] ?? 1;
 };
 
 /**
@@ -20,13 +20,32 @@ export function ZoomControl({ zoom, onZoom }: { zoom: number; onZoom: (z: number
   const pct = Math.round(zoom * 100);
   return (
     <ToolbarGroup className="row view-zoom" aria-label="Zoom">
-      <ToolbarButton className="mode-off" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOMS[0]} focusableWhenDisabled={false} onClick={() => onZoom(step(zoom, -1))}>
+      <ToolbarButton
+        className="mode-off"
+        title="Zoom out"
+        aria-label="Zoom out"
+        disabled={zoom <= ZOOMS[0]}
+        focusableWhenDisabled={false}
+        onClick={() => onZoom(step(zoom, -1))}
+      >
         −
       </ToolbarButton>
-      <ToolbarButton className={zoom === 1 ? "mode-off" : "mode-on"} title="Back to 100%" aria-label={`Reset zoom, now ${pct}%`} onClick={() => onZoom(1)}>
+      <ToolbarButton
+        className={zoom === 1 ? "mode-off" : "mode-on"}
+        title="Back to 100%"
+        aria-label={`Reset zoom, now ${pct}%`}
+        onClick={() => onZoom(1)}
+      >
         {pct}%
       </ToolbarButton>
-      <ToolbarButton className="mode-off" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOMS[ZOOMS.length - 1]} focusableWhenDisabled={false} onClick={() => onZoom(step(zoom, 1))}>
+      <ToolbarButton
+        className="mode-off"
+        title="Zoom in"
+        aria-label="Zoom in"
+        disabled={zoom >= MAX_ZOOM}
+        focusableWhenDisabled={false}
+        onClick={() => onZoom(step(zoom, 1))}
+      >
         +
       </ToolbarButton>
     </ToolbarGroup>
@@ -39,7 +58,11 @@ export type OptionsLayout = OptionsLayoutName;
 const LAYOUTS: { value: OptionsLayout; label: string; title: string }[] = [
   { value: "rows", label: "Rows", title: "Show the options one per row, as the screen is written" },
   { value: "columns", label: "Columns", title: "Show the options side by side; each one reflows to its column" },
-  { value: "scaled", label: "Scaled", title: "Show the options side by side; each mockup keeps its row-view layout, shrunk to fit its column" },
+  {
+    value: "scaled",
+    label: "Scaled",
+    title: "Show the options side by side; each mockup keeps its row-view layout, shrunk to fit its column",
+  },
 ];
 
 /** How a screen's options sit: one per row, or side by side, reflowed or shrunk. */
@@ -55,7 +78,12 @@ export function OptionsLayouts({ layout, onLayout }: { layout: OptionsLayout; on
       }}
     >
       {LAYOUTS.map((l) => (
-        <SegmentedControlItem key={l.value} value={l.value} className={layout === l.value ? "mode-on" : "mode-off"} title={l.title}>
+        <SegmentedControlItem
+          key={l.value}
+          value={l.value}
+          className={layout === l.value ? "mode-on" : "mode-off"}
+          title={l.title}
+        >
           {l.label}
         </SegmentedControlItem>
       ))}
@@ -63,7 +91,15 @@ export function OptionsLayouts({ layout, onLayout }: { layout: OptionsLayout; on
   );
 }
 
-export function ViewWidths({ width, onWidth, what }: { width: number | null; onWidth: (w: number | null) => void; what: string }) {
+export function ViewWidths({
+  width,
+  onWidth,
+  what,
+}: {
+  width: number | null;
+  onWidth: (w: number | null) => void;
+  what: string;
+}) {
   return (
     <SegmentedControl
       className="view-widths"
@@ -75,7 +111,12 @@ export function ViewWidths({ width, onWidth, what }: { width: number | null; onW
       }}
     >
       {VIEWPORTS.map((w) => (
-        <SegmentedControlItem key={String(w)} value={String(w)} className={width === w ? "mode-on" : "mode-off"} title={w ? `Show the ${what} ${w} px wide` : `Fit the ${what} to the pane`}>
+        <SegmentedControlItem
+          key={String(w)}
+          value={String(w)}
+          className={width === w ? "mode-on" : "mode-off"}
+          title={w ? `Show the ${what} ${w} px wide` : `Fit the ${what} to the pane`}
+        >
           {w ? `${w}` : "Fit"}
         </SegmentedControlItem>
       ))}

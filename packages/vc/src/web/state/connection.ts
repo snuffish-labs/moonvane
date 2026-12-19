@@ -35,7 +35,7 @@ export class Connection {
     private onMessage: (m: ServerMsg) => void,
     /** `failures` counts reconnect attempts in a row that did not open. */
     private onState: (connected: boolean, failures: number) => void,
-    private onDropped: (d: Dropped) => void = () => {},
+    private onDropped: (d: Dropped) => void = () => undefined,
     private random: () => number = Math.random,
     /** How a socket to the session is made: the window's session port, or a test's fake. */
     private dial: () => Socket = dialSession,

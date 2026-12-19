@@ -31,7 +31,7 @@ export function ContractChip({ contract, onSave }: { contract: ContractStatus; o
       : `Build contract for ${contract.screen}: ${stage} (Proposed → Agreed → Built → Compared → Approved)${contract.recorded ? `, decision saved to ${contract.recorded}` : ""}`;
   const canSave = contract.state === "approved" && !contract.recorded && onSave;
   return (
-    <span className="contract-chip" title={title} aria-label={title} data-state={contract.state}>
+    <output className="contract-chip" title={title} aria-label={title} data-state={contract.state}>
       <span className="contract-label">contract</span>
       <span className="contract-step done">✓{done}</span>
       {left > 0 && <span className="contract-step">○{left}</span>}
@@ -41,12 +41,16 @@ export function ContractChip({ contract, onSave }: { contract: ContractStatus; o
         </span>
       )}
       {canSave && contract.supersedes && (
-        <span className="contract-step supersedes" title={`Saving marks decision record ${contract.supersedes} superseded by the new one; a card asks first.`}>
+        <span
+          className="contract-step supersedes"
+          title={`Saving marks decision record ${contract.supersedes} superseded by the new one; a card asks first.`}
+        >
           · supersedes {contract.supersedes}
         </span>
       )}
       {canSave && (
         <button
+          type="button"
           className="contract-save"
           title={`Write a decision record for this build to docs/decisions/ in the repository${contract.supersedes ? `, superseding ${contract.supersedes}` : ""}. You allow the folder once per repository; vc never commits it.`}
           onClick={() => onSave(contract.screen)}
@@ -54,6 +58,6 @@ export function ContractChip({ contract, onSave }: { contract: ContractStatus; o
           Save to repo
         </button>
       )}
-    </span>
+    </output>
   );
 }

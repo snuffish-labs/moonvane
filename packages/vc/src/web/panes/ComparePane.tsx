@@ -1,22 +1,30 @@
 import { useAppHotkeys } from "@tanstack/react-hotkeys";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EMPTY_STATE } from "../../shared/frame-session";
-import { useFrameSession } from "../frame/use-frame-session";
-import { Kbd } from "../chrome/Hotkeys";
-import { DrawTools, type DrawToolSpec } from "./DrawTools";
-import { CAPS, type ScreenCard } from "../../shared/protocol";
 import type { DrawTool, ScreenState } from "../../shared/frame-protocol";
-import type { DiffEntry } from "../state/state";
+import { EMPTY_STATE } from "../../shared/frame-session";
+import { CAPS, type ScreenCard } from "../../shared/protocol";
 import { earlierVersion, versionOf } from "../../shared/screen-versions";
+import { Kbd } from "../chrome/Hotkeys";
+import { useFrameSession } from "../frame/use-frame-session";
+import type { DiffEntry } from "../state/state";
+import { type DrawToolSpec, DrawTools } from "./DrawTools";
 
 export type CompareMode = "side" | "onion" | "swipe" | "diff";
 
 const MODES: { mode: CompareMode; label: string; title: string }[] = [
   { mode: "side", label: "Side by side", title: "Both screens next to each other" },
-  { mode: "onion", label: "Onion skin", title: "The newer screen over the older one; the slider sets how much shows through" },
+  {
+    mode: "onion",
+    label: "Onion skin",
+    title: "The newer screen over the older one; the slider sets how much shows through",
+  },
   { mode: "swipe", label: "Swipe", title: "Drag the line to wipe between the two screens" },
-  { mode: "diff", label: "Diff", title: "Pixel diff: both screens are screenshotted at this width and differences shown in red" },
+  {
+    mode: "diff",
+    label: "Diff",
+    title: "Pixel diff: both screens are screenshotted at this width and differences shown in red",
+  },
 ];
 
 export { versionOf };
@@ -94,13 +102,166 @@ function DiffGrid({ grid }: { grid: number[][] }) {
   );
 }
 
+function CompareStage({
+  mode,
+  before,
+  after,
+  diff,
+  mix,
+  body,
+  frame,
+}: {
+  mode: CompareMode;
+  before: ScreenCard;
+  after: ScreenCard;
+  diff: DiffEntry | undefined;
+  mix: number;
+  body: React.RefObject<HTMLDivElement | null>;
+  frame: (s: ScreenCard, cls: string, style?: React.CSSProperties) => React.ReactNode;
+}) {
+  if (mode === "diff") {
+    return (
+      <div className="compare-diff" ref={body}>
+        {!diff || "loading" in diff ? (
+          <div className="pane-empty">Screenshotting both screens…</div>
+        ) : "error" in diff ? (
+          <div className="pane-empty" role="alert">
+            {diff.error}
+          </div>
+        ) : (
+          <>
+            <div className="diff-summary">
+              <b>{diff.diff.percent}% match</b> at {diff.diff.width}px
+              {diff.diff.sizeMismatch && (
+                <span> · the screens differ in size; only the part they share is compared</span>
+              )}
+              <DiffGrid grid={diff.diff.grid} />
+            </div>
+            <img className="diff-image" src={diff.diff.image} alt="Differences between the two screens in red" />
+          </>
+        )}
+      </div>
+    );
+  }
+  if (mode === "side") {
+    return (
+      <div className="compare-side" ref={body}>
+        {frame(before, "compare-before")}
+        {frame(after, "compare-after")}
+      </div>
+    );
+  }
+  const overlay = mode === "onion" ? { opacity: mix / 100 } : { clipPath: `inset(0 0 0 ${mix}%)` };
+  return (
+    <div className="compare-stack" ref={body}>
+      {frame(before, "compare-before")}
+      {frame(after, "compare-after", overlay)}
+      {mode === "swipe" && <div className="compare-line" style={{ left: `${mix}%` }} aria-hidden="true" />}
+    </div>
+  );
+}
+
+function CompareFooter({
+  afterFile,
+  mode,
+  mix,
+  setMix,
+  summary,
+  note,
+  setNote,
+  disabled,
+  canSend,
+  onSend,
+  onSendClick,
+  onExit,
+  exitLabel,
+}: {
+  afterFile: string;
+  mode: CompareMode;
+  mix: number;
+  setMix: (v: number) => void;
+  summary: string;
+  note: string;
+  setNote: (v: string) => void;
+  disabled: boolean | undefined;
+  canSend: boolean;
+  onSend: Props["onSend"];
+  onSendClick: () => void;
+  onExit: () => void;
+  exitLabel: string;
+}) {
+  const hotkeys = useAppHotkeys();
+  return (
+    <div className="sfoot">
+      {onSend ? (
+        <span className="compare-sum">
+          {summary ? `${summary} on ${afterFile}` : `Comment or draw on ${afterFile} to send Claude notes`}
+        </span>
+      ) : (
+        <span>Comparing · read-only, nothing here reaches Claude</span>
+      )}
+      {(mode === "onion" || mode === "swipe") && (
+        <label className="compare-mix">
+          {mode === "onion" ? "Show through" : "Swipe"}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={mix}
+            aria-label={mode === "onion" ? "How much of the newer screen shows" : "Where the swipe line sits"}
+            onChange={(e) => setMix(Number(e.target.value))}
+          />
+        </label>
+      )}
+      {onSend && (
+        <>
+          <input
+            className="screen-note"
+            aria-label={`Message about ${afterFile}`}
+            placeholder="Anything to add about the newer screen…"
+            value={note}
+            maxLength={CAPS.message}
+            disabled={disabled}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onSendClick();
+              }
+            }}
+          />
+          <button type="button" className="send" onClick={onSendClick} disabled={!canSend}>
+            Send to Claude
+            <Kbd hotkey={hotkeys["screen.send"]} />
+          </button>
+        </>
+      )}
+      <button type="button" className={onSend ? "mode-off live-exit" : "send"} onClick={onExit}>
+        {exitLabel}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Two screens side by side, as an onion skin or with a swipe line. Comment and Draw work on the newer
  * screen; Send gives them to Claude as a chat message naming both screens.
  */
-export function ComparePane({ screens, before, after, onChange, onExit, exitLabel, diff, onDiff, onSend, sentSignal = 0, disabled, sendRef }: Props) {
+export function ComparePane({
+  screens,
+  before,
+  after,
+  onChange,
+  onExit,
+  exitLabel,
+  diff,
+  onDiff,
+  onSend,
+  sentSignal = 0,
+  disabled,
+  sendRef,
+}: Props) {
   const [mode, setMode] = useState<CompareMode>("side");
-  const hotkeys = useAppHotkeys();
   const afterFrame = useRef<HTMLIFrameElement | null>(null);
   const [note, setNote] = useState("");
   /** Bumped to load the newer screen again, clean, after Send. */
@@ -108,7 +269,14 @@ export function ComparePane({ screens, before, after, onChange, onExit, exitLabe
   // The newer screen's frame: its comments and drawings are the notes; nothing is kept as a draft.
   const { session, snap } = useFrameSession({ frame: afterFrame, url: after.url });
   const { commentMode, drawMode, drawTool: tool } = snap;
-  const notes = useMemo(() => ({ ...EMPTY, comments: Array.isArray(snap.state.comments) ? snap.state.comments : [], ...(Array.isArray(snap.state.drawings) ? { drawings: snap.state.drawings } : {}) }), [snap.state]);
+  const notes = useMemo(
+    () => ({
+      ...EMPTY,
+      comments: Array.isArray(snap.state.comments) ? snap.state.comments : [],
+      ...(Array.isArray(snap.state.drawings) ? { drawings: snap.state.drawings } : {}),
+    }),
+    [snap.state],
+  );
   // Another newer screen, or a clean reload: nothing annotated yet.
   useEffect(() => session.reset(), [after.id, reload, session]);
   const first = useRef(sentSignal);
@@ -131,11 +299,18 @@ export function ComparePane({ screens, before, after, onChange, onExit, exitLabe
     // The frame's own state, asked for at Send; the last one it reported if it does not answer.
     void session.collect().then((s) => {
       sending.current = false;
-      onSend({ ...EMPTY, comments: s.comments ?? [], ...(s.drawings?.length ? { drawings: s.drawings } : {}) }, note.trim());
+      onSend(
+        { ...EMPTY, comments: s.comments ?? [], ...(s.drawings?.length ? { drawings: s.drawings } : {}) },
+        note.trim(),
+      );
     });
   };
   if (sendRef) sendRef.current = send;
-  useEffect(() => () => void (sendRef && (sendRef.current = null)), [sendRef]);
+  useEffect(() => {
+    return () => {
+      if (sendRef) sendRef.current = null;
+    };
+  }, [sendRef]);
   const [mix, setMix] = useState(50);
   const body = useRef<HTMLDivElement>(null);
   // The diff is made once per pair, at the width the pane has when it is first asked for.
@@ -166,7 +341,6 @@ export function ComparePane({ screens, before, after, onChange, onExit, exitLabe
       style={style}
     />
   );
-  const overlay = mode === "onion" ? { opacity: mix / 100 } : mode === "swipe" ? { clipPath: `inset(0 0 0 ${mix}%)` } : undefined;
   return (
     <div className="pane compare">
       <div className="pane-h">
@@ -176,102 +350,61 @@ export function ComparePane({ screens, before, after, onChange, onExit, exitLabe
         </span>
         {onSend && mode !== "diff" && (
           <span className="row compare-notes" style={{ alignItems: "center", gap: 4 }}>
-            <button className={commentMode ? "mode-on" : "mode-off"} title={`Click any element of ${after.file} and say what to change`} onClick={toggleComments}>
+            <button
+              type="button"
+              className={commentMode ? "mode-on" : "mode-off"}
+              title={`Click any element of ${after.file} and say what to change`}
+              onClick={toggleComments}
+            >
               {commentMode ? "Comment mode on" : "Comment"}
               <Kbd hotkey="C" />
             </button>
-            <button className={drawMode ? "mode-on" : "mode-off"} title={`Drag a box over an area of ${after.file}; Claude gets the note and a cropped image`} onClick={toggleDraw}>
+            <button
+              type="button"
+              className={drawMode ? "mode-on" : "mode-off"}
+              title={`Drag a box over an area of ${after.file}; Claude gets the note and a cropped image`}
+              onClick={toggleDraw}
+            >
               {drawMode ? "Drawing" : "Draw"}
               <Kbd hotkey={drawMode ? "Escape" : "D"} />
             </button>
             {drawMode && <DrawTools tools={TOOLS} value={tool} onPick={pickTool} />}
           </span>
         )}
-        <SegmentedControl className="compare-modes" aria-label="Compare mode" value={mode} onValueChange={(next) => next && setMode(next as CompareMode)}>
+        <SegmentedControl
+          className="compare-modes"
+          aria-label="Compare mode"
+          value={mode}
+          onValueChange={(next) => next && setMode(next as CompareMode)}
+        >
           {modes.map((m) => (
-            <SegmentedControlItem key={m.mode} value={m.mode} className={mode === m.mode ? "mode-on" : "mode-off"} title={m.title}>
+            <SegmentedControlItem
+              key={m.mode}
+              value={m.mode}
+              className={mode === m.mode ? "mode-on" : "mode-off"}
+              title={m.title}
+            >
               {m.label}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
       </div>
-      {mode === "diff" ? (
-        <div className="compare-diff" ref={body}>
-          {!diff || "loading" in diff ? (
-            <div className="pane-empty">Screenshotting both screens…</div>
-          ) : "error" in diff ? (
-            <div className="pane-empty" role="alert">
-              {diff.error}
-            </div>
-          ) : (
-            <>
-              <div className="diff-summary">
-                <b>{diff.diff.percent}% match</b> at {diff.diff.width}px
-                {diff.diff.sizeMismatch && <span> · the screens differ in size; only the part they share is compared</span>}
-                <DiffGrid grid={diff.diff.grid} />
-              </div>
-              <img className="diff-image" src={diff.diff.image} alt="Differences between the two screens in red" />
-            </>
-          )}
-        </div>
-      ) : mode === "side" ? (
-        <div className="compare-side" ref={body}>
-          {frame(before, "compare-before")}
-          {frame(after, "compare-after")}
-        </div>
-      ) : (
-        <div className="compare-stack" ref={body}>
-          {frame(before, "compare-before")}
-          {frame(after, "compare-after", overlay)}
-          {mode === "swipe" && <div className="compare-line" style={{ left: `${mix}%` }} aria-hidden="true" />}
-        </div>
-      )}
-      <div className="sfoot">
-        {onSend ? (
-          <span className="compare-sum">{summary ? `${summary} on ${after.file}` : `Comment or draw on ${after.file} to send Claude notes`}</span>
-        ) : (
-          <span>Comparing · read-only, nothing here reaches Claude</span>
-        )}
-        {(mode === "onion" || mode === "swipe") && (
-          <label className="compare-mix">
-            {mode === "onion" ? "Show through" : "Swipe"}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={mix}
-              aria-label={mode === "onion" ? "How much of the newer screen shows" : "Where the swipe line sits"}
-              onChange={(e) => setMix(Number(e.target.value))}
-            />
-          </label>
-        )}
-        {onSend && (
-          <>
-            <input
-              className="screen-note"
-              aria-label={`Message about ${after.file}`}
-              placeholder="Anything to add about the newer screen…"
-              value={note}
-              maxLength={CAPS.message}
-              disabled={disabled}
-              onChange={(e) => setNote(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-            <button className="send" onClick={send} disabled={!canSend}>
-              Send to Claude
-              <Kbd hotkey={hotkeys["screen.send"]} />
-            </button>
-          </>
-        )}
-        <button className={onSend ? "mode-off live-exit" : "send"} onClick={onExit}>
-          {exitLabel}
-        </button>
-      </div>
+      <CompareStage mode={mode} before={before} after={after} diff={diff} mix={mix} body={body} frame={frame} />
+      <CompareFooter
+        afterFile={after.file}
+        mode={mode}
+        mix={mix}
+        setMix={setMix}
+        summary={summary}
+        note={note}
+        setNote={setNote}
+        disabled={disabled}
+        canSend={canSend}
+        onSend={onSend}
+        onSendClick={send}
+        onExit={onExit}
+        exitLabel={exitLabel}
+      />
     </div>
   );
 }

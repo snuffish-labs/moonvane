@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
-import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";

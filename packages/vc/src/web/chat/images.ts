@@ -58,7 +58,8 @@ export async function readImage(file: File): Promise<Attachment> {
 /** Why these attachments cannot all go in one message, or null when they can. */
 export function attachmentProblem(list: ImageInput[]): string | null {
   if (list.length > CAPS.images) return `At most ${CAPS.images} images per message.`;
-  if (list.reduce((n, i) => n + i.data.length, 0) > CAPS.imagesTotalChars) return "These images are too large together. Remove one.";
+  if (list.reduce((n, i) => n + i.data.length, 0) > CAPS.imagesTotalChars)
+    return "These images are too large together. Remove one.";
   return null;
 }
 

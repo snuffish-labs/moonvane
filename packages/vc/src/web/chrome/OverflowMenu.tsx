@@ -1,12 +1,23 @@
-import { useState, type ReactNode } from "react";
-import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { returnLabel, type ReturnTarget, type SessionSettings, type UsageInfo } from "../../shared/protocol";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
+import { type ReactNode, useState } from "react";
+import { type ReturnTarget, returnLabel, type SessionSettings, type UsageInfo } from "../../shared/protocol";
 import { useAlerts } from "../state/useAlerts";
 import { Badge, type BadgeInfo } from "./TopBar";
 
 /** Model and effort in one line, `Opus 5.5 · high`, for the ⋯ menu. */
 export function modelLabel(settings: SessionSettings): string {
-  const row = settings.model !== null ? settings.models.find((m) => m.value === settings.model) : settings.models.find((m) => m.value === "default");
+  const row =
+    settings.model !== null
+      ? settings.models.find((m) => m.value === settings.model)
+      : settings.models.find((m) => m.value === "default");
   const name = row?.displayName ?? settings.model ?? "Default model";
   return settings.effort ? `${name} · ${settings.effort}` : name;
 }
@@ -14,7 +25,9 @@ export function modelLabel(settings: SessionSettings): string {
 /** Context, the tightest limit and the cost in one line, `38% · 5h 22% · $1.84`, for the ⋯ menu. */
 export function usageLine(usage: UsageInfo): string {
   // The limit that matters most right now: the fullest window.
-  const limit = usage.rateLimits.filter((r) => r.utilization !== null).sort((a, b) => (b.utilization ?? 0) - (a.utilization ?? 0))[0];
+  const limit = usage.rateLimits
+    .filter((r) => r.utilization !== null)
+    .sort((a, b) => (b.utilization ?? 0) - (a.utilization ?? 0))[0];
   return [
     usage.context ? `${usage.context.percent}%` : "–",
     limit ? `${limit.window === "five_hour" ? "5h" : "limit"} ${limit.utilization}%` : null,
@@ -99,7 +112,7 @@ export function OverflowMenu(props: OverflowProps) {
             </MenuCheckboxItem>
           )}
           {props.onExport && (
-            <MenuItem className="bar-more-row" value="export" disabled={props.exporting}>
+            <MenuItem className="bar-more-row" value="export" disabled={Boolean(props.exporting)}>
               {props.exporting ? "⇩ Exporting…" : "⇩ Export"}
             </MenuItem>
           )}
@@ -109,7 +122,7 @@ export function OverflowMenu(props: OverflowProps) {
             </MenuItem>
           )}
           {props.onBack && (
-            <MenuItem className="bar-more-row" value="back" disabled={props.backDisabled}>
+            <MenuItem className="bar-more-row" value="back" disabled={Boolean(props.backDisabled)}>
               ⟲ Back to {returnLabel(props.returnTo)}
             </MenuItem>
           )}

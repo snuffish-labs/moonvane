@@ -56,7 +56,8 @@ export function installView(ctx: RuntimeCtx): ViewHandle {
   let width: number | null = null;
   let dark = false;
 
-  const tokens = (): TokenInfo[] => declared.map((t) => ({ name: t.name, kind: t.kind, initial: t.value, value: set.get(t.name) ?? t.value }));
+  const tokens = (): TokenInfo[] =>
+    declared.map((t) => ({ name: t.name, kind: t.kind, initial: t.value, value: set.get(t.name) ?? t.value }));
   const postTokens = () => {
     if (declared.length) post({ vc: "screen", type: "tokens", tokens: tokens() });
   };
@@ -98,5 +99,14 @@ export function installView(ctx: RuntimeCtx): ViewHandle {
   };
 
   postTokens();
-  return { tokens, setToken, changed, setView, viewport: () => width ?? undefined, theme: () => (dark ? "dark" : undefined), apply, postTokens };
+  return {
+    tokens,
+    setToken,
+    changed,
+    setView,
+    viewport: () => width ?? undefined,
+    theme: () => (dark ? "dark" : undefined),
+    apply,
+    postTokens,
+  };
 }

@@ -1,10 +1,10 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { type FocusEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { ScreenCard } from "../../shared/protocol";
 import { Kbd } from "../chrome/Hotkeys";
 import { SHEET_KEY } from "../chrome/pane-keys";
-import { openTarget, pad, stateOf, topicState, type ScreenMark, type Topic } from "../state/screen-topics";
+import { openTarget, pad, type ScreenMark, stateOf, type Topic, topicState } from "../state/screen-topics";
 
 /** What the strip, the fan, the sheet and the finder need to draw topics and open a screen. */
 export type ScreenBrowse = {
@@ -21,7 +21,8 @@ export type ScreenBrowse = {
 };
 
 /** The picked choices, as the sent mark shows them: a one-letter value as the option's capital letter ("✓ B"). */
-const picked = (card: ScreenCard) => (card.outcome?.choices ?? []).map((c) => (c.length === 1 ? c.toUpperCase() : c)).join(" ");
+const picked = (card: ScreenCard) =>
+  (card.outcome?.choices ?? []).map((c) => (c.length === 1 ? c.toUpperCase() : c)).join(" ");
 
 /** The state words a frame's name ends with, for screen readers: the dot and ✓ are not enough alone. */
 export function stateWords(mark: ScreenMark, card: ScreenCard): string {
@@ -42,7 +43,21 @@ export function StateMark({ mark, card }: { mark: ScreenMark; card: ScreenCard }
  * is `label`, in the frame's own text rather than an aria-label: an aria-label must contain the frame's visible text
  * (WCAG 2.5.3), and the badge and marks read differently spelled out.
  */
-export function FrameBody({ label, no, badge, name, mark, card }: { label: string; no: string; badge?: string; name?: string; mark: ScreenMark; card: ScreenCard }) {
+export function FrameBody({
+  label,
+  no,
+  badge,
+  name,
+  mark,
+  card,
+}: {
+  label: string;
+  no: string;
+  badge?: string;
+  name?: string;
+  mark: ScreenMark;
+  card: ScreenCard;
+}) {
   const comments = card.outcome?.commentCount ?? 0;
   return (
     <>
@@ -66,7 +81,8 @@ export function FrameBody({ label, no, badge, name, mark, card }: { label: strin
 
 /** A version's frame, in the fan and the sheet: `v2` and its state. */
 export function versionLabel(topic: Topic, i: number, mark: ScreenMark): string {
-  const card = topic.versions[i]!;
+  const card = topic.versions[i];
+  if (!card) return `v${i + 1} of ${topic.name}`;
   return `v${i + 1} of ${topic.name}${stateWords(mark, card)}${card.outcome?.commentCount ? `, ${card.outcome.commentCount} comments` : ""}`;
 }
 
@@ -91,9 +107,22 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
         className="strip-frame stack"
         aria-current={isCurrent ? "true" : undefined}
       >
-        <FrameBody label={topicLabel(topic, target, mark)} no={pad(topic.number)} badge={`v${topic.versions.length}`} name={topic.name} mark={mark} card={target} />
+        <FrameBody
+          label={topicLabel(topic, target, mark)}
+          no={pad(topic.number)}
+          badge={`v${topic.versions.length}`}
+          name={topic.name}
+          mark={mark}
+          card={target}
+        />
       </ToolbarButton>
-      <PopoverContent className="fan-pop" aria-label={`Versions of ${topic.name}`} side="bottom" align="start" sideOffset={8}>
+      <PopoverContent
+        className="fan-pop"
+        aria-label={`Versions of ${topic.name}`}
+        side="bottom"
+        align="start"
+        sideOffset={8}
+      >
         <Toolbar className="fan" aria-label={`Versions of ${topic.name}`}>
           {topic.versions.map((v, i) => {
             const m = stateOf(v, browse.inbox);
@@ -121,7 +150,15 @@ function VersionFan({ topic, browse, current }: { topic: Topic; browse: ScreenBr
  * The strip under the pane header: one frame per topic in first-shown order, Sheet at its end. A
  * toolbar: arrows move between frames, Tab leaves. A single frame opens its screen; a stack fans out.
  */
-export function ContactStrip({ browse, current, finder }: { browse: ScreenBrowse; current: string; /** Go to, beside Sheet: both find a screen. */ finder?: ReactNode }) {
+export function ContactStrip({
+  browse,
+  current,
+  finder,
+}: {
+  browse: ScreenBrowse;
+  current: string /** Go to, beside Sheet: both find a screen. */;
+  finder?: ReactNode;
+}) {
   // A topic's second version turns its frame into a stack, a new element: focus goes back to it.
   const focused = useRef<HTMLElement | null>(null);
   // This strip, not the page's first: Klådler keeps every session's view in the page.
@@ -138,8 +175,10 @@ export function ContactStrip({ browse, current, finder }: { browse: ScreenBrowse
   return (
     <Toolbar className="strip contact-strip" aria-label="Screens by topic" onFocus={track}>
       {browse.topics.map((topic) => {
-        if (topic.versions.length > 1) return <VersionFan key={topic.number} topic={topic} browse={browse} current={current} />;
-        const card = topic.versions[0]!;
+        if (topic.versions.length > 1)
+          return <VersionFan key={topic.number} topic={topic} browse={browse} current={current} />;
+        const card = topic.versions[0];
+        if (!card) return null;
         const mark = stateOf(card, browse.inbox);
         return (
           <ToolbarButton
@@ -149,12 +188,22 @@ export function ContactStrip({ browse, current, finder }: { browse: ScreenBrowse
             aria-current={card.id === current ? "true" : undefined}
             onClick={() => browse.onOpen(card.id)}
           >
-            <FrameBody label={topicLabel(topic, card, mark)} no={pad(topic.number)} name={topic.name} mark={mark} card={card} />
+            <FrameBody
+              label={topicLabel(topic, card, mark)}
+              no={pad(topic.number)}
+              name={topic.name}
+              mark={mark}
+              card={card}
+            />
           </ToolbarButton>
         );
       })}
       {finder && <span className="strip-finder">{finder}</span>}
-      <ToolbarButton className="mode-off sheet-btn" title="Grow the strip into the sheet: every topic and version" onClick={() => browse.onSheet(true)}>
+      <ToolbarButton
+        className="mode-off sheet-btn"
+        title="Grow the strip into the sheet: every topic and version"
+        onClick={() => browse.onSheet(true)}
+      >
         Sheet
         <Kbd hotkey={SHEET_KEY} />
       </ToolbarButton>

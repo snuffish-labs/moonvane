@@ -80,7 +80,7 @@ export function newAudioContext(): AudioContext | null {
 /** A short soft two-note chime. No asset: an oscillator through a gain envelope. */
 export function playTone(ctx: AudioContext): void {
   try {
-    void ctx.resume?.()?.catch?.(() => {});
+    void ctx.resume?.()?.catch?.(() => undefined);
     const t = ctx.currentTime;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
@@ -104,6 +104,60 @@ const TONE_GAP_MS = 1500;
 
 type Seen = { hellos: number; cards: Set<string>; screens: Set<string>; busy: boolean; error: string | null };
 
+function syncSeenOnHello(r: Seen, state: State): void {
+  r.hellos = state.hellos;
+  r.cards = new Set(state.cards.map((c) => c.id));
+  r.screens = new Set(state.screens.map((s) => s.id));
+  if (state.screen) r.screens.add(state.screen.id);
+  r.busy = state.busy;
+  r.error = state.error;
+}
+
+function collectAttentionEvents(r: Seen, state: State): { reasons: Set<Reason>; count: number } {
+  const reasons = new Set<Reason>();
+  let count = 0;
+  for (const c of state.cards) {
+    if (r.cards.has(c.id)) continue;
+    r.cards.add(c.id);
+    reasons.add(c.kind);
+    count += 1;
+  }
+  if (state.screen && !r.screens.has(state.screen.id)) {
+    r.screens.add(state.screen.id);
+    reasons.add("screen");
+    count += 1;
+  }
+  for (const s of state.screens) r.screens.add(s.id);
+  // A stop or a handover also clears busy: that is not a finished turn.
+  if (r.busy && !state.busy && !state.stopped) {
+    reasons.add("done");
+    count += 1;
+  }
+  r.busy = state.busy;
+  if (state.error && state.error !== r.error) {
+    reasons.add("error");
+    count += 1;
+  }
+  r.error = state.error;
+  return { reasons, count };
+}
+
+function deliverAttentionAlert(
+  reasons: Set<Reason>,
+  error: string | null,
+  audio: { current: AudioContext | null },
+  lastTone: { current: number },
+): void {
+  const settings = loadAlerts();
+  const top = REASONS.find((x) => reasons.has(x));
+  if (top && settings.notify) showNotification(top === "error" && error ? error : TEXT[top]);
+  if (!settings.sound || Date.now() - lastTone.current < TONE_GAP_MS) return;
+  audio.current ??= newAudioContext();
+  if (!audio.current) return;
+  lastTone.current = Date.now();
+  playTone(audio.current);
+}
+
 /**
  * Tells the user, while the tab is hidden, that Claude needs them: a new card, a new screen,
  * a turn that ended, or an error. The tab title gets a "(n) " count, cleared when the tab is shown again;
@@ -120,57 +174,16 @@ export function useAttention(state: State, ready: boolean): void {
 
   useEffect(() => {
     const r = seen.current;
-    const reasons = new Set<Reason>();
-    let count = 0;
-
     if (state.hellos !== r.hellos) {
-      r.hellos = state.hellos;
-      r.cards = new Set(state.cards.map((c) => c.id));
-      r.screens = new Set(state.screens.map((s) => s.id));
-      if (state.screen) r.screens.add(state.screen.id);
-      r.busy = state.busy;
-      r.error = state.error;
+      syncSeenOnHello(r, state);
       return;
     }
 
-    for (const c of state.cards) {
-      if (r.cards.has(c.id)) continue;
-      r.cards.add(c.id);
-      reasons.add(c.kind);
-      count += 1;
-    }
-    if (state.screen && !r.screens.has(state.screen.id)) {
-      r.screens.add(state.screen.id);
-      reasons.add("screen");
-      count += 1;
-    }
-    for (const s of state.screens) r.screens.add(s.id);
-    // A stop or a handover also clears busy: that is not a finished turn.
-    if (r.busy && !state.busy && !state.stopped) {
-      reasons.add("done");
-      count += 1;
-    }
-    r.busy = state.busy;
-    if (state.error && state.error !== r.error) {
-      reasons.add("error");
-      count += 1;
-    }
-    r.error = state.error;
-
+    const { reasons, count } = collectAttentionEvents(r, state);
     if (!ready || !count || !document.hidden) return;
     pending.current += count;
     document.title = titleWith(pending.current, document.title);
-
-    const settings = loadAlerts();
-    const top = REASONS.find((x) => reasons.has(x))!;
-    if (settings.notify) showNotification(top === "error" && state.error ? state.error : TEXT[top]);
-    if (settings.sound && Date.now() - lastTone.current >= TONE_GAP_MS) {
-      audio.current ??= newAudioContext();
-      if (audio.current) {
-        lastTone.current = Date.now();
-        playTone(audio.current);
-      }
-    }
+    deliverAttentionAlert(reasons, state.error, audio, lastTone);
   }, [state, ready]);
 
   useEffect(() => {
@@ -183,7 +196,7 @@ export function useAttention(state: State, ready: boolean): void {
     const prime = () => {
       if (!loadAlerts().sound) return;
       audio.current ??= newAudioContext();
-      void audio.current?.resume?.()?.catch?.(() => {});
+      void audio.current?.resume?.()?.catch?.(() => undefined);
     };
     document.addEventListener("visibilitychange", onVisible);
     document.addEventListener("pointerdown", prime, true);

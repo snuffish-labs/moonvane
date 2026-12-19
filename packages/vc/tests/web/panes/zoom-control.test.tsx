@@ -39,7 +39,7 @@ describe("web/panes/ZoomControl.tsx", () => {
     bar(ZOOMS[0]);
     expect((screen.getByRole("button", { name: "Zoom out" }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
-    bar(ZOOMS[ZOOMS.length - 1]);
+    bar(ZOOMS.at(-1) ?? 2);
     expect((screen.getByRole("button", { name: "Zoom in" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

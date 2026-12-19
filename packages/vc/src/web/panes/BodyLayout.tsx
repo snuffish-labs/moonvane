@@ -25,7 +25,9 @@ export function BodyLayout(props: {
   children: ReactNode;
 }) {
   const stageless = !props.phone && props.strip !== undefined;
-  const className = ["body", props.phone && "phone", props.maximized && !props.phone && "max", stageless && "no-stage"].filter(Boolean).join(" ");
+  const className = ["body", props.phone && "phone", props.maximized && !props.phone && "max", stageless && "no-stage"]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className={className} inert={props.inert}>
       {!props.phone && props.latest}
