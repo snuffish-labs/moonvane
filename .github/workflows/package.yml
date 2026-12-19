@@ -16,9 +16,9 @@ on:
       - src/session*.ts
       - src/plans.ts
       - assets/icons/**
-      - scripts/vc-deps.mjs
-      - packages/vc/package.json
-      - packages/vc/src/**
+      - scripts/core-deps.mjs
+      - packages/dsl/package.json
+      - packages/dsl/src/**
       - packages/core/package.json
       - packages/core/src/**
       - packages/azure-devops/package.json
@@ -86,20 +86,20 @@ jobs:
         run: |
           left=$(npx asar list "$ISOLATED_RES/app.asar" | grep -E '^/node_modules/@kladler/[^/]+/(src|tests|tsconfig[^/]*\.json|vitest\.config\.ts)(/|$)' || true)
           [ -z "$left" ] || { echo "packed besides the build:"; echo "$left"; exit 1; }
-      # The packaged app forks vc's session host in a utilityProcess (runAsNode is disabled on the binary). Running it
+      # The packaged app forks core's session host in a utilityProcess (runAsNode is disabled on the binary). Running it
       # with Node from the isolated copy proves its staged dependencies load without the repo's node_modules.
-      - name: Packaged vc starts
+      - name: Packaged session host starts
         shell: bash
         run: |
           home=$(mktemp -d); mkdir -p "$home/.claude" "$home/project"
           echo '{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"smoke-test-placeholder-token"}}' > "$home/.claude/settings.api-key.json"
           chmod 600 "$home/.claude/settings.api-key.json"
           cd "$home/project"
-          out=$(HOME="$home" node "$ISOLATED_RES/vc/dist/server/cli/host.js" 2>&1 || true)
+          out=$(HOME="$home" node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/session/session-host.js" 2>&1 || true)
           echo "$out"
           # Outside Klådler the host refuses to start; reaching that line proves its packaged dependencies load.
           grep -q 'runs only inside Klådler' <<< "$out"
-      # The Azure DevOps sync is packaged beside vc; running from the isolated copy proves @kladler/core is staged.
+      # The Azure DevOps sync is packaged beside core; running from the isolated copy proves @kladler/core is staged.
       - name: Packaged Azure DevOps sync loads
         shell: bash
         run: |
@@ -117,6 +117,7 @@ jobs:
           out=$(DIST="$extracted/dist" node -e '
             const { pathToFileURL } = require("node:url");
             const names = [
+              "@kladler/dsl",
               "@kladler/core",
               "@kladler/core/cwd",
               "@kladler/core/default-model",
@@ -146,11 +147,11 @@ jobs:
           ' 2>&1 || true)
           echo "$out"
           grep -q "every workspace package loads" <<< "$out"
-      # Claude's read-only host runs from core's build in vc's staged dependencies, with the Agent SDK beside it.
+      # Claude's read-only host runs from core's build in staged dependencies, with the Agent SDK beside it.
       - name: Packaged read-only host loads
         shell: bash
         run: |
-          out=$(node "$ISOLATED_RES/vc/node_modules/@kladler/core/dist/read-only-host.js" 2>&1 || true)
+          out=$(node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
           grep -q "read-only host runs only as Klådler's utilityProcess" <<< "$out"
       # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must

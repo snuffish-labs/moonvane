@@ -75,7 +75,8 @@ describe("Mocka contrast", () => {
     const stylesheets = [
       ["src/renderer/window/window.css", "../src/renderer/window/window.css"],
       ["src/renderer/pulls/pulls.css", "../src/renderer/pulls/pulls.css"],
-      ["packages/vc/src/web/styles/app.css", "../packages/vc/src/web/styles/app.css"],
+      ["src/renderer/surface/surface.css", "../src/renderer/surface/surface.css"],
+      ["src/renderer/session/surface-stage.css", "../src/renderer/session/surface-stage.css"],
     ] as const;
     const directViolations: string[] = [];
     for (const [label, rel] of stylesheets) {
@@ -98,13 +99,5 @@ describe("Mocka contrast", () => {
 
     const pullsCss = readFileSync(new URL("../src/renderer/pulls/pulls.css", import.meta.url), "utf8");
     expect(pullsCss).toMatch(/\.kd-pull-walk-row:hover\s+\.kd-pull-walk-n\s*\{[^}]*color:\s*var\(--fg-2\)/);
-
-    const vcCss = readFileSync(new URL("../packages/vc/src/web/styles/app.css", import.meta.url), "utf8");
-    expect(vcCss).toMatch(
-      /\.history-item:is\(\.selected,\s*\[data-selected\]\)\s+:is\(\.history-time,\s*\.history-meta,\s*\.history-snippet\)\s*\{[^}]*color:\s*var\(--fg-2\)/,
-    );
-    expect(vcCss).toMatch(
-      /\.bar-more-menu\s+\.bar-more-row\[data-highlighted\]\s+\.bar-more-val\s*\{[^}]*color:\s*var\(--fg-2\)/,
-    );
   });
 });

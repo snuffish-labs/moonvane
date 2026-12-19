@@ -28,7 +28,6 @@ export type Section = {
   advanced?: boolean;
   accounts?: boolean;
   projects?: boolean;
-  vc?: boolean;
   keyMap?: boolean;
   groups: { title: string; rows: Row[] }[];
 };
@@ -477,6 +476,5 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
-  { id: "visual", title: "Visual Companion", vc: true, groups: [] },
   { id: "advanced", title: "Advanced", advanced: true, groups: [] },
 ];

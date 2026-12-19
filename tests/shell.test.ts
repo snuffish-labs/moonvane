@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   allowsPermission,
   appLogsDir,
+  coreHome,
   devOpsSyncPath,
   droppedFolder,
   hasUserDataDirSwitch,
@@ -14,31 +15,26 @@ import {
   onWindowClose,
   opensExternally,
   PAGE_CSP,
-  PAGE_ORIGIN,
   PAGE_URL,
   pageFile,
   pinnedUserDataDir,
   projectFolder,
   readOnlyHost,
   sessionArgs,
-  shouldAttachLiveKey,
+  sessionHost,
   staysInSubframe,
   staysInWindow,
   userPresses,
-  vcHistory,
-  vcHome,
-  vcHost,
 } from "../src/shell.js";
 
 describe("shell.ts", () => {
-  it("finds vc in VC_HOME, else in a packaged app's resources, else in this repository", () => {
-    expect(vcHome("/p/kladler", {}, null)).toBe("/p/kladler/packages/vc");
-    expect(vcHome("/p/kladler", {}, "/Applications/Klådler.app/Contents/Resources")).toBe(
-      "/Applications/Klådler.app/Contents/Resources/vc",
+  it("finds core and its session host in a packaged app's resources, else in this repository", () => {
+    expect(coreHome("/p/kladler", null)).toBe("/p/kladler/packages/core");
+    expect(coreHome("/p/kladler", "/Applications/Klådler.app/Contents/Resources")).toBe(
+      "/Applications/Klådler.app/Contents/Resources/core/node_modules/@kladler/core",
     );
-    expect(vcHome("/p/kladler", { VC_HOME: "/opt/vc" }, "/r")).toBe("/opt/vc");
-    expect(vcHost("/opt/vc")).toBe("/opt/vc/dist/server/cli/host.js");
-    expect(vcHistory("/opt/vc")).toBe("/opt/vc/dist/server/history.js");
+    expect(sessionHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/session/session-host.js");
+    expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/session/session-host.js");
   });
 
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {
@@ -46,9 +42,9 @@ describe("shell.ts", () => {
     expect(devOpsSyncPath("/p/kladler", "/R")).toBe("/R/azure-devops/dist/sync.js");
   });
 
-  it("finds Claude's read-only host in the core package vc carries when packaged, else in this repository's build", () => {
+  it("finds Claude's read-only host in the staged core package when packaged, else in this repository's build", () => {
     expect(readOnlyHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/read-only-host.js");
-    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/vc/node_modules/@kladler/core/dist/read-only-host.js");
+    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/read-only-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {
@@ -251,24 +247,6 @@ describe("shell.ts", () => {
         staysIn: () => false,
       }),
     ).toBe(false);
-  });
-
-  it("attaches x-kladler-live only to page-initiated non-screen direct loopback subframes", () => {
-    const base = {
-      url: "http://127.0.0.1:5200/app",
-      resourceType: "subFrame",
-      fromMainWindow: true,
-      isDirectChild: true,
-      initiatorOrigin: PAGE_ORIGIN,
-    };
-    expect(shouldAttachLiveKey(base)).toBe(true);
-    expect(shouldAttachLiveKey({ ...base, url: "http://127.0.0.1:5100/cap/secret/1/" })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, initiatorOrigin: "http://127.0.0.1:5200" })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, initiatorOrigin: undefined })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, isDirectChild: false })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, resourceType: "xhr" })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, fromMainWindow: false })).toBe(false);
-    expect(shouldAttachLiveKey({ ...base, url: "https://example.com/" })).toBe(false);
   });
 
   it("gives web permissions only to Klådler's own pages, and only to copy text", () => {

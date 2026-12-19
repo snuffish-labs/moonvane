@@ -16,22 +16,17 @@
       "project": ["src/**/*.{ts,tsx,cts}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
     },
     "packages/dsl": {
-      "entry": ["src/index.ts"],
       "project": ["src/**/*.ts", "tests/**/*.ts"]
     },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"],
-      "entry": ["src/read-only-host.ts"]
+      "entry": ["src/read-only-host.ts", "src/session/session-host.ts"]
     },
     "packages/azure-devops": {
       "entry": ["src/sync.ts"],
       "project": ["src/**/*.ts", "tests/**/*.ts"]
-    },
-    "packages/vc": {
-      "entry": ["src/server/cli/host.ts", "src/server/history.ts", "tests/**/*.test.{ts,tsx}", "tests/e2e/**/*.e2e.ts"],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"]
     }
   },
-  "ignoreBinaries": ["ffmpeg", "rg"],
+  "ignoreBinaries": ["ffmpeg"],
   "ignoreExportsUsedInFile": true
 }

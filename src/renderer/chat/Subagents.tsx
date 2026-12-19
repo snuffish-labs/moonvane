@@ -4,12 +4,12 @@
 import type { Card, SubagentInfo, SubagentStep } from "@kladler/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { useEffect, useRef, useState } from "react";
-import type { SubagentSlot } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../keys.js";
+import type { SubagentSlot } from "../session/types.js";
 import { elapsed } from "./ChatLog.js";
 import { ReplyMarkdown } from "./Markdown.js";
 import "./subagents.css";

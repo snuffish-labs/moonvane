@@ -18,7 +18,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { sessionShortcuts } from "visual-companion/shortcuts";
+import { type SettingMsg, sessionShortcuts } from "./session/types.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -33,7 +33,6 @@ import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
 import type { Inbox, NewComment } from "@kladler/azure-devops/protocol";
-import type { SettingMsg } from "visual-companion/session-view";
 import type { PastAsk, Waiting } from "../cards.js";
 import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";

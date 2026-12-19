@@ -61,7 +61,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in Klådler, `packages/core`, `packages/azure-devops` or vc |
+| Tests | Vitest | Any failing test in Klådler, `packages/dsl`, `packages/core` or `packages/azure-devops` |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
 | Startup budget | `scripts/startup-budget.ts` ([Performance budgets](#performance-budgets)) | A startup time over its budget in `perf-budgets.json` |
@@ -69,17 +69,16 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's JS over its budget in `perf-budgets.json` |
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
-| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `packages/vc` ships |
-| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load vc, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
+| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `@kladler/core` ships |
+| Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, Klådler's checks, vc's unit tests, and vc's end-to-end tests split
-over three runners. One job, `check`, gathers their results, and it is the status branch protection requires. A pull
-request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at the
-root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else, the
-workflow included, runs them all, because Klådler's page, vc and core build and test each other. A push to `main` always
-runs everything. A newer push to a pull request cancels its older run; runs on `main` are never cancelled, so every
-merge is checked.
+CI runs these as parallel jobs: the docs check and Klådler's checks (including `@kladler/dsl`, `@kladler/core` and
+`@kladler/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
+the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
+the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
+its older run; runs on `main` are never cancelled, so every merge is checked.
 
 Branch protection also requires a pull request to be up to date with `main` before it merges, so two pull requests
 that pass on their own can't break `main` together. When one falls behind, auto-merge waits: merge `main` in (or
@@ -87,17 +86,17 @@ that pass on their own can't break `main` together. When one falls behind, auto-
 
 ### App launch
 
-`npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with vc. Among
-its checks: the window opens on Klådler's renderer (`app://kladler/`), which mounts vc's session view, the page
-can't reach Node, and a link clicked inside a loopback frame (the Live pane, out of process like a screen) reaches the
-browser, while one the frame opens unasked doesn't.
+`npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with `@kladler/core`'s
+session host. Among its checks: the window opens on Klådler's renderer (`app://kladler/`), which mounts the native
+session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
+doesn't.
 
 It then launches the app again and measures it:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`.
-- **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and each session's
-  vc host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
+- **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
+  session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 
 ### Performance budgets
 
@@ -142,12 +141,11 @@ The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` 
 
 `npm run compare` opens the built window with each board's example data, shoots it at 1440×900 in Mocha and Latte, and
 writes it beside the board's render from `docs/design/boards` into `dist/screenshots/compare`. It covers the views the
-main window shows and Settings (`tests/visual/compare.visual.test.ts`), and the session view (vc's end-to-end test
-`compare-session`, on vc's real server). Add your view's board there when it can. Run it from a fresh build:
+main window shows and Settings (`tests/visual/compare.visual.test.ts`). Add your view's board there when it can. Run it
+from a fresh build:
 
 ```sh
 npm run build
-npm run vc:build
 npm run compare
 ```
 
@@ -174,16 +172,16 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
-After `npm run package` (which runs `npm run build`, `npm run vc:build`, `npm run vc:deps` and `electron-builder`), it
-copies the unpacked app to a temporary directory outside the checkout so Node can't resolve the workspace's own
-`node_modules` above `release/`. Against that isolated copy, it checks that `app.asar` holds every icon main loads, and
-of the workspace packages only their `package.json` and `dist`: they are linked folders, which electron-builder packs
-whole, so `electron-builder.yml` leaves the rest out by name. Because the packaged app disables the `runAsNode` fuse,
-the workflow then verifies the packaged modules with `node` against the isolated copy:
+After `npm run package` (which runs `npm run build`, `npm run core:deps` and `electron-builder`), it copies the unpacked
+app to a temporary directory outside the checkout so Node can't resolve the workspace's own `node_modules` above
+`release/`. Against that isolated copy, it checks that `app.asar` holds every icon main loads, and of the workspace
+packages only their `package.json` and `dist`: they are linked folders, which electron-builder packs whole, so
+`electron-builder.yml` leaves the rest out by name. Because the packaged app disables the `runAsNode` fuse, the workflow
+then verifies the packaged modules with `node` against the isolated copy:
 
-- vc's session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from the isolated
-  resources folder, and stop with the line that says they run only inside Klådler.
-- Every workspace package entry main imports values from (`@kladler/core` and its lean subpaths `cwd`,
+- `@kladler/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
+  the isolated resources folder, and stop with the line that says they run only inside Klådler.
+- Every workspace package entry main imports values from (`@kladler/dsl`, `@kladler/core` and its lean subpaths `cwd`,
   `default-model`, `diff`, `env`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`, `read-only`, plus
   `@kladler/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
 

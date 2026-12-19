@@ -2,8 +2,8 @@
 import type { Card, SubagentInfo } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { SubagentSlot } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SubagentSlot } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
 import { agentStats, Subagents } from "../src/renderer/chat/Subagents.js";
 

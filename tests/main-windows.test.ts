@@ -5,9 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrayEntry } from "../src/alerts.js";
 import { openLog } from "../src/log.js";
 import {
-  applyLiveKeyHeader,
   appMenuTemplate,
-  type BeforeSendHeadersDetails,
   type ContextMenuEventParams,
   clampPanelPosition,
   type FrameNavigateEvent,
@@ -287,7 +285,6 @@ function createHarness(
     quitting?: boolean;
     statusRing?: boolean;
     systemJump?: boolean;
-    liveKey?: string;
     cursor?: { x: number; y: number };
     workArea?: WindowRect;
     failWindowLoad?: Error;
@@ -308,13 +305,6 @@ function createHarness(
   const poppedContextMenus: { menu: FakeMenu; window: FakeWindow }[] = [];
   let appMenu: FakeMenu | null = null;
   let appProtocolHandler: ((request: { readonly url: string }) => Promise<Response>) | null = null;
-  let beforeSendFilter: { urls: string[] } | null = null;
-  let beforeSendListener:
-    | ((
-        details: BeforeSendHeadersDetails,
-        done: (response: { requestHeaders?: Record<string, string> }) => void,
-      ) => void)
-    | null = null;
   const registeredShortcuts = new Map<string, () => void>();
   let registerShortcutReturns = true;
 
@@ -346,7 +336,6 @@ function createHarness(
       panel: join(root, "dist", "preload-panel.cjs"),
       settings: join(root, "dist", "preload-settings.cjs"),
     },
-    liveKey: overrides.liveKey ?? "live-secret-key",
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
@@ -362,10 +351,6 @@ function createHarness(
     openFeedback,
     registerAppProtocol(handler) {
       appProtocolHandler = handler;
-    },
-    onBeforeSendHeaders(filter, listener) {
-      beforeSendFilter = filter;
-      beforeSendListener = listener;
     },
     createBrowserWindow(options) {
       const w = createFakeWindow(options);
@@ -436,8 +421,6 @@ function createHarness(
     },
     getAppMenu: () => appMenu,
     getAppProtocolHandler: () => appProtocolHandler,
-    getBeforeSendFilter: () => beforeSendFilter,
-    getBeforeSendListener: () => beforeSendListener,
     onError,
     focusApp,
     openExternal,
@@ -514,87 +497,8 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     const res = await servePageRequest(join(root, "missing"), PAGE_URL, log);
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(text).toContain("vc's page could not be read");
+    expect(text).toContain("Klådler's renderer page could not be read");
     expect(text).toMatch(/Error id [a-f0-9]+/i);
-  });
-
-  it("attaches x-kladler-live only to direct main-window subframe loads from Klådler and strips spoofed headers elsewhere", () => {
-    const h = createHarness({ liveKey: "secret-live-token" });
-    h.windows.servePage(join(h.root, "dist", "renderer"));
-    expect(h.getBeforeSendFilter()).toEqual({ urls: ["http://127.0.0.1:*/*"] });
-
-    const main = h.windows.createWindow(PAGE_URL);
-    const listener = h.getBeforeSendListener();
-    expect(listener).not.toBeNull();
-
-    const run = (details: BeforeSendHeadersDetails) => {
-      let result: Record<string, string> | undefined;
-      listener?.(details, (res) => {
-        result = res.requestHeaders;
-      });
-      return result;
-    };
-
-    // Valid direct child subframe load initiated by Klådler's page onto a loopback Live port
-    expect(
-      run({
-        url: "http://127.0.0.1:41234/live",
-        resourceType: "subFrame",
-        webContents: main.webContents,
-        frame: { parent: main.webContents.mainFrame },
-        initiatorOrigin: PAGE_ORIGIN,
-        requestHeaders: { Accept: "text/html" },
-      }),
-    ).toEqual({ Accept: "text/html", "x-kladler-live": "secret-live-token" });
-
-    // Spoofed header on /cap/ route, nested subframe, wrong initiator, or XHR is stripped
-    for (const denied of [
-      {
-        url: "http://127.0.0.1:41234/cap/screen-1",
-        resourceType: "subFrame",
-        webContents: main.webContents,
-        frame: { parent: main.webContents.mainFrame },
-        initiatorOrigin: PAGE_ORIGIN,
-      },
-      {
-        url: "http://127.0.0.1:41234/live",
-        resourceType: "subFrame",
-        webContents: main.webContents,
-        frame: { parent: { otherFrame: true } },
-        initiatorOrigin: PAGE_ORIGIN,
-      },
-      {
-        url: "http://127.0.0.1:41234/live",
-        resourceType: "xhr",
-        webContents: main.webContents,
-        frame: { parent: main.webContents.mainFrame },
-        initiatorOrigin: PAGE_ORIGIN,
-      },
-      {
-        url: "http://127.0.0.1:41234/live",
-        resourceType: "subFrame",
-        webContents: main.webContents,
-        frame: { parent: main.webContents.mainFrame },
-        initiatorOrigin: "http://127.0.0.1:41234",
-      },
-    ]) {
-      const headers = run({ ...denied, requestHeaders: { Accept: "*/*", "X-Kladler-Live": "spoofed" } });
-      expect(headers).toEqual({ Accept: "*/*" });
-    }
-
-    // Without a main window, applyLiveKeyHeader strips spoofed headers too
-    expect(
-      applyLiveKeyHeader(
-        {
-          url: "http://127.0.0.1:41234/live",
-          resourceType: "subFrame",
-          initiatorOrigin: PAGE_ORIGIN,
-          requestHeaders: { "x-kladler-live": "spoofed", Host: "127.0.0.1:41234" },
-        },
-        null,
-        "secret-live-token",
-      ),
-    ).toEqual({ Host: "127.0.0.1:41234" });
   });
 });
 
@@ -688,7 +592,6 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       appName: "Klådler",
       iconsDir: join(closing.root, "icons"),
       preloads: { main: "p1", panel: "p2", settings: "p3" },
-      liveKey: "k",
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
@@ -703,7 +606,6 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
       registerAppProtocol: vi.fn(),
-      onBeforeSendHeaders: vi.fn(),
       createBrowserWindow: () => slowWin,
       createTray: (icon) => createFakeTray(icon),
       menu: { build: (template) => ({ template }), setApplication: vi.fn(), popup: vi.fn() },

@@ -107,7 +107,7 @@ function marked(done: boolean): { done?: true } {
 /** Why a session's start failed: it was stopped (archived) on purpose, or its process ended with `stderr`. */
 function notReady(id: string, stopped: boolean, stderr: string, code: number): Error {
   if (stopped) return new Error(`Session ${id} was stopped before it was ready`);
-  return new Error(stderr.trim() || `vc exited (${code}) before it was ready`);
+  return new Error(stderr.trim() || `session host exited (${code}) before it was ready`);
 }
 
 /** Characters of a process's stderr kept to explain why it stopped. */

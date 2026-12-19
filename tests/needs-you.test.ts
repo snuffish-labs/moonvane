@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { connectHostPort, SessionHub } from "@kladler/core";
 import {
   type AnswerMsg,
   type Card,
@@ -18,12 +18,6 @@ import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../src/needs-you.
 const OUTBOX_MS = 8000;
 const NOW = Date.UTC(2026, 11, 17, 9);
 const DAY = 86_400_000;
-
-/** vc's source in this workspace (or the copy VC_HOME names): the integration tests run its real Hub. */
-const VC_HOME = process.env.VC_HOME
-  ? resolve(process.env.VC_HOME)
-  : resolve(import.meta.dirname, "..", "packages", "vc");
-const vcModule = (path: string) => import(pathToFileURL(join(VC_HOME, path)).href);
 
 const historyFile = () => join(mkdtempSync(join(tmpdir(), "kladler-needs-you-")), "needs-you-history.json");
 
@@ -656,24 +650,9 @@ describe("Earlier history inside NeedsYou", () => {
 });
 
 // vc's own types are not visible from here; the shapes used are the few calls below.
-type VcHub = {
-  cards: { cards(): Card[]; canUseTool(tool: string, input: unknown, opts: unknown): Promise<unknown> };
-  connect(client: { send(m: unknown): void }): void;
-  disconnect(client: { send(m: unknown): void }): void;
-};
-
-describe("needs-you.ts against vc's real Hub over its host port", () => {
-  async function session() {
-    const { Hub } = await vcModule("src/server/session/hub.ts");
-    const { SessionFiles } = await vcModule("src/server/session/session-files.ts");
-    const { connectHostPort } = await vcModule("src/server/host-port.ts");
+describe("needs-you.ts against SessionHub over its host port", () => {
+  function session() {
     const root = mkdtempSync(join(tmpdir(), "kladler-test-"));
-    const hub: VcHub = new Hub({
-      files: new SessionFiles(root, "app-session"),
-      context: { cwd: "/repo", forkOf: null, sessionId: null },
-      screenUrl: (id: string) => id,
-      graceMs: 30,
-    });
     const opened: Ask[] = [];
     let toHost: ((e: { data: unknown }) => void) | undefined;
     const queue = new NeedsYou(
@@ -695,13 +674,19 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
         onError: () => {},
       },
     );
+    const postToMain = (raw: HostMsg) => {
+      const parsed = hostMsgOf(structuredClone(raw));
+      if (parsed) queue.onHostMessage("s1", parsed);
+    };
+    const hub = new SessionHub({
+      context: { cwd: "/repo", forkOf: null, sessionId: null },
+      graceMs: 30,
+      onHostMsg: postToMain,
+    });
     connectHostPort(
       hub,
       {
-        postMessage: (raw: HostMsg) => {
-          const parsed = hostMsgOf(structuredClone(raw));
-          if (parsed) queue.onHostMessage("s1", parsed);
-        },
+        postMessage: postToMain,
         on: (_event: "message", fn: (e: { data: unknown }) => void) => {
           toHost = fn;
         },
@@ -711,7 +696,7 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
     return { hub, queue, opened };
   }
 
-  const ask = (hub: VcHub) =>
+  const ask = (hub: SessionHub) =>
     hub.cards.canUseTool(
       "AskUserQuestion",
       {
@@ -727,7 +712,7 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
           },
         ],
       },
-      { signal: new AbortController().signal, toolUseID: "t" },
+      { signal: new AbortController().signal, toolUseID: "t", requestId: "r" },
     );
 
   it("answers a question card from the main process, and records the answer in Earlier", async () => {

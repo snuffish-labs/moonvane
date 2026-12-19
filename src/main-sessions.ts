@@ -2,7 +2,6 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { claudeSources, defaultModel } from "@kladler/core/default-model";
 import { hunkOf } from "@kladler/core/diff";
 import { buildSdkEnv, loadToken } from "@kladler/core/env";
@@ -16,7 +15,7 @@ import type { ReviewScope, Reviews } from "./review.js";
 import type { Sessions } from "./sessions.js";
 import type { OpenAt } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
-import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder, vcHistory, vcHost } from "./shell.js";
+import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "./shell.js";
 import type { WorkspaceStore } from "./workspace-store.js";
 import { targetOf } from "./workspaces.js";
 
@@ -155,21 +154,6 @@ export function foldersOf(past: readonly StoredSession[], exists: (path: string)
   return past.map((s) => s.cwd).filter((cwd) => exists(cwd));
 }
 
-export type VcHistoryModule = {
-  screensBySession(): Record<string, number>;
-  decisionsBySession(folders: readonly string[]): Promise<Record<string, number>>;
-  pastDecisions(folders: readonly string[]): Promise<
-    {
-      session: string;
-      id: string;
-      topic: string;
-      date: string;
-      status: "active" | "superseded" | "revoked";
-    }[]
-  >;
-  pastScreens(): { session: string; file: string; at: number }[];
-};
-
 export interface MainSessionsDeps<
   Port extends { close(): void },
   OnEvent extends {
@@ -217,7 +201,7 @@ export interface MainSessionsDeps<
     defaultMode: (cwd: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
   };
-  vcFolder: () => string;
+  sessionHostPath: () => string;
   home: string;
   homedir: string;
   env: NodeJS.ProcessEnv;
@@ -231,7 +215,6 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
-  vcHistoryModule?: () => Promise<VcHistoryModule>;
   readDefaultModel?: () => Promise<string | null>;
 }
 
@@ -264,7 +247,7 @@ export function serveSessions<
     openSettings,
     openExternal,
     settings,
-    vcFolder,
+    sessionHostPath,
     home,
     homedir,
     env,
@@ -280,8 +263,6 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
-  const loadVcHistory: () => Promise<VcHistoryModule> =
-    deps.vcHistoryModule ?? (() => import(pathToFileURL(vcHistory(vcFolder())).href));
 
   /**
    * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
@@ -299,14 +280,9 @@ export function serveSessions<
     }
   };
 
-  const pastFolders = async () => foldersOf(await readHistory(), exists);
-
   const pastSessions = async (): Promise<PastSession[]> => {
-    const vc = await loadVcHistory();
-    const screens = vc.screensBySession();
     const past = await readHistory();
-    const decisions = await vc.decisionsBySession(foldersOf(past, exists));
-    return past.map((s) => ({ ...s, screens: screens[s.sessionId] ?? 0, decisions: decisions[s.sessionId] ?? 0 }));
+    return past.map((s) => ({ ...s, screens: 0, decisions: 0 }));
   };
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
@@ -403,7 +379,7 @@ export function serveSessions<
       packaged,
       exists,
       loadToken: readToken,
-      vcHost: vcHost(vcFolder()),
+      sessionHost: sessionHostPath(),
       notifications: settings.notifications(),
       notificationsSupported: notificationsSupported(),
       dockBadge: settings.dockBadge(),
@@ -425,16 +401,8 @@ export function serveSessions<
     knownFolders.hand(past.map((s) => s.cwd));
     return past;
   });
-  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => {
-    const vc = await loadVcHistory();
-    const records = await vc.pastDecisions(await pastFolders());
-    return records.map(({ session, ...d }) => ({ sessionId: session, ...d }));
-  });
-  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => {
-    const vc = await loadVcHistory();
-    // The page gets no paths: a screen row only reopens its session.
-    return vc.pastScreens().map((s) => ({ sessionId: s.session, file: s.file, at: s.at }));
-  });
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => []);
+  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => []);
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = parseHistorySearchArg(arg);
     return searchPast(query, ids);

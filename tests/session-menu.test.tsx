@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { SessionSettings } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionSettings } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
 import { RenameSheet } from "../src/renderer/session-menu/RenameSheet.js";
 import { menuLabel, resetTo, SessionMenu } from "../src/renderer/session-menu/SessionMenu.js";

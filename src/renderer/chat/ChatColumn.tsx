@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChatSlotProps } from "visual-companion/session-view";
 import type { HandoffLink } from "../../handoffs.js";
 import type { PhaseDone } from "../../phase-checks.js";
 import { bridge } from "../bridge.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
+import type { ChatSlotProps } from "../session/types.js";
 import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";

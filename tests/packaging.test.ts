@@ -8,15 +8,15 @@ const root = resolve(import.meta.dirname, "..");
 const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
 
 describe("packaging configuration and release gate", () => {
-  it("uses ASCII productName with Klådler display name, disables runAsNode, excludes sourcemaps, and tightens vc extraResources", () => {
+  it("uses ASCII productName with Klådler display name, disables runAsNode, excludes sourcemaps, and stages core extraResources", () => {
     const builder = read("electron-builder.yml");
     expect(builder).toMatch(/^productName:\s+Kladler$/m);
     expect(builder).toMatch(/^\s+CFBundleDisplayName:\s+Klådler$/m);
     expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
     expect(builder).toContain("- dist/**");
     expect(builder).toContain('- "!dist/**/*.map"');
-    expect(builder).toContain("- src/server/agent/prompt.md");
-    expect(builder).toContain("- src/plugin/**");
+    expect(builder).toContain("from: core-deps/node_modules");
+    expect(builder).toContain("to: core/node_modules");
     expect(builder).not.toMatch(/^\s+-\s+src\/\*\*$/m);
     expect(builder).toMatch(
       /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@kladler\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+"!dist\/\*\*\/\*\.map"\s*\n\s+-\s+package\.json/m,
@@ -39,7 +39,7 @@ describe("packaging configuration and release gate", () => {
     expect(existsSync(join(root, "src", "preload-panel.cts"))).toBe(true);
   });
 
-  it("cleans dist before building, builds Klådler/vc/vc-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
+  it("cleans dist before building, builds Klådler and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
     const pkg = JSON.parse(read("package.json")) as {
       scripts?: Record<string, string>;
       dependencies?: Record<string, string>;
@@ -48,8 +48,12 @@ describe("packaging configuration and release gate", () => {
     expect(build).toMatch(/rmSync\(['"]dist['"]/);
     const script = pkg.scripts?.package ?? "";
     const parts = script.split("&&").map((part) => part.trim());
-    expect(parts).toEqual(["npm run build", "npm run vc:build", "npm run vc:deps", "electron-builder"]);
-    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(["@kladler/azure-devops", "@kladler/core"]);
+    expect(parts).toEqual(["npm run build", "npm run core:deps", "electron-builder"]);
+    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+      "@kladler/azure-devops",
+      "@kladler/core",
+      "@kladler/dsl",
+    ]);
   });
 
   it("runs package.yml checks from an isolated copy outside the repo without ELECTRON_RUN_AS_NODE, boots the GUI, and widens PR triggers", () => {
@@ -64,9 +68,9 @@ describe("packaging configuration and release gate", () => {
     expect(workflow).toContain("ISOLATED_EXE");
     expect(workflow).toContain("ISOLATED_RES");
     expect(workflow).toContain('npx asar extract "$ISOLATED_RES/app.asar"');
-    expect(workflow).toContain('node "$ISOLATED_RES/vc/dist/server/cli/host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/session/session-host.js"');
     expect(workflow).toContain('node "$ISOLATED_RES/azure-devops/dist/sync.js"');
-    expect(workflow).toContain('node "$ISOLATED_RES/vc/node_modules/@kladler/core/dist/read-only-host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/read-only-host.js"');
     // Boots the packaged GUI from the isolated copy with a fresh profile and keeps macOS crash report collection.
     expect(workflow).toContain('"$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project"');
     expect(workflow).toContain("xvfb-run -a");
@@ -74,7 +78,7 @@ describe("packaging configuration and release gate", () => {
     // Widened PR trigger paths cover workspace sources, session/plan modules, and icons.
     for (const trigger of [
       "packages/core/src/**",
-      "packages/vc/src/**",
+      "packages/dsl/src/**",
       "src/session*.ts",
       "src/plans.ts",
       "assets/icons/**",

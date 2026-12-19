@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { type SetupFacts, setupChecks } from "../src/setup-checks.js";
 
-const facts = (over: Partial<SetupFacts> = {}, files: string[] = ["/home/me/.local/bin/claude", "/vc/host.js"]) => ({
+const facts = (
+  over: Partial<SetupFacts> = {},
+  files: string[] = ["/home/me/.local/bin/claude", "/core/session-host.js"],
+) => ({
   env: { PATH: "/usr/bin:/bin" },
   home: "/home/me",
   platform: "linux" as const,
   packaged: true,
   exists: (path: string) => files.includes(path),
   loadToken: () => "token",
-  vcHost: "/vc/host.js",
+  sessionHost: "/core/session-host.js",
   notifications: true,
   notificationsSupported: true,
   dockBadge: true,
@@ -18,10 +21,10 @@ const facts = (over: Partial<SetupFacts> = {}, files: string[] = ["/home/me/.loc
 const labels = (f: SetupFacts) => setupChecks(f).map((c) => `${c.ok ? "✓" : "○"} ${c.label}`);
 
 describe("home's setup checks", () => {
-  it("ticks all three when Claude Code is signed in, vc is built and notifications work", () => {
+  it("ticks all three when Claude Code is signed in, the session host is built and notifications work", () => {
     expect(labels(facts())).toEqual([
       "✓ Claude Code found, signed in",
-      "✓ Visual Companion ready",
+      "✓ Session host ready",
       "✓ Alerts: notifications",
     ]);
   });
@@ -49,8 +52,8 @@ describe("home's setup checks", () => {
     });
   });
 
-  it("says when vc isn't built", () => {
-    expect(labels(facts({}, ["/home/me/.local/bin/claude"]))[1]).toBe("○ Visual Companion isn't built");
+  it("says when the session host isn't built", () => {
+    expect(labels(facts({}, ["/home/me/.local/bin/claude"]))[1]).toBe("○ Session host isn't built");
   });
 
   it("names the Dock badge on an unsigned Mac build, where notifications fail", () => {

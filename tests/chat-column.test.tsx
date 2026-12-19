@@ -2,8 +2,8 @@
 
 import type { SubagentInfo } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ChatSlotProps } from "visual-companion/session-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
 import type { HandoffLink } from "../src/handoffs.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";

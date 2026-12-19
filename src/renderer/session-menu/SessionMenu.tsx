@@ -6,9 +6,9 @@ import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
-import type { SessionSettings, SettingMsg } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
+import type { SessionSettings, SettingMsg } from "../session/types.js";
 
 const MODE_NAMES: Record<string, string> = {
   default: "Ask",

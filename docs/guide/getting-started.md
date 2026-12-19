@@ -29,8 +29,8 @@ npm ci
 npm start
 ```
 
-`npm start` builds Klådler and Visual Companion first, so the first start takes longer. The first time, Klådler asks for
-a project folder. Press Cancel: this tutorial starts from home instead.
+`npm start` builds Klådler and its workspace packages first, so the first start takes longer. The first time, Klådler
+asks for a project folder. Press Cancel: this tutorial starts from home instead.
 
 ![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
 ![Home in Latte: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
@@ -39,7 +39,7 @@ You should see **What should Claude work on?** with a message box, and three set
 Each check should show a tick:
 
 - **Claude Code found, signed in.** If it says "not found" or "not signed in", hover it for what to do.
-- **Visual Companion ready.** If not, run `npm run vc:build` and start Klådler again.
+- **Session host ready.** If not, run `npm run core:build` and start Klådler again.
 - **Alerts.** An unsigned build on a Mac shows "Dock badge (unsigned build)" without a tick. That is expected: the
   Dock badge and a bounce stand in for notifications until the app is packaged.
 
@@ -53,13 +53,12 @@ Each check should show a tick:
 If the folder has its own hooks, MCP servers or project settings, Klådler shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
-A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude shows
-a screen, the stage opens beside the chat; until then, **Open your app live** (L) at the top opens your running app
-there. The status bar at the bottom says what the session is doing. Click it, or press Space then E, to see
-what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as
-the buttons on its header. Right-click one of your own messages for **Rewind to here** and **Copy**; the copy says
-"Copied" under the message, or why it failed. While Claude's agents run, right-click the strip above the message box,
-or an agent in the panel it opens, for **Open** and **Stop**.
+A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude opens
+a DSL surface, the stage opens beside the chat. The status bar at the bottom says what the session is doing. Click it,
+or press Space then E, to see what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
+and **Open**, the same as the buttons on its header. Right-click one of your own messages for **Rewind to here** and
+**Copy**; the copy says "Copied" under the message, or why it failed. While Claude's agents run, right-click the strip
+above the message box, or an agent in the panel it opens, for **Open** and **Stop**.
 
 ## 4. Answer from Needs you
 
@@ -99,5 +98,3 @@ included, since each one resumes its Claude Code session.
 - [Use the keyboard](use-the-keyboard.md): Space, hints and the command line. Press `?` in the window for every key
   it answers to, or read [Keyboard shortcuts](../reference/keys.md).
 - [The design base](../design/README.md) describes each view and what it must do.
-- [Visual Companion's guide](../../packages/vc/docs/guide.md) covers screens, comparing versions and decisions in the
-  stage beside the chat.

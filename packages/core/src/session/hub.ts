@@ -1,0 +1,465 @@
+// SessionHub: Klådler's native session hub combining CardBroker, SurfaceController, Transcript,
+// AgentStatus, Tabs, SettingsController, and SubagentController over AG-UI StreamChunks.
+
+import { randomUUID } from "node:crypto";
+import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
+import type { UsageUpdate } from "../agent.js";
+import { STOPPED_CODE } from "../agui.js";
+import { CardBroker } from "../cards.js";
+import { type Clock, realClock } from "../lifecycle.js";
+import {
+  answerMsgOf,
+  type Card,
+  type CardOutcome,
+  type HostMsg,
+  type ImageInput,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "../protocol.js";
+import { SurfaceController } from "../surfaces/controller.js";
+import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
+import { Tabs } from "../tabs.js";
+import { Transcript } from "../transcript.js";
+import { AgentStatus, type AuthState } from "./agent-status.js";
+import { bashContext, runShell, type ShellFn } from "./bash.js";
+import { checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
+import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
+import { settle } from "./pending-work.js";
+import {
+  type SessionSettings,
+  SettingsController,
+  type SettingsInitial,
+  type SettingsMsg,
+} from "./settings-controller.js";
+import { SubagentController } from "./subagent-controller.js";
+
+export type { AuthState } from "./agent-status.js";
+export type { SessionAgent as SessionAgentLike } from "./hub-core.js";
+export type { SessionSettings } from "./settings-controller.js";
+
+export type SessionContext = {
+  cwd: string;
+  sessionId: string | null;
+  forkOf: string | null;
+  resumed?: boolean;
+};
+
+export type SessionServerMsg =
+  | {
+      type: "hello";
+      context: SessionContext;
+      auth: AuthState;
+      authError?: string;
+      projectSettings: boolean | null;
+      usage: UsageInfo;
+      commands: SlashCommandInfo[];
+      subagents: SubagentInfo[];
+      threadId: string;
+      messages: UIMessage[];
+      cards: Card[];
+      busy: boolean;
+      stopped: boolean;
+      resumable: boolean;
+      settings: SessionSettings;
+    }
+  | { type: "context"; context: SessionContext }
+  | { type: "auth"; auth: AuthState; error?: string }
+  | { type: "project-settings"; loaded: boolean }
+  | { type: "usage"; usage: UsageInfo }
+  | { type: "commands"; commands: SlashCommandInfo[] }
+  | { type: "subagent"; subagent: SubagentInfo }
+  | { type: "subagent-note-sent"; id: string }
+  | { type: "busy"; busy: boolean }
+  | { type: "stopped"; resumable: boolean }
+  | { type: "session-settings"; settings: SessionSettings }
+  | { type: "card"; card: Card }
+  | { type: "card-closed"; id: string; outcome?: CardOutcome }
+  | { type: "agui"; chunk: StreamChunk }
+  | { type: "chunk"; chunk: StreamChunk }
+  | { type: "error"; message: string };
+
+export type SessionHubOptions = {
+  context: SessionContext;
+  clock?: Clock;
+  threadId?: string;
+  graceMs?: number;
+  settings?: SettingsInitial;
+  shell?: ShellFn;
+  onHostMsg?: (msg: HostMsg) => void;
+  onClientsChanged?: (count: number) => void;
+  onRewind?: (messageId: string) => Promise<void>;
+};
+
+export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
+
+export const KLADLER_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURFACE_MCP_TOOLS, PHASE_DONE_TOOL]);
+
+const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
+const TOKEN_REJECTED = /Not logged in|OAuth access token is invalid|OAuth token has (been revoked|expired)/i;
+const TOKEN_REJECTED_NOTICE =
+  "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart Klådler.";
+
+function capChunk(chunk: StreamChunk): StreamChunk {
+  if (chunk.type !== EventType.TOOL_CALL_RESULT) return chunk;
+  const content = (chunk as { content?: unknown }).content;
+  if (typeof content !== "string" || content.length <= SESSION_CAPS.value) return chunk;
+  return { ...chunk, content: `${content.slice(0, SESSION_CAPS.value)}…` } as StreamChunk;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Native Klådler session hub: owns cards, DSL surfaces, transcript, tabs, settings, and subagents. */
+export class SessionHub {
+  readonly cards: CardBroker;
+  readonly surfaces: SurfaceController;
+  threadId: string;
+  private tabs: Tabs<SessionServerMsg>;
+  private transcript = new Transcript();
+  private status: AgentStatus;
+  private settings: SettingsController;
+  private subagents: SubagentController;
+  private agent: SessionAgent | null = null;
+  private busy = false;
+  private stopped = false;
+  private bashRun: AbortController | null = null;
+  private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
+  private clock: Clock;
+
+  constructor(private opts: SessionHubOptions) {
+    this.clock = opts.clock ?? realClock;
+    this.threadId = opts.threadId ?? randomUUID();
+    this.status = new AgentStatus((m) => this.broadcast(m));
+    this.tabs = new Tabs<SessionServerMsg>(this.clock, {
+      ...(opts.graceMs !== undefined ? { graceMs: opts.graceMs } : {}),
+      onChanged: (n) => this.opts.onClientsChanged?.(n),
+      onLost: () => {
+        settle("tab-lost", this.cards, this.surfaces.broker);
+      },
+    });
+    this.cards = new CardBroker(
+      {
+        onCard: (card) => this.broadcast({ type: "card", card }),
+        onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
+      },
+      KLADLER_AUTO_ALLOWED_TOOLS,
+    );
+    const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
+      opts: this.opts,
+      clock: this.clock,
+      agent: () => this.agent,
+      busy: () => this.busy,
+      stopped: () => this.stopped,
+      broadcast: (m) => this.broadcast(m),
+      rehello: () => this.broadcast(this.hello()),
+      notice: (text) => this.notice(text),
+      submit: (text, runId, images) => this.submit(text, runId, images),
+      usageModel: () => this.status.usage.model,
+      transcript: () => this.transcript,
+      broadcastSnapshot: () => this.broadcastSnapshot(),
+      setBusy: (b) => this.setBusy(b),
+      setAuth: (a, err) => this.setAuth(a, err),
+      threadId: () => this.threadId,
+    };
+    this.surfaces = new SurfaceController({
+      hub: core,
+      ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
+      now: () => this.clock.now(),
+    });
+    this.settings = new SettingsController(core, opts.settings);
+    this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
+  }
+
+  get context(): SessionContext {
+    return this.opts.context;
+  }
+
+  get isStopped(): boolean {
+    return this.stopped;
+  }
+
+  sessionSettings(): SessionSettings {
+    return this.settings.current();
+  }
+
+  broadcast(msg: SessionServerMsg): void {
+    this.tabs.broadcast(msg);
+  }
+
+  connect(client: SessionClient<SessionServerMsg>): void {
+    this.tabs.connect(client, this.hello());
+    this.surfaces.syncTab(client);
+  }
+
+  disconnect(client: SessionClient<SessionServerMsg>): void {
+    this.tabs.disconnect(client);
+  }
+
+  private hello(): SessionServerMsg {
+    return {
+      type: "hello",
+      context: this.opts.context,
+      ...this.status.hello(),
+      threadId: this.threadId,
+      messages: this.transcript.snapshot() as UIMessage[],
+      cards: this.cards.cards(),
+      busy: this.busy,
+      stopped: this.stopped,
+      resumable: false,
+      settings: this.settings.current(),
+    };
+  }
+
+  attachAgent(agent: SessionAgent): void {
+    this.agent = agent;
+    void this.settings.loadModels(agent).catch(() => undefined);
+    for (const m of this.held.splice(0)) this.submit(m.text, m.runId, m.images);
+  }
+
+  setAuth(auth: AuthState, error?: string): void {
+    this.status.setAuth(auth, error);
+  }
+
+  setProjectSettings(loaded: boolean): void {
+    this.status.setProjectSettings(loaded);
+  }
+
+  setSessionId(sessionId: string): void {
+    this.opts.context = { ...this.opts.context, sessionId };
+    this.broadcast({ type: "context", context: this.opts.context });
+  }
+
+  setBusy(busy: boolean): void {
+    if (this.busy === busy) return;
+    this.busy = busy;
+    this.broadcast({ type: "busy", busy });
+  }
+
+  setUsage(update: UsageUpdate): void {
+    this.status.updateUsage(update);
+  }
+
+  setCommands(commands: SlashCommandInfo[]): void {
+    this.status.setCommands(commands);
+  }
+
+  setSubagent(subagent: SubagentInfo): void {
+    this.status.updateSubagent(subagent);
+  }
+
+  notice(text: string): void {
+    this.transcript.addNotice(text);
+    this.broadcastSnapshot();
+  }
+
+  onAgentChunk(chunk: StreamChunk): void {
+    const capped = capChunk(chunk);
+    this.transcript.addChunk(capped);
+    this.broadcast({ type: "agui", chunk: capped });
+    if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped);
+  }
+
+  onAgentExit(error?: Error): void {
+    this.stopped = true;
+    this.setBusy(false);
+    settle("stopped", this.cards, this.surfaces.broker);
+    this.broadcast({ type: "stopped", resumable: false });
+    if (error) this.notice(`Claude Code stopped: ${error.message}`);
+  }
+
+  /** Resets the hub for a fresh or rewound session. */
+  reset(context: SessionContext, history: UIMessage[] = []): void {
+    settle("switch", this.cards, this.surfaces.broker);
+    this.agent = null;
+    this.opts.context = context;
+    this.threadId = randomUUID();
+    this.transcript = new Transcript(history);
+    this.status = new AgentStatus((m) => this.broadcast(m));
+    this.stopped = false;
+    this.setBusy(false);
+    this.broadcast(this.hello());
+  }
+
+  /** Handles an inbound client or host message. */
+  handle(client: SessionClient<SessionServerMsg>, raw: unknown): void {
+    if (!isObject(raw) || typeof raw.type !== "string") {
+      client.send({ type: "error", message: "Invalid message" });
+      return;
+    }
+    if (this.surfaces.handleMessage(raw, client)) return;
+    const answer = answerMsgOf(raw);
+    if (answer) {
+      this.cards.answer(answer.id, answer.answer);
+      return;
+    }
+    if (this.handleControl(client, raw)) return;
+    client.send({ type: "error", message: `Unknown message type '${raw.type}'` });
+  }
+
+  private handleControl(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): boolean {
+    switch (msg.type) {
+      case "send":
+        this.handleSend(client, msg);
+        return true;
+      case "bash":
+        this.handleBash(client, msg);
+        return true;
+      case "interrupt":
+        this.handleInterrupt();
+        return true;
+      case "rewind":
+        if (typeof msg.messageId === "string" && this.opts.onRewind) {
+          void this.opts.onRewind(msg.messageId).catch((e) => replyError(client, e));
+        }
+        return true;
+      case "stop-subagent":
+        if (typeof msg.id === "string") {
+          void this.subagents.handle(client, { type: "stop-subagent", id: msg.id });
+        }
+        return true;
+      case "subagent-note":
+        if (typeof msg.id === "string" && typeof msg.text === "string") {
+          const pins = Array.isArray(msg.pins) ? msg.pins.filter((p): p is number => typeof p === "number") : undefined;
+          void this.subagents.handle(client, {
+            type: "subagent-note",
+            id: msg.id,
+            text: msg.text,
+            ...(pins ? { pins } : {}),
+          });
+        }
+        return true;
+      case "set-model":
+      case "set-effort":
+      case "set-mode":
+        this.handleSetting(client, msg);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private handleSetting(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    let settingsMsg: SettingsMsg | null = null;
+    if (msg.type === "set-model" && (msg.model === null || typeof msg.model === "string")) {
+      settingsMsg = { type: "set-model", model: msg.model };
+    } else if (msg.type === "set-effort" && (msg.effort === null || typeof msg.effort === "string")) {
+      settingsMsg = { type: "set-effort", effort: msg.effort };
+    } else if (msg.type === "set-mode" && typeof msg.mode === "string") {
+      settingsMsg = { type: "set-mode", mode: msg.mode };
+    }
+    if (settingsMsg) void this.settings.change(client, settingsMsg);
+  }
+
+  private handleSend(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    const images = checkImages(msg.images);
+    if (!images.ok) {
+      client.send({ type: "error", message: images.error });
+      return;
+    }
+    const checked = checkMessage(msg.text, images.value.length > 0);
+    if (!checked.ok) {
+      client.send({ type: "error", message: checked.error });
+      return;
+    }
+    const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
+    if (!this.agent) {
+      this.held.push({ text: checked.value, runId, images: images.value });
+      return;
+    }
+    if (this.agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
+    this.submit(checked.value, runId, images.value);
+  }
+
+  private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    const checked = checkMessage(msg.command, false);
+    if (!checked.ok) {
+      client.send({ type: "error", message: checked.error });
+      return;
+    }
+    if (!this.agent) {
+      client.send({ type: "error", message: "Claude Code has not started yet." });
+      return;
+    }
+    if (this.agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
+    if (this.busy) {
+      client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
+      return;
+    }
+    void this.runBash(checked.value.trim()).catch((e) => replyError(client, e));
+  }
+
+  private handleInterrupt(): void {
+    if (this.bashRun) {
+      this.bashRun.abort();
+      return;
+    }
+    settle("interrupt", this.cards, this.surfaces.broker);
+    void this.agent?.interrupt().catch(() => undefined);
+  }
+
+  private async runBash(command: string): Promise<void> {
+    const agent = this.agent;
+    if (!agent) throw new Error("no agent");
+    const thread = this.threadId;
+    const id = randomUUID();
+    const ctl = new AbortController();
+    this.bashRun = ctl;
+    this.transcript.addBashCommand(command, id);
+    this.broadcastSnapshot();
+    this.setBusy(true);
+    try {
+      const result = await (this.opts.shell ?? runShell)(command, this.opts.context.cwd, ctl.signal);
+      if (thread !== this.threadId) return;
+      this.transcript.addBashOutput(result);
+      this.broadcastSnapshot();
+      if (this.agent === agent) agent.append?.(bashContext(result), id);
+    } finally {
+      if (this.bashRun === ctl) {
+        this.bashRun = null;
+        if (thread === this.threadId) this.setBusy(false);
+      }
+    }
+  }
+
+  submit(text: string, runId?: string, images: ImageInput[] = []): void {
+    if (!this.agent) throw new Error("no agent");
+    const id = randomUUID();
+    this.agent.send(text, runId, images, id);
+    this.transcript.addUser(text, images, id);
+    this.broadcastSnapshot();
+    this.setBusy(true);
+  }
+
+  private broadcastSnapshot(): void {
+    this.broadcast({
+      type: "agui",
+      chunk: {
+        type: EventType.MESSAGES_SNAPSHOT,
+        messages: this.transcript.snapshot(),
+        timestamp: this.clock.now(),
+      } as StreamChunk,
+    });
+  }
+
+  private handleRunError(chunk: Extract<StreamChunk, { type: "RUN_ERROR" }>): void {
+    const code = (chunk as { code?: string }).code;
+    if (code === "agent_stopped") return;
+    const text = String((chunk as { message?: unknown }).message ?? "").trim();
+    if (TOKEN_REJECTED.test(text)) {
+      this.setAuth("failed", TOKEN_REJECTED_NOTICE);
+      this.notice(TOKEN_REJECTED_NOTICE);
+    } else if (code === STOPPED_CODE) {
+      this.notice("Stopped.");
+    } else {
+      this.notice(text ? `The turn ended with an error: ${text}` : "The turn ended with an error.");
+    }
+  }
+}

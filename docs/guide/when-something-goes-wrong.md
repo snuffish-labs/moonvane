@@ -11,7 +11,7 @@ Home lists three checks at the foot of the sidebar (`src/setup-checks.ts`). Hove
 | --- | --- |
 | Claude Code not found | Install Claude Code, so `claude` is in `~/.local/bin` or on your `PATH`, or set `VC_CLAUDE` to it. |
 | Claude Code found, not signed in | Fix the token file, as the hover says and [below](#the-token-file-is-refused). |
-| Visual Companion isn't built | Run `npm run vc:build` in Klådler's folder, then start Klådler again. `npm start` builds it for you. |
+| Session host isn't built | Run `npm run core:build` in Klådler's folder, then start Klådler again. `npm start` builds it for you. |
 | Alerts: Dock badge (unsigned build) | Nothing to fix. macOS shows no notifications from an unsigned build; the Dock badge and a bounce stand in. |
 | Alerts: no notifications | Turn **Notifications** on in Settings › Needs you & alerts, or the system can't show them. |
 
@@ -40,9 +40,9 @@ The session's view shows why, with **Start again**:
 
 - **The end of the session's error output.** Its process ended before it was ready. Read its log, as
   [below](#find-the-logs) says.
-- **vc didn't say it was ready within 60 s, so Klådler stopped it.** Press **Start again**; if it happens again, read
-  its log.
-- **Run `npm run vc:build`.** Visual Companion isn't built.
+- **Session host didn't say it was ready within 60 s, so Klådler stopped it.** Press **Start again**; if it happens
+  again, read its log.
+- **Run `npm run core:build`.** The session host isn't built.
 
 Start again resumes the same Claude Code conversation, so nothing said so far is lost.
 

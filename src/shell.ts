@@ -7,22 +7,19 @@ import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
 
 /**
- * vc's folder: `$VC_HOME`; in a packaged app, the `vc` folder in its resources; else this repository's `packages/vc`,
- * which must be built (`npm run vc:build`).
+ * `@kladler/core`'s built package folder: in a packaged app, staged under `resources/core/node_modules/@kladler/core`;
+ * else this repository's `packages/core` (`npm run core:build`).
  */
-export function vcHome(kladlerRoot: string, env: NodeJS.ProcessEnv, packagedResources: string | null): string {
-  return env.VC_HOME
-    ? resolve(env.VC_HOME)
-    : packagedResources
-      ? join(packagedResources, "vc")
-      : resolve(kladlerRoot, "packages", "vc");
+export function coreHome(kladlerRoot: string, packagedResources: string | null): string {
+  return packagedResources
+    ? join(packagedResources, "core", "node_modules", "@kladler", "core")
+    : resolve(kladlerRoot, "packages", "core");
 }
 
-/** vc's session host module, in vc's folder. */
-export const vcHost = (vc: string) => join(vc, "dist", "server", "cli", "host.js");
-
-/** vc's module for History (screen counts), in vc's folder; main imports it at run time, as it forks the host. */
-export const vcHistory = (vc: string) => join(vc, "dist", "server", "history.js");
+/** Klådler's native session host module (utilityProcess entrypoint). */
+export function sessionHost(kladlerRoot: string, packagedResources: string | null): string {
+  return join(coreHome(kladlerRoot, packagedResources), "dist", "session", "session-host.js");
+}
 
 /** The Azure DevOps sync process (plan M3, R2): in a packaged app, in its resources; else this repository's build. */
 export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | null): string {
@@ -33,14 +30,11 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
 }
 
 /**
- * Claude's read-only host process: in a packaged app, in the core package that vc's folder carries; else this
- * repository's build of core (`npm run vc:build` builds it).
+ * Claude's read-only host process: in a packaged app, inside the staged `@kladler/core` package; else this
+ * repository's build of core (`npm run core:build`).
  */
 export function readOnlyHost(kladlerRoot: string, packagedResources: string | null): string {
-  const core = packagedResources
-    ? join(packagedResources, "vc", "node_modules", "@kladler", "core")
-    : resolve(kladlerRoot, "packages", "core");
-  return join(core, "dist", "read-only-host.js");
+  return join(coreHome(kladlerRoot, packagedResources), "dist", "read-only-host.js");
 }
 
 /**
@@ -152,12 +146,9 @@ const PAGES: Record<string, string> = {
   [PANEL_PATH]: "panel.html",
 };
 
-/**
- * The page's policy, as vc's own server sends it, but its frames are any loopback port: vc's screens and the Live
- * pane each listen on a port of their own, chosen when vc starts.
- */
+/** The page's strict Content Security Policy: native rendering only, no loopback HTTP iframes. */
 export const PAGE_CSP =
-  "default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+  "default-src 'self'; frame-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const PAGE_TYPES: Record<string, string> = {
@@ -238,27 +229,6 @@ export function staysInSubframe(nav: {
   if (!BLANK_URLS.has(nav.current)) return staysInWindow(nav.target, nav.current);
   if (nav.parentUrl !== null && !BLANK_URLS.has(nav.parentUrl)) return staysInWindow(nav.target, nav.parentUrl);
   return false;
-}
-
-/**
- * Whether a loopback request gets Klådler's Live key (`x-kladler-live`): only a direct subframe load of the main
- * window initiated by Klådler's own page, and never vc's `/cap/` screen routes or an iframe navigating itself.
- */
-export function shouldAttachLiveKey(req: {
-  url: string;
-  resourceType: string;
-  fromMainWindow: boolean;
-  isDirectChild: boolean;
-  initiatorOrigin: string | undefined;
-}): boolean {
-  if (!req.fromMainWindow || !req.isDirectChild || req.resourceType !== "subFrame") return false;
-  if (req.initiatorOrigin !== PAGE_ORIGIN) return false;
-  if (!isLoopbackHttp(req.url)) return false;
-  try {
-    return !new URL(req.url).pathname.startsWith("/cap/");
-  } catch {
-    return false;
-  }
 }
 
 /**

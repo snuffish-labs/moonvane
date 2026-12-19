@@ -2,13 +2,13 @@
 import { EMPTY_USAGE } from "@kladler/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import type { SessionState } from "visual-companion/session-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
 import { Home } from "../src/renderer/home/Home.js";
+import type { SessionState } from "../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../src/renderer/window/drag.js";
 import { Drops, Panes } from "../src/renderer/window/Panes.js";
 import {
@@ -73,8 +73,7 @@ const idle: SessionState = {
   busy: false,
   stopped: false,
   cards: [],
-  inbox: [],
-  context: { cwd: "/Users/snuffish/Projects/kladler" },
+  waitingSurfaces: 0,
   usage: EMPTY_USAGE,
   settings: null,
 };
@@ -1522,7 +1521,7 @@ describe("a session row's status", () => {
   it("puts what needs you before a running turn", () => {
     const question = { id: "q", kind: "question" as const, questions: [] };
     expect(statusOf({ ...idle, busy: true, cards: [question] })).toEqual({ ring: "waiting", status: "Question" });
-    expect(statusOf({ ...idle, busy: true, inbox: [{}] })).toEqual({ ring: "waiting", status: "Screen" });
+    expect(statusOf({ ...idle, busy: true, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(statusOf({ ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(statusOf({ ...idle, stopped: true })).toEqual({ ring: "idle", status: "Stopped" });
     expect(statusOf({ ...idle, connected: false })).toEqual({ ring: "idle", status: "Connecting" });
@@ -1557,13 +1556,13 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
-  it("says Done for a session marked done, until a card, a screen or a turn shows instead", () => {
+  it("says Done for a session marked done, until a card, a surface or a turn shows instead", () => {
     const done = { state: "running" as const, done: true as const };
     const question = { id: "q", kind: "question" as const, questions: [] };
     expect(rowStatus({ state: "running" }, idle)).toEqual({ ring: "idle", status: "Idle" });
     expect(rowStatus(done, idle)).toEqual({ ring: "done", status: "Done" });
     expect(rowStatus(done, { ...idle, cards: [question] })).toEqual({ ring: "waiting", status: "Question" });
-    expect(rowStatus(done, { ...idle, inbox: [{}] })).toEqual({ ring: "waiting", status: "Screen" });
+    expect(rowStatus(done, { ...idle, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
