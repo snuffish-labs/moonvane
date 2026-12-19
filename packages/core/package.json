@@ -69,6 +69,10 @@
       "@kladler/source": "./src/read-only.ts",
       "default": "./dist/read-only.js"
     },
+    "./session-runtime": {
+      "@kladler/source": "./src/session-runtime.ts",
+      "default": "./dist/session-runtime.js"
+    },
     "./session-store": {
       "@kladler/source": "./src/session-store.ts",
       "default": "./dist/session-store.js"

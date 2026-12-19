@@ -1,0 +1,84 @@
+import type { UsageUpdate } from "../agent.js";
+import { EMPTY_USAGE, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../protocol.js";
+
+export type AuthState = "starting" | "subscription" | "failed";
+
+export type AgentStatusMsg =
+  | { type: "auth"; auth: AuthState; error?: string }
+  | { type: "project-settings"; loaded: boolean }
+  | { type: "subagent"; subagent: SubagentInfo }
+  | { type: "commands"; commands: SlashCommandInfo[] }
+  | { type: "usage"; usage: UsageInfo };
+
+export type AgentStatusHello = {
+  auth: AuthState;
+  authError?: string;
+  projectSettings: boolean | null;
+  usage: UsageInfo;
+  commands: SlashCommandInfo[];
+  subagents: SubagentInfo[];
+};
+
+/** What the agent reports about the session (sign-in, usage, commands, subagents); reset per session. */
+export class AgentStatus {
+  auth: AuthState = "starting";
+  /** Whether the session loads the folder's project settings; null until that is decided (a trust card may ask). */
+  private projectSettings: boolean | null = null;
+  /** Why Claude Code did not start; set only with auth "failed". */
+  private authError: string | undefined;
+  usage: UsageInfo = EMPTY_USAGE;
+  private commands: SlashCommandInfo[] = [];
+  /** This session's subagents by task id, in start order. */
+  private subagents = new Map<string, SubagentInfo>();
+
+  constructor(private broadcast: (msg: AgentStatusMsg) => void) {}
+
+  /** The hello's share. */
+  hello(): AgentStatusHello {
+    return {
+      auth: this.auth,
+      ...(this.authError ? { authError: this.authError } : {}),
+      projectSettings: this.projectSettings,
+      usage: this.usage,
+      commands: this.commands,
+      subagents: [...this.subagents.values()],
+    };
+  }
+
+  /** `error` is kept only with "failed": the connecting overlay shows it. */
+  setAuth(auth: AuthState, error?: string): void {
+    this.auth = auth;
+    this.authError = auth === "failed" ? error : undefined;
+    this.broadcast({ type: "auth", auth, ...(this.authError ? { error: this.authError } : {}) });
+  }
+
+  /** The start's settings step is done: every tab's starting state ticks it. */
+  setProjectSettings(loaded: boolean): void {
+    this.projectSettings = loaded;
+    this.broadcast({ type: "project-settings", loaded });
+  }
+
+  /** A subagent started or changed: every tab gets the new entry. */
+  updateSubagent(subagent: SubagentInfo): void {
+    this.subagents.set(subagent.id, subagent);
+    this.broadcast({ type: "subagent", subagent });
+  }
+
+  subagent(id: string): SubagentInfo | undefined {
+    return this.subagents.get(id);
+  }
+
+  setCommands(commands: SlashCommandInfo[]): void {
+    this.commands = commands;
+    this.broadcast({ type: "commands", commands });
+  }
+
+  /** Merges a usage reading from the agent and sends the whole meter to every tab. */
+  updateUsage(update: UsageUpdate): void {
+    const u = this.usage;
+    const rl = update.rateLimit;
+    const rateLimits = rl ? [...u.rateLimits.filter((r) => r.window !== rl.window), rl] : u.rateLimits;
+    this.usage = { ...u, ...update.fields, rateLimits };
+    this.broadcast({ type: "usage", usage: this.usage });
+  }
+}
