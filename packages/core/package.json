@@ -57,6 +57,10 @@
       "@kladler/source": "./src/plan.ts",
       "default": "./dist/plan.js"
     },
+    "./pool": {
+      "@kladler/source": "./src/pool.ts",
+      "default": "./dist/pool.js"
+    },
     "./process": {
       "@kladler/source": "./src/process.ts",
       "default": "./dist/process.js"
