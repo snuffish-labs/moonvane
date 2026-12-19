@@ -63,10 +63,10 @@ function parseVarToken(p: ParserState, tok: Token): DslValue {
   const raw = tok.value.slice(1);
   const segments = raw.split(".").filter(Boolean);
   const root = segments[0];
-  if (root !== "data" && root !== "ui") {
+  if (root !== "data" && root !== "ui" && root !== "item" && root !== "index") {
     // Allow shorthand `$step` while streaming or in bare expressions as `$data.step`, flagging in strict mode.
     if (!p.streaming && raw.length > 0) {
-      addError(p, "invalid-var-root", `Variable $${raw} must start with $data or $ui`, tok);
+      addError(p, "invalid-var-root", `Variable $${raw} must start with $data, $ui, $item, or $index`, tok);
     }
     return { kind: "var", root: "data", path: segments };
   }

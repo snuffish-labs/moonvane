@@ -119,8 +119,19 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       "on-click": { type: "action" },
     },
   },
-  code: { props: { lang: { type: "string" }, file: { type: "string" } }, leaf: true },
-  diff: { props: { file: { type: "string" }, lang: { type: "string" } }, leaf: true },
+  code: { props: { lang: { type: "string" }, file: { type: "string" }, lines: { type: "boolean" } }, leaf: true },
+  diff: { props: { file: { type: "string" }, lang: { type: "string" }, lines: { type: "boolean" } }, leaf: true },
+  table: {
+    props: {
+      from: { type: "any" },
+      cols: { type: "list" },
+      sort: { type: "var" },
+      filter: { type: "var" },
+      empty: { type: "string" },
+      limit: { type: "number" },
+    },
+    leaf: true,
+  },
 
   // Klådler workflow & reactivity
   surface: {
@@ -134,6 +145,14 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
   state: { props: {}, freeform: true },
   tokens: { props: {}, freeform: true },
   when: { props: { expr: { type: "string" } } },
+  each: {
+    props: {
+      in: { type: "any" },
+      from: { type: "any" },
+      empty: { type: "string" },
+      limit: { type: "number" },
+    },
+  },
   recommend: {
     props: {
       choice: { type: "string" },
@@ -209,12 +228,13 @@ function validateActionCall(ctx: ValidateCtx, val: DslValue, node: DslNode): voi
 
 function matchesPropType(val: DslValue, type: PropType): boolean {
   if (type === "any") return true;
+  if (type === "var") return val.kind === "var";
+  if (type === "list") return val.kind === "list" || val.kind === "var";
+  if (type === "action") return val.kind === "call";
+  if (val.kind === "var") return true;
   if (type === "string") return val.kind === "string" || val.kind === "ident";
   if (type === "number") return val.kind === "number";
   if (type === "boolean") return val.kind === "boolean";
-  if (type === "var") return val.kind === "var";
-  if (type === "list") return val.kind === "list";
-  if (type === "action") return val.kind === "call";
   return val.kind === "string" || val.kind === "ident" || val.kind === "number" || val.kind === "boolean";
 }
 
@@ -232,7 +252,7 @@ function validateProp(ctx: ValidateCtx, node: DslNode, key: string, val: DslValu
     addDiag(ctx, "invalid-prop-type", `Prop '${key}' on <${node.kind}> expects ${rule.type}, got ${val.kind}`, node);
     return;
   }
-  if (rule.enum) {
+  if (rule.enum && val.kind !== "var") {
     const str = asTextValue(val);
     if (!str || !rule.enum.includes(str)) {
       addDiag(ctx, "invalid-enum", `Prop '${key}' on <${node.kind}> must be one of: ${rule.enum.join(", ")}`, node);
