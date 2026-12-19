@@ -1,27 +1,36 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import type { SessionFiles } from "../session/session-files.js";
+import { changedSince } from "../util/git.js";
+import { writeAtomic } from "../util/write-atomic.js";
 import type { Contract, ContractStore } from "./contract.js";
-import { type PickLine } from "./decisions.js";
 import { decisionLog } from "./decision-log.js";
+import type { PickLine } from "./decisions.js";
 import {
   activeRecords,
+  type DecisionRecord,
+  type FoundRecord,
   loadRecords,
   padId,
   RECORD_SCHEMA,
   RECORDS_DIR,
+  type RecordCompare,
   recordFields,
   renderRecordMd,
   setRecordStatus,
   slug,
   topicOf,
-  type DecisionRecord,
-  type FoundRecord,
-  type RecordCompare,
 } from "./records.js";
-import type { SessionFiles } from "../session/session-files.js";
-import { changedSince } from "../util/git.js";
-import { writeAtomic } from "../util/write-atomic.js";
 
 export { RECORDS_DIR };
 
@@ -29,10 +38,15 @@ export { RECORDS_DIR };
 export function repoRoot(cwd: string, timeoutMs = 2000): Promise<string> {
   return new Promise((resolve) => {
     try {
-      execFile("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { timeout: timeoutMs, encoding: "utf8" }, (err, out) => {
-        const top = String(out ?? "").trim();
-        resolve(!err && top ? top : cwd);
-      });
+      execFile(
+        "git",
+        ["-C", cwd, "rev-parse", "--show-toplevel"],
+        { timeout: timeoutMs, encoding: "utf8" },
+        (err, out) => {
+          const top = String(out ?? "").trim();
+          resolve(!err && top ? top : cwd);
+        },
+      );
     } catch {
       resolve(cwd);
     }
@@ -57,19 +71,44 @@ export type RecordInput = {
 const asStr = (v: unknown) => (typeof v === "string" ? v : null);
 const asNums = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
 
+function parseCompare(ap: Record<string, unknown> | null): RecordCompare | null {
+  if (!ap) return null;
+  const themes = (Array.isArray(ap.themes) ? ap.themes : []).filter(
+    (t): t is "light" | "dark" => t === "light" || t === "dark",
+  );
+  const pairs = (Array.isArray(ap.pairs) ? ap.pairs : []).flatMap((p: unknown): RecordCompare["pairs"] => {
+    const x = p as Record<string, unknown>;
+    return typeof x?.width === "number" && (x.theme === "light" || x.theme === "dark") && typeof x.percent === "number"
+      ? [{ width: x.width, theme: x.theme, percent: x.percent }]
+      : [];
+  });
+  return { path: asStr(ap.path), widths: asNums(ap.widths), themes, pairs, screen: asStr(ap.compare) ?? "" };
+}
+
+function parseRecordPick(pick: PickLine | null): DecisionRecord["pick"] {
+  if (!pick) return null;
+  const rawComments = (pick as { comments?: unknown }).comments;
+  const comments = (Array.isArray(rawComments) ? rawComments : []).flatMap((x: unknown) => {
+    const o = x as Record<string, unknown>;
+    return typeof o?.selector === "string" && typeof o.note === "string" && o.note.trim()
+      ? [{ selector: o.selector, note: o.note }]
+      : [];
+  });
+  return {
+    choices: pick.choices ?? [],
+    ...(pick.labels ? { labels: pick.labels } : {}),
+    ...(pick.recommended?.length
+      ? { recommended: pick.recommended, followedRecommendation: pick.followedRecommendation ?? null }
+      : {}),
+    ...(pick.message?.trim() ? { message: pick.message.trim() } : {}),
+    ...(comments.length ? { comments } : {}),
+    fields: recordFields(pick as Record<string, unknown>),
+  };
+}
+
 /** The record's object, which both its JSON and its `.md` are made from. */
 export function buildRecord(r: RecordInput): DecisionRecord {
   const { contract: c, pick, approved: ap } = r;
-  const themes = (Array.isArray(ap?.themes) ? ap.themes : []).filter((t): t is "light" | "dark" => t === "light" || t === "dark");
-  const pairs = (Array.isArray(ap?.pairs) ? ap.pairs : []).flatMap((p: unknown): RecordCompare["pairs"] => {
-    const x = p as Record<string, unknown>;
-    return typeof x?.width === "number" && (x.theme === "light" || x.theme === "dark") && typeof x.percent === "number" ? [{ width: x.width, theme: x.theme, percent: x.percent }] : [];
-  });
-  const rawComments = (pick as { comments?: unknown } | null)?.comments;
-  const comments = (Array.isArray(rawComments) ? rawComments : []).flatMap((x: unknown) => {
-    const o = x as Record<string, unknown>;
-    return typeof o?.selector === "string" && typeof o.note === "string" && o.note.trim() ? [{ selector: o.selector, note: o.note }] : [];
-  });
   return {
     schema: RECORD_SCHEMA,
     id: r.id,
@@ -79,16 +118,7 @@ export function buildRecord(r: RecordInput): DecisionRecord {
     date: r.date.toISOString().slice(0, 10),
     session: r.session,
     mockup: r.mockup,
-    pick: pick
-      ? {
-          choices: pick.choices ?? [],
-          ...(pick.labels ? { labels: pick.labels } : {}),
-          ...(pick.recommended?.length ? { recommended: pick.recommended, followedRecommendation: pick.followedRecommendation ?? null } : {}),
-          ...(pick.message?.trim() ? { message: pick.message.trim() } : {}),
-          ...(comments.length ? { comments } : {}),
-          fields: recordFields(pick as Record<string, unknown>),
-        }
-      : null,
+    pick: parseRecordPick(pick),
     rows: c.rows.map((row) => ({
       id: row.id,
       region: row.region,
@@ -99,9 +129,7 @@ export function buildRecord(r: RecordInput): DecisionRecord {
       replaces: row.replaces,
       ...(row.selector ? { selector: row.selector } : {}),
     })),
-    compare: ap
-      ? { path: asStr(ap.path), widths: asNums(ap.widths), themes, pairs, screen: asStr(ap.compare) ?? "" }
-      : null,
+    compare: parseCompare(ap),
     code: { agreedHead: c.agreedHead ?? null, approvedHead: asStr(ap?.head), files: r.files },
   };
 }
@@ -126,7 +154,10 @@ export const MOCKUP_MAX_BYTES = 2 * 1024 * 1024;
 /** The `files/<name>` a screen uses. */
 export function mockupFiles(html: string): string[] {
   const out = new Set<string>();
-  for (const m of html.matchAll(/files\/([A-Za-z0-9][A-Za-z0-9_.-]{0,150})/g)) if (!m[1]!.includes("..")) out.add(m[1]!);
+  for (const m of html.matchAll(/files\/([A-Za-z0-9][A-Za-z0-9_.-]{0,150})/g)) {
+    const name = m[1];
+    if (name && !name.includes("..")) out.add(name);
+  }
   return [...out];
 }
 
@@ -134,11 +165,21 @@ export function mockupFiles(html: string): string[] {
  * Copies the mockup to `<dir>/<base>/mockup.html` with the `files/` it uses. Over `MOCKUP_MAX_BYTES`
  * nothing is copied and the reason comes back instead.
  */
-export function copyMockup(dir: string, base: string, src: { html: string; dir: string } | null): { path: string | null; omitted?: string } {
+export function copyMockup(
+  dir: string,
+  base: string,
+  src: { html: string; dir: string } | null,
+): { path: string | null; omitted?: string } {
   if (!src) return { path: null, omitted: "the mockup was not found in this session" };
-  const files = mockupFiles(src.html).filter((f) => existsSync(join(src.dir, f)) && statSync(join(src.dir, f)).isFile());
+  const files = mockupFiles(src.html).filter(
+    (f) => existsSync(join(src.dir, f)) && statSync(join(src.dir, f)).isFile(),
+  );
   const size = Buffer.byteLength(src.html) + files.reduce((n, f) => n + statSync(join(src.dir, f)).size, 0);
-  if (size > MOCKUP_MAX_BYTES) return { path: null, omitted: `it and its files are ${Math.ceil(size / 1024)} KB, over the ${MOCKUP_MAX_BYTES / 1024 / 1024} MB cap` };
+  if (size > MOCKUP_MAX_BYTES)
+    return {
+      path: null,
+      omitted: `it and its files are ${Math.ceil(size / 1024)} KB, over the ${MOCKUP_MAX_BYTES / 1024 / 1024} MB cap`,
+    };
   const out = join(dir, base);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "mockup.html"), src.html);
@@ -160,7 +201,11 @@ function numberTaken(dir: string, id: string, own: string): boolean {
  * neither keeps a number the other holds). When writing fails, the files of this number are removed,
  * so no empty record is left behind. Returns the `.md` path relative to `root`.
  */
-export function writeRecordFiles(root: string, screen: string, make: (id: string, base: string) => { record: DecisionRecord }): string {
+export function writeRecordFiles(
+  root: string,
+  screen: string,
+  make: (id: string, base: string) => { record: DecisionRecord },
+): string {
   const dir = join(root, RECORDS_DIR);
   mkdirSync(dir, { recursive: true });
   const s = slug(screen.replace(/\.html$/, ""));
@@ -195,7 +240,11 @@ export function writeRecordFiles(root: string, screen: string, make: (id: string
 }
 
 /** Files the build changed: git's diff since the agreed commit, plus the files Claude's edit tools wrote. */
-export async function buildFiles(root: string, c: Contract, changed: (root: string, base: string) => Promise<string[] | null> = changedSince): Promise<string[]> {
+export async function buildFiles(
+  root: string,
+  c: Contract,
+  changed: (root: string, base: string) => Promise<string[] | null> = changedSince,
+): Promise<string[]> {
   const out = new Set<string>();
   if (c.agreedHead) for (const f of (await changed(root, c.agreedHead)) ?? []) out.add(f);
   for (const abs of c.edited ?? []) {
@@ -242,20 +291,31 @@ export const SUPERSEDE_TOOL = "Mark an earlier decision record superseded";
  * The record a new save of `c` would supersede: the one Claude named (`supersedes`), else the newest
  * active JSON record with the same topic. Throws when the named one is missing or no longer active.
  */
-export function supersedeTarget(root: string, c: Pick<Contract, "screen" | "topic" | "supersedes">): FoundRecord | null {
+export function supersedeTarget(
+  root: string,
+  c: Pick<Contract, "screen" | "topic" | "supersedes">,
+): FoundRecord | null {
   const found = loadRecords(root);
   if (c.supersedes) {
     const r = found.find((f) => f.id === c.supersedes);
     if (!r) throw new Error(`Decision record ${c.supersedes} does not exist in ${RECORDS_DIR}.`);
     if (r.kind === "invalid") throw new Error(`Decision record ${r.id} is not valid (${r.error}).`);
-    if (r.kind === "json" && r.record.status !== "active") throw new Error(`Decision record ${r.id} is already ${r.record.status}${r.record.supersededBy ? ` by ${r.record.supersededBy}` : ""}.`);
+    if (r.kind === "json" && r.record.status !== "active")
+      throw new Error(
+        `Decision record ${r.id} is already ${r.record.status}${r.record.supersededBy ? ` by ${r.record.supersededBy}` : ""}.`,
+      );
     return r;
   }
   const topic = c.topic ?? topicOf(c.screen);
-  return activeRecords(found).filter((r) => r.record.topic === topic).pop() ?? null;
+  return (
+    activeRecords(found)
+      .filter((r) => r.record.topic === topic)
+      .pop() ?? null
+  );
 }
 
-const describeRecord = (r: FoundRecord) => (r.kind === "json" ? `${r.id} (${r.record.topic}, ${r.record.mockup.screen})` : `${r.id} (${r.slug})`);
+const describeRecord = (r: FoundRecord) =>
+  r.kind === "json" ? `${r.id} (${r.record.topic}, ${r.record.mockup.screen})` : `${r.id} (${r.slug})`;
 
 /**
  * "Save to repo" on an approved contract: writes `docs/decisions/NNNN-<mockup>.json` and `.md`, and the
@@ -265,21 +325,28 @@ const describeRecord = (r: FoundRecord) => (r.kind === "json" ? `${r.id} (${r.re
 export async function saveDecision(d: SaveDeps, screen: string): Promise<string> {
   const c = d.contracts.get(screen);
   if (!c) throw new Error(`There is no build contract for ${screen}.`);
-  if (c.state !== "approved") throw new Error(`The build for ${screen} is not approved yet; approve the Compare first.`);
+  if (c.state !== "approved")
+    throw new Error(`The build for ${screen} is not approved yet; approve the Compare first.`);
   if (c.recorded) return c.recorded;
   const root = await (d.repoRoot ?? repoRoot)(d.cwd);
   const statePath = join(dirname(d.files.dir), "decision-records.json");
   const allowed = allowedRecordRoots(statePath);
   if (!allowed.has(root)) {
-    if (!(await d.confirm(CONFIRM_TOOL, join(root, RECORDS_DIR)))) throw new Error("Not saved: the decision folder was not allowed.");
+    if (!(await d.confirm(CONFIRM_TOOL, join(root, RECORDS_DIR))))
+      throw new Error("Not saved: the decision folder was not allowed.");
     allowed.add(root);
     saveAllowedRecordRoots(statePath, allowed);
   }
   // One card per save, before anything is written: may this save mark the earlier record superseded?
   const target = supersedeTarget(root, c);
-  const supersede = target && (await d.confirm(SUPERSEDE_TOOL, `${describeRecord(target)} becomes superseded by the record this save writes.`)) ? target : null;
+  const supersede =
+    target &&
+    (await d.confirm(SUPERSEDE_TOOL, `${describeRecord(target)} becomes superseded by the record this save writes.`))
+      ? target
+      : null;
   const lines = decisionLog(d.files).lines("run");
-  const pick = ([...lines].reverse().find((l) => !("type" in l) && l.screen === screen) as PickLine | undefined) ?? null;
+  const pick =
+    ([...lines].reverse().find((l) => !("type" in l) && l.screen === screen) as PickLine | undefined) ?? null;
   const approved = [...lines].reverse().find((l) => l.type === "compare-approved" && l.screen === screen) ?? null;
   const date = (d.now ?? (() => new Date()))();
   const files = await buildFiles(root, c, d.changed);
@@ -289,7 +356,19 @@ export async function saveDecision(d: SaveDeps, screen: string): Promise<string>
   const path = writeRecordFiles(root, screen, (id, base) => {
     newId = id;
     const mockup = { screen, contractVersion: c.version, ...copyMockup(dir, base, d.mockup?.(screen) ?? null) };
-    return { record: buildRecord({ id, contract: c, pick, approved, session, date, files, mockup, supersedes: supersede?.id ?? null }) };
+    return {
+      record: buildRecord({
+        id,
+        contract: c,
+        pick,
+        approved,
+        session,
+        date,
+        files,
+        mockup,
+        supersedes: supersede?.id ?? null,
+      }),
+    };
   });
   if (supersede) setRecordStatus(root, supersede, { status: "superseded", supersededBy: newId });
   // The contract may have moved on while the card was open: mark what is there now.

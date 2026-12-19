@@ -52,7 +52,8 @@ export class SessionFiles {
 
   /** Where a new screen of that name goes; throws when the name is not one or is taken. */
   newScreenPath(file: string): string {
-    if (!SCREEN_NAME.test(file)) throw new Error(`file must look like "layout-v2.html" (letters, digits, - and _), got "${file}"`);
+    if (!SCREEN_NAME.test(file))
+      throw new Error(`file must look like "layout-v2.html" (letters, digits, - and _), got "${file}"`);
     const path = join(this.content, file);
     if (existsSync(path)) {
       const next = nextVersion(file, (name) => existsSync(join(this.content, name)));
@@ -90,7 +91,9 @@ export class SessionFiles {
   /** The Claude Code session the run is in now; stamped on every result and log line. */
   session: string | null = null;
   private stamp(value: unknown): unknown {
-    return this.session && value && typeof value === "object" && !Array.isArray(value) && !("session" in value) ? { ...value, session: this.session } : value;
+    return this.session && value && typeof value === "object" && !Array.isArray(value) && !("session" in value)
+      ? { ...value, session: this.session }
+      : value;
   }
 
   writeResult(raw: unknown): void {

@@ -1,5 +1,5 @@
-import type { Options, StopHookInput, SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import { resolve, sep } from "node:path";
+import type { Options, StopHookInput, SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
 import { realish } from "../util/realish.js";
 import { bashWriteTargets } from "./bash.js";
 
@@ -124,11 +124,19 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
   const onStop = cfg.onStop;
   const onEdit = cfg.onEdit;
   const beforeEdit = cfg.beforeEdit;
-  if (onStop) hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
+  if (onStop)
+    hooks.Stop = [{ hooks: [async (input) => (input.hook_event_name === "Stop" ? await onStop(input) : {})] }];
   const beforeCompact = cfg.beforeCompact;
   // A subagent compacts its own context, not the session's: only the main thread's compacts are held or close the card.
   if (beforeCompact)
-    hooks.PreCompact = [{ hooks: [async (input) => (input.hook_event_name === "PreCompact" && input.agent_id === undefined ? beforeCompact(input.trigger) : {})] }];
+    hooks.PreCompact = [
+      {
+        hooks: [
+          async (input) =>
+            input.hook_event_name === "PreCompact" && input.agent_id === undefined ? beforeCompact(input.trigger) : {},
+        ],
+      },
+    ];
   const afterCompact = cfg.afterCompact;
   if (afterCompact)
     hooks.PostCompact = [
@@ -145,7 +153,12 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
     hooks.PreToolUse = [
       {
         matcher: GATED_TOOLS,
-        hooks: [async (input) => (input.hook_event_name === "PreToolUse" ? await beforeEdit({ toolName: input.tool_name, toolInput: input.tool_input }) : {})],
+        hooks: [
+          async (input) =>
+            input.hook_event_name === "PreToolUse"
+              ? await beforeEdit({ toolName: input.tool_name, toolInput: input.tool_input })
+              : {},
+        ],
       },
     ];
   }
@@ -155,7 +168,8 @@ export function hooksFor(cfg: HookConfig): Options["hooks"] | undefined {
         matcher: EDIT_TOOLS,
         hooks: [
           async (input) => {
-            if (input.hook_event_name === "PostToolUse") onEdit({ toolName: input.tool_name, toolInput: input.tool_input });
+            if (input.hook_event_name === "PostToolUse")
+              onEdit({ toolName: input.tool_name, toolInput: input.tool_input });
             return {};
           },
         ],

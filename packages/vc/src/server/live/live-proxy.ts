@@ -1,10 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
-import { ROUTE_PREFIX, checkLocalUrl, loopbackKey, parseRoute, portOf, routePath } from "../../shared/live-route.js";
+import { checkLocalUrl, loopbackKey, parseRoute, portOf, ROUTE_PREFIX, routePath } from "../../shared/live-route.js";
 import { pathnameOf, safeEqual } from "../http/auth.js";
 import { escapeHtml } from "../util/escape-html.js";
 
@@ -27,7 +34,18 @@ export function checkLiveUrl(raw: string, reservedPorts: number[]): URL {
 }
 
 /** Hop-by-hop headers (RFC 9110 7.6.1) and the ones the proxy sets itself. */
-const HOP = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
+const HOP = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+  "host",
+]);
 
 /**
  * The header Klådler's main process puts on its window's frame loads, with the key it gave vc (plan 0d4a). A web page
@@ -43,6 +61,16 @@ export const KLADLER_LIVE_HEADER = "x-kladler-live";
  * When run standalone without `kladlerKey` (e.g. vc's own e2e harness over HTTP loopback), only an iframe load whose
  * Referer matches `appOrigins` is accepted as `same-site`.
  */
+function isAllowedStandaloneIframe(headers: IncomingHttpHeaders, appOrigins: readonly string[] | undefined): boolean {
+  if (!appOrigins?.length) return false;
+  if (headers["sec-fetch-dest"] !== "iframe" || typeof headers.referer !== "string") return false;
+  try {
+    return appOrigins.includes(new URL(headers.referer).origin);
+  } catch {
+    return false;
+  }
+}
+
 export function liveRequestAllowed(
   headers: IncomingHttpHeaders,
   livePort: number,
@@ -57,17 +85,7 @@ export function liveRequestAllowed(
   if (kladlerKey !== undefined && typeof key === "string" && safeEqual(key, kladlerKey)) return true;
   const site = headers["sec-fetch-site"];
   if (site === undefined || site === "same-origin" || site === "none") return true;
-  if (site === "same-site" && kladlerKey === undefined && appOrigins && appOrigins.length > 0) {
-    const dest = headers["sec-fetch-dest"];
-    const referer = headers.referer;
-    if (dest === "iframe" && typeof referer === "string") {
-      try {
-        return appOrigins.includes(new URL(referer).origin);
-      } catch {
-        return false;
-      }
-    }
-  }
+  if (site === "same-site" && kladlerKey === undefined) return isAllowedStandaloneIframe(headers, appOrigins);
   return false;
 }
 
@@ -106,7 +124,8 @@ export function upstreamHeaders(
   }
   out.host = target.host;
   if (typeof out.origin === "string") out.origin = pageOrigin;
-  if (typeof out.referer === "string" && out.referer.startsWith(liveOrigin)) out.referer = pageOrigin + out.referer.slice(liveOrigin.length);
+  if (typeof out.referer === "string" && out.referer.startsWith(liveOrigin))
+    out.referer = pageOrigin + out.referer.slice(liveOrigin.length);
   if (cookiePrefix && out.cookie !== undefined) {
     const scoped = filterCookies(out.cookie, cookiePrefix);
     if (scoped !== null) out.cookie = scoped;
@@ -156,9 +175,13 @@ export function rewriteSetCookie(cookie: string, pathPrefix = "", crossSitePage 
   }
   // Under Klådler's page (app://) the pane is a third-party frame, where a Lax or Strict cookie is never sent and the
   // app's login would not stick. The live port refuses cross-site browser requests itself (liveRequestAllowed).
-  const out = crossSitePage ? `${kept.replace(/;\s*(samesite=[^;]*|secure)\s*(?=;|$)/gi, "")}; SameSite=None; Secure` : kept;
+  const out = crossSitePage
+    ? `${kept.replace(/;\s*(samesite=[^;]*|secure)\s*(?=;|$)/gi, "")}; SameSite=None; Secure`
+    : kept;
   if (!pathPrefix) return out;
-  return out.replace(/(;\s*path=)(\/[^;]*)/gi, (m, attr: string, path: string) => (path === "/" ? m : `${attr}${pathPrefix}${path}`));
+  return out.replace(/(;\s*path=)(\/[^;]*)/gi, (m, attr: string, path: string) =>
+    path === "/" ? m : `${attr}${pathPrefix}${path}`,
+  );
 }
 
 /**
@@ -167,6 +190,17 @@ export function rewriteSetCookie(cookie: string, pathPrefix = "", crossSitePage 
  * An explicit `connect-src` without `'self'` gets it, since the app's routed calls go to the live origin.
  * Nothing else is loosened.
  */
+function rewriteScriptDirective(d: string, nonce: string): string {
+  if (/(^|\s)'none'(\s|$)/i.test(d)) return d.replace(/'none'/i, `'self' 'nonce-${nonce}'`);
+  if (/'nonce-|'sha(256|384|512)-|'strict-dynamic'/i.test(d)) return `${d} 'nonce-${nonce}'`;
+  return /(^|\s)'self'(\s|$)/i.test(d) ? d : `${d} 'self'`;
+}
+
+function rewriteConnectDirective(d: string): string {
+  if (/(^|\s)'none'(\s|$)/i.test(d)) return d.replace(/'none'/i, "'self'");
+  return /(^|\s)('self'|\*)(\s|$)/i.test(d) ? d : `${d} 'self'`;
+}
+
 export function rewriteCsp(csp: string, appOrigins: string[], nonce: string): string {
   const directives = csp
     .split(";")
@@ -174,21 +208,17 @@ export function rewriteCsp(csp: string, appOrigins: string[], nonce: string): st
     .filter(Boolean)
     .filter((d) => !/^frame-ancestors\b/i.test(d));
   const has = (name: string) => directives.findIndex((d) => d.toLowerCase().split(/\s+/)[0] === name);
-  const idx = has("script-src-elem") >= 0 ? has("script-src-elem") : has("script-src") >= 0 ? has("script-src") : has("default-src");
-  if (idx >= 0) {
-    const d = directives[idx]!;
-    const strict = /'nonce-|'sha(256|384|512)-|'strict-dynamic'/i.test(d);
-    const self = /(^|\s)'self'(\s|$)/i.test(d);
-    if (/(^|\s)'none'(\s|$)/i.test(d)) directives[idx] = d.replace(/'none'/i, `'self' 'nonce-${nonce}'`);
-    else if (strict) directives[idx] = `${d} 'nonce-${nonce}'`;
-    else if (!self) directives[idx] = `${d} 'self'`;
-  }
+  const idx =
+    has("script-src-elem") >= 0
+      ? has("script-src-elem")
+      : has("script-src") >= 0
+        ? has("script-src")
+        : has("default-src");
+  const scriptDir = idx >= 0 ? directives[idx] : undefined;
+  if (scriptDir !== undefined) directives[idx] = rewriteScriptDirective(scriptDir, nonce);
   const connect = has("connect-src");
-  if (connect >= 0) {
-    const d = directives[connect]!;
-    if (/(^|\s)'none'(\s|$)/i.test(d)) directives[connect] = d.replace(/'none'/i, "'self'");
-    else if (!/(^|\s)('self'|\*)(\s|$)/i.test(d)) directives[connect] = `${d} 'self'`;
-  }
+  const connectDir = connect >= 0 ? directives[connect] : undefined;
+  if (connectDir !== undefined) directives[connect] = rewriteConnectDirective(connectDir);
   directives.push(`frame-ancestors ${appOrigins.join(" ")}`);
   return directives.join("; ");
 }
@@ -205,20 +235,32 @@ export function injectRuntime(html: string, nonce: string, appOrigin?: string): 
   return tag + html;
 }
 
+const DROPPED_DOWNSTREAM = new Set(["x-frame-options", "content-security-policy-report-only"]);
+const LENGTH_HEADERS = new Set(["content-length", "content-encoding", "etag"]);
+
 /**
  * Response headers for the pane: X-Frame-Options gone, the CSP rewritten, cookies kept on this host
  * (a routed origin's under its route, `cookiePath`, and scoped to this proxy with `cookiePrefix`).
  */
 export function downstreamHeaders(
   headers: IncomingHttpHeaders,
-  opts: { appOrigins: string[]; nonce: string; dropLength: boolean; cookiePath?: string; crossSitePage?: boolean; cookiePrefix?: string },
+  opts: {
+    appOrigins: string[];
+    nonce: string;
+    dropLength: boolean;
+    cookiePath?: string;
+    crossSitePage?: boolean;
+    cookiePrefix?: string;
+  },
 ): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(headers)) {
-    if (v === undefined || HOP.has(k) || k === "x-frame-options" || k === "content-security-policy-report-only") continue;
-    if (opts.dropLength && (k === "content-length" || k === "content-encoding" || k === "etag")) continue;
-    if (k === "content-security-policy") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteCsp(c, opts.appOrigins, opts.nonce));
-    else if (k === "set-cookie") out[k] = (Array.isArray(v) ? v : [v]).map((c) => rewriteSetCookie(c, opts.cookiePath, opts.crossSitePage, opts.cookiePrefix));
+    if (v === undefined || HOP.has(k) || DROPPED_DOWNSTREAM.has(k)) continue;
+    if (opts.dropLength && LENGTH_HEADERS.has(k)) continue;
+    const list = Array.isArray(v) ? v : [v];
+    if (k === "content-security-policy") out[k] = list.map((c) => rewriteCsp(c, opts.appOrigins, opts.nonce));
+    else if (k === "set-cookie")
+      out[k] = list.map((c) => rewriteSetCookie(c, opts.cookiePath, opts.crossSitePage, opts.cookiePrefix));
     else out[k] = v;
   }
   if (!out["content-security-policy"]) out["content-security-policy"] = `frame-ancestors ${opts.appOrigins.join(" ")}`;
@@ -236,7 +278,6 @@ function decode(body: Buffer, encoding: string | undefined): Buffer {
 
 const page = (title: string, text: string) =>
   `<!DOCTYPE html><meta charset="utf-8"><title>${title}</title><body style="font:14px system-ui,sans-serif;padding:24px;color:#1d1d1f"><h3 style="margin:0 0 8px">${title}</h3><p>${text}</p>`;
-
 
 export type LiveProxyOptions = {
   /** The live runtime (dist/runtime/live.js); throws when the build is missing. */
@@ -279,7 +320,9 @@ export class LiveProxy {
         }
       }),
     );
-    this.server.on("upgrade", (req, socket: Duplex, head) => this.onUpgrade(req, socket, head).catch(() => socket.destroy()));
+    this.server.on("upgrade", (req, socket: Duplex, head) =>
+      this.onUpgrade(req, socket, head).catch(() => socket.destroy()),
+    );
   }
 
   async listen(): Promise<number> {
@@ -337,55 +380,89 @@ export class LiveProxy {
    * Where a request on the live port goes: the app, or for a routed path the other server and the path
    * there. `refused` says why it goes nowhere. A routed origin waits for the gate (an approval card).
    */
-  private async destination(rawUrl: string): Promise<{ to: URL; path: string; routed: URL | null } | { refused: [number, string, string] }> {
+  private async destination(
+    rawUrl: string,
+  ): Promise<{ to: URL; path: string; routed: URL | null } | { refused: [number, string, string] }> {
     const target = this.forwardTo();
-    if (!target) return { refused: [503, "No app open", "vc forwards this port only to the app you opened in the Live pane."] };
+    if (!target)
+      return { refused: [503, "No app open", "vc forwards this port only to the app you opened in the Live pane."] };
     if (!pathnameOf(rawUrl).startsWith(ROUTE_PREFIX)) return { to: target, path: rawUrl, routed: null };
     const route = parseRoute(rawUrl);
     if (!route) return { refused: [404, "Not found", "That is not a route vc knows."] };
     if (this.isReserved(route.origin)) return { refused: [403, "Not allowed", "vc never forwards to its own ports."] };
     if (loopbackKey(route.origin) === loopbackKey(target)) return { to: target, path: route.path, routed: null };
     const allowed = this.routeGate ? await this.routeGate(route.origin).catch(() => false) : false;
-    if (!allowed) return { refused: [403, "Not allowed", `The app in the Live pane may not call ${escapeHtml(route.origin.origin)} through vc: it was not allowed.`] };
+    if (!allowed)
+      return {
+        refused: [
+          403,
+          "Not allowed",
+          `The app in the Live pane may not call ${escapeHtml(route.origin.origin)} through vc: it was not allowed.`,
+        ],
+      };
     // The app may have changed while the card was open.
-    if (this.forwardTo()?.origin !== target.origin) return { refused: [503, "No app open", "The app in the Live pane changed."] };
+    if (this.forwardTo()?.origin !== target.origin)
+      return { refused: [503, "No app open", "The app in the Live pane changed."] };
     return { to: route.origin, path: route.path, routed: route.origin };
   }
 
   private reply(res: ServerResponse, status: number, title: string, text: string): void {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors ${this.opts.appOrigins().join(" ")}` });
+    res.writeHead(status, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors ${this.opts.appOrigins().join(" ")}`,
+    });
     res.end(page(title, text));
+  }
+
+  private serveLiveAsset(req: IncomingMessage, res: ServerResponse, path: string): void {
+    if (path !== LIVE_RUNTIME_PATH || (req.method !== "GET" && req.method !== "HEAD")) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found");
+      return;
+    }
+    let js: string;
+    try {
+      js = this.opts.runtimeJs();
+    } catch {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("dist/runtime is missing: run `npm run build`.");
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+    res.end(js);
   }
 
   private async onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey, this.opts.appOrigins())) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-      return void res.end("Forbidden");
+      res.end("Forbidden");
+      return;
     }
     const path = pathnameOf(req.url ?? "/");
     if (path.startsWith(LIVE_PREFIX) && !path.startsWith(ROUTE_PREFIX)) {
-      if (path !== LIVE_RUNTIME_PATH || (req.method !== "GET" && req.method !== "HEAD")) {
-        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-        return void res.end("Not found");
-      }
-      let js: string;
-      try {
-        js = this.opts.runtimeJs();
-      } catch {
-        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-        return void res.end("dist/runtime is missing: run `npm run build`.");
-      }
-      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
-      return void res.end(js);
+      this.serveLiveAsset(req, res, path);
+      return;
     }
     const dest = await this.destination(req.url ?? "/");
     // The browser went away while a route card was open: nothing to forward.
     if (res.destroyed) return;
     if ("refused" in dest) {
       req.resume();
-      return this.reply(res, ...dest.refused);
+      this.reply(res, ...dest.refused);
+      return;
     }
-    const target = this.forwardTo()!;
+    const target = this.forwardTo();
+    if (!target) {
+      req.resume();
+      this.reply(res, 503, "No app open", "The app in the Live pane changed.");
+      return;
+    }
     const { to, routed } = dest;
     const send = to.protocol === "https:" ? httpsRequest : httpRequest;
     const up = send(
@@ -403,8 +480,16 @@ export class LiveProxy {
     );
     up.on("error", (e) => {
       if (res.destroyed) return;
-      if (!res.headersSent) this.reply(res, 502, routed ? "The server did not answer" : "The app did not answer", `${escapeHtml(to.origin)}: ${escapeHtml(e.message)}. Is ${routed ? "it" : "its dev server"} running?`);
-      else res.destroy();
+      if (!res.headersSent) {
+        this.reply(
+          res,
+          502,
+          routed ? "The server did not answer" : "The app did not answer",
+          `${escapeHtml(to.origin)}: ${escapeHtml(e.message)}. Is ${routed ? "it" : "its dev server"} running?`,
+        );
+      } else {
+        res.destroy();
+      }
     });
     // The browser went away (a reload, a closed event stream) before the answer was through: close the
     // upstream request too, so a stream or long poll does not stay open per reload.
@@ -414,7 +499,13 @@ export class LiveProxy {
     req.pipe(up);
   }
 
-  private onResponse(req: IncomingMessage, res: ServerResponse, upRes: IncomingMessage, target: URL, routed: URL | null): void {
+  private onResponse(
+    req: IncomingMessage,
+    res: ServerResponse,
+    upRes: IncomingMessage,
+    target: URL,
+    routed: URL | null,
+  ): void {
     upRes.on("error", () => res.destroy());
     res.on("close", () => {
       if (!res.writableFinished) upRes.destroy();
@@ -430,17 +521,37 @@ export class LiveProxy {
       const to = rewriteLocation(location, target, this.origin, routed ?? undefined);
       if (to === null) {
         upRes.resume();
-        return this.reply(res, 502, "Redirect refused", `${escapeHtml((routed ?? target).origin)} redirected to ${escapeHtml(location)}. vc only shows the origin you approved.`);
+        this.reply(
+          res,
+          502,
+          "Redirect refused",
+          `${escapeHtml((routed ?? target).origin)} redirected to ${escapeHtml(location)}. vc only shows the origin you approved.`,
+        );
+        return;
       }
       upRes.headers.location = to;
     }
     const type = String(upRes.headers["content-type"] ?? "");
     const dest = req.headers["sec-fetch-dest"];
     // A routed server's page is passed through as is: the runtime goes only into the app's own pages.
-    const isPage = !routed && /^text\/html\b/i.test(type) && req.method !== "HEAD" && (dest === undefined || dest === "document" || dest === "iframe");
+    const isPage =
+      !routed &&
+      /^text\/html\b/i.test(type) &&
+      req.method !== "HEAD" &&
+      (dest === undefined || dest === "document" || dest === "iframe");
     const length = Number(upRes.headers["content-length"] ?? 0);
     if (!isPage || length > LIVE_HTML_MAX) {
-      res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, cookiePrefix, ...(cookiePath ? { cookiePath } : {}) }));
+      res.writeHead(
+        status,
+        downstreamHeaders(upRes.headers, {
+          appOrigins,
+          nonce,
+          dropLength: false,
+          crossSitePage,
+          cookiePrefix,
+          ...(cookiePath ? { cookiePath } : {}),
+        }),
+      );
       upRes.pipe(res);
       return;
     }
@@ -454,7 +565,10 @@ export class LiveProxy {
       if (size > LIVE_HTML_MAX) {
         // Too big to rewrite: send what came so far and the rest as is.
         passed = true;
-        res.writeHead(status, downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, cookiePrefix }));
+        res.writeHead(
+          status,
+          downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: false, crossSitePage, cookiePrefix }),
+        );
         res.write(Buffer.concat(chunks));
         upRes.pipe(res);
       }
@@ -463,11 +577,22 @@ export class LiveProxy {
       if (passed) return;
       let body: Buffer;
       try {
-        body = Buffer.from(injectRuntime(decode(Buffer.concat(chunks), upRes.headers["content-encoding"] as string | undefined).toString("utf8"), nonce, target.origin), "utf8");
+        body = Buffer.from(
+          injectRuntime(
+            decode(Buffer.concat(chunks), upRes.headers["content-encoding"] as string | undefined).toString("utf8"),
+            nonce,
+            target.origin,
+          ),
+          "utf8",
+        );
       } catch (e) {
-        return this.reply(res, 502, "The page could not be read", escapeHtml((e as Error).message));
+        this.reply(res, 502, "The page could not be read", escapeHtml((e as Error).message));
+        return;
       }
-      res.writeHead(status, { ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true, crossSitePage, cookiePrefix }), "content-length": String(body.length) });
+      res.writeHead(status, {
+        ...downstreamHeaders(upRes.headers, { appOrigins, nonce, dropLength: true, crossSitePage, cookiePrefix }),
+        "content-length": String(body.length),
+      });
       res.end(body);
     });
   }
@@ -485,13 +610,26 @@ export class LiveProxy {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
-    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey)) return refuse("403 Forbidden");
+    if (!liveRequestAllowed(req.headers, this.port, this.opts.kladlerKey)) {
+      refuse("403 Forbidden");
+      return;
+    }
     const path = pathnameOf(req.url ?? "/");
-    if (path.startsWith(LIVE_PREFIX) && !path.startsWith(ROUTE_PREFIX)) return refuse("404 Not Found");
+    if (path.startsWith(LIVE_PREFIX) && !path.startsWith(ROUTE_PREFIX)) {
+      refuse("404 Not Found");
+      return;
+    }
     const dest = await this.destination(req.url ?? "/");
     if (socket.destroyed) return;
-    if ("refused" in dest) return refuse(dest.refused[0] === 503 ? "404 Not Found" : `${dest.refused[0]} ${dest.refused[1]}`);
-    const target = this.forwardTo()!;
+    if ("refused" in dest) {
+      refuse(dest.refused[0] === 503 ? "404 Not Found" : `${dest.refused[0]} ${dest.refused[1]}`);
+      return;
+    }
+    const target = this.forwardTo();
+    if (!target) {
+      refuse("404 Not Found");
+      return;
+    }
     const { to, routed } = dest;
     const headers = upstreamHeaders(req.headers, to, this.origin, target.origin, this.cookiePrefix);
     delete headers["accept-encoding"];
@@ -512,17 +650,13 @@ export class LiveProxy {
     socket.once("close", drop);
     up.on("upgrade", (upRes, upSocket: Socket, upHead) => {
       socket.off("close", drop);
-      if (socket.destroyed) return void upSocket.destroy();
+      if (socket.destroyed) {
+        upSocket.destroy();
+        return;
+      }
       const crossSitePage = this.opts.kladlerKey !== undefined;
       const cookiePath = routed ? routePath(routed).replace(/\/$/, "") : undefined;
-      const lines = [`HTTP/1.1 ${upRes.statusCode ?? 101} ${upRes.statusMessage ?? "Switching Protocols"}`];
-      for (let i = 0; i < upRes.rawHeaders.length; i += 2) {
-        const name = upRes.rawHeaders[i]!;
-        const value = upRes.rawHeaders[i + 1]!;
-        const out = name.toLowerCase() === "set-cookie" ? rewriteSetCookie(value, cookiePath, crossSitePage, this.cookiePrefix) : value;
-        lines.push(`${name}: ${out}`);
-      }
-      socket.write(lines.join("\r\n") + "\r\n\r\n");
+      socket.write(this.formatUpgradeResponse(upRes, cookiePath, crossSitePage));
       if (upHead.length) socket.write(upHead);
       if (head.length) upSocket.write(head);
       upSocket.pipe(socket).pipe(upSocket);
@@ -542,5 +676,24 @@ export class LiveProxy {
     });
     up.on("error", () => refuse("502 Bad Gateway"));
     up.end();
+  }
+
+  private formatUpgradeResponse(
+    upRes: IncomingMessage,
+    cookiePath: string | undefined,
+    crossSitePage: boolean,
+  ): string {
+    const lines = [`HTTP/1.1 ${upRes.statusCode ?? 101} ${upRes.statusMessage ?? "Switching Protocols"}`];
+    for (let i = 0; i < upRes.rawHeaders.length; i += 2) {
+      const name = upRes.rawHeaders[i];
+      const value = upRes.rawHeaders[i + 1];
+      if (name === undefined || value === undefined) continue;
+      const out =
+        name.toLowerCase() === "set-cookie"
+          ? rewriteSetCookie(value, cookiePath, crossSitePage, this.cookiePrefix)
+          : value;
+      lines.push(`${name}: ${out}`);
+    }
+    return `${lines.join("\r\n")}\r\n\r\n`;
   }
 }

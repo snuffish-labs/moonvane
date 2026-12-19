@@ -66,7 +66,11 @@ export function lowestConfidence(levels: unknown[]): Confidence | undefined {
 }
 
 /** The note after "Recommended: X": "confidence low; followed", or "followed" when no confidence was marked. */
-export function recommendationNote(followed: boolean | null | undefined, confidence: Confidence | undefined, overridden = "overridden"): string {
+export function recommendationNote(
+  followed: boolean | null | undefined,
+  confidence: Confidence | undefined,
+  overridden = "overridden",
+): string {
   const v = followed === true ? "followed" : followed === false ? overridden : "no option picked";
   return confidence ? `confidence ${confidence}; ${v}` : v;
 }
@@ -76,7 +80,7 @@ export type TextEdit = { selector: string; choice?: string; before: string; afte
 export type ResultFieldName = keyof ResultFieldValues;
 
 /** What a log renderer gets beside the value: the pick's option titles. */
-export type PickNames = { labels?: Record<string, string> };
+export type PickNames = { labels?: Record<string, string> | undefined };
 
 /** Helpers the HTML export passes in. `named` gives an option's title and value as HTML. */
 export type HtmlKit = {
@@ -96,10 +100,17 @@ export type ResultField<K extends ResultFieldName> = {
    * decisions.md and the decision record. `item`: a bullet after Picked; `table`: lines after the
    * message (the record puts `### heading` over them). `inRecord: false` leaves the item out of the record.
    */
-  log?: (v: NonNullable<ResultFieldValues[K]>, p: PickNames) => { item?: string; table?: { heading: string; lines: string[] } };
+  log?: (
+    v: NonNullable<ResultFieldValues[K]>,
+    p: PickNames,
+  ) => { item?: string; table?: { heading: string; lines: string[] } };
   inRecord?: boolean;
   /** The HTML export. `item`: an `<li>` after Recommended; `block`: after the message; `tail`: after comments. */
-  html?: (v: NonNullable<ResultFieldValues[K]>, p: PickNames, kit: HtmlKit) => { item?: string; block?: string; tail?: string };
+  html?: (
+    v: NonNullable<ResultFieldValues[K]>,
+    p: PickNames,
+    kit: HtmlKit,
+  ) => { item?: string; block?: string; tail?: string };
 };
 
 /**
@@ -110,7 +121,10 @@ export type FieldView<K extends ResultFieldName> = {
   /** Choice values the field names, so `labels` may title them. */
   names?: (v: NonNullable<ResultFieldValues[K]>) => string[];
   /** Footer summary next to Send. `pick`: right after "Picked:"; `end`: after comments. */
-  summary?: { slot: "pick" | "end"; text: (v: NonNullable<ResultFieldValues[K]>, label: (choice: string) => string) => string };
+  summary?: {
+    slot: "pick" | "end";
+    text: (v: NonNullable<ResultFieldValues[K]>, label: (choice: string) => string) => string;
+  };
 };
 
 // --- checks -----------------------------------------------------------------------------------
@@ -159,13 +173,22 @@ export function scoreTable(p: { scores?: Record<string, Record<string, number>> 
   return [
     `| Option | ${criteria.map(cell).join(" | ")} | Total |`,
     `| --- | ${criteria.map(() => "---").join(" | ")} | --- |`,
-    ...rows.sort((a, b) => total(b[1]) - total(a[1])).map(([c, r]) => `| ${cell(namedMd(c, p.labels))} | ${criteria.map((k) => (k in r ? String(r[k]) : "–")).join(" | ")} | ${total(r)} |`),
+    ...rows
+      .sort((a, b) => total(b[1]) - total(a[1]))
+      .map(
+        ([c, r]) =>
+          `| ${cell(namedMd(c, p.labels))} | ${criteria.map((k) => (k in r ? String(r[k]) : "–")).join(" | ")} | ${total(r)} |`,
+      ),
   ];
 }
 
 /** The verdict line for a pick that was not a decision, or "". */
 export function verdictText(p: { verdict?: Verdict }): string {
-  return p.verdict === "defer" ? "**Deferred**: decide later" : p.verdict === "delegate" ? "**Delegated**: someone else decides (see the message)" : "";
+  return p.verdict === "defer"
+    ? "**Deferred**: decide later"
+    : p.verdict === "delegate"
+      ? "**Delegated**: someone else decides (see the message)"
+      : "";
 }
 
 /** "header from Toolbar (`c`), footer from Plain (`a`)", or "" when nothing was mixed in. */
@@ -181,12 +204,27 @@ const count = (n: number, word: string, suffix = "") => (n ? `${plural(n, word)}
 
 /** Every field must have an entry (the type says so), even an empty one. */
 export const FIELD_VIEWS: { [K in ResultFieldName]: FieldView<K> } = {
-  mix: { names: (v) => Object.values(v), summary: { slot: "pick", text: (v, label) => Object.entries(v).map(([part, choice]) => `${part} from ${label(choice)}`).join(", ") } },
+  mix: {
+    names: (v) => Object.values(v),
+    summary: {
+      slot: "pick",
+      text: (v, label) =>
+        Object.entries(v)
+          .map(([part, choice]) => `${part} from ${label(choice)}`)
+          .join(", "),
+    },
+  },
   mixSeen: { summary: { slot: "pick", text: () => "shown combined" } },
   verdict: {},
   drawings: { summary: { slot: "end", text: (v) => count(v.length, "drawing") } },
-  scores: { names: (v) => Object.keys(v), summary: { slot: "end", text: (v) => count(Object.keys(v).length, "option", " scored") } },
-  edits: { names: (v) => v.flatMap((e) => (e.choice ? [e.choice] : [])), summary: { slot: "end", text: (v) => count(v.length, "edit") } },
+  scores: {
+    names: (v) => Object.keys(v),
+    summary: { slot: "end", text: (v) => count(Object.keys(v).length, "option", " scored") },
+  },
+  edits: {
+    names: (v) => v.flatMap((e) => (e.choice ? [e.choice] : [])),
+    summary: { slot: "end", text: (v) => count(v.length, "edit") },
+  },
   tokens: { summary: { slot: "end", text: (v) => count(Object.keys(v).length, "token") } },
   viewport: { summary: { slot: "end", text: (v) => `${v} px` } },
   theme: { summary: { slot: "end", text: () => "dark" } },
@@ -200,7 +238,9 @@ const mix = {
   name: "mix",
   carries: true,
   check: (raw) => {
-    const m = checkEntries(raw, "mix").map(([k, v]) => [checkStr(k, CAPS.label, "mix part"), checkStr(v, CAPS.label, `mix ${k}`)] as const);
+    const m = checkEntries(raw, "mix").map(
+      ([k, v]) => [checkStr(k, CAPS.label, "mix part"), checkStr(v, CAPS.label, `mix ${k}`)] as const,
+    );
     return m.length ? Object.fromEntries(m) : undefined;
   },
   log: (v, p) => {
@@ -233,56 +273,81 @@ const verdict = {
   },
 } satisfies ResultField<"verdict">;
 
+function checkPx(v: unknown, what: string, max = 100_000): number {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > max) {
+    throw new Error(`${what} must be a number from 0 to ${max}`);
+  }
+  return Math.round(v);
+}
+
+function checkPoint(v: unknown, what: string): [number, number] {
+  if (!Array.isArray(v) || v.length !== 2) throw new Error(`${what} must be an [x, y] pair`);
+  return [checkPx(v[0], `${what} x`), checkPx(v[1], `${what} y`)];
+}
+
+function checkMarkParts(
+  d: Record<string, unknown>,
+  what: string,
+): { strokes: [number, number][][]; arrows: NonNullable<ResultDrawing["arrows"]> } {
+  const strokes = d.strokes === undefined ? [] : d.strokes;
+  const arrows = d.arrows === undefined ? [] : d.arrows;
+  if (!Array.isArray(strokes) || !Array.isArray(arrows)) {
+    throw new Error(`${what} strokes and arrows must be lists`);
+  }
+  if (strokes.length + arrows.length > MAX_MARK_PARTS) {
+    throw new Error(`${what} has more than ${MAX_MARK_PARTS} strokes and arrows`);
+  }
+  if (!strokes.length && !arrows.length) throw new Error(`${what} has no strokes or arrows`);
+  const checkedStrokes = strokes.map((s, j) => {
+    if (!Array.isArray(s) || !s.length) throw new Error(`${what} stroke ${j + 1} must be a list of points`);
+    if (s.length > MAX_STROKE_POINTS) {
+      throw new Error(`${what} stroke ${j + 1} has more than ${MAX_STROKE_POINTS} points`);
+    }
+    return s.map((p, k) => checkPoint(p, `${what} stroke ${j + 1} point ${k + 1}`));
+  });
+  const checkedArrows = arrows.map((a, j) => {
+    if (!isObj(a)) throw new Error(`${what} arrow ${j + 1} must be an object`);
+    const arrow: NonNullable<ResultDrawing["arrows"]>[number] = {
+      from: checkPoint(a.from, `${what} arrow ${j + 1} from`),
+      to: checkPoint(a.to, `${what} arrow ${j + 1} to`),
+    };
+    if (a.fromElement !== undefined) {
+      arrow.fromElement = checkStr(a.fromElement, CAPS.value, `${what} arrow ${j + 1} fromElement`);
+    }
+    if (a.toElement !== undefined) {
+      arrow.toElement = checkStr(a.toElement, CAPS.value, `${what} arrow ${j + 1} toElement`);
+    }
+    return arrow;
+  });
+  return { strokes: checkedStrokes, arrows: checkedArrows };
+}
+
+function checkDrawing(d: unknown, i: number): ResultDrawing {
+  if (!isObj(d)) throw new Error(`drawing ${i + 1} must be an object`);
+  const what = `drawing ${i + 1}`;
+  const shape: ResultDrawing = {
+    x: checkPx(d.x, `${what} x`),
+    y: checkPx(d.y, `${what} y`),
+    w: checkPx(d.w, `${what} w`, MAX_DRAW_SIZE),
+    h: checkPx(d.h, `${what} h`, MAX_DRAW_SIZE),
+    width: checkPx(d.width, `${what} width`, 4000),
+    note: checkStr(d.note, CAPS.value, `${what} note`),
+    elements: checkList(d.elements, `${what} elements`)
+      .slice(0, 10)
+      .map((e, j) => checkStr(e, CAPS.value, `${what} element ${j + 1}`)),
+  };
+  if (d.kind === undefined) return shape;
+  if (d.kind !== "mark") throw new Error(`${what} kind must be mark`);
+  return { kind: "mark", ...shape, ...checkMarkParts(d, what) };
+}
+
 const drawings = {
   name: "drawings",
   carries: false,
   check: (raw) => {
     const list = checkList(raw, "drawings");
     if (list.length > MAX_DRAWINGS) throw new Error(`at most ${MAX_DRAWINGS} drawings`);
-    const px = (v: unknown, what: string, max = 100_000) => {
-      if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > max) throw new Error(`${what} must be a number from 0 to ${max}`);
-      return Math.round(v);
-    };
-    const point = (v: unknown, what: string): [number, number] => {
-      if (!Array.isArray(v) || v.length !== 2) throw new Error(`${what} must be an [x, y] pair`);
-      return [px(v[0], `${what} x`), px(v[1], `${what} y`)];
-    };
-    const shapes = list.map((d, i): ResultDrawing => {
-      if (!isObj(d)) throw new Error(`drawing ${i + 1} must be an object`);
-      const what = `drawing ${i + 1}`;
-      const shape: ResultDrawing = {
-        x: px(d.x, `${what} x`),
-        y: px(d.y, `${what} y`),
-        w: px(d.w, `${what} w`, MAX_DRAW_SIZE),
-        h: px(d.h, `${what} h`, MAX_DRAW_SIZE),
-        width: px(d.width, `${what} width`, 4000),
-        note: checkStr(d.note, CAPS.value, `${what} note`),
-        elements: checkList(d.elements, `${what} elements`).slice(0, 10).map((e, j) => checkStr(e, CAPS.value, `${what} element ${j + 1}`)),
-      };
-      if (d.kind === undefined) return shape;
-      if (d.kind !== "mark") throw new Error(`${what} kind must be mark`);
-      const strokes = d.strokes === undefined ? [] : d.strokes;
-      const arrows = d.arrows === undefined ? [] : d.arrows;
-      if (!Array.isArray(strokes) || !Array.isArray(arrows)) throw new Error(`${what} strokes and arrows must be lists`);
-      if (strokes.length + arrows.length > MAX_MARK_PARTS) throw new Error(`${what} has more than ${MAX_MARK_PARTS} strokes and arrows`);
-      if (!strokes.length && !arrows.length) throw new Error(`${what} has no strokes or arrows`);
-      const checkedStrokes = strokes.map((s, j) => {
-        if (!Array.isArray(s) || !s.length) throw new Error(`${what} stroke ${j + 1} must be a list of points`);
-        if (s.length > MAX_STROKE_POINTS) throw new Error(`${what} stroke ${j + 1} has more than ${MAX_STROKE_POINTS} points`);
-        return s.map((p, k) => point(p, `${what} stroke ${j + 1} point ${k + 1}`));
-      });
-      const checkedArrows = arrows.map((a, j) => {
-        if (!isObj(a)) throw new Error(`${what} arrow ${j + 1} must be an object`);
-        const arrow: NonNullable<ResultDrawing["arrows"]>[number] = {
-          from: point(a.from, `${what} arrow ${j + 1} from`),
-          to: point(a.to, `${what} arrow ${j + 1} to`),
-        };
-        if (a.fromElement !== undefined) arrow.fromElement = checkStr(a.fromElement, CAPS.value, `${what} arrow ${j + 1} fromElement`);
-        if (a.toElement !== undefined) arrow.toElement = checkStr(a.toElement, CAPS.value, `${what} arrow ${j + 1} toElement`);
-        return arrow;
-      });
-      return { kind: "mark", ...shape, strokes: checkedStrokes, arrows: checkedArrows };
-    });
+    const shapes = list.map((d, i) => checkDrawing(d, i));
     return shapes.length ? shapes : undefined;
   },
   html: (v, _p, kit) => {
@@ -291,7 +356,9 @@ const drawings = {
     const figures = v
       .map((d) => {
         const img = d.image ? kit.image(d.image) : null;
-        const arrows = Array.isArray(d.arrows) ? d.arrows.map((a) => `<br><span class="muted">${end(a.fromElement)} → ${end(a.toElement)}</span>`).join("") : "";
+        const arrows = Array.isArray(d.arrows)
+          ? d.arrows.map((a) => `<br><span class="muted">${end(a.fromElement)} → ${end(a.toElement)}</span>`).join("")
+          : "";
         return `<figure>${img ? `<img src="${img}" alt="">` : ""}<figcaption>${kit.esc(d.note || "(no note)")}${arrows}</figcaption></figure>`;
       })
       .join("");
@@ -305,7 +372,9 @@ const scores = {
   check: (raw) => {
     const rows = checkEntries(raw, "scores").map(([choice, row]) => {
       const cells = checkEntries(row, `scores ${choice}`).map(([criterion, v]) => {
-        if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 10) throw new Error(`score ${choice} ${criterion} must be a whole number from 1 to 10`);
+        if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 10) {
+          throw new Error(`score ${choice} ${criterion} must be a whole number from 1 to 10`);
+        }
         return [checkStr(criterion, CAPS.label, "score criterion"), v] as const;
       });
       return [checkStr(choice, CAPS.label, "scored choice"), Object.fromEntries(cells)] as const;
@@ -319,11 +388,14 @@ const scores = {
   html: (v, p, kit) => {
     const table = scoreTable({ scores: v, labels: p.labels });
     if (!table.length) return {};
-    const rows = table.filter((_, i) => i !== 1).map((r) => r.slice(2, -2).split(" | "));
+    const [header, ...body] = table.filter((_, i) => i !== 1).map((r) => r.slice(2, -2).split(" | "));
+    if (!header) return {};
     return {
-      block: `<table class="scores"><thead><tr>${rows[0]!.map((h) => `<th>${kit.esc(h)}</th>`).join("")}</tr></thead><tbody>${rows
-        .slice(1)
-        .map((r) => `<tr>${r.map((c) => `<td>${kit.esc(c.replace(/\\\|/g, "|")).replace(/`([^`]+)`/g, "<code>$1</code>")}</td>`).join("")}</tr>`)
+      block: `<table class="scores"><thead><tr>${header.map((h) => `<th>${kit.esc(h)}</th>`).join("")}</tr></thead><tbody>${body
+        .map(
+          (r) =>
+            `<tr>${r.map((c) => `<td>${kit.esc(c.replace(/\\\|/g, "|")).replace(/`([^`]+)`/g, "<code>$1</code>")}</td>`).join("")}</tr>`,
+        )
         .join("")}</tbody></table>`,
     };
   },
@@ -359,13 +431,19 @@ const edits = {
   },
   log: (v) => {
     const quote = (s: string) => `“${oneLine(s)}”`;
-    const lines = v.map((e) => `- ${quote(e.before)} → ${quote(e.after)} (\`${e.selector}\`${e.choice ? `, option \`${e.choice}\`` : ""})`);
+    const lines = v.map(
+      (e) =>
+        `- ${quote(e.before)} → ${quote(e.after)} (\`${e.selector}\`${e.choice ? `, option \`${e.choice}\`` : ""})`,
+    );
     return lines.length ? { table: { heading: "Edits", lines } } : {};
   },
   html: (v, _p, kit) => {
     if (!Array.isArray(v) || !v.length) return {};
     const rows = v
-      .map((e) => `<li><s>${kit.esc(e.before)}</s> → <b>${kit.esc(e.after)}</b> <span class="muted">on <code>${kit.esc(e.selector)}</code>${e.choice ? ` in option <code>${kit.esc(e.choice)}</code>` : ""}</span></li>`)
+      .map(
+        (e) =>
+          `<li><s>${kit.esc(e.before)}</s> → <b>${kit.esc(e.after)}</b> <span class="muted">on <code>${kit.esc(e.selector)}</code>${e.choice ? ` in option <code>${kit.esc(e.choice)}</code>` : ""}</span></li>`,
+      )
       .join("");
     return { block: `<p class="h">Edits</p><ol>${rows}</ol>` };
   },
@@ -376,8 +454,10 @@ const tokens = {
   carries: true,
   check: (raw) => {
     const list = checkEntries(raw, "tokens").map(([name, value]) => {
-      if (!TOKEN_NAME.test(name)) throw new Error(`token ${name.slice(0, 40)} must be a custom property name like --accent`);
-      if (typeof value !== "string" || !TOKEN_VALUE.test(value)) throw new Error(`token ${name} must be one CSS value of at most 200 characters`);
+      if (!TOKEN_NAME.test(name))
+        throw new Error(`token ${name.slice(0, 40)} must be a custom property name like --accent`);
+      if (typeof value !== "string" || !TOKEN_VALUE.test(value))
+        throw new Error(`token ${name} must be one CSS value of at most 200 characters`);
       return [name, value] as const;
     });
     return list.length ? Object.fromEntries(list) : undefined;
@@ -396,7 +476,8 @@ const viewport = {
   name: "viewport",
   carries: false,
   check: (raw) => {
-    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 200 || raw > 4000) throw new Error("viewport must be a width in px from 200 to 4000");
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 200 || raw > 4000)
+      throw new Error("viewport must be a width in px from 200 to 4000");
     return raw;
   },
   log: (v) => ({ item: `- **Viewport:** ${v} px wide` }),
@@ -432,13 +513,26 @@ const confidence = {
   name: "confidence",
   carries: false,
   check: (raw) => {
-    if (!(CONFIDENCE_LEVELS as readonly unknown[]).includes(raw)) throw new Error("confidence must be high, medium or low");
+    if (!(CONFIDENCE_LEVELS as readonly unknown[]).includes(raw))
+      throw new Error("confidence must be high, medium or low");
     return raw as Confidence;
   },
 } satisfies ResultField<"confidence">;
 
 /** Every optional field, in the order renderers list them. */
-export const RESULT_FIELDS = [mix, mixSeen, verdict, drawings, scores, edits, tokens, viewport, theme, acceptedDefault, confidence] as const;
+export const RESULT_FIELDS = [
+  mix,
+  mixSeen,
+  verdict,
+  drawings,
+  scores,
+  edits,
+  tokens,
+  viewport,
+  theme,
+  acceptedDefault,
+  confidence,
+] as const;
 
 type AnyField = { [K in ResultFieldName]: ResultField<K> }[ResultFieldName];
 const fields = RESULT_FIELDS as readonly AnyField[];
@@ -464,7 +558,10 @@ export function carriedFields(v: ResultFieldValues): Pick<ResultFieldValues, Car
   return out as Pick<ResultFieldValues, CarriedFieldName>;
 }
 
-type AnyView = { names?: (v: unknown) => string[]; summary?: { slot: "pick" | "end"; text: (v: unknown, label: (choice: string) => string) => string } };
+type AnyView = {
+  names?: (v: unknown) => string[];
+  summary?: { slot: "pick" | "end"; text: (v: unknown, label: (choice: string) => string) => string };
+};
 const views = Object.entries(FIELD_VIEWS) as [ResultFieldName, AnyView][];
 
 /** Choice values the optional fields name (mixed-in options, scored options, edited ones). */
@@ -473,7 +570,11 @@ export function namedChoices(v: ResultFieldValues): string[] {
 }
 
 /** Footer summary parts of the optional fields in `slot`. */
-export function summaryParts(v: Partial<Record<ResultFieldName, unknown>>, slot: "pick" | "end", label: (choice: string) => string): string[] {
+export function summaryParts(
+  v: Partial<Record<ResultFieldName, unknown>>,
+  slot: "pick" | "end",
+  label: (choice: string) => string,
+): string[] {
   return views.flatMap(([name, view]) => {
     const x = v[name];
     if (x === undefined || x === null || view.summary?.slot !== slot) return [];
@@ -484,15 +585,22 @@ export function summaryParts(v: Partial<Record<ResultFieldName, unknown>>, slot:
 
 type Present = { field: AnyField; value: unknown };
 const present = (v: Partial<Record<ResultFieldName, unknown>>): Present[] =>
-  fields.flatMap((field) => (v[field.name] === undefined || v[field.name] === null ? [] : [{ field, value: v[field.name] }]));
+  fields.flatMap((field) =>
+    v[field.name] === undefined || v[field.name] === null ? [] : [{ field, value: v[field.name] }],
+  );
 
 /** decisions.md and decision record lines of the optional fields of a logged pick. */
-export function logParts(p: Partial<Record<ResultFieldName, unknown>> & PickNames, opts: { record?: boolean } = {}): { items: string[]; tables: { heading: string; lines: string[] }[] } {
+export function logParts(
+  p: Partial<Record<ResultFieldName, unknown>> & PickNames,
+  opts: { record?: boolean } = {},
+): { items: string[]; tables: { heading: string; lines: string[] }[] } {
   const items: string[] = [];
   const tables: { heading: string; lines: string[] }[] = [];
   for (const { field, value } of present(p)) {
     if (!field.log) continue;
-    const out = (field.log as (v: unknown, p: PickNames) => ReturnType<NonNullable<AnyField["log"]>>)(value, { labels: p.labels });
+    const out = (field.log as (v: unknown, p: PickNames) => ReturnType<NonNullable<AnyField["log"]>>)(value, {
+      labels: p.labels,
+    });
     if (out.item && !(opts.record && field.inRecord === false)) items.push(out.item);
     if (out.table) tables.push(out.table);
   }
@@ -500,11 +608,18 @@ export function logParts(p: Partial<Record<ResultFieldName, unknown>> & PickName
 }
 
 /** HTML export parts of the optional fields of a logged pick. */
-export function htmlParts(p: Partial<Record<ResultFieldName, unknown>> & PickNames, kit: HtmlKit): { items: string[]; blocks: string[]; tails: string[] } {
+export function htmlParts(
+  p: Partial<Record<ResultFieldName, unknown>> & PickNames,
+  kit: HtmlKit,
+): { items: string[]; blocks: string[]; tails: string[] } {
   const out = { items: [] as string[], blocks: [] as string[], tails: [] as string[] };
   for (const { field, value } of present(p)) {
     if (!field.html) continue;
-    const h = (field.html as (v: unknown, p: PickNames, kit: HtmlKit) => ReturnType<NonNullable<AnyField["html"]>>)(value, { labels: p.labels }, kit);
+    const h = (field.html as (v: unknown, p: PickNames, kit: HtmlKit) => ReturnType<NonNullable<AnyField["html"]>>)(
+      value,
+      { labels: p.labels },
+      kit,
+    );
     if (h.item) out.items.push(h.item);
     if (h.block) out.blocks.push(h.block);
     if (h.tail) out.tails.push(h.tail);

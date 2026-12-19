@@ -1,19 +1,36 @@
 import { chmodSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { isArtifactRoot } from "../util/artifact-base.js";
-import { VC_DIR } from "../session/session-store.js";
 import type { SessionFiles } from "../session/session-files.js";
-import { readResultsLog } from "./decisions.js";
+import { VC_DIR } from "../session/session-store.js";
+import { isArtifactRoot } from "../util/artifact-base.js";
 import { decisionLog } from "./decision-log.js";
-import { isRecordLine, latestRecords, SKILL_RECORD, SKILL_RECORD_NAME, SKILL_RECORD_MAX_BYTES, skillRecordFile, type SkillRecordLine } from "./skill-record-lines.js";
+import { readResultsLog } from "./decisions.js";
+import {
+  isRecordLine,
+  latestRecords,
+  SKILL_RECORD,
+  SKILL_RECORD_MAX_BYTES,
+  SKILL_RECORD_NAME,
+  type SkillRecordLine,
+  skillRecordFile,
+} from "./skill-record-lines.js";
 
-export { latestRecords, SKILL_RECORD, SKILL_RECORD_MAX_BYTES, SKILL_RECORD_NAME, skillRecordFile, type SkillRecordLine };
+export {
+  latestRecords,
+  SKILL_RECORD,
+  SKILL_RECORD_MAX_BYTES,
+  SKILL_RECORD_NAME,
+  type SkillRecordLine,
+  skillRecordFile,
+};
 
 type LogLine = Record<string, unknown>;
 
 function checkNames(skill: unknown, slug: unknown): { skill: string; slug: string } {
-  if (typeof skill !== "string" || !SKILL_RECORD_NAME.test(skill)) throw new Error(`skill must be 1 to 40 of a-z, 0-9 and -, got ${JSON.stringify(skill)}`);
-  if (typeof slug !== "string" || !SKILL_RECORD_NAME.test(slug)) throw new Error(`slug must be 1 to 40 of a-z, 0-9 and -, got ${JSON.stringify(slug)}`);
+  if (typeof skill !== "string" || !SKILL_RECORD_NAME.test(skill))
+    throw new Error(`skill must be 1 to 40 of a-z, 0-9 and -, got ${JSON.stringify(skill)}`);
+  if (typeof slug !== "string" || !SKILL_RECORD_NAME.test(slug))
+    throw new Error(`slug must be 1 to 40 of a-z, 0-9 and -, got ${JSON.stringify(slug)}`);
   return { skill, slug };
 }
 
@@ -31,7 +48,10 @@ export function recordPath(l: SkillRecordLine, roots: string[]): string | null {
   if (!SKILL_RECORD_NAME.test(l.skill) || !SKILL_RECORD_NAME.test(l.slug)) return null;
   const path = resolve(l.path);
   const vc = dirname(dirname(path));
-  const ok = basename(path) === skillRecordFile(l.skill, l.slug) && basename(vc) === VC_DIR && isArtifactRoot(dirname(vc), roots);
+  const ok =
+    basename(path) === skillRecordFile(l.skill, l.slug) &&
+    basename(vc) === VC_DIR &&
+    isArtifactRoot(dirname(vc), roots);
   return ok ? path : null;
 }
 
@@ -50,11 +70,18 @@ export function readRecordFile(l: SkillRecordLine, roots: string[]): string | nu
  * `save_skill_record`: writes `<skill>-<slug>.md` beside `decisions.md` (an earlier one is replaced),
  * appends a `skill-record` line to `results.jsonl`, and rewrites `decisions.md` with it.
  */
-export function saveSkillRecord(files: SessionFiles, input: { skill: unknown; slug: unknown; markdown: unknown }, head: string | null = null, now = Date.now()) {
+export function saveSkillRecord(
+  files: SessionFiles,
+  input: { skill: unknown; slug: unknown; markdown: unknown },
+  head: string | null = null,
+  now = Date.now(),
+) {
   const { skill, slug } = checkNames(input.skill, input.slug);
-  if (typeof input.markdown !== "string" || !input.markdown.trim()) throw new Error("markdown must be the record's text");
+  if (typeof input.markdown !== "string" || !input.markdown.trim())
+    throw new Error("markdown must be the record's text");
   const bytes = Buffer.byteLength(input.markdown, "utf8");
-  if (bytes > SKILL_RECORD_MAX_BYTES) throw new Error(`markdown is ${bytes} bytes; a record holds at most ${SKILL_RECORD_MAX_BYTES}`);
+  if (bytes > SKILL_RECORD_MAX_BYTES)
+    throw new Error(`markdown is ${bytes} bytes; a record holds at most ${SKILL_RECORD_MAX_BYTES}`);
   const file = skillRecordFile(skill, slug);
   const path = join(files.dir, file);
   const replaced = latestRecords(readResultsLog(files.dir)).some((l) => l.skill === skill && l.slug === slug);
@@ -72,7 +99,15 @@ export function readSkillRecord(files: SessionFiles, input: { skill: unknown; sl
   const line = latestRecords(linesOf(files)).find((l) => l.skill === skill && l.slug === slug);
   const markdown = line ? readRecordFile(line, [files.root]) : null;
   if (!line || markdown === null) return { found: false as const, skill, slug };
-  return { found: true as const, skill, slug, file: basename(line.path), saved: new Date(line.timestamp).toISOString(), head: line.head, markdown };
+  return {
+    found: true as const,
+    skill,
+    slug,
+    file: basename(line.path),
+    saved: new Date(line.timestamp).toISOString(),
+    head: line.head,
+    markdown,
+  };
 }
 
 /** Every record this session or one it continues holds, latest per skill and slug, with its Markdown. */

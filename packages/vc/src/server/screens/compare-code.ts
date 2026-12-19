@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitLines, untrackedFiles } from "../util/git.js";
 import { escapeHtml } from "../util/escape-html.js";
+import { gitLines, untrackedFiles } from "../util/git.js";
 
 /** One file changed since the mockup was picked: lines added and removed (null for a binary file). */
 export type CodeFile = { path: string; added: number | null; removed: number | null; untracked?: true; diff: string };
@@ -18,13 +18,35 @@ const SHA = /^[0-9a-f]{40,64}$/;
 /** The commit HEAD was at when `screen` was last picked (its newest pick line with a head), or null. */
 export function pickHead(lines: Record<string, unknown>[], screen: string): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const l = lines[i]!;
-    if (!("type" in l) && l.screen === screen && typeof l.head === "string" && SHA.test(l.head)) return l.head;
+    const l = lines[i];
+    if (l && !("type" in l) && l.screen === screen && typeof l.head === "string" && SHA.test(l.head)) return l.head;
   }
   return null;
 }
 
-const cut = (s: string) => (s.length > CODE_MAX_DIFF ? `${s.slice(0, CODE_MAX_DIFF)}\n… (cut: the diff goes on for ${s.length - CODE_MAX_DIFF} more characters)` : s);
+const cut = (s: string) =>
+  s.length > CODE_MAX_DIFF
+    ? `${s.slice(0, CODE_MAX_DIFF)}\n… (cut: the diff goes on for ${s.length - CODE_MAX_DIFF} more characters)`
+    : s;
+
+function readSmallText(filePath: string): string | null {
+  try {
+    // A symlink is listed but never read: it may point outside the repository.
+    const st = lstatSync(filePath);
+    return st.isFile() && st.size <= 1_000_000 ? readFileSync(filePath, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readDiff(root: string, base: string, f: CodeFile): Promise<string> {
+  if (f.untracked) {
+    const text = readSmallText(join(root, f.path));
+    return text === null ? "" : cut(text);
+  }
+  const lines = await gitLines(root, ["diff", "--no-renames", "--no-color", base, "--", f.path]);
+  return cut((lines ?? []).join("\n"));
+}
 
 /**
  * `git diff --numstat <base>` against the working tree (what is committed since and what is not), plus
@@ -42,32 +64,17 @@ export async function codeSince(root: string, base: string): Promise<CodeChange 
     files.push({ path, added: a === "-" ? null : Number(a), removed: r === "-" ? null : Number(r), diff: "" });
   }
   for (const path of await untrackedFiles(root)) {
-    let lines: number | null = null;
-    try {
-      // A symlink is listed but never read: it may point outside the repository.
-      const st = lstatSync(join(root, path));
-      if (st.isFile() && st.size <= 1_000_000) lines = readFileSync(join(root, path), "utf8").split("\n").length;
-    } catch {
-      // gone again, or unreadable: listed without a count
-    }
-    files.push({ path, added: lines, removed: 0, untracked: true, diff: "" });
+    const text = readSmallText(join(root, path));
+    files.push({ path, added: text === null ? null : text.split("\n").length, removed: 0, untracked: true, diff: "" });
   }
   files.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
   const shown = files.slice(0, CODE_MAX_FILES);
-  for (const f of shown) {
-    if (f.untracked) {
-      try {
-        const st = lstatSync(join(root, f.path));
-        f.diff = st.isFile() && st.size <= 1_000_000 ? cut(readFileSync(join(root, f.path), "utf8")) : "";
-      } catch {
-        f.diff = "";
-      }
-    } else f.diff = cut(((await gitLines(root, ["diff", "--no-renames", "--no-color", base, "--", f.path])) ?? []).join("\n"));
-  }
+  for (const f of shown) f.diff = await readDiff(root, base, f);
   return { base, files: shown, more: files.length - shown.length };
 }
 
-const count = (f: CodeFile) => (f.untracked ? `new, ${f.added ?? "?"} lines` : f.added === null ? "binary" : `+${f.added} −${f.removed}`);
+const count = (f: CodeFile) =>
+  f.untracked ? `new, ${f.added ?? "?"} lines` : f.added === null ? "binary" : `+${f.added} −${f.removed}`;
 
 /**
  * The Code section: the files changed since the pick, each linked to its diff below it (in the compare
@@ -79,10 +86,16 @@ export function renderCode(code: CodeChange, id: string): string {
   const head = `<p class="code-sum">Since the pick at <code>${escapeHtml(code.base.slice(0, 12))}</code>: ${code.files.length + code.more} file${code.files.length + code.more === 1 ? "" : "s"}, +${totalAdded} −${totalRemoved}${code.more ? ` (the first ${code.files.length} listed)` : ""}.</p>`;
   if (!code.files.length) return `${head}<p class="code-sum">No code changed since the pick.</p>`;
   const list = code.files
-    .map((f, i) => `<tr><td><a href="#${id}-${i + 1}"><code>${escapeHtml(f.path)}</code></a></td><td class="code-n">${escapeHtml(count(f))}</td></tr>`)
+    .map(
+      (f, i) =>
+        `<tr><td><a href="#${id}-${i + 1}"><code>${escapeHtml(f.path)}</code></a></td><td class="code-n">${escapeHtml(count(f))}</td></tr>`,
+    )
     .join("");
   const diffs = code.files
-    .map((f, i) => `<details class="code-diff" id="${id}-${i + 1}"><summary><code>${escapeHtml(f.path)}</code> · ${escapeHtml(count(f))}</summary><pre>${escapeHtml(f.diff || "(no text diff)")}</pre></details>`)
+    .map(
+      (f, i) =>
+        `<details class="code-diff" id="${id}-${i + 1}"><summary><code>${escapeHtml(f.path)}</code> · ${escapeHtml(count(f))}</summary><pre>${escapeHtml(f.diff || "(no text diff)")}</pre></details>`,
+    )
     .join("\n");
   return `${head}<table class="code-files">${list}</table>\n${diffs}`;
 }

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { type CardBroker, STOPPED_CODE } from "@kladler/core";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { CAPS, type ClientMsg, type ImageInput } from "../../shared/protocol.js";
-import { type CardBroker, STOPPED_CODE } from "@kladler/core";
 import { bashContext, runShell } from "../agent/bash.js";
 import { checkImages, checkMessage } from "./caps.js";
-import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";
+import { AGENT_STOPPED, type HubCore, replyError } from "./hub-core.js";
 import type { Client } from "./hub-types.js";
 
 /** A client-made run id is echoed on the wire, so it must be a short plain token. */
@@ -32,14 +32,26 @@ export class ChatController {
 
   send(client: Client, msg: Extract<ClientMsg, { type: "send" }>): void {
     const images = checkImages(msg.images);
-    if (!images.ok) return client.send({ type: "error", message: images.error });
+    if (!images.ok) {
+      client.send({ type: "error", message: images.error });
+      return;
+    }
     const checked = checkMessage(msg.text, images.value.length > 0);
-    if (!checked.ok) return client.send({ type: "error", message: checked.error });
+    if (!checked.ok) {
+      client.send({ type: "error", message: checked.error });
+      return;
+    }
     const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
     const agent = this.hub.agent();
     // The New session sheet's first message arrives before a remembered trust answer has started Claude Code.
-    if (!agent) return void this.held.push({ text: checked.value, runId, images: images.value });
-    if (agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
+    if (!agent) {
+      this.held.push({ text: checked.value, runId, images: images.value });
+      return;
+    }
+    if (agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
     this.submit(checked.value, runId, images.value);
   }
 
@@ -63,12 +75,27 @@ export class ChatController {
 
   bash(client: Client, msg: Extract<ClientMsg, { type: "bash" }>): void {
     const checked = checkMessage(msg.command, false);
-    if (!checked.ok) return client.send({ type: "error", message: checked.error });
+    if (!checked.ok) {
+      client.send({ type: "error", message: checked.error });
+      return;
+    }
     const agent = this.hub.agent();
     // No agent and no card: Claude Code is starting (remembered trust, an answered card) or failed to; the chat says which.
-    if (!agent) return client.send({ type: "error", message: this.cards.cards().some((c) => c.kind === "trust") ? TRUST_OPEN : STARTING });
-    if (agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
-    if (this.hub.busy()) return client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
+    if (!agent) {
+      client.send({
+        type: "error",
+        message: this.cards.cards().some((c) => c.kind === "trust") ? TRUST_OPEN : STARTING,
+      });
+      return;
+    }
+    if (agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
+    if (this.hub.busy()) {
+      client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
+      return;
+    }
     void this.runBash(checked.value.trim()).catch((e) => replyError(client, e));
   }
 

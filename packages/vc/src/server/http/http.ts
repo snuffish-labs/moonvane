@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
-import { pathnameOf, plainHeaders, safeEqual, screenHeaders } from "./auth.js";
-import { FILE_CSP, IMAGE_TYPES, safeFile } from "./files.js";
-import type { Hub } from "../session/hub.js";
 import { LiveProxy } from "../live/live-proxy.js";
+import type { Hub } from "../session/hub.js";
 import { RECORD_SCREEN } from "../session/records-view.js";
 import { escapeHtml } from "../util/escape-html.js";
+import { pathnameOf, plainHeaders, safeEqual, screenHeaders } from "./auth.js";
+import { FILE_CSP, IMAGE_TYPES, safeFile } from "./files.js";
 
 export const HOST = "127.0.0.1";
 
@@ -120,7 +120,10 @@ export class AppServer {
   private loadRuntime(): { css: string; js: string } {
     if (!this.runtime) {
       const dir = this.opts.runtimeDist;
-      this.runtime = { css: readFileSync(join(dir, "frame.css"), "utf8"), js: readFileSync(join(dir, "runtime.js"), "utf8") };
+      this.runtime = {
+        css: readFileSync(join(dir, "frame.css"), "utf8"),
+        js: readFileSync(join(dir, "runtime.js"), "utf8"),
+      };
     }
     return this.runtime;
   }
@@ -132,12 +135,18 @@ export class AppServer {
 
   /** The screen listener: `/cap/<cap>/<id>/` and `/cap/<cap>/<id>/files/<name>`, nothing else. */
   private screenRoute(req: IncomingMessage, res: ServerResponse): void {
-    if (req.method !== "GET" && req.method !== "HEAD") return this.send(res, 405, plainHeaders(), "Method not allowed");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      this.send(res, 405, plainHeaders(), "Method not allowed");
+      return;
+    }
     const cap = /^\/cap\/([^/]+)\/([^/]+)\/(?:files\/([^/]+))?$/.exec(pathnameOf(req.url ?? "/"));
-    if (!cap) return this.send(res, 404, plainHeaders(), "Not found");
+    if (!cap?.[1] || !cap[2]) {
+      this.send(res, 404, plainHeaders(), "Not found");
+      return;
+    }
     // A throw here would reach uncaughtException, which stops vc: a frame reload must never do that.
     try {
-      this.capRoute(res, cap[1]!, cap[2]!, cap[3]);
+      this.capRoute(res, cap[1], cap[2], cap[3]);
     } catch {
       if (!res.headersSent) this.send(res, 500, plainHeaders(), "The screen could not be read");
       else res.destroy();
@@ -146,32 +155,50 @@ export class AppServer {
 
   /** `file` set: that file from the screen's folder; unset: the screen itself. */
   private capRoute(res: ServerResponse, cap: string, id: string, file?: string): void {
-    if (!safeEqual(cap, this.opts.screenCap)) return this.send(res, 403, plainHeaders(), "Forbidden");
+    if (!safeEqual(cap, this.opts.screenCap)) {
+      this.send(res, 403, plainHeaders(), "Forbidden");
+      return;
+    }
     // A decision record's mockup copy (History, Decisions tab): the frame CSS around it, no runtime, read-only.
     if (RECORD_SCREEN.test(id)) {
       const rec = this.opts.hub.records.mockup(id);
-      if (!rec) return this.send(res, 404, plainHeaders(), "Not found");
-      if (file !== undefined) return this.sendScreenFile(res, rec.dir, file);
+      if (!rec) {
+        this.send(res, 404, plainHeaders(), "Not found");
+        return;
+      }
+      if (file !== undefined) {
+        this.sendScreenFile(res, rec.dir, file);
+        return;
+      }
       let css: string;
       try {
         css = this.loadRuntime().css;
       } catch {
-        return this.send(res, 500, plainHeaders(), "dist/runtime is missing: run `npm run build`.");
+        this.send(res, 500, plainHeaders(), "dist/runtime is missing: run `npm run build`.");
+        return;
       }
       const n = nonce();
-      return this.send(res, 200, screenHeaders(n, this.appOrigins), screenDocument(rec.html, css, "", n));
+      this.send(res, 200, screenHeaders(n, this.appOrigins), screenDocument(rec.html, css, "", n));
+      return;
     }
-    if (file !== undefined) return this.sendScreenFile(res, this.opts.hub.screens.filesDir(id), file);
+    if (file !== undefined) {
+      this.sendScreenFile(res, this.opts.hub.screens.filesDir(id), file);
+      return;
+    }
     const html = this.opts.hub.screens.html(id);
-    if (html === null) return this.send(res, 404, plainHeaders(), "Not found");
+    if (html === null) {
+      this.send(res, 404, plainHeaders(), "Not found");
+      return;
+    }
     let runtime: { css: string; js: string };
     try {
       runtime = this.loadRuntime();
     } catch {
-      return this.send(res, 500, plainHeaders(), "dist/runtime is missing: run `npm run build`.");
+      this.send(res, 500, plainHeaders(), "dist/runtime is missing: run `npm run build`.");
+      return;
     }
     const n = nonce();
-    return this.send(res, 200, screenHeaders(n, this.appOrigins), screenDocument(html, runtime.css, runtime.js, n));
+    this.send(res, 200, screenHeaders(n, this.appOrigins), screenDocument(html, runtime.css, runtime.js, n));
   }
 
   /**
@@ -182,15 +209,19 @@ export class AppServer {
   private sendScreenFile(res: ServerResponse, dir: string | null, file: string): void {
     const type = IMAGE_TYPES[extname(file).toLowerCase()];
     const path = type && dir ? safeFile(dir, file) : null;
-    if (!type || !path) return this.send(res, 404, plainHeaders(), "Not found");
+    if (!type || !path) {
+      this.send(res, 404, plainHeaders(), "Not found");
+      return;
+    }
     let body: Buffer;
     try {
       body = readFileSync(path);
     } catch {
-      return this.send(res, 404, plainHeaders(), "Not found");
+      this.send(res, 404, plainHeaders(), "Not found");
+      return;
     }
     const headers: Record<string, string> = { ...plainHeaders(type), "Content-Security-Policy": FILE_CSP };
     delete headers["X-Frame-Options"];
-    return this.send(res, 200, headers, body);
+    this.send(res, 200, headers, body);
   }
 }

@@ -1,13 +1,27 @@
-import type { UIMessage } from "@tanstack/ai";
-import { appResumeUrl, type BackTo, type ClientMsg, type Handback, type Handover, type SessionContext } from "../../shared/protocol.js";
-import { shellQuote } from "../util/shell-quote.js";
-import type { ScreenBroker } from "../screens/show-screen.js";
 import { promptText, SESSION_ID } from "@kladler/core";
-import { replyError, type HubCore } from "./hub-core.js";
+import type { UIMessage } from "@tanstack/ai";
+import {
+  appResumeUrl,
+  type BackTo,
+  type ClientMsg,
+  type Handback,
+  type Handover,
+  type SessionContext,
+} from "../../shared/protocol.js";
+import type { ScreenBroker } from "../screens/show-screen.js";
+import { shellQuote } from "../util/shell-quote.js";
+import { type HubCore, replyError } from "./hub-core.js";
 import type { Client } from "./hub-types.js";
 
 /** Messages that still work after the agent stopped: they are how the user moves on. */
-export const HISTORY_TYPES = new Set(["list-sessions", "preview-session", "search-sessions", "switch-session", "new-session", "resume-session"]);
+export const HISTORY_TYPES = new Set([
+  "list-sessions",
+  "preview-session",
+  "search-sessions",
+  "switch-session",
+  "new-session",
+  "resume-session",
+]);
 /** The Decisions tab's messages: read-only, answered while stopped too. */
 export const RECORD_TYPES = new Set(["list-records", "open-record"]);
 
@@ -15,6 +29,15 @@ export const RECORD_TYPES = new Set(["list-records", "open-record"]);
  * Back to where vc was started: the command that resumes the session in a terminal (or starts Claude
  * Code in the folder), and the link that opens it in the Claude desktop app. `openedApp` is set by the hub.
  */
+function handoverAppUrl(
+  origin: string | null,
+  originAppUrl: string | null | undefined,
+  sessionId: string,
+): string | null {
+  if (origin && originAppUrl) return originAppUrl;
+  return sessionId ? appResumeUrl(sessionId) : null;
+}
+
 export function handoverFor(
   context: SessionContext,
   agentSession: string | null,
@@ -28,19 +51,21 @@ export function handoverFor(
   // To the original: vc's copy stays as it is; with no turn yet there is no copy to mention.
   const sessionId = origin ?? own ?? forkOf ?? "";
   const copyId = origin && own && own !== origin ? own : null;
-  const command = sessionId ? `cd ${shellQuote(cwd)} && claude --resume ${sessionId}` : `cd ${shellQuote(cwd)} && claude`;
-  const appUrl = origin && opts.originAppUrl ? opts.originAppUrl : sessionId ? appResumeUrl(sessionId) : null;
+  const command = sessionId
+    ? `cd ${shellQuote(cwd)} && claude --resume ${sessionId}`
+    : `cd ${shellQuote(cwd)} && claude`;
+  const originalId = !origin && sessionId && forkOf && sessionId !== forkOf ? forkOf : null;
   return {
     command,
     cwd,
     sessionId,
     resultPath,
     toOriginal: origin !== null,
-    originalId: !origin && sessionId && forkOf && sessionId !== forkOf ? forkOf : null,
+    originalId,
     copyId,
     handback: copyId ? (opts.handback ?? null) : null,
     returnTo: context.returnTo ?? "cli",
-    appUrl,
+    appUrl: handoverAppUrl(origin, opts.originAppUrl, sessionId),
     openedApp: false,
   };
 }
@@ -111,31 +136,59 @@ export class SessionSwitcher {
     }
   }
 
+  private async answerPreview(client: Client, sessionId: unknown): Promise<void> {
+    const { history } = this.hub.opts;
+    if (!history) throw new Error("History is not available.");
+    if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) throw new Error("That is not a session id.");
+    const { cwd, messages } = await history.preview(sessionId);
+    client.send({
+      type: "session-preview",
+      sessionId,
+      cwd,
+      messages: JSON.parse(JSON.stringify(messages)) as unknown[],
+    });
+  }
+
+  private async answerSwitch(msg: Extract<ClientMsg, { type: "switch-session" | "new-session" }>): Promise<void> {
+    const { onSwitch } = this.hub.opts;
+    if (!onSwitch) throw new Error("Switching sessions is not available.");
+    if (msg.type === "new-session") {
+      await onSwitch({ kind: "new" });
+      return;
+    }
+    if (typeof msg.sessionId !== "string" || !SESSION_ID.test(msg.sessionId))
+      throw new Error("That is not a session id.");
+    await onSwitch({ kind: "fork", sessionId: msg.sessionId });
+  }
+
   /** The HISTORY_TYPES messages. */
   async answer(client: Client, msg: ClientMsg): Promise<void> {
-    const { history, onSwitch } = this.hub.opts;
+    const { history } = this.hub.opts;
     try {
-      if (msg.type === "list-sessions") {
-        if (!history) throw new Error("History is not available.");
-        const sessions = await history.list();
-        client.send({ type: "sessions", sessions, current: this.hub.opts.context.sessionId });
-      } else if (msg.type === "preview-session") {
-        if (!history) throw new Error("History is not available.");
-        if (typeof msg.sessionId !== "string" || !SESSION_ID.test(msg.sessionId)) throw new Error("That is not a session id.");
-        const { cwd, messages } = await history.preview(msg.sessionId);
-        client.send({ type: "session-preview", sessionId: msg.sessionId, cwd, messages: JSON.parse(JSON.stringify(messages)) as unknown[] });
-      } else if (msg.type === "search-sessions") {
-        if (!history?.search) throw new Error("Searching sessions is not available.");
-        if (typeof msg.query !== "string") throw new Error("That is not a search.");
-        const matches = await history.search(msg.query);
-        client.send({ type: "session-matches", query: msg.query, matches });
-      } else if (msg.type === "resume-session") {
-        await this.resume(client);
-      } else if (msg.type === "switch-session" || msg.type === "new-session") {
-        if (!onSwitch) throw new Error("Switching sessions is not available.");
-        if (msg.type === "new-session") return await onSwitch({ kind: "new" });
-        if (typeof msg.sessionId !== "string" || !SESSION_ID.test(msg.sessionId)) throw new Error("That is not a session id.");
-        await onSwitch({ kind: "fork", sessionId: msg.sessionId });
+      switch (msg.type) {
+        case "list-sessions": {
+          if (!history) throw new Error("History is not available.");
+          const sessions = await history.list();
+          client.send({ type: "sessions", sessions, current: this.hub.opts.context.sessionId });
+          return;
+        }
+        case "preview-session":
+          await this.answerPreview(client, msg.sessionId);
+          return;
+        case "search-sessions": {
+          if (!history?.search) throw new Error("Searching sessions is not available.");
+          if (typeof msg.query !== "string") throw new Error("That is not a search.");
+          const matches = await history.search(msg.query);
+          client.send({ type: "session-matches", query: msg.query, matches });
+          return;
+        }
+        case "resume-session":
+          await this.resume(client);
+          return;
+        case "switch-session":
+        case "new-session":
+          await this.answerSwitch(msg);
+          return;
       }
     } catch (e) {
       replyError(client, e);
@@ -153,7 +206,14 @@ export class SessionSwitcher {
       const hit = typeof messageId === "string" ? this.hub.transcript().rewindTo(messageId) : null;
       if (!hit) throw new Error("That message is no longer in the chat.");
       const before: UIMessage[] = hit.before;
-      await onSwitch({ kind: "rewind", sessionId, messageId: hit.message.id, fromEnd: hit.fromEnd, text: promptText(hit.message), before });
+      await onSwitch({
+        kind: "rewind",
+        sessionId,
+        messageId: hit.message.id,
+        fromEnd: hit.fromEnd,
+        text: promptText(hit.message),
+        before,
+      });
     } catch (e) {
       replyError(client, e);
     }

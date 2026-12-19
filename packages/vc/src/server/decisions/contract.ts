@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { CAPS, type Asker, type ContractState, type ContractStatus } from "../../shared/protocol.js";
+import { type Asker, CAPS, type ContractState, type ContractStatus } from "../../shared/protocol.js";
+import type { ScreenBroker } from "../screens/show-screen.js";
 import type { SessionFiles } from "../session/session-files.js";
 import { contractFile } from "../session/session-store.js";
-import type { ScreenBroker } from "../screens/show-screen.js";
 import { escapeHtml } from "../util/escape-html.js";
 
 /** Rows per contract: two fields each (agreed toggle, change note) stay within the 50-field screen cap. */
@@ -33,7 +33,10 @@ export const ContractInputSchema = z.strictObject({
   screen: z.string(),
   rows: z.array(ContractRowSchema).min(1).max(CONTRACT_MAX_ROWS),
   topic: z.string().regex(TOPIC, "topic: lower-case letters, digits and -, at most 60").optional(),
-  supersedes: z.string().regex(/^\d{1,4}$/, "supersedes: a record number such as 0003").optional(),
+  supersedes: z
+    .string()
+    .regex(/^\d{1,4}$/, "supersedes: a record number such as 0003")
+    .optional(),
 });
 
 export type ContractRowState = ContractRow & { agreed: boolean; note: string };
@@ -76,7 +79,7 @@ export class ContractStore {
 
   constructor(
     private files: SessionFiles,
-    private onChange: (status: ContractStatus | null) => void = () => {},
+    private onChange?: (status: ContractStatus | null) => void,
   ) {}
 
   get(screen: string): Contract | null {
@@ -96,7 +99,12 @@ export class ContractStore {
   status(): ContractStatus | null {
     const c = this.current();
     if (!c) return null;
-    const status: ContractStatus = { screen: c.screen, state: c.state, rows: c.rows.length, open: c.rows.filter((r) => !r.agreed).length };
+    const status: ContractStatus = {
+      screen: c.screen,
+      state: c.state,
+      rows: c.rows.length,
+      open: c.rows.filter((r) => !r.agreed).length,
+    };
     if (c.recorded) status.recorded = c.recorded;
     const supersedes = c.state === "approved" && !c.recorded ? this.supersedeHint(c) : null;
     if (supersedes) status.supersedes = supersedes;
@@ -108,7 +116,7 @@ export class ContractStore {
     this.byScreen.set(c.screen, saved);
     this.active = c.screen;
     this.files.writeJson(contractFile(c.screen), saved);
-    this.onChange(this.status());
+    this.onChange?.(this.status());
   }
 
   /**
@@ -122,7 +130,7 @@ export class ContractStore {
     }
     const latest = [...this.byScreen.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
     this.active = latest?.screen ?? null;
-    this.onChange(this.status());
+    this.onChange?.(this.status());
   }
 
   /** Moves a contract forward to `state`; never backward. Returns whether it moved. */
@@ -143,7 +151,8 @@ export class ContractStore {
     if (!c || (c.state !== "agreed" && c.state !== "built" && c.state !== "compared")) return;
     const edited = c.edited ?? [];
     const add = path && !edited.includes(path) && edited.length < MAX_EDITED;
-    if (c.state === "agreed") this.save({ ...c, state: "built", updatedAt: Date.now(), ...(add ? { edited: [...edited, path] } : {}) });
+    if (c.state === "agreed")
+      this.save({ ...c, state: "built", updatedAt: Date.now(), ...(add ? { edited: [...edited, path] } : {}) });
     else if (add) this.save({ ...c, edited: [...edited, path] });
   }
 
@@ -151,7 +160,7 @@ export class ContractStore {
   clear(): void {
     this.active = null;
     this.byScreen.clear();
-    this.onChange(null);
+    this.onChange?.(null);
   }
 
   /**
@@ -204,7 +213,16 @@ ${body}
 }
 
 export type ContractToolResult =
-  | { status: "sent"; file: string; contract: { screen: string; state: ContractState; rows: { id: string; label: string; agreed: boolean; note: string }[] }; message: string }
+  | {
+      status: "sent";
+      file: string;
+      contract: {
+        screen: string;
+        state: ContractState;
+        rows: { id: string; label: string; agreed: boolean; note: string }[];
+      };
+      message: string;
+    }
   | { status: "superseded" | "cancelled"; file: string; contract: { screen: string; state: ContractState } | null };
 
 const zodMessage = (e: z.ZodError) =>
@@ -212,6 +230,20 @@ const zodMessage = (e: z.ZodError) =>
     .slice(0, 5)
     .map((i) => `${i.path.join(".") || "input"}: ${i.message}`)
     .join("; ");
+
+function parseContractInput(broker: ScreenBroker, raw: unknown): z.infer<typeof ContractInputSchema> {
+  const parsed = ContractInputSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(`The contract is malformed: ${zodMessage(parsed.error)}`);
+  const { screen, rows } = parsed.data;
+  if (!SCREEN_FILE.test(screen) || GENERATED_SCREEN.test(screen)) {
+    throw new Error(`screen must be the file name of a mockup you showed, got "${screen}"`);
+  }
+  if (!broker.history().some((s) => s.file === screen)) {
+    throw new Error(`${screen} has not been shown in this session; show the mockup with show_screen first`);
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) throw new Error("row ids must be unique");
+  return parsed.data;
+}
 
 /** submit_contract: checks the rows, shows them as a screen and stores what the user agreed. */
 export async function submitContract(
@@ -221,28 +253,33 @@ export async function submitContract(
   raw: unknown,
   opts: { head?: () => Promise<string | null>; asker?: Asker } = {},
 ): Promise<ContractToolResult> {
-  const parsed = ContractInputSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`The contract is malformed: ${zodMessage(parsed.error)}`);
-  const { screen, rows, topic, supersedes } = parsed.data;
-  if (!SCREEN_FILE.test(screen) || GENERATED_SCREEN.test(screen)) throw new Error(`screen must be the file name of a mockup you showed, got "${screen}"`);
-  if (!broker.history().some((s) => s.file === screen)) throw new Error(`${screen} has not been shown in this session; show the mockup with show_screen first`);
-  const ids = new Set(rows.map((r) => r.id));
-  if (ids.size !== rows.length) throw new Error("row ids must be unique");
-
+  const { screen, rows, topic, supersedes } = parseContractInput(broker, raw);
   const stem = screen.replace(/\.html$/, "").slice(0, 60);
   let n = 1;
   while (files.hasScreen(`contract-${stem}-${n}.html`)) n++;
   const file = `contract-${stem}-${n}.html`;
-  const outcome = await broker.show(file, renderContract(screen, rows), undefined, { asker: opts.asker });
+  const outcome = await broker.show(
+    file,
+    renderContract(screen, rows),
+    undefined,
+    opts.asker ? { asker: opts.asker } : {},
+  );
   const before = store.get(screen);
-  if (outcome.status !== "sent") return { status: outcome.status, file, contract: before ? { screen, state: before.state } : null };
+  if (outcome.status !== "sent")
+    return { status: outcome.status, file, contract: before ? { screen, state: before.state } : null };
 
   // Merged by row index into the rows the server holds; any other field in the result is ignored.
   const f = outcome.result.fields;
-  const merged: ContractRowState[] = rows.map((r, i) => ({ ...r, agreed: f[`r${i}`] === "true", note: (f[`r${i}-note`] ?? "").trim() }));
+  const merged: ContractRowState[] = rows.map((r, i) => ({
+    ...r,
+    agreed: f[`r${i}`] === "true",
+    note: (f[`r${i}-note`] ?? "").trim(),
+  }));
   const state: ContractState = merged.every((r) => r.agreed) ? "agreed" : "proposed";
   // The build is counted from the commit the contract was agreed at.
   const agreedHead = state === "agreed" ? await (opts.head ?? (async () => null))().catch(() => null) : null;
+  const savedTopic = topic ?? before?.topic;
+  const savedSupersedes = supersedes ? supersedes.padStart(4, "0") : before?.supersedes;
   store.save({
     screen,
     version: (before?.version ?? 0) + 1,
@@ -252,13 +289,17 @@ export async function submitContract(
     rows: merged,
     updatedAt: Date.now(),
     ...(state === "agreed" ? { agreedHead } : {}),
-    ...(topic ? { topic } : before?.topic ? { topic: before.topic } : {}),
-    ...(supersedes ? { supersedes: supersedes.padStart(4, "0") } : before?.supersedes ? { supersedes: before.supersedes } : {}),
+    ...(savedTopic ? { topic: savedTopic } : {}),
+    ...(savedSupersedes ? { supersedes: savedSupersedes } : {}),
   });
   return {
     status: "sent",
     file,
-    contract: { screen, state, rows: merged.map((r) => ({ id: r.id, label: r.label, agreed: r.agreed, note: r.note })) },
+    contract: {
+      screen,
+      state,
+      rows: merged.map((r) => ({ id: r.id, label: r.label, agreed: r.agreed, note: r.note })),
+    },
     message: outcome.result.message,
   };
 }

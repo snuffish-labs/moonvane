@@ -1,9 +1,9 @@
-import { recommendationNote, type Confidence } from "../../shared/result-fields.js";
 import { readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { activeRecords, loadRecords, RECORDS_DIR, type DecisionRecord, type JsonRecord } from "./records.js";
+import type { Confidence } from "../../shared/result-fields.js";
 import { gitLines } from "../util/git.js";
 import { realish } from "../util/realish.js";
+import { activeRecords, type DecisionRecord, type JsonRecord, loadRecords, RECORDS_DIR } from "./records.js";
 
 // "Why is this here?": the decision records that own a file, or a line of it. A record owns the files
 // in its `code.files`. A line belongs to it when git blame says the line was written after the contract
@@ -62,13 +62,20 @@ export function repoPath(root: string, cwd: string, path: string): string | null
 
 /** The name a selector looks for: `#save` → `save`, `.cx-btn` → `cx-btn`, `[data-x="y"]` → `y`. */
 function selectorNames(sel: string): string[] {
-  return [...sel.matchAll(/[#.]([A-Za-z_][\w-]*)|="([^"]+)"/g)].map((m) => m[1] ?? m[2]!).filter((s) => s.length >= 3);
+  return [...sel.matchAll(/[#.]([A-Za-z_][\w-]*)|="([^"]+)"/g)].flatMap((m) => {
+    const name = m[1] ?? m[2];
+    return name && name.length >= 3 ? [name] : [];
+  });
 }
 
 export function rowsIn(r: DecisionRecord, text: string): WhyRow[] {
   const low = text.toLowerCase();
   return r.rows
-    .filter((row) => (row.label.trim().length >= 3 && low.includes(row.label.trim().toLowerCase())) || (row.selector ? selectorNames(row.selector).some((n) => text.includes(n)) : false))
+    .filter(
+      (row) =>
+        (row.label.trim().length >= 3 && low.includes(row.label.trim().toLowerCase())) ||
+        (row.selector ? selectorNames(row.selector).some((n) => text.includes(n)) : false),
+    )
     .map((row) => ({ id: row.id, label: row.label, ...(row.selector ? { selector: row.selector } : {}) }));
 }
 
@@ -107,13 +114,15 @@ export async function blameCommit(git: Git, root: string, path: string, line: nu
   return /^0+$/.test(sha) ? "uncommitted" : sha;
 }
 
-const isAncestor = async (git: Git, root: string, a: string, b: string) => (await git(root, ["merge-base", "--is-ancestor", a, b])) !== null;
+const isAncestor = async (git: Git, root: string, a: string, b: string) =>
+  (await git(root, ["merge-base", "--is-ancestor", a, b])) !== null;
 
 /** Whether the commit that wrote a line is in the record's range: after the agreed commit, up to the commit that added the record. */
 export async function lineInRecord(git: Git, root: string, f: JsonRecord, commit: string): Promise<boolean | null> {
   const agreed = f.record.code.agreedHead;
   if (!agreed) return null;
-  const added = (await git(root, ["log", "--diff-filter=A", "--format=%H", "-1", "--", join(RECORDS_DIR, f.json)]))?.[0] ?? null;
+  const added =
+    (await git(root, ["log", "--diff-filter=A", "--format=%H", "-1", "--", join(RECORDS_DIR, f.json)]))?.[0] ?? null;
   if (commit === "uncommitted") return added === null;
   if (commit === agreed || (await isAncestor(git, root, commit, agreed))) return false;
   if (!(await isAncestor(git, root, agreed, commit))) return false;
@@ -142,7 +151,14 @@ export async function why(root: string, path: string, line: number | null, git: 
   }
   const lineText = text?.split("\n")[line - 1] ?? null;
   const commit = await blameCommit(git, root, path, line);
-  if (!commit) return { path, line, records: owners.map((f) => whyEntry(f, "file", text)), legacy, note: `git blame could not read line ${line}; these records own the file.` };
+  if (!commit)
+    return {
+      path,
+      line,
+      records: owners.map((f) => whyEntry(f, "file", text)),
+      legacy,
+      note: `git blame could not read line ${line}; these records own the file.`,
+    };
   const out: WhyEntry[] = [];
   let undecided = false;
   for (const f of owners) {
@@ -156,6 +172,8 @@ export async function why(root: string, path: string, line: number | null, git: 
     line,
     records: owners.map((f) => whyEntry(f, "file", text)),
     legacy,
-    note: undecided ? `Some records have no agreed commit, so line ${line} could not be placed; these own the file.` : `No record wrote line ${line}; these records own the file.`,
+    note: undecided
+      ? `Some records have no agreed commit, so line ${line} could not be placed; these own the file.`
+      : `No record wrote line ${line}; these records own the file.`,
   };
 }

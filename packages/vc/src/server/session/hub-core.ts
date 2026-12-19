@@ -1,6 +1,6 @@
-import type { Clock } from "../cli/lifecycle.js";
-import type { AuthState, ImageInput, ServerMsg } from "../../shared/protocol.js";
 import type { Transcript } from "@kladler/core";
+import type { AuthState, ImageInput, ServerMsg } from "../../shared/protocol.js";
+import type { Clock } from "../cli/lifecycle.js";
 import type { AgentLike, Client, HubOptions } from "./hub-types.js";
 
 /** What the Hub's controllers (screens, settings, session switching) may read and do on it. */

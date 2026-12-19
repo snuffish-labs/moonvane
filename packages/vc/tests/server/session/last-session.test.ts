@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { continueTarget, lastSessionPath, resumeTarget, markHandedOver, readLastSession, resumeLine, writeLastSession, type LastSession } from "../../../src/server/session/last-session.js";
 import { tempDir } from "../helpers.js";

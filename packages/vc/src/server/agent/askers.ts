@@ -26,7 +26,10 @@ export class AskerIndex {
   record(toolUseId: string, taskId: string): void {
     if (!toolUseId || !taskId) return;
     this.byCall.set(toolUseId, taskId);
-    if (this.byCall.size > MAX_CALLS) this.byCall.delete(this.byCall.keys().next().value!);
+    if (this.byCall.size > MAX_CALLS) {
+      const oldest = this.byCall.keys().next().value;
+      if (oldest !== undefined) this.byCall.delete(oldest);
+    }
     for (const w of this.waiters.get(toolUseId) ?? []) w(taskId);
     this.waiters.delete(toolUseId);
   }
@@ -36,13 +39,18 @@ export class AskerIndex {
     if (!toolUseId) return null;
     const known = this.byCall.get(toolUseId);
     if (known) return known;
-    let done: (taskId: string | null) => void = () => {};
-    const found = new Promise<string | null>((r) => (done = r));
+    let resolveFound: ((taskId: string | null) => void) | undefined;
+    const found = new Promise<string | null>((r) => {
+      resolveFound = r;
+    });
+    const waiter = (taskId: string) => {
+      resolveFound?.(taskId);
+    };
     const list = this.waiters.get(toolUseId) ?? [];
-    list.push(done);
+    list.push(waiter);
     this.waiters.set(toolUseId, list);
     const r = await Promise.race([found, this.wait(ms).then(() => null)]);
-    const left = (this.waiters.get(toolUseId) ?? []).filter((w) => w !== done);
+    const left = (this.waiters.get(toolUseId) ?? []).filter((w) => w !== waiter);
     if (left.length) this.waiters.set(toolUseId, left);
     else this.waiters.delete(toolUseId);
     return r;

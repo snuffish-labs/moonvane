@@ -373,7 +373,7 @@ const texts = (messages: unknown) => (messages as Msg[]).map((m) => `${m.role}:$
 const runError = (over: Record<string, unknown>) => ({ type: "RUN_ERROR", message: "", timestamp: 1, ...over }) as never;
 
 function withAgent(hub: Hub) {
-  const sent: { text: string; runId?: string }[] = [];
+  const sent: { text: string; runId?: string | undefined }[] = [];
   hub.attachAgent({ sessionId: null, send: (text, runId) => void sent.push({ text, runId }), interrupt: async () => {}, close: () => {} });
   return sent;
 }
@@ -788,7 +788,7 @@ describe("server/hub.ts mixed-pick gate", () => {
   });
 
   it("inherited lines of the session lineage count, and so do this run's lines of a lineage session", () => {
-    const { hub, files, project, edit, denied } = gate();
+    const { files, project, edit, denied } = gate();
     decisionLog(files).continue({ lineage: [OLD], inherited: [{ screen: "layout.html", choices: ["b"], mix: { header: "c" }, session: OLD }] });
     expect(denied(edit(join(project, "a.ts")))).toBe(true);
     decisionLog(files).reset();

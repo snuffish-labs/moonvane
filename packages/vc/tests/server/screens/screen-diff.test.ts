@@ -44,7 +44,7 @@ describe("server/screen-diff.ts", () => {
 
 describe("hub diff-screens", () => {
   function setup(diff?: (a: string, b: string, w?: number) => Promise<never> | Promise<any>) {
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock(), diffScreens: diff });
+    const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock(), ...(diff ? { diffScreens: diff } : {}) });
     const got: ServerMsg[] = [];
     const tab: Client = { send: (m) => got.push(m) };
     hub.connect(tab);
