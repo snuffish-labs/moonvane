@@ -44,6 +44,8 @@ const isDigit = (ch: string): boolean => ch >= "0" && ch <= "9";
 
 const isIdentCont = (ch: string): boolean => isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === ".";
 
+const isRefCont = (ch: string): boolean => isIdentCont(ch) || ch === ":";
+
 const isPointerCont = (ch: string): boolean =>
   isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === "/" || ch === "~" || ch === ".";
 
@@ -240,7 +242,7 @@ function readCompoundToken(s: LexState, ch: string): Token | null {
   if (ch === '"') return readString(s);
   if (isDigit(ch) || (ch === "-" && isDigit(peek(s, 1)))) return readNumber(s);
   if (ch === "$") return readPrefixed(s, "var", isIdentCont);
-  if (ch === "@") return readPrefixed(s, "ref", isIdentCont);
+  if (ch === "@") return readPrefixed(s, "ref", isRefCont);
   if (ch === "/") return readPrefixed(s, "pointer", isPointerCont);
   if (isIdentStart(ch) || (ch === "-" && peek(s, 1) === "-" && isIdentStart(peek(s, 2)))) return readIdent(s);
   return null;

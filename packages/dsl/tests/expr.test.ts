@@ -39,4 +39,12 @@ describe("expr evaluator", () => {
     expect(evalExpr("fetch('https://example.com')", scope).error).toBeDefined();
     expect(evalExpr("$other.x", scope).error).toBeDefined();
   });
+
+  it("resolves $item and $index loop scope variables safely", () => {
+    const loopScope = { data: {}, ui: { onlyFailed: true }, item: { name: "auth", status: "fail" }, index: 2 };
+    expect(evalExpr("$item.name", loopScope).value).toBe("auth");
+    expect(evalExpr("$index", loopScope).value).toBe(2);
+    expect(evalBoolExpr("$ui.onlyFailed && $item.status == 'fail'", loopScope).value).toBe(true);
+    expect(evalExpr("$item.__proto__", loopScope).value).toBeUndefined();
+  });
 });

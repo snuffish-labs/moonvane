@@ -106,5 +106,23 @@ describe("parseAndValidateSurface", () => {
     expect(PRIMITIVE_NAMES).toContain("part");
     expect(PRIMITIVE_NAMES).toContain("approval");
     expect(PRIMITIVE_NAMES).toContain("diff");
+    expect(PRIMITIVE_NAMES).toContain("each");
+    expect(PRIMITIVE_NAMES).toContain("table");
+  });
+
+  it("validates each loops with $item/$index bindings, table props, and code lines prop", () => {
+    const res = parseAndValidateSurface(`
+      surface "checks" title="Checks" slot=stage wait=false {
+        state { q="" }
+        input bind=$ui.q placeholder="Filter"
+        each in=$data.checks empty="No checks" {
+          row title=$item.name badge=$item.state tone=$item.tone on-click=open-file($item.file)
+        }
+        table from=$data.rows cols=["name", "ms"] filter=$ui.q empty="None"
+        code id="snip" lang=ts lines=true "const x = 1;"
+      }
+    `);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.valid).toBe(true);
   });
 });

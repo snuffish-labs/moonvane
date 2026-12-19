@@ -1,10 +1,12 @@
 // Klådler DSL bounded expression evaluator: pure, non-Turing-complete queries over `$data` and `$ui`.
 
-import type { JsonObject, JsonValue } from "./ast.js";
+import type { JsonObject, JsonValue, VarRoot } from "./ast.js";
 
 export type EvalScope = {
   data: JsonObject;
   ui: JsonObject;
+  item?: JsonValue;
+  index?: number;
 };
 
 export type EvalResult = {
@@ -100,9 +102,16 @@ function tokenizeExpr(src: string): { tokens: ExprTok[]; error?: string } {
   return { tokens };
 }
 
-/** Resolves a `$data` or `$ui` path safely without traversing prototype properties. */
-export function resolveVarPath(scope: EvalScope, root: "data" | "ui", path: readonly string[]): JsonValue | undefined {
-  let cur: JsonValue | undefined = root === "data" ? scope.data : scope.ui;
+function rootValueOf(scope: EvalScope, root: VarRoot): JsonValue | undefined {
+  if (root === "data") return scope.data;
+  if (root === "ui") return scope.ui;
+  if (root === "item") return scope.item;
+  return scope.index;
+}
+
+/** Resolves a `$data`, `$ui`, `$item`, or `$index` path safely without traversing prototype properties. */
+export function resolveVarPath(scope: EvalScope, root: VarRoot, path: readonly string[]): JsonValue | undefined {
+  let cur: JsonValue | undefined = rootValueOf(scope, root);
   for (const seg of path) {
     if (cur === null || cur === undefined || typeof cur !== "object" || BLOCKED_KEYS.has(seg)) return undefined;
     if (Array.isArray(cur)) {
@@ -181,8 +190,8 @@ function parsePrimary(p: ExprParser, depth: number): JsonValue | undefined {
     takeTok(p);
     const parts = tok.value.slice(1).split(".").filter(Boolean);
     const root = parts[0];
-    if (root !== "data" && root !== "ui") {
-      p.error = `Variable '${tok.value}' must start with $data or $ui`;
+    if (root !== "data" && root !== "ui" && root !== "item" && root !== "index") {
+      p.error = `Variable '${tok.value}' must start with $data, $ui, $item, or $index`;
       return undefined;
     }
     return resolveVarPath(p.scope, root, parts.slice(1));

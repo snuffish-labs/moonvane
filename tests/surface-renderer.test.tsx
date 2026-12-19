@@ -182,4 +182,92 @@ describe("SurfaceRenderer", () => {
     expect(screen.queryByRole("button", { name: /Comment/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Edit copy/i })).toBeNull();
   });
+
+  it("renders data-driven each loops with $item/$index bindings and dynamic actions", () => {
+    const onHostAction = vi.fn();
+    const dsl = `
+      surface "checks" title="Checks" slot=stage wait=false {
+        each in=$data.checks empty="No checks" {
+          row title=$item.name badge=$item.state tone=$item.tone on-click=open-file($item.file)
+        }
+      }
+    `;
+    const { rerender } = render(
+      <SurfaceRenderer
+        dsl={dsl}
+        data={{
+          checks: [
+            { name: "lint", state: "pass", tone: "ok", file: "src/a.ts" },
+            { name: "unit", state: "fail", tone: "danger", file: "src/b.ts" },
+          ],
+        }}
+        onHostAction={onHostAction}
+      />,
+    );
+
+    expect(screen.getByText("lint")).toBeTruthy();
+    expect(screen.getByText("unit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /unit/i }));
+    expect(onHostAction).toHaveBeenCalledWith("open-file", ["src/b.ts"]);
+
+    rerender(<SurfaceRenderer dsl={dsl} data={{ checks: [] }} onHostAction={onHostAction} />);
+    expect(screen.getByText("No checks")).toBeTruthy();
+  });
+
+  it("renders sortable and filterable table bound to $data and $ui", () => {
+    const dsl = `
+      surface "bench" title="Benchmarks" slot=stage wait=false {
+        state { q="" }
+        input bind=$ui.q label="Filter"
+        table from=$data.rows cols=["name", "ms"] filter=$ui.q
+      }
+    `;
+    render(
+      <SurfaceRenderer
+        dsl={dsl}
+        data={{
+          rows: [
+            { name: "beta", ms: 20 },
+            { name: "alpha", ms: 5 },
+          ],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ms/i }));
+    const cellsAsc = screen.getAllByRole("cell").map((td) => td.textContent);
+    expect(cellsAsc).toEqual(["alpha", "5", "beta", "20"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /ms/i }));
+    const cellsDesc = screen.getAllByRole("cell").map((td) => td.textContent);
+    expect(cellsDesc).toEqual(["beta", "20", "alpha", "5"]);
+
+    fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "alp" } });
+    expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["alpha", "5"]);
+  });
+
+  it("supports line-range comments on code blocks and serializes them into reply DSL", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "review-snip" title="Review" slot=stage wait=true {
+        code id="snip" lang=ts """
+const a = 1;
+const b = 2;
+const c = a + b;
+"""
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} onReply={onReply} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 3" }), { shiftKey: true });
+    fireEvent.change(screen.getByLabelText("Comment note for snip:1-3"), {
+      target: { value: "Simplify sum" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:1-3 "Simplify sum"');
+  });
 });

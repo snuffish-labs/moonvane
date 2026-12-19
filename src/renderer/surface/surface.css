@@ -704,3 +704,108 @@
     animation: none;
   }
 }
+
+/* Data table */
+.kd-surf-table-wrap {
+  overflow-x: auto;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+
+.kd-surf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.kd-surf-table thead th,
+.kd-surf-table tbody td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.kd-surf-table thead th {
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font-weight: 600;
+}
+
+.kd-surf-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.kd-surf-th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kd-surf-sort-glyph {
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+.kd-surf-table-cap {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+  border-top: var(--rule) solid var(--line);
+}
+
+/* Shiki code & diff lines */
+.kd-surf-code-line {
+  display: flex;
+  align-items: baseline;
+  min-height: 1.45em;
+}
+
+.kd-surf-code-line[data-diff-line="add"] {
+  background: var(--add-surface);
+}
+
+.kd-surf-code-line[data-diff-line="del"] {
+  background: var(--del-surface);
+}
+
+.kd-surf-code-line[data-diff-line="hunk"] {
+  color: var(--fg-2);
+}
+
+.kd-surf-code-line[data-commented="true"] {
+  background: var(--pick-surface);
+}
+
+.kd-surf-line-num {
+  flex: 0 0 3ch;
+  margin-right: var(--space-2);
+  text-align: right;
+  color: var(--fg-3);
+  user-select: none;
+}
+
+.kd-surf-line-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.kd-surf-diff-sign {
+  flex: 0 0 1.2ch;
+  user-select: none;
+  color: var(--fg-2);
+}
+
+.kd-surf-code-text {
+  white-space: pre;
+}

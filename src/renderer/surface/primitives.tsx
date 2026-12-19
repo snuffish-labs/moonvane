@@ -15,6 +15,7 @@ import {
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ShikiCodeNode, TableNode } from "./data-primitives.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
 export type HostActionVerb = "open-file" | "open-review" | "copy";
@@ -29,7 +30,11 @@ export type RenderCtx = {
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
   onAcceptRecommended: () => void;
   readOnly?: boolean;
+  item?: JsonValue;
+  index?: number;
 };
+
+const MAX_EACH_ITEMS = 500;
 
 const ICON_GLYPHS: Record<string, string> = {
   plus: "+",
@@ -47,10 +52,28 @@ const ICON_GLYPHS: Record<string, string> = {
   "chevron-right": "›",
 };
 
+function scopeOf(ctx: RenderCtx): EvalScope {
+  return {
+    data: ctx.data,
+    ui: ctx.state.draft.ui,
+    ...(ctx.item !== undefined ? { item: ctx.item } : {}),
+    ...(ctx.index !== undefined ? { index: ctx.index } : {}),
+  };
+}
+
 function strOf(v: DslValue | undefined): string | undefined {
   if (!v) return undefined;
   if (v.kind === "string" || v.kind === "ident") return v.value;
   return undefined;
+}
+
+function resolvedStrOf(v: DslValue | undefined, scope: EvalScope): string | undefined {
+  if (!v) return undefined;
+  if (v.kind === "var") {
+    const val = resolveVarPath(scope, v.root, v.path);
+    return val === undefined || val === null ? undefined : String(val);
+  }
+  return strOf(v);
 }
 
 function numOf(v: DslValue | undefined): number | undefined {
@@ -73,12 +96,13 @@ function resolveValue(v: DslValue | undefined, scope: EvalScope): JsonValue | un
 }
 
 function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undefined> {
+  const scope = scopeOf(ctx);
   const diff = ctx.state.draft.showDiff && node.id ? ctx.diffMarks.get(node.id) : undefined;
   return {
     "data-node-id": node.id,
     "data-gap": strOf(node.props.gap),
     "data-pad": strOf(node.props.pad),
-    "data-tone": strOf(node.props.tone),
+    "data-tone": resolvedStrOf(node.props.tone, scope),
     "data-surface": strOf(node.props.surface),
     "data-density": strOf(node.props.density),
     "data-align": strOf(node.props.align),
@@ -88,19 +112,21 @@ function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undef
 
 function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
   if (action?.kind !== "call") return;
+  const scope = scopeOf(ctx);
   if (action.name === "set" || action.name === "toggle") {
     ctx.state.runUiCall(action);
     return;
   }
   if (action.name === "emit") {
-    const name = strOf(action.args[0]);
+    const name = resolvedStrOf(action.args[0], scope);
     if (!name) return;
-    const payload = action.args[1] ? dslValueToJson(action.args[1]) : undefined;
+    const payload = action.args[1] ? resolveValue(action.args[1], scope) : undefined;
     ctx.onAgentAction(name, payload);
     return;
   }
   if (action.name === "open-file" || action.name === "open-review" || action.name === "copy") {
-    ctx.onHostAction(action.name, action.args.map(dslValueToJson));
+    const resolved = action.args.map((arg) => resolveValue(arg, scope) ?? null);
+    ctx.onHostAction(action.name, resolved);
   }
 }
 
@@ -154,7 +180,7 @@ function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const scope = scopeOf(ctx);
   const role = strOf(node.props.role) ?? "body";
   const baseVal = node.props.value ? resolveValue(node.props.value, scope) : resolveValue(node.args[0], scope);
   const original = baseVal === undefined || baseVal === null ? "" : String(baseVal);
@@ -191,12 +217,12 @@ function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
-  const label = strOf(node.props.label) ?? strOf(node.args[0]) ?? "";
-  const iconName = strOf(node.props.icon);
-  const rawVariant = strOf(node.props.variant) ?? "outline";
+  const scope = scopeOf(ctx);
+  const label = resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope) ?? "";
+  const iconName = resolvedStrOf(node.props.icon, scope);
+  const rawVariant = resolvedStrOf(node.props.variant, scope) ?? "outline";
   const kbd = strOf(node.props.kbd);
-  const tooltip = strOf(node.props.tooltip);
+  const tooltip = resolvedStrOf(node.props.tooltip, scope);
   const disabled = Boolean(resolveValue(node.props.disabled, scope));
   const variant = rawVariant === "primary" ? "primary" : rawVariant === "ghost" ? "quiet" : "secondary";
 
@@ -338,12 +364,12 @@ function ControlNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const scope = scopeOf(ctx);
   const rawVal = resolveValue(node.props.value, scope);
   const rawMax = resolveValue(node.props.max, scope);
   const value = typeof rawVal === "number" ? rawVal : 0;
   const max = typeof rawMax === "number" && rawMax > 0 ? rawMax : 100;
-  const label = strOf(node.props.label) ?? strOf(node.args[0]) ?? "Progress";
+  const label = resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope) ?? "Progress";
 
   return (
     <div className="kd-surf-progress" {...nodeAttrs(node, ctx)}>
@@ -359,10 +385,11 @@ function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const title = strOf(node.props.title) ?? strOf(node.args[0]) ?? "";
-  const subtitle = strOf(node.props.subtitle);
-  const icon = strOf(node.props.icon);
-  const badge = strOf(node.props.badge);
+  const scope = scopeOf(ctx);
+  const title = resolvedStrOf(node.props.title, scope) ?? resolvedStrOf(node.args[0], scope) ?? "";
+  const subtitle = resolvedStrOf(node.props.subtitle, scope);
+  const icon = resolvedStrOf(node.props.icon, scope);
+  const badge = resolvedStrOf(node.props.badge, scope);
   const kbd = strOf(node.props.kbd);
   const action = node.props["on-click"];
 
@@ -378,7 +405,7 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
         {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
       </span>
       {badge && (
-        <span className="kd-surf-badge" data-tone={strOf(node.props.tone)}>
+        <span className="kd-surf-badge" data-tone={resolvedStrOf(node.props.tone, scope)}>
           {badge}
         </span>
       )}
@@ -630,50 +657,22 @@ function ApprovalNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   );
 }
 
-function buildDiffLines(body: string): { key: string; text: string; diffKind: string }[] {
-  const lines = body.split("\n");
-  const out: { key: string; text: string; diffKind: string }[] = [];
-  let lineNo = 1;
-  for (const text of lines) {
-    const diffKind = text.startsWith("+") ? "add" : text.startsWith("-") ? "del" : "ctx";
-    out.push({ key: `L${lineNo}:${diffKind}`, text, diffKind });
-    lineNo += 1;
-  }
-  return out;
-}
-
 function CodeOrDiffNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const file = strOf(node.props.file);
-  const lang = strOf(node.props.lang);
-  const body = strOf(node.args[0]) ?? "";
-
   return (
-    <div className="kd-surf-code" data-kind={node.kind} {...nodeAttrs(node, ctx)}>
-      {(file || lang) && (
-        <div className="kd-surf-code-head">
-          <span>{file ?? lang}</span>
-          <CommentPin nodeId={node.id} ctx={ctx} />
-        </div>
-      )}
-      <pre className="kd-surf-pre">
-        <code>
-          {node.kind === "diff"
-            ? buildDiffLines(body).map((entry) => (
-                <span key={entry.key} className="kd-surf-diff-line" data-diff-line={entry.diffKind}>
-                  {entry.text}
-                  {"\n"}
-                </span>
-              ))
-            : body}
-        </code>
-      </pre>
-    </div>
+    <ShikiCodeNode
+      node={node}
+      ctx={ctx}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      headerPin={<CommentPin nodeId={node.id} ctx={ctx} />}
+    />
   );
 }
 
 function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const title = strOf(node.props.title) ?? strOf(node.args[0]);
-  const subtitle = strOf(node.props.subtitle);
+  const scope = scopeOf(ctx);
+  const title = resolvedStrOf(node.props.title, scope) ?? resolvedStrOf(node.args[0], scope);
+  const subtitle = resolvedStrOf(node.props.subtitle, scope);
   return (
     <section className="kd-surf-card" {...nodeAttrs(node, ctx)}>
       {(title || subtitle) && (
@@ -689,7 +688,7 @@ function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function PopoverNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const scope = scopeOf(ctx);
   const openProp = node.props.open;
   if (openProp && !resolveValue(openProp, scope)) return null;
   return (
@@ -709,10 +708,10 @@ function StackNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function BadgeNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const scope = scopeOf(ctx);
   const val = node.props.value
     ? resolveValue(node.props.value, scope)
-    : (strOf(node.props.label) ?? strOf(node.args[0]));
+    : (resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope));
   return (
     <span className="kd-surf-badge" {...nodeAttrs(node, ctx)}>
       {String(val ?? "")}
@@ -721,7 +720,7 @@ function BadgeNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 function IconNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
-  const name = strOf(node.props.name) ?? strOf(node.args[0]) ?? "";
+  const name = resolvedStrOf(node.props.name, scopeOf(ctx)) ?? resolvedStrOf(node.args[0], scopeOf(ctx)) ?? "";
   return (
     <span className="kd-surf-icon" aria-hidden="true" {...nodeAttrs(node, ctx)}>
       {ICON_GLYPHS[name] ?? name}
@@ -731,8 +730,31 @@ function IconNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
 function WhenNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const expr = strOf(node.args[0]) ?? strOf(node.props.expr) ?? "";
-  const res = evalBoolExpr(expr, { data: ctx.data, ui: ctx.state.draft.ui });
+  const res = evalBoolExpr(expr, scopeOf(ctx));
   return res.value ? renderChildren(node.children, ctx) : null;
+}
+
+function EachNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope = scopeOf(ctx);
+  const sourceVal = resolveValue(node.props.in ?? node.props.from ?? node.args[0], scope);
+  const items = Array.isArray(sourceVal) ? sourceVal : [];
+  if (items.length === 0) {
+    const empty = resolvedStrOf(node.props.empty, scope);
+    return empty ? <div className="kd-surf-muted">{empty}</div> : null;
+  }
+  const limit = Math.max(1, Math.min(MAX_EACH_ITEMS, numOf(node.props.limit) ?? MAX_EACH_ITEMS));
+  const slice = items.slice(0, limit);
+  return (
+    <>
+      {slice.map((item, idx) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: each loop items may be anonymous JSON primitives or objects
+        <div key={`${node.id ?? "each"}-${idx}`} className="kd-surf-each-item">
+          {renderChildren(node.children, { ...ctx, item, index: idx })}
+        </div>
+      ))}
+      {items.length > limit && <div className="kd-surf-muted">+{items.length - limit} more</div>}
+    </>
+  );
 }
 
 type NodeComponent = (props: { node: DslNode; ctx: RenderCtx }) => ReactNode;
@@ -741,6 +763,8 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   state: () => null,
   tokens: () => null,
   when: WhenNode,
+  each: EachNode,
+  table: ({ node, ctx }) => <TableNode node={node} ctx={ctx} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   frame: FrameNode,
   text: TextNode,
   badge: BadgeNode,
