@@ -229,7 +229,9 @@ export function serveSessions<
     readonly sender: { postMessage(channel: string, message: unknown, transfer?: Port[]): void };
   },
   HandleEvent,
->(deps: MainSessionsDeps<Port, OnEvent, HandleEvent>): void {
+>(
+  deps: MainSessionsDeps<Port, OnEvent, HandleEvent>,
+): { currentSetupChecks: () => ReturnType<typeof setupChecks>; invalidateModelLabel: () => void } {
   const {
     ipcMain,
     handle,
@@ -371,7 +373,7 @@ export function serveSessions<
     knownFolders.hand(recent.map((f) => f.path));
     return recent;
   });
-  handle(SETUP_CHECKS, () =>
+  const currentSetupChecks = () =>
     setupChecks({
       env,
       home: homedir,
@@ -383,8 +385,8 @@ export function serveSessions<
       notifications: settings.notifications(),
       notificationsSupported: notificationsSupported(),
       dockBadge: settings.dockBadge(),
-    }),
-  );
+    });
+  handle(SETUP_CHECKS, currentSetupChecks);
   handle(SETTINGS_OPEN, (find) => openSettings(parseSettingsFind(find)));
   handle(THEME_TOGGLE, () => settings.toggleTheme());
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
@@ -461,4 +463,11 @@ export function serveSessions<
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
   handle(HANDOFF_READ, (file) => plans.readHandoff(file));
   handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
+
+  return {
+    currentSetupChecks,
+    invalidateModelLabel: () => {
+      modelLabel = null;
+    },
+  };
 }

@@ -7,6 +7,7 @@ import {
   assertAccount,
   assertSubscription,
   buildSdkEnv,
+  checkClaudeAccount,
   loadToken,
   STRIPPED_CREDENTIALS,
 } from "../src/env.js";
@@ -60,5 +61,70 @@ describe("server/env.ts billing guards", () => {
     );
     expect(() => assertAccount({ tokenSource: "claude.ai" })).toThrow(AuthError);
     expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "bedrock" })).toThrow(AuthError);
+  });
+});
+
+describe("server/env.ts checkClaudeAccount", () => {
+  it("returns account details when Claude Code confirms the OAuth token", async () => {
+    let closed = false;
+    const account = await checkClaudeAccount(buildSdkEnv({ PATH: "/bin" }, TOKEN), {
+      claude: "/bin/claude",
+      cwd: "/tmp",
+      queryFn: ({ options }) => {
+        expect(options.pathToClaudeCodeExecutable).toBe("/bin/claude");
+        expect(options.cwd).toBe("/tmp");
+        expect(options.env?.CLAUDE_CODE_OAUTH_TOKEN).toBe(TOKEN);
+        expect(options.settingSources).toEqual(["user"]);
+        return {
+          accountInfo: async () => ({
+            email: "sam@example.com",
+            organization: "Acme",
+            subscriptionType: "max",
+            tokenSource: "CLAUDE_CODE_OAUTH_TOKEN",
+            apiKeySource: "none",
+            apiProvider: "firstParty",
+          }),
+          close: () => {
+            closed = true;
+          },
+        };
+      },
+    });
+    expect(account).toEqual({ email: "sam@example.com", organization: "Acme", subscriptionType: "max" });
+    expect(closed).toBe(true);
+  });
+
+  it("rejects when Claude Code would not bill the subscription token", async () => {
+    let closed = false;
+    await expect(
+      checkClaudeAccount(buildSdkEnv({}, TOKEN), {
+        queryFn: () => ({
+          accountInfo: async () => ({ tokenSource: "claude.ai", apiKeySource: "ANTHROPIC_API_KEY" }),
+          close: () => {
+            closed = true;
+          },
+        }),
+      }),
+    ).rejects.toThrow(AuthError);
+    expect(closed).toBe(true);
+  });
+
+  it("times out and closes the query when Claude Code stalls", async () => {
+    let closed = false;
+    await expect(
+      checkClaudeAccount(buildSdkEnv({}, TOKEN), {
+        timeoutMs: 20,
+        queryFn: () => ({
+          accountInfo: () =>
+            new Promise((_resolve, reject) => {
+              setTimeout(() => reject(new Error("aborted")), 50);
+            }),
+          close: () => {
+            closed = true;
+          },
+        }),
+      }),
+    ).rejects.toThrow(/didn't answer in time/);
+    expect(closed).toBe(true);
   });
 });

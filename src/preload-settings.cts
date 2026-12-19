@@ -66,6 +66,11 @@ const bridge: Pick<KladlerBridge, "settings"> = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    claude: {
+      account: () => ipcRenderer.invoke("claude:account"),
+      setToken: (token) => ipcRenderer.invoke("claude:set-token", token),
+      clearToken: () => ipcRenderer.invoke("claude:clear-token"),
+    },
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),

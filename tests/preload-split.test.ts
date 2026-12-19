@@ -114,7 +114,7 @@ const PRIVILEGED_TOP_KEYS = [
   "workspaces",
   "pickFolder",
   "recentFolders",
-  "setupChecks",
+  "onSetupChecks",
   "openAt",
   "openSettings",
   "toggleTheme",
@@ -155,6 +155,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
     expect(Object.keys(settings).sort()).toEqual(
       [
         "about",
+        "claude",
         "clearRepoCheckout",
         "copyDiagnostics",
         "devOps",
@@ -174,6 +175,11 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
         "repos",
       ].sort(),
     );
+    expect(Object.keys(settings.claude as Record<string, unknown>).sort()).toEqual([
+      "account",
+      "clearToken",
+      "setToken",
+    ]);
     expect(Object.keys(settings.devOps as Record<string, unknown>).sort()).toEqual(["account", "signIn", "signOut"]);
   });
 
@@ -252,6 +258,12 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
       channel: "settings:set-project",
       args: [{ path: "/repo", key: "model", value: "opus" }],
     });
+    void env.bridge.settings.claude.account();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "claude:account", args: [] });
+    void env.bridge.settings.claude.setToken("tok-123");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "claude:set-token", args: ["tok-123"] });
+    void env.bridge.settings.claude.clearToken();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "claude:clear-token", args: [] });
     void env.bridge.settings.devOps.account();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "devops:account", args: [] });
     void env.bridge.settings.devOps.signIn({ kind: "cli" });

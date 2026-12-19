@@ -94,7 +94,7 @@ const bridge: KladlerBridge = {
   },
   pickFolder: () => ipcRenderer.invoke("folders:pick"),
   recentFolders: () => ipcRenderer.invoke("folders:recent"),
-  setupChecks: () => ipcRenderer.invoke("setup:checks"),
+  onSetupChecks: (fn, onError) => subscribe("setup:checks-changed", "setup:checks", fn, onError),
   openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
   claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
@@ -257,6 +257,11 @@ const bridge: KladlerBridge = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    claude: {
+      account: () => ipcRenderer.invoke("claude:account"),
+      setToken: (token) => ipcRenderer.invoke("claude:set-token", token),
+      clearToken: () => ipcRenderer.invoke("claude:clear-token"),
+    },
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),

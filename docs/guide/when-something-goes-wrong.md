@@ -10,21 +10,23 @@ Home lists three checks at the foot of the sidebar (`src/setup-checks.ts`). Hove
 | Check says | Do |
 | --- | --- |
 | Claude Code not found | Install Claude Code, so `claude` is in `~/.local/bin` or on your `PATH`, or set `VC_CLAUDE` to it. |
-| Claude Code found, not signed in | Fix the token file, as the hover says and [below](#the-token-file-is-refused). |
+| Claude Code found, not signed in | Click the check to open Settings › Accounts and paste a token from `claude setup-token`, or fix `~/.claude/settings.api-key.json` as [below](#the-token-file-is-refused). |
 | Session host isn't built | Run `npm run core:build` in Klådler's folder, then start Klådler again. `npm start` builds it for you. |
 | Alerts: Dock badge (unsigned build) | Nothing to fix. macOS shows no notifications from an unsigned build; the Dock badge and a bounce stand in. |
 | Alerts: no notifications | Turn **Notifications** on in Settings › Needs you & alerts, or the system can't show them. |
 
 ## The token file is refused
 
-Sessions sign in with your subscription token from `~/.claude/settings.api-key.json` (core's `loadToken`). The
-message names what is wrong:
+Sessions sign in with the `claude setup-token` subscription token kept encrypted in `claude-token.json` (set in
+Settings › Accounts), or fall back to `~/.claude/settings.api-key.json` (core's `loadToken`). The message names what is
+wrong:
 
-- **Token file … not found.** Run `claude setup-token` and save the token as
+- **No Claude subscription token saved** or **Token file … not found.** Run `claude setup-token` and paste the token in
+  Settings › Accounts, or save it in `~/.claude/settings.api-key.json` as
   `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`.
 - **Token file … must be private.** Run `chmod 600 ~/.claude/settings.api-key.json`.
 - **Token file … is not valid JSON** or **has no env.CLAUDE_CODE_OAUTH_TOKEN.** Write the file again in the shape
-  above.
+  above, or save a token in Settings › Accounts instead.
 
 ## A session refuses to run
 

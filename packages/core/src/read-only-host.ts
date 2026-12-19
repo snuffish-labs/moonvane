@@ -27,7 +27,8 @@ function requestOf(data: unknown): ReadOnlyRequest {
     (data.schema !== undefined && !isObject(data.schema)) ||
     (data.resume !== undefined && typeof data.resume !== "string") ||
     (data.forkSession !== undefined && typeof data.forkSession !== "boolean") ||
-    (data.maxTurns !== undefined && (!Number.isInteger(data.maxTurns) || (data.maxTurns as number) <= 0))
+    (data.maxTurns !== undefined && (!Number.isInteger(data.maxTurns) || (data.maxTurns as number) <= 0)) ||
+    (data.token !== undefined && typeof data.token !== "string")
   )
     throw new Error("Claude's read-only host got a request it can't read");
   return data as ReadOnlyRequest;
@@ -36,7 +37,7 @@ function requestOf(data: unknown): ReadOnlyRequest {
 port.once("message", ({ data }) => {
   const run = async (): Promise<ReadOnlyReply> => {
     const request = requestOf(data);
-    const cfg = { claudePath: claudePath(), env: buildSdkEnv(process.env, loadToken()), query };
+    const cfg = { claudePath: claudePath(), env: buildSdkEnv(process.env, request.token ?? loadToken()), query };
     const done = await runReadOnly(request, cfg);
     return { type: "done", ...done };
   };

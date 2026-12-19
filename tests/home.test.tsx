@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { Home } from "../src/renderer/home/Home.js";
+import { SetupChecks } from "../src/renderer/home/SetupChecks.js";
 
 afterEach(cleanup);
 
@@ -41,6 +42,27 @@ const startButton = () => screen.getByRole("button", { name: /^Start/ }) as HTML
 const box = () => screen.getByRole("textbox", { name: "What should Claude work on?" });
 
 describe("the home composer", () => {
+  it("opens Settings › Accounts when clicking the not-signed-in setup check", () => {
+    const onOpenSettings = vi.fn();
+    render(
+      <SetupChecks
+        checks={[
+          {
+            ok: false,
+            label: "Claude Code found, not signed in",
+            detail: "Paste one in Settings › Accounts.",
+            settingsFind: "Accounts",
+          },
+          { ok: true, label: "Session host ready", detail: null },
+        ]}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Claude Code found, not signed in/ }));
+    expect(onOpenSettings).toHaveBeenCalledWith("Accounts");
+    expect(screen.queryByRole("button", { name: /Session host ready/ })).toBeNull();
+  });
+
   it("lists the history's folders with their path and age", () => {
     home();
     expect(screen.getByRole("button", { name: /kladler/ }).textContent).toBe("kladler~/Projects/kladler1hStart here");

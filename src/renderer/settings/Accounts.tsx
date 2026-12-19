@@ -1,14 +1,199 @@
-// Settings › Accounts (plan M3, R1): the Azure DevOps sign-in. Main checks and keeps it; this page sees who it is,
-// never the token once it is sent.
+// Settings › Accounts: the Claude subscription token and Azure DevOps sign-in. Main checks and keeps both; this page
+// sees who each signs in as, never a token once it is sent.
 
 import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@kladler/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
-import type { DevOpsBridge, SettingsBridge } from "../../ipc.js";
+import type { ClaudeAccountState } from "../../claude-token.js";
+import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
 
-export function Accounts({ devOps }: { devOps: DevOpsBridge }) {
+function claudeNote(state: Extract<ClaudeAccountState, { state: "signed-in" }>): string {
+  const where = state.via === "keychain" ? "saved in your keychain" : "read from ~/.claude/settings.api-key.json";
+  const plan =
+    state.account.subscriptionType && state.account.subscriptionType.length > 0
+      ? state.account.subscriptionType.charAt(0).toUpperCase() + state.account.subscriptionType.slice(1)
+      : null;
+  const details = [plan, state.account.organization].filter((s): s is string => typeof s === "string" && s.length > 0);
+  if (details.length === 0) return where.charAt(0).toUpperCase() + where.slice(1);
+  return `${details.join(" · ")}, ${where}`;
+}
+
+function claudeErrorTitle(via: "keychain" | "file" | null): string {
+  if (via === "keychain") return "Can't sign in with your saved token";
+  if (via === "file") return "Can't sign in with ~/.claude/settings.api-key.json";
+  return "Can't read the saved token";
+}
+
+function ClaudeTokenForm({
+  token,
+  busy,
+  onChange,
+  onSubmit,
+}: {
+  token: string;
+  busy: boolean;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <form
+      className="kd-settings-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <div className="kd-settings-text">
+        <label className="kd-settings-label" htmlFor="kd-claude-token">
+          Subscription token
+        </label>
+        <span className="kd-settings-note">
+          From <code className="kd-settings-file">claude setup-token</code>. Your system's keychain encrypts it.
+        </span>
+      </div>
+      <input
+        id="kd-claude-token"
+        className="kd-settings-token"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        value={token}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <Button variant="primary" type="submit" disabled={busy || token.trim() === ""}>
+        {busy ? "Checking…" : "Save token"}
+      </Button>
+    </form>
+  );
+}
+
+function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
+  const [state, setState] = useState<ClaudeAccountState | null>(null);
+  const [token, setToken] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const ask = useCallback(() => {
+    setState(null);
+    claude
+      .account()
+      .then(setState, (err: unknown) =>
+        setState({ state: "error", via: null, error: err instanceof Error ? err.message : String(err) }),
+      );
+  }, [claude]);
+  useEffect(ask, [ask]);
+
+  const act = (work: () => Promise<ClaudeAccountState>) => {
+    setBusy(true);
+    setError(null);
+    work()
+      .then((next) => {
+        setState(next);
+        setToken("");
+        setEditing(false);
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false));
+  };
+
+  const save = () => act(() => claude.setToken(token));
+  const clear = () => act(() => claude.clearToken());
+
+  return (
+    <>
+      {error && (
+        <p className="kd-settings-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="kd-settings-group">
+        <h2 className="kd-settings-caps">Claude</h2>
+        <div className="kd-settings-rows">
+          {state === null && (
+            <div className="kd-settings-row">
+              <span className="kd-settings-note">Checking Claude sign-in…</span>
+            </div>
+          )}
+          {state?.state === "signed-in" && (
+            <>
+              <div className="kd-settings-row">
+                <div className="kd-settings-text">
+                  <span className="kd-settings-label">{state.account.email ?? "Claude subscription"}</span>
+                  <span className="kd-settings-note">{claudeNote(state)}</span>
+                </div>
+                <span className="kd-settings-buttons">
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setError(null);
+                      setEditing((open) => !open);
+                    }}
+                  >
+                    {editing ? "Cancel" : state.via === "keychain" ? "Replace token" : "Save in keychain"}
+                  </Button>
+                  {state.via === "keychain" && (
+                    <Button variant="secondary" disabled={busy} onClick={clear}>
+                      Remove token
+                    </Button>
+                  )}
+                </span>
+              </div>
+              {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
+            </>
+          )}
+          {state?.state === "error" && (
+            <>
+              <div className="kd-settings-row">
+                <div className="kd-settings-text">
+                  <span className="kd-settings-label">{claudeErrorTitle(state.via)}</span>
+                  <span className="kd-settings-note kd-settings-error">{state.error}</span>
+                </div>
+                <span className="kd-settings-buttons">
+                  <Button variant="secondary" disabled={busy} onClick={ask}>
+                    Try again
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setError(null);
+                      setEditing((open) => !open);
+                    }}
+                  >
+                    {editing ? "Cancel" : "Replace token"}
+                  </Button>
+                  {state.via !== "file" && (
+                    <Button variant="secondary" disabled={busy} onClick={clear}>
+                      Remove token
+                    </Button>
+                  )}
+                </span>
+              </div>
+              {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
+            </>
+          )}
+          {state?.state === "signed-out" && (
+            <>
+              <div className="kd-settings-row">
+                <span className="kd-settings-note">
+                  Sessions use your Claude subscription, not an API key. Run{" "}
+                  <code className="kd-settings-file">claude setup-token</code> in a terminal and paste the token here.
+                </span>
+              </div>
+              <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devOps: DevOpsBridge }) {
   // null while Azure DevOps is asked who the sign-in is.
   const [state, setState] = useState<DevOpsState | null>(null);
   const [token, setToken] = useState("");
@@ -40,6 +225,7 @@ export function Accounts({ devOps }: { devOps: DevOpsBridge }) {
 
   return (
     <>
+      <ClaudeAccountSection claude={claude} />
       {error && (
         <p className="kd-settings-error" role="alert">
           {error}

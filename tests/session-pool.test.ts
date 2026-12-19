@@ -82,12 +82,19 @@ describe("SessionPool", () => {
       makeChannel: makePair,
     });
 
-    const s1 = pool.spawn("1", "/repo-a", ["--mode=plan"], "{}");
+    const s1 = pool.spawn("1", "/repo-a", ["--mode=plan"], "{}", "tok-a");
     const s2 = pool.spawn("2", "/repo-b", ["--mode=default"], '{"/repo-b":"abc"}');
     expect(procs).toHaveLength(1);
     const proc = procs[0] as FakePoolProcess;
     expect(proc.sent).toHaveLength(2);
-    expect(proc.sent[0]?.msg).toEqual({ type: "spawn", id: "1", cwd: "/repo-a", args: ["--mode=plan"], trusted: "{}" });
+    expect(proc.sent[0]?.msg).toEqual({
+      type: "spawn",
+      id: "1",
+      cwd: "/repo-a",
+      args: ["--mode=plan"],
+      trusted: "{}",
+      token: "tok-a",
+    });
     expect(proc.sent[1]?.msg).toEqual({
       type: "spawn",
       id: "2",

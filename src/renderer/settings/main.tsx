@@ -37,7 +37,7 @@ function App() {
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       optOut={bridge().settings}
       onAction={(action) => bridge().settings[action]()}
-      accounts={<Accounts devOps={bridge().settings.devOps} />}
+      accounts={<Accounts claude={bridge().settings.claude} devOps={bridge().settings.devOps} />}
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}
       onAbout={() => bridge().settings.about()}

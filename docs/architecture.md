@@ -62,14 +62,14 @@ Each row is one concern, the files that own it, and the section below that expla
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
-| Settings | `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings, the key map and per-window look. [Settings](#settings) |
+| Settings | `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
 | Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
 | Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
 | Logs | `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts` | One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
-| App IPC | `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`) | Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops) |
+| App IPC | `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`) | Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops) |
 | Surface DSL | `packages/dsl` (`@kladler/dsl`) | Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features) |
 | Core | `packages/core` (`@kladler/core`) | The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features) |
 | Feature contract | `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts` | What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features) |
@@ -179,11 +179,12 @@ except copying text from Klådler's own pages: screens and Live get no camera, m
 clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). `backgroundThrottling` is off, so the
 page's timers and ports keep full speed while hidden.
 
-**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`VC_CLAUDE`,
-`~/.local/bin/claude`, then `PATH`) and signed in, vc's host built, and how alerts arrive. The model a session starts on
-without a pick comes from core's `defaultModel`, which asks a Claude Code that sends nothing, in the home folder with
-user settings only, so no project's hooks run. The session menu changes a session's model, effort and mode through the
-Hub's own messages on the session port.
+**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`KLADLER_CLAUDE`,
+`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, the session host built, and how alerts arrive. Clicking
+a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert settings
+change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`, which
+asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
+session menu changes a session's model, effort and mode through the Hub's own messages on the session port.
 
 **Frame.** On macOS the system title bar is hidden and the traffic lights sit in the renderer's title bar. Linux keeps
 its system frame.
@@ -331,6 +332,14 @@ as `KLADLER_TRUSTED`; the host skips the trust card while the folder's fingerpri
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and vc already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
+
+**Claude subscription token.** `ClaudeAccountStore` (`src/claude-token.ts`) keeps a `claude setup-token` OAuth token in
+`claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to
+`~/.claude/settings.api-key.json` when no keychain token is kept. Settings › Accounts verifies a pasted token live with
+Claude Code (`checkClaudeAccount` in `@kladler/core/env`, calling `accountInfo()` and `assertAccount` without a model
+call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
+passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
+environment variables or arguments.
 
 ## Azure DevOps
 

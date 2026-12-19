@@ -107,11 +107,14 @@ export function installBridge(data: BridgeData): void {
     pickFolder: async () => null,
     recentFolders: async () =>
       past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
-    setupChecks: async () => [
-      { ok: true, label: "Claude Code found, signed in", detail: null },
-      { ok: true, label: "Session host ready", detail: null },
-      { ok: false, label: "Alerts: Dock badge (unsigned build)", detail: "macOS shows no notifications." },
-    ],
+    onSetupChecks: (fn) => {
+      fn([
+        { ok: true, label: "Claude Code found, signed in", detail: null },
+        { ok: true, label: "Session host ready", detail: null },
+        { ok: false, label: "Alerts: Dock badge (unsigned build)", detail: "macOS shows no notifications." },
+      ]);
+      return () => {};
+    },
     openAt: async () => "last",
     openSettings: async () => {},
     claudeDefaultMode: async () => null,
@@ -225,6 +228,7 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
+      claude: { account: refused, setToken: refused, clearToken: refused },
       devOps: { account: refused, signIn: refused, signOut: refused },
     },
     pulls: {

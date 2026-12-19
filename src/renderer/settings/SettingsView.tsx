@@ -153,7 +153,7 @@ const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults"
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS =
-  "accounts azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity";
+  "accounts claude oauth setup-token subscription token keychain azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity";
 
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));

@@ -33,6 +33,7 @@ import type {
 } from "@kladler/core/protocol";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
+import type { ClaudeAccountState } from "./claude-token.js";
 import type { AppError } from "./error-banner.js";
 import type { FeedbackReport, FeedbackSent } from "./feedback.js";
 import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
@@ -239,7 +240,18 @@ export type SettingsBridge = {
    * projects again. Rejects for a folder that isn't one of the projects.
    */
   setProject(path: string, key: "model" | "defaultMode", value: string | null): Promise<Project[]>;
+  claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
+};
+
+/** Settings › Accounts' Claude subscription token; main answers only the Settings window and never returns the token. */
+export type ClaudeAccountBridge = {
+  /** Who the active subscription token (keychain or fallback file) signs in as, asked of Claude Code. */
+  account(): Promise<ClaudeAccountState>;
+  /** Verifies a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in the profile. */
+  setToken(token: string): Promise<ClaudeAccountState>;
+  /** Removes the kept keychain token, falling back to `~/.claude/settings.api-key.json` if present. */
+  clearToken(): Promise<ClaudeAccountState>;
 };
 
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
@@ -341,8 +353,11 @@ export type KladlerBridge = {
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */
   recentFolders(): Promise<RecentFolder[]>;
-  /** Home's setup checks (board *First run*): Claude Code found and signed in, vc built, how alerts arrive. */
-  setupChecks(): Promise<SetupCheck[]>;
+  /**
+   * Home's setup checks (board *First run*): Claude Code found and signed in, host built, how alerts arrive.
+   * Calls `fn` now, then again when sign-in or alert settings change, until the returned function is called.
+   */
+  onSetupChecks(fn: (checks: SetupCheck[]) => void, onError?: (err: Error) => void): () => void;
   /** Settings › General's Open at launch, read once as the window opens. */
   openAt(): Promise<OpenAt>;
   /**

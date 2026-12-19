@@ -130,6 +130,8 @@ export type SessionRunOpts = {
   pageOrigin: string;
   liveKey: string;
   trustedEnv?: string | undefined;
+  /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
+  token?: string | undefined;
   host: HostPort;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
@@ -291,6 +293,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
             pageOrigin: runtime.pageOrigin,
             liveKey: runtime.liveKey,
             trustedEnv: msg.trusted || undefined,
+            ...(msg.token !== undefined ? { token: msg.token } : {}),
             host: tracked.host,
             stdout: sendStdout,
             stderr: sendStderr,
