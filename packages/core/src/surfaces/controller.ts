@@ -13,12 +13,16 @@ import { replyError } from "../session/hub-core.js";
 import { type SurfaceSnapshotItem, surfaceSnapshotChunk } from "./agui-events.js";
 import { SurfaceBroker } from "./broker.js";
 
+import type { SurfaceHistoryRecord } from "./history-store.js";
+
 export type SurfaceHubMsg = { type: "chunk"; chunk: StreamChunk } | { type: "error"; message: string };
 
 export type SurfaceControllerOpts = {
   hub: HubCore<SurfaceHubMsg>;
   /** Forwards lightweight blocking-surface HostMsgs to Electron main (for Needs you). */
   onHostMsg?: (msg: HostMsg) => void;
+  /** Persists surface snapshots/outcomes to the session's surface history log. */
+  onRecord?: (record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
   now?: () => number;
 };
 
@@ -46,6 +50,7 @@ export class SurfaceController {
         onLiveAction: (id, action, payload, ui) => {
           this.opts.hub.submit(formatLiveActionMessage(id, action, payload, ui));
         },
+        ...(opts.onRecord ? { onRecord: opts.onRecord } : {}),
       },
       opts.now,
     );

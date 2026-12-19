@@ -28,6 +28,7 @@ export type RenderCtx = {
   onAgentAction: (name: string, payload: JsonValue | undefined) => void;
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
   onAcceptRecommended: () => void;
+  readOnly?: boolean;
 };
 
 const ICON_GLYPHS: Record<string, string> = {
@@ -426,9 +427,11 @@ function RecommendNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
           {confidence} confidence
         </span>
         <span className="kd-surf-spacer" />
-        <Button variant="secondary" kbd="↵" onClick={ctx.onAcceptRecommended}>
-          Accept recommended
-        </Button>
+        {!ctx.readOnly && (
+          <Button variant="secondary" kbd="↵" onClick={ctx.onAcceptRecommended}>
+            Accept recommended
+          </Button>
+        )}
       </div>
       {why && <p className="kd-surf-recommend-copy">{why}</p>}
       {cost && <p className="kd-surf-recommend-cost">Cost: {cost}</p>}

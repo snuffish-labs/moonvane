@@ -171,4 +171,15 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t1"]')?.getAttribute("data-diff")).toBe("changed");
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
+
+  it("hides reply actions and edit/comment controls in readOnly replay mode", () => {
+    const onReply = vi.fn();
+    render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} readOnly />);
+
+    expect(screen.getByText("Sidebar Header")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Send/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Accept recommended/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Comment/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Edit copy/i })).toBeNull();
+  });
 });

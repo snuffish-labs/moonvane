@@ -7,6 +7,7 @@ import { hunkOf } from "@kladler/core/diff";
 import { buildSdkEnv, loadToken } from "@kladler/core/env";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core/history";
 import type { StoredSession } from "@kladler/core/protocol";
+import { summarizeSurfaceHistory } from "@kladler/core/surface-history";
 import type { PastDecision, PastScreen, PastSession } from "./ipc.js";
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";
@@ -216,6 +217,7 @@ export interface MainSessionsDeps<
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
   readDefaultModel?: () => Promise<string | null>;
+  readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
 
 /**
@@ -263,6 +265,7 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
    * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
@@ -282,7 +285,11 @@ export function serveSessions<
 
   const pastSessions = async (): Promise<PastSession[]> => {
     const past = await readHistory();
-    return past.map((s) => ({ ...s, screens: 0, decisions: 0 }));
+    const { counts } = readSurfaces();
+    return past.map((s) => {
+      const c = counts.get(s.sessionId);
+      return { ...s, screens: c?.screens ?? 0, decisions: c?.decisions ?? 0 };
+    });
   };
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
@@ -401,8 +408,8 @@ export function serveSessions<
     knownFolders.hand(past.map((s) => s.cwd));
     return past;
   });
-  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => []);
-  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => []);
+  handle(HISTORY_DECISIONS, async (): Promise<PastDecision[]> => readSurfaces().decisions);
+  handle(HISTORY_SCREENS, async (): Promise<PastScreen[]> => readSurfaces().screens);
   handle(HISTORY_SEARCH, (arg) => {
     const { query, ids } = parseHistorySearchArg(arg);
     return searchPast(query, ids);

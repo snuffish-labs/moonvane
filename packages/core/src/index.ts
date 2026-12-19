@@ -175,6 +175,17 @@ export {
   SURFACE_SERVER_NAME,
   type SurfaceFeatureOptions,
 } from "./surfaces/feature.js";
+export {
+  appendSurfaceRecord,
+  defaultSurfaceHistoryDir,
+  readSurfaceRecords,
+  type StoredSurfaceDecision,
+  type StoredSurfaceScreen,
+  type SurfaceHistoryRecord,
+  type SurfaceHistorySummary,
+  type SurfaceRecordStatus,
+  summarizeSurfaceHistory,
+} from "./surfaces/history-store.js";
 export { SURFACE_PROMPT } from "./surfaces/prompt.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";
