@@ -1,10 +1,11 @@
 import type { NewComment } from "@kladler/azure-devops/protocol";
 import type { CardAnswer } from "@kladler/core/protocol";
 import { useRef, useState } from "react";
-import type { Waiting } from "../../cards.js";
+import { quickSurfaceReply, type Waiting } from "../../cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
+import type { QueueAnswer } from "../needs-you/outbox.js";
 
 export type PanelSession = { name: string; cwd: string };
 
@@ -40,6 +41,55 @@ function PanelComments({ comments, onOpen }: { comments: readonly NewComment[]; 
   );
 }
 
+function PanelBody({
+  current,
+  hasComments,
+  once,
+  onOpen,
+}: {
+  current: Waiting | undefined;
+  hasComments: boolean;
+  once: (item: Waiting, a: QueueAnswer) => void;
+  onOpen: (cardId: string | null) => void;
+}) {
+  if (!current) return hasComments ? null : <p className="kd-panel-note">Nothing needs you.</p>;
+  if (current.card.kind === "screen") {
+    return <p className="kd-panel-note">A screen waits for your pick: {current.card.file}</p>;
+  }
+  if (current.card.kind === "surface") {
+    const surf = current.card;
+    return (
+      <div className="kd-panel-surface">
+        <p className="kd-panel-note">
+          {surf.title}
+          {surf.confidence ? ` · ${surf.confidence} confidence` : ""}
+        </p>
+        {surf.choices.length > 0 && (
+          <div className="kd-card-actions">
+            {surf.choices.map((choice) => (
+              <Button
+                key={choice.id}
+                variant={surf.recommended === choice.id ? "primary" : "secondary"}
+                onClick={() => once(current, { surfaceReply: quickSurfaceReply(surf.id, choice.id) })}
+              >
+                {choice.title}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <CardView
+      key={current.card.id}
+      card={current.card}
+      answer={(_, a: CardAnswer) => once(current, a)}
+      onHandOff={() => onOpen(current.card.id)}
+    />
+  );
+}
+
 /**
  * The menu-bar answer panel (plan M2, N3b2): the current waiting card with its session name and folder, a Skip control
  * when multiple cards wait (or a screen sits first), any waiting PR comments, and a way into the window.
@@ -50,8 +100,8 @@ export function Panel(props: {
   comments?: readonly NewComment[];
   /** Session name and folder for a card so approvals and questions never ask blindly. */
   sessionOf?: (sessionId: string) => PanelSession | undefined;
-  /** Sends the answer; resolves false when it didn't land, so the card can be answered again. */
-  answer: (item: Waiting, answer: CardAnswer) => Promise<boolean>;
+  /** Sends the answer or surface reply; resolves false when it didn't land, so it can be answered again. */
+  answer: (item: Waiting, answer: QueueAnswer) => Promise<boolean>;
   /** Brings the window forward, on this card when one is given. */
   onOpen: (cardId: string | null) => void;
   /** Why the last answer didn't land, if it didn't. */
@@ -61,7 +111,7 @@ export function Panel(props: {
   // A card answered here waits for main's queue to drop it; a second click would only come back refused.
   const sent = useRef(new Set<string>());
   const [shownId, setShownId] = useState<string | null>(null);
-  const once = (item: Waiting, a: CardAnswer) => {
+  const once = (item: Waiting, a: QueueAnswer) => {
     if (sent.current.has(item.card.id)) return;
     sent.current.add(item.card.id);
     void answer(item, a).then((took) => {
@@ -87,19 +137,7 @@ export function Panel(props: {
           </span>
         </header>
       )}
-      {current?.card.kind === "screen" ? (
-        <p className="kd-panel-note">A screen waits for your pick: {current.card.file}</p>
-      ) : current ? (
-        <CardView
-          key={current.card.id}
-          card={current.card}
-          answer={(_, a) => once(current, a)}
-          // The handoff sheet is the window's: Hand off brings the window up on this card, still open, to answer there.
-          onHandOff={() => onOpen(current.card.id)}
-        />
-      ) : comments.length === 0 ? (
-        <p className="kd-panel-note">Nothing needs you.</p>
-      ) : null}
+      <PanelBody current={current} hasComments={comments.length > 0} once={once} onOpen={onOpen} />
       <PanelComments comments={comments} onOpen={() => onOpen(null)} />
       {problem && (
         <p className="kd-panel-note" role="alert">

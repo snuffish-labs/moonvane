@@ -18,6 +18,7 @@ const KIND: Record<PastAsk["kind"], string> = {
   trust: "Trust",
   compact: "Compact",
   screen: "Screen",
+  surface: "Surface",
 };
 
 interface EarlierProps {

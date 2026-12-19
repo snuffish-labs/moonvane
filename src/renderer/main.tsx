@@ -2,7 +2,7 @@
 // (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
 // chat slot (0d4c2c2).
 
-import type { CardAnswer, RecentFolder } from "@kladler/core/protocol";
+import type { RecentFolder } from "@kladler/core/protocol";
 import {
   type ComponentProps,
   lazy,
@@ -901,8 +901,13 @@ function App({ views }: { views: SessionViews }) {
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
     {
-      hold: (item, a: CardAnswer) =>
-        bridge().needsYou.hold(item.sessionId, { type: "answer", id: item.card.id, answer: a }),
+      hold: (item, a) =>
+        bridge().needsYou.hold(
+          item.sessionId,
+          "surfaceReply" in a
+            ? { type: "surface-reply", id: item.card.id, reply: a.surfaceReply }
+            : { type: "answer", id: item.card.id, answer: a },
+        ),
       undo: (cardId) => bridge().needsYou.undo(cardId),
     },
     sessionName,

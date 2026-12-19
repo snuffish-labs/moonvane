@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { CardAnswer } from "@kladler/core/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -383,7 +382,7 @@ describe("Needs you", () => {
 
 describe("the window's side of the outbox", () => {
   function outbox(held: number | null | Error = 8000, undone = true) {
-    const hold = vi.fn(async (_item: Waiting, _a: CardAnswer) => {
+    const hold = vi.fn(async (_item: Waiting, _a: unknown) => {
       if (held instanceof Error) throw held;
       return held;
     });

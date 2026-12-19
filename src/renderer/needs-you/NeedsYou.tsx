@@ -1,8 +1,15 @@
 import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { CardAnswer } from "@kladler/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
-import { type Ask, type PastAsk, type ScreenAsk, summaryOf, type Waiting } from "../../cards.js";
+import {
+  type Ask,
+  type PastAsk,
+  quickSurfaceReply,
+  type ScreenAsk,
+  type SurfaceAsk,
+  summaryOf,
+  type Waiting,
+} from "../../cards.js";
 import type { QueueOrder } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
@@ -15,6 +22,7 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { Earlier } from "./Earlier.js";
+import type { QueueAnswer } from "./outbox.js";
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -33,6 +41,7 @@ const KIND: Record<Ask["kind"], string> = {
   trust: "Trust",
   compact: "Compact",
   screen: "Screen",
+  surface: "Surface",
 };
 
 /**
@@ -53,6 +62,160 @@ function ScreenView({ screen, onOpen }: { screen: ScreenAsk; onOpen: () => void 
         </Button>
       </footer>
     </Card>
+  );
+}
+
+function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
+  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return null;
+  if (e.shiftKey && (e.key === "R" || e.key === "r")) return surface.recommended;
+  if (!e.shiftKey && e.key >= "1" && e.key <= "9") return surface.choices[Number(e.key) - 1]?.id ?? null;
+  return null;
+}
+
+/**
+ * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, Shift+R accept recommended, or
+ * opening the full interactive surface inside its session.
+ */
+function SurfaceAskView({
+  surface,
+  keys,
+  onPick,
+  onOpen,
+}: {
+  surface: SurfaceAsk;
+  keys: boolean;
+  onPick: (choiceId: string) => void;
+  onOpen: () => void;
+}) {
+  useEffect(() => {
+    if (!keys) return;
+    const onKey = (e: KeyboardEvent) => {
+      const choiceId = matchSurfacePickKey(e, surface);
+      if (!choiceId) return;
+      e.preventDefault();
+      onPick(choiceId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keys, surface, onPick]);
+
+  return (
+    <Card label={surface.title}>
+      <p className="kd-card-note">
+        {surface.asker}
+        {surface.confidence && ` · ${surface.confidence} confidence`}
+      </p>
+      {surface.choices.length > 0 ? (
+        <div className="kd-card-actions">
+          {surface.choices.map((choice, idx) => (
+            <Button
+              key={choice.id}
+              variant={surface.recommended === choice.id ? "primary" : "secondary"}
+              {...(idx < 9 ? { kbd: String(idx + 1) } : {})}
+              onClick={() => onPick(choice.id)}
+            >
+              {choice.title}
+              {surface.recommended === choice.id ? " (Recommended)" : ""}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <p className="kd-card-note">Open the surface in its session to review or reply.</p>
+      )}
+      <footer className="kd-card-actions">
+        {surface.recommended && (
+          <Button variant="primary" kbd="⇧R" onClick={() => onPick(surface.recommended as string)}>
+            Accept recommended
+          </Button>
+        )}
+        <Button variant="quiet" kbd="↵" onClick={onOpen}>
+          Open in session
+        </Button>
+      </footer>
+    </Card>
+  );
+}
+
+function OpenAskBody({
+  item,
+  covered,
+  mac,
+  canSkip,
+  answer,
+  skip,
+  onShowSession,
+  onHandOff,
+}: {
+  item: Waiting;
+  covered: boolean;
+  mac: boolean;
+  canSkip: boolean;
+  answer: (item: Waiting, answer: QueueAnswer) => void;
+  skip: () => void;
+  onShowSession: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => void;
+}) {
+  const { card } = item;
+  if (card.kind === "screen") {
+    return (
+      <>
+        <ScreenView screen={card} onOpen={() => onShowSession(item.sessionId)} />
+        {canSkip && (
+          <div className="kd-needs-actions">
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+  if (card.kind === "surface") {
+    return (
+      <>
+        <SurfaceAskView
+          surface={card}
+          keys={!covered}
+          onPick={(choiceId) => answer(item, { surfaceReply: quickSurfaceReply(card.id, choiceId) })}
+          onOpen={() => onShowSession(item.sessionId)}
+        />
+        {canSkip && (
+          <div className="kd-needs-actions">
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <CardView
+        card={card}
+        keys={!covered}
+        mac={mac}
+        answer={(_, a) => answer(item, a)}
+        onSkip={canSkip ? skip : undefined}
+        onOpen={() => onShowSession(item.sessionId)}
+        onHandOff={() => {
+          answer(item, { compact: false });
+          onHandOff(item.sessionId);
+        }}
+      />
+      {card.kind !== "question" && (
+        <div className="kd-needs-actions">
+          <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
+            Open
+          </Button>
+          {canSkip && (
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -83,6 +246,7 @@ const CHIP: Record<Ask["kind"], Filter> = {
   trust: "approvals",
   compact: "approvals",
   screen: "screens",
+  surface: "screens",
 };
 
 /** Whether the filter shows the card, or an earlier ask of its kind. */
@@ -133,8 +297,8 @@ interface NeedsYouProps {
   /** The open card's id; the oldest is open when it is null or gone. */
   open: string | null;
   onOpen: (cardId: string) => void;
-  /** Puts an answer in the outbox. */
-  answer: (item: Waiting, answer: CardAnswer) => void;
+  /** Puts an answer or surface reply in the outbox. */
+  answer: (item: Waiting, answer: QueueAnswer) => void;
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
@@ -345,42 +509,16 @@ export function NeedsYou(props: NeedsYouProps) {
                 </span>
                 <span className="kd-needs-age">{waited(item)}</span>
               </p>
-              {item.card.kind === "screen" ? (
-                <ScreenView screen={item.card} onOpen={() => onShowSession(item.sessionId)} />
-              ) : (
-                <CardView
-                  card={item.card}
-                  keys={!covered}
-                  mac={mac}
-                  answer={(_, a) => answer(item, a)}
-                  onSkip={shown.length > 1 ? skip : undefined}
-                  onOpen={() => onShowSession(item.sessionId)}
-                  onHandOff={() => {
-                    answer(item, { compact: false });
-                    onHandOff(item.sessionId);
-                  }}
-                />
-              )}
-              {/* A question holds Open and Skip in its answer row; an approval or a trust card gets them below. */}
-              {item.card.kind !== "screen" && item.card.kind !== "question" && (
-                <div className="kd-needs-actions">
-                  <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
-                    Open
-                  </Button>
-                  {shown.length > 1 && (
-                    <Button variant="secondary" kbd="S" onClick={skip}>
-                      Skip
-                    </Button>
-                  )}
-                </div>
-              )}
-              {item.card.kind === "screen" && shown.length > 1 && (
-                <div className="kd-needs-actions">
-                  <Button variant="secondary" kbd="S" onClick={skip}>
-                    Skip
-                  </Button>
-                </div>
-              )}
+              <OpenAskBody
+                item={item}
+                covered={covered}
+                mac={mac}
+                canSkip={shown.length > 1}
+                answer={answer}
+                skip={skip}
+                onShowSession={onShowSession}
+                onHandOff={onHandOff}
+              />
             </div>
           </ContextMenu>
         ) : (

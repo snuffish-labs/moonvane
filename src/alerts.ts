@@ -2,8 +2,8 @@
 // reviewer PR comments). No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
 import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { AnswerMsg, Card } from "@kladler/core/protocol";
-import type { Ask, Waiting } from "./cards.js";
+import type { AnswerMsg, SurfaceReplyMsg } from "@kladler/core/protocol";
+import { type Ask, quickSurfaceReply, type Waiting } from "./cards.js";
 import type { SessionInfo } from "./sessions.js";
 import type { DockIcon, QuietHours, Settings } from "./settings.js";
 
@@ -22,13 +22,22 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 /**
  * The notice for a card. Buttons only where one press is a whole answer: Allow and Deny on an approval
- * (Always adds a rule, so it stays in the window), and the options of a card with one single-select
- * question. A trust prompt, several questions or a multi-select question open the window instead.
+ * (Always adds a rule, so it stays in the window), a surface with up to four choices, and the options of a card with
+ * one single-select question. A trust prompt, several questions or a multi-select question open the window instead.
  */
 function noticeFor(card: Ask): CardNotice {
   // A screen is picked in its session, so its notice only opens the window.
   if (card.kind === "screen") {
     return { cardId: card.id, title: "Claude shows a screen", body: `${card.file} · ${card.asker}`, actions: [] };
+  }
+  if (card.kind === "surface") {
+    const oneTap = card.choices.length > 0 && card.choices.length <= MAX_NOTICE_ACTIONS;
+    return {
+      cardId: card.id,
+      title: cut(card.title, 60),
+      body: card.confidence ? `${card.asker} · ${card.confidence} confidence` : card.asker,
+      actions: oneTap ? card.choices.map((c) => cut(c.title, 40)) : [],
+    };
   }
   if (card.kind === "approval") {
     return {
@@ -65,18 +74,28 @@ function noticeFor(card: Ask): CardNotice {
   };
 }
 
-/** The message that answers `card` with notice button `index`; null when that button does not exist. */
-export function answerFor(card: Ask, index: number): AnswerMsg | null {
-  if (!Number.isInteger(index) || index < 0) return null;
-  if (card.kind === "approval") {
-    if (index > 1) return null;
-    return { type: "answer", id: card.id, answer: { decision: index === 0 ? "allow" : "deny" } };
-  }
-  if (card.kind !== "question" || noticeFor(card).actions.length <= index) return null;
+function surfaceAnswerFor(card: Extract<Ask, { kind: "surface" }>, index: number): SurfaceReplyMsg | null {
+  if (card.choices.length > MAX_NOTICE_ACTIONS) return null;
+  const choice = card.choices[index];
+  return choice ? { type: "surface-reply", id: card.id, reply: quickSurfaceReply(card.id, choice.id) } : null;
+}
+
+function questionAnswerFor(card: Extract<Ask, { kind: "question" }>, index: number): AnswerMsg | null {
+  if (noticeFor(card).actions.length <= index) return null;
   const q = card.questions[0];
   const option = q?.options[index];
-  if (!q || !option) return null;
-  return { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } };
+  return q && option ? { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } } : null;
+}
+
+/** The message that answers `card` with notice button `index`; null when that button does not exist. */
+export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (card.kind === "approval") {
+    return index > 1 ? null : { type: "answer", id: card.id, answer: { decision: index === 0 ? "allow" : "deny" } };
+  }
+  if (card.kind === "surface") return surfaceAnswerFor(card, index);
+  if (card.kind === "question") return questionAnswerFor(card, index);
+  return null;
 }
 
 /** One waiting item in the menu-bar menu: a card (with one-click answers) or a new reviewer PR comment. */
@@ -90,6 +109,7 @@ function asksIn(card: Ask): string | undefined {
   if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
   if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
   if (card.kind === "screen") return cut(card.file, 60);
+  if (card.kind === "surface") return cut(card.title, 60);
   return undefined;
 }
 
@@ -190,8 +210,8 @@ export type AlertsHost = {
   isDark(): boolean;
   readSettings(): AlertSettings;
   sessionName(id: string): string;
-  card(sessionId: string, cardId: string): Card | undefined;
-  answerCard(sessionId: string, msg: AnswerMsg): boolean;
+  card(sessionId: string, cardId: string): Ask | undefined;
+  answerCard(sessionId: string, msg: AnswerMsg | SurfaceReplyMsg): boolean;
   now?(): Date;
 };
 

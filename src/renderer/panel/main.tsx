@@ -39,7 +39,12 @@ function App() {
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.
       answer={(item, answer) =>
         bridge()
-          .needsYou.answer(item.sessionId, { type: "answer", id: item.card.id, answer })
+          .needsYou.answer(
+            item.sessionId,
+            "surfaceReply" in answer
+              ? { type: "surface-reply", id: item.card.id, reply: answer.surfaceReply }
+              : { type: "answer", id: item.card.id, answer },
+          )
           .then(
             (sent) => {
               setProblem(sent ? "" : "That card was already answered or closed.");

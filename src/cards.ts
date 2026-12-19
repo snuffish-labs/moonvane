@@ -1,17 +1,19 @@
 // Klådler: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
-import type { Card, WaitingScreen } from "@kladler/core/protocol";
+import type { Card, WaitingScreen, WaitingSurface } from "@kladler/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
 export type ScreenAsk = WaitingScreen & { kind: "screen" };
 
-/** Whatever waits on the user in a session: a card it answers in Klådler, or a screen it answers in vc's stage. */
-export type Ask = Card | ScreenAsk;
+/** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
+export type SurfaceAsk = WaitingSurface & { kind: "surface" };
+
+/** Whatever waits on the user in a session: a card, a blocking DSL surface, or a legacy vc screen. */
+export type Ask = Card | ScreenAsk | SurfaceAsk;
 
 /**
- * One card or screen waiting on the user, the session it blocks, and since when (ms since the epoch): when a card
- * joined the queue, or when a screen opened in vc.
+ * One card, surface, or screen waiting on the user, the session it blocks, and since when (ms since the epoch).
  */
 export type Waiting = { sessionId: string; card: Ask; since: number };
 
@@ -20,7 +22,7 @@ export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expire
 
 /** One ask that left Needs you, as the Earlier list shows it. */
 export type PastAsk = {
-  /** The card's or screen's id. */
+  /** The card's, surface's, or screen's id. */
   id: string;
   kind: Ask["kind"];
   /** What it asked, one line (`summaryOf`): an approval's command is left out. */
@@ -38,12 +40,18 @@ export type PastAsk = {
   at: number;
 };
 
+/** Serializes a single quick-pick choice as a valid `@kladler/dsl` reply block without pulling the DSL runtime into main. */
+export function quickSurfaceReply(surfaceId: string, choiceId: string): string {
+  return `reply ${JSON.stringify(surfaceId)} { pick ${JSON.stringify(choiceId)} }`;
+}
+
 /**
- * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file. An approval's
- * command stays out, so a token in it never reaches the list or the file that keeps it.
+ * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file; a surface's
+ * title. An approval's command stays out, so a token in it never reaches the list or the file that keeps it.
  */
 export function summaryOf(card: Ask): string {
   if (card.kind === "screen") return card.file;
+  if (card.kind === "surface") return card.title;
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";
   if (card.kind === "compact") return "Hand off or compact?";

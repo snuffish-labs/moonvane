@@ -2,9 +2,11 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { useCallback, useRef, useState } from "react";
 import type { Waiting } from "../../cards.js";
 
+export type QueueAnswer = CardAnswer | { surfaceReply: string };
+
 type Outbox = {
-  /** Puts an answer in main's outbox; false when the card no longer waits. */
-  hold: (item: Waiting, answer: CardAnswer) => Promise<number | null>;
+  /** Puts an answer or surface reply in main's outbox; null when it no longer waits. */
+  hold: (item: Waiting, answer: QueueAnswer) => Promise<number | null>;
   /** Takes an answer back; false when it has left already. */
   undo: (cardId: string) => Promise<boolean>;
 };
@@ -25,7 +27,7 @@ export function useOutbox(outbox: Outbox, sessionName: (id: string) => string, o
   }, []);
 
   const put = useCallback(
-    (item: Waiting, answer: CardAnswer) => {
+    (item: Waiting, answer: QueueAnswer) => {
       const where = latest.current.sessionName(item.sessionId);
       latest.current.outbox.hold(item, answer).then(
         (wait) =>

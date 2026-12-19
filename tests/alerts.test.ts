@@ -1,5 +1,5 @@
 import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { AnswerMsg, Card, QuestionCard } from "@kladler/core/protocol";
+import type { Card, QuestionCard } from "@kladler/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
   type AlertSettings,
@@ -82,7 +82,7 @@ function harness(initial: Partial<AlertSettings> = {}) {
   const trays: { count: number; entries: readonly TrayEntry[] }[] = [];
   let windowShows = 0;
   const jumps: (string | null)[] = [];
-  const answers: [string, AnswerMsg][] = [];
+  const answers: [string, unknown][] = [];
 
   const host: AlertsHost = {
     showNotice(spec) {

@@ -2,11 +2,18 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type AnswerMsg, type Card, type HostMsg, hostMsgOf, type WaitingScreen } from "@kladler/core/protocol";
+import {
+  type AnswerMsg,
+  type Card,
+  type HostMsg,
+  hostMsgOf,
+  type WaitingScreen,
+  type WaitingSurface,
+} from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerFor } from "../src/alerts.js";
-import { type Ask, type PastAsk, summaryOf, type Waiting } from "../src/cards.js";
-import { NeedsYou, type QueueRules } from "../src/needs-you.js";
+import { type Ask, type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/cards.js";
+import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../src/needs-you.js";
 
 const OUTBOX_MS = 8000;
 const NOW = Date.UTC(2026, 11, 17, 9);
@@ -47,7 +54,7 @@ function needsYou(
   outboxMs = OUTBOX_MS,
   rules: Partial<QueueRules> = {},
   options: {
-    sendAnswer?: (sessionId: string, msg: AnswerMsg) => boolean;
+    sendAnswer?: (sessionId: string, msg: QueueReplyMsg) => boolean;
     file?: string;
     sessionMeta?: (sessionId: string) => { sessionName: string; cwd: string; claudeSession: string | null };
   } = {},
@@ -57,7 +64,7 @@ function needsYou(
   const log: string[] = [];
   const earlierEvents: (readonly PastAsk[])[] = [];
   const errors: unknown[] = [];
-  const sent: [string, AnswerMsg][] = [];
+  const sent: [string, QueueReplyMsg][] = [];
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
   const q = new NeedsYou(
@@ -760,5 +767,74 @@ describe("needs-you.ts against vc's real Hub over its host port", () => {
     const msg = open ? answerFor(open, 0) : null;
     if (msg) s.queue.answer("s1", msg);
     expect(await result).toMatchObject({ behavior: "allow" });
+  });
+});
+
+describe("NeedsYou DSL surfaces", () => {
+  const surface = (id: string, confidence: WaitingSurface["confidence"] = "medium", openedAt = 10): WaitingSurface => ({
+    id,
+    title: `Surface ${id}`,
+    slot: "stage",
+    asker: "Main",
+    confidence,
+    recommended: "a",
+    choices: [
+      { id: "a", title: "Option A" },
+      { id: "b", title: "Option B" },
+    ],
+    openedAt,
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("tracks blocking surfaces, sorts by confidence, and records Earlier outcomes", () => {
+    const h = needsYou();
+    h.q.onHostMessage("s1", { type: "surface", surface: surface("high-1", "high", 1) });
+    h.q.onHostMessage("s1", { type: "surface", surface: surface("low-1", "low", 2) });
+    expect(h.queue()).toEqual(["s1/low-1", "s1/high-1"]);
+    expect(summaryOf({ ...surface("low-1"), kind: "surface" })).toBe("Surface low-1");
+
+    h.q.onHostMessage("s1", {
+      type: "surface-closed",
+      id: "low-1",
+      outcome: { status: "sent", picks: ["a"] },
+    });
+    expect(h.queue()).toEqual(["s1/high-1"]);
+    expect(h.q.earlier[0]).toMatchObject({
+      id: "low-1",
+      kind: "surface",
+      asked: "Surface low-1",
+      outcome: "answered",
+      said: "a",
+    });
+  });
+
+  it("holds a surface reply in the outbox with Undo and delivers it once the timer expires", () => {
+    vi.useFakeTimers();
+    const h = needsYou(3000);
+    h.q.onHostMessage("s1", { type: "surface", surface: surface("pick-1") });
+
+    const msg = { type: "surface-reply" as const, id: "pick-1", reply: quickSurfaceReply("pick-1", "b") };
+    expect(h.q.hold("s1", msg)).toBe(3000);
+    expect(h.queue()).toEqual([]);
+    expect(h.sending()).toEqual(["s1/pick-1"]);
+
+    expect(h.q.undo("pick-1")).toBe(true);
+    expect(h.queue()).toEqual(["s1/pick-1"]);
+    expect(h.sent).toEqual([]);
+
+    expect(h.q.hold("s1", msg)).toBe(3000);
+    vi.advanceTimersByTime(3000);
+    expect(h.sent).toEqual([["s1", msg]]);
+  });
+
+  it("builds one-tap notification replies via answerFor for surfaces with up to four choices", () => {
+    const ask: Ask = { ...surface("pick-2"), kind: "surface" };
+    expect(answerFor(ask, 1)).toEqual({
+      type: "surface-reply",
+      id: "pick-2",
+      reply: 'reply "pick-2" { pick "b" }',
+    });
+    expect(answerFor(ask, 5)).toBeNull();
   });
 });
