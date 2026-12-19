@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import { PRIMITIVE_NAMES, parseAndValidateSurface } from "../src/index.js";
+
+describe("parseAndValidateSurface", () => {
+  it("validates a rich multi-option mockup surface and extracts its Needs-you summary", () => {
+    const src = `
+      surface "sidebar-header" title="Sidebar Header" slot=stage {
+        recommend "b" confidence=medium why="Fits Review density." cost="Hides count."
+        options layout=columns mixable=true {
+          option "a" title="Two-row header" {
+            frame kit=kladler width=320 {
+              part "top" { bar { text "Workspaces" role=heading editable=true } }
+              part "meta" { badge "3 active" tone=accent }
+            }
+          }
+          option "b" title="Single compact bar" recommended=true {
+            frame kit=kladler width=320 {
+              part "top" {
+                bar density=compact {
+                  text "Workspaces" role=heading editable=true
+                  spacer
+                  button icon=plus variant=ghost on-click=toggle($ui.open)
+                }
+              }
+            }
+          }
+        }
+        matrix criteria=["Clarity", "Density"] scale=5
+      }
+    `;
+
+    const res = parseAndValidateSurface(src);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.valid).toBe(true);
+    expect(res.summary).toEqual({
+      id: "sidebar-header",
+      title: "Sidebar Header",
+      slot: "stage",
+      wait: true,
+      confidence: "medium",
+      recommended: "b",
+      choices: [
+        { id: "a", title: "Two-row header", recommended: false },
+        { id: "b", title: "Single compact bar", recommended: true },
+      ],
+      parts: ["top", "meta"],
+    });
+  });
+
+  it("defaults wait=false for high-confidence recommendations and wait=true for approvals", () => {
+    const highConf = parseAndValidateSurface(`
+      surface "auto-choice" {
+        recommend "a" confidence=high why="Standard convention."
+        options { option "a" title="Keep default" recommended=true }
+      }
+    `);
+    expect(highConf.valid).toBe(true);
+    expect(highConf.summary?.wait).toBe(false);
+
+    const approval = parseAndValidateSurface(`
+      surface "approve-1" slot=inline {
+        approval tool="Bash" risk=high {
+          code lang=sh "git reset --hard"
+          button label="Allow" kbd="1" variant=danger on-click=emit("allow")
+        }
+      }
+    `);
+    expect(approval.valid).toBe(true);
+    expect(approval.summary?.wait).toBe(true);
+    expect(approval.summary?.slot).toBe("inline");
+  });
+
+  it("rejects unknown primitives, unknown props, invalid enums, leaf children, and duplicate IDs", () => {
+    const bad = parseAndValidateSurface(`
+      surface "bad" slot=floating {
+        mystery-box foo=1
+        divider { text "nope" }
+        text id="dup" role=giant "hi"
+        button id="dup" variant=neon on-click=eval("alert(1)")
+      }
+    `);
+    expect(bad.valid).toBe(false);
+    const codes = bad.diagnostics.map((d) => d.code);
+    expect(codes).toContain("invalid-enum");
+    expect(codes).toContain("unknown-primitive");
+    expect(codes).toContain("unexpected-children");
+    expect(codes).toContain("duplicate-id");
+    expect(codes).toContain("unknown-action");
+  });
+
+  it("blocks set() and toggle() from mutating agent-owned $data state", () => {
+    const res = parseAndValidateSurface(`
+      surface "guard" {
+        button label="Hack" on-click=set($data.step, 99)
+        button label="Toggle" on-click=toggle($data.done)
+      }
+    `);
+    expect(res.valid).toBe(false);
+    expect(res.diagnostics.filter((d) => d.code === "invalid-action-target")).toHaveLength(2);
+  });
+
+  it("exposes the full v1 primitive catalog", () => {
+    expect(PRIMITIVE_NAMES).toContain("surface");
+    expect(PRIMITIVE_NAMES).toContain("frame");
+    expect(PRIMITIVE_NAMES).toContain("options");
+    expect(PRIMITIVE_NAMES).toContain("part");
+    expect(PRIMITIVE_NAMES).toContain("approval");
+    expect(PRIMITIVE_NAMES).toContain("diff");
+  });
+});

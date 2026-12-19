@@ -1,0 +1,436 @@
+// Klådler DSL state, patch, and Mix-and-Match AST reducers.
+
+import type {
+  Diagnostic,
+  DslNode,
+  DslValue,
+  JsonObject,
+  JsonPatchOp,
+  JsonValue,
+  PatchOp,
+  SurfacePatch,
+} from "./ast.js";
+import { parseDsl } from "./parser.js";
+
+const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Converts a literal or list `DslValue` into a plain JSON value. */
+export function dslValueToJson(val: DslValue): JsonValue {
+  if (val.kind === "string" || val.kind === "ident") return val.value;
+  if (val.kind === "number" || val.kind === "boolean") return val.value;
+  if (val.kind === "null") return null;
+  if (val.kind === "list") return val.items.map(dslValueToJson);
+  if (val.kind === "pointer") return `/${val.segments.join("/")}`;
+  if (val.kind === "var") return `$${val.root}.${val.path.join(".")}`;
+  if (val.kind === "ref") return val.prop ? `@${val.target}.${val.prop}` : `@${val.target}`;
+  return val.name;
+}
+
+/** Extracts initial `$ui` defaults declared in `state { ... }` blocks inside a surface. */
+export function extractInitialUi(surface: DslNode): JsonObject {
+  const out: JsonObject = {};
+  const visit = (node: DslNode): void => {
+    if (node.kind === "state") {
+      for (const entry of node.children) {
+        if (BLOCKED_KEYS.has(entry.kind)) continue;
+        const val = entry.args[0];
+        if (val) out[entry.kind] = dslValueToJson(val);
+      }
+      return;
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(surface);
+  return out;
+}
+
+/** Extracts editable design tokens declared in `tokens { --accent "#89b4fa" }` blocks. */
+export function extractTokens(surface: DslNode): Record<string, string> {
+  const out: Record<string, string> = {};
+  const visit = (node: DslNode): void => {
+    if (node.kind === "tokens") {
+      for (const entry of node.children) {
+        if (BLOCKED_KEYS.has(entry.kind)) continue;
+        const val = entry.args[0];
+        if (val) out[entry.kind] = String(dslValueToJson(val));
+      }
+      return;
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(surface);
+  return out;
+}
+
+function decodePointer(path: string): string[] | null {
+  if (path === "") return [];
+  if (!path.startsWith("/")) return null;
+  const segs = path
+    .slice(1)
+    .split("/")
+    .map((s) => s.replaceAll("~1", "/").replaceAll("~0", "~"));
+  if (segs.some((s) => BLOCKED_KEYS.has(s))) return null;
+  return segs;
+}
+
+function setInArray(
+  arr: readonly JsonValue[],
+  head: string,
+  rest: readonly string[],
+  value: JsonValue,
+  mode: "add" | "replace",
+): JsonValue {
+  const next = [...arr];
+  if (rest.length === 0) {
+    if (head === "-" && mode === "add") {
+      next.push(value);
+      return next;
+    }
+    const idx = Number(head);
+    if (!Number.isInteger(idx) || idx < 0 || idx > next.length) return next;
+    if (mode === "add") next.splice(idx, 0, value);
+    else if (idx < next.length) next[idx] = value;
+    return next;
+  }
+  const idx = Number(head);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= next.length) return next;
+  const child = next[idx];
+  if (child !== undefined) next[idx] = setAtSegments(child, rest, value, mode);
+  return next;
+}
+
+function setAtSegments(
+  container: JsonValue,
+  segs: readonly string[],
+  value: JsonValue,
+  mode: "add" | "replace",
+): JsonValue {
+  if (segs.length === 0) return value;
+  const [head, ...rest] = segs;
+  if (head === undefined) return value;
+  if (Array.isArray(container)) return setInArray(container, head, rest, value, mode);
+
+  const obj: JsonObject = container && typeof container === "object" ? { ...container } : {};
+  if (rest.length === 0) {
+    obj[head] = value;
+    return obj;
+  }
+  const existing = Object.hasOwn(obj, head) ? obj[head] : {};
+  obj[head] = setAtSegments(existing ?? {}, rest, value, mode);
+  return obj;
+}
+
+function removeAtSegments(container: JsonValue, segs: readonly string[]): JsonValue {
+  if (segs.length === 0 || container === null || typeof container !== "object") return container;
+  const [head, ...rest] = segs;
+  if (head === undefined) return container;
+
+  if (Array.isArray(container)) {
+    const idx = Number(head);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= container.length) return container;
+    const next = [...container];
+    if (rest.length === 0) {
+      next.splice(idx, 1);
+      return next;
+    }
+    const child = next[idx];
+    if (child !== undefined) next[idx] = removeAtSegments(child, rest);
+    return next;
+  }
+
+  if (!Object.hasOwn(container, head)) return container;
+  const obj: JsonObject = { ...container };
+  if (rest.length === 0) {
+    delete obj[head];
+    return obj;
+  }
+  const child = obj[head];
+  if (child !== undefined) obj[head] = removeAtSegments(child, rest);
+  return obj;
+}
+
+/** Applies RFC 6902 JSON Patch operations (`add`, `replace`, `remove`) immutably to `$data`. */
+export function applyJsonPatch(data: JsonObject, ops: readonly JsonPatchOp[]): JsonObject {
+  let cur: JsonValue = data;
+  for (const op of ops) {
+    const segs = decodePointer(op.path);
+    if (!segs || segs.length === 0) continue;
+    cur = op.op === "remove" ? removeAtSegments(cur, segs) : setAtSegments(cur, segs, op.value, op.op);
+  }
+  return cur && typeof cur === "object" && !Array.isArray(cur) ? cur : data;
+}
+
+function readUiPath(ui: JsonObject, path: readonly string[]): JsonValue | undefined {
+  let cur: JsonValue | undefined = ui;
+  for (const seg of path) {
+    if (!cur || typeof cur !== "object" || Array.isArray(cur)) return undefined;
+    cur = Object.hasOwn(cur, seg) ? cur[seg] : undefined;
+  }
+  return cur;
+}
+
+/** Applies a local `$ui` mutation (`set` or `toggle` call value) immutably. */
+export function applyUiAction(ui: JsonObject, action: Extract<DslValue, { kind: "call" }>): JsonObject {
+  const target = action.args[0];
+  if (!target || target.kind !== "var" || target.root !== "ui" || target.path.length === 0) return ui;
+  if (target.path.some((s) => BLOCKED_KEYS.has(s))) return ui;
+
+  let value: JsonValue | undefined;
+  if (action.name === "toggle") value = !readUiPath(ui, target.path);
+  else if (action.name === "set" && action.args[1]) value = dslValueToJson(action.args[1]);
+  else return ui;
+
+  const next = setAtSegments(ui, target.path, value, "replace");
+  return next && typeof next === "object" && !Array.isArray(next) ? next : ui;
+}
+
+function asPointerPath(v: DslValue | undefined): string | null {
+  if (!v) return null;
+  if (v.kind === "pointer") return `/${v.segments.join("/")}`;
+  if (v.kind === "string" && v.value.startsWith("/")) return v.value;
+  return null;
+}
+
+function patchError(diagnostics: Diagnostic[], node: DslNode, code: string, message: string): null {
+  diagnostics.push({ severity: "error", code, message, line: node.span.line, col: node.span.col });
+  return null;
+}
+
+function parseDataPatchOp(node: DslNode, diagnostics: Diagnostic[]): PatchOp | null {
+  const path = asPointerPath(node.args[0]);
+  if (node.kind === "data-remove") {
+    return path
+      ? { op: "data-remove", path }
+      : patchError(diagnostics, node, "invalid-patch-data-remove", "data-remove requires a JSON pointer");
+  }
+  const val = node.args[1];
+  if (!path || !val) {
+    return patchError(
+      diagnostics,
+      node,
+      "invalid-patch-data",
+      "data requires a JSON pointer and value (e.g. data /step = 3)",
+    );
+  }
+  return { op: "data", path, value: dslValueToJson(val) };
+}
+
+function parseNodePatchOp(node: DslNode, diagnostics: Diagnostic[]): PatchOp | null {
+  const ref = node.args[0];
+  if (!ref || ref.kind !== "ref") {
+    return patchError(diagnostics, node, `invalid-patch-${node.kind}`, `${node.kind} requires a @target reference`);
+  }
+  if (node.kind === "remove") return { op: "remove", target: ref.target };
+  if (node.kind === "set") {
+    const val = node.args[1];
+    return ref.prop && val
+      ? { op: "set", target: ref.target, prop: ref.prop, value: val }
+      : patchError(diagnostics, node, "invalid-patch-set", "set requires @node.prop and a value");
+  }
+  if (node.kind === "append") {
+    return node.children.length > 0
+      ? { op: "append", target: ref.target, nodes: node.children }
+      : patchError(diagnostics, node, "invalid-patch-append", "append requires @target { ... }");
+  }
+  const replacement = node.children[0];
+  return replacement
+    ? { op: "replace", target: ref.target, node: replacement }
+    : patchError(diagnostics, node, "invalid-patch-replace", "replace requires @target { <node> }");
+}
+
+function parsePatchOpNode(node: DslNode, diagnostics: Diagnostic[]): PatchOp | null {
+  if (node.kind === "data" || node.kind === "data-remove") return parseDataPatchOp(node, diagnostics);
+  if (node.kind === "set" || node.kind === "append" || node.kind === "replace" || node.kind === "remove") {
+    return parseNodePatchOp(node, diagnostics);
+  }
+  return patchError(diagnostics, node, "unknown-patch-op", `Unknown patch operation '${node.kind}'`);
+}
+
+/** Parses a `patch "<surface-id>" { ... }` DSL block into typed operations. */
+export function parsePatch(src: string): { patch: SurfacePatch | null; diagnostics: Diagnostic[] } {
+  const parsed = parseDsl(src, { streaming: false });
+  const diagnostics = [...parsed.diagnostics];
+  const root = parsed.nodes[0];
+  if (root?.kind !== "patch") {
+    diagnostics.push({
+      severity: "error",
+      code: "expected-patch",
+      message: "Expected a top-level 'patch' block",
+      line: root?.span.line ?? 1,
+      col: root?.span.col ?? 1,
+    });
+    return { patch: null, diagnostics };
+  }
+  const idArg = root.args[0];
+  const surfaceId = idArg && (idArg.kind === "string" || idArg.kind === "ident") ? idArg.value : null;
+  if (!surfaceId) {
+    diagnostics.push({
+      severity: "error",
+      code: "missing-patch-id",
+      message: "patch block requires a target surface id",
+      line: root.span.line,
+      col: root.span.col,
+    });
+    return { patch: null, diagnostics };
+  }
+  const ops: PatchOp[] = [];
+  for (const child of root.children) {
+    const op = parsePatchOpNode(child, diagnostics);
+    if (op) ops.push(op);
+  }
+  return { patch: { surfaceId, ops }, diagnostics };
+}
+
+function updateNodeInTree(
+  node: DslNode,
+  target: string,
+  fn: (hit: DslNode) => DslNode | null,
+): { node: DslNode | null; matched: boolean } {
+  if (node.id === target) {
+    return { node: fn(node), matched: true };
+  }
+  let matched = false;
+  const nextChildren: DslNode[] = [];
+  for (const child of node.children) {
+    const res = updateNodeInTree(child, target, fn);
+    if (res.matched) matched = true;
+    if (res.node) nextChildren.push(res.node);
+  }
+  return matched ? { node: { ...node, children: nextChildren }, matched: true } : { node, matched: false };
+}
+
+export type ApplyPatchResult = {
+  surface: DslNode;
+  data: JsonObject;
+  applied: number;
+  missing: string[];
+};
+
+function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-remove" }>): DslNode | null {
+  if (op.op === "set") return { ...hit, props: { ...hit.props, [op.prop]: op.value } };
+  if (op.op === "append") return { ...hit, children: [...hit.children, ...op.nodes] };
+  if (op.op === "replace") {
+    const id = op.node.id ?? hit.id;
+    return id !== undefined ? { ...op.node, id } : { ...op.node };
+  }
+  return null;
+}
+
+/** Applies a `SurfacePatch` immutably to both the surface AST and `$data` store. */
+export function applySurfacePatch(surface: DslNode, data: JsonObject, patch: SurfacePatch): ApplyPatchResult {
+  let nextSurface = surface;
+  let nextData = data;
+  let applied = 0;
+  const missing: string[] = [];
+
+  for (const op of patch.ops) {
+    if (op.op === "data") {
+      nextData = applyJsonPatch(nextData, [{ op: "replace", path: op.path, value: op.value }]);
+      applied += 1;
+      continue;
+    }
+    if (op.op === "data-remove") {
+      nextData = applyJsonPatch(nextData, [{ op: "remove", path: op.path }]);
+      applied += 1;
+      continue;
+    }
+    const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, op));
+    if (res.matched && res.node) {
+      nextSurface = res.node;
+      applied += 1;
+    } else {
+      missing.push(op.target);
+    }
+  }
+
+  return { surface: nextSurface, data: nextData, applied, missing };
+}
+
+function optionIdOf(node: DslNode): string | null {
+  if (node.id) return node.id;
+  const first = node.args[0];
+  return first && (first.kind === "string" || first.kind === "ident") ? first.value : null;
+}
+
+function partNameOf(node: DslNode): string | null {
+  const first = node.args[0];
+  if (first && (first.kind === "string" || first.kind === "ident")) return first.value;
+  const prop = node.props.name;
+  return prop && (prop.kind === "string" || prop.kind === "ident") ? prop.value : null;
+}
+
+function collectOptions(surface: DslNode): Map<string, DslNode> {
+  const options = new Map<string, DslNode>();
+  const visit = (n: DslNode): void => {
+    if (n.kind === "option") {
+      const id = optionIdOf(n);
+      if (id) options.set(id, n);
+      return;
+    }
+    for (const c of n.children) visit(c);
+  };
+  visit(surface);
+  return options;
+}
+
+function findPartInOption(option: DslNode, name: string): DslNode | null {
+  if (option.kind === "part" && partNameOf(option) === name) return option;
+  for (const child of option.children) {
+    const hit = findPartInOption(child, name);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function cloneValue(val: DslValue): DslValue {
+  if (val.kind === "list") return { kind: "list", items: val.items.map(cloneValue) };
+  if (val.kind === "call") return { kind: "call", name: val.name, args: val.args.map(cloneValue) };
+  if (val.kind === "var") return { kind: "var", root: val.root, path: [...val.path] };
+  if (val.kind === "pointer") return { kind: "pointer", segments: [...val.segments] };
+  return { ...val };
+}
+
+function cloneNode(node: DslNode): DslNode {
+  const props: Record<string, DslValue> = {};
+  for (const [k, v] of Object.entries(node.props)) props[k] = cloneValue(v);
+  return {
+    ...node,
+    args: node.args.map(cloneValue),
+    props,
+    children: node.children.map(cloneNode),
+    span: { ...node.span },
+  };
+}
+
+function spliceParts(node: DslNode, replacements: ReadonlyMap<string, DslNode>): DslNode {
+  if (node.kind === "part") {
+    const name = partNameOf(node);
+    const swap = name ? replacements.get(name) : undefined;
+    if (swap) return cloneNode(swap);
+  }
+  return { ...node, children: node.children.map((c) => spliceParts(c, replacements)) };
+}
+
+/**
+ * Combines a base `option` with `part` subtrees chosen from other options in the same surface.
+ * Returns null if `baseOptionId` does not exist in `surface`.
+ */
+export function combineMixedOptions(
+  surface: DslNode,
+  baseOptionId: string,
+  mix: Readonly<Record<string, string>>,
+): DslNode | null {
+  const options = collectOptions(surface);
+  const base = options.get(baseOptionId);
+  if (!base) return null;
+
+  const replacements = new Map<string, DslNode>();
+  for (const [partName, sourceOptionId] of Object.entries(mix)) {
+    const sourceOpt = options.get(sourceOptionId);
+    if (!sourceOpt) continue;
+    const partNode = findPartInOption(sourceOpt, partName);
+    if (partNode) replacements.set(partName, partNode);
+  }
+
+  return spliceParts(base, replacements);
+}

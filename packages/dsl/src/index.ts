@@ -1,0 +1,46 @@
+// @kladler/dsl public API: pure TypeScript DSL parser, validator, expressions, state/patch reducers, and reply codec.
+
+export type {
+  Confidence,
+  Diagnostic,
+  DiagnosticSeverity,
+  DslNode,
+  DslValue,
+  JsonObject,
+  JsonPatchOp,
+  JsonValue,
+  ParseOptions,
+  ParseResult,
+  PatchOp,
+  Span,
+  SurfacePatch,
+  SurfaceReply,
+  SurfaceSlot,
+  SurfaceSummary,
+} from "./ast.js";
+export { type EvalResult, type EvalScope, evalBoolExpr, evalExpr, resolveVarPath } from "./expr.js";
+export { type LexResult, type Token, type TokenKind, tokenize } from "./lexer.js";
+export { parseDsl } from "./parser.js";
+export { parseReply, serializeReply } from "./reply.js";
+export {
+  ACTION_VERBS,
+  type ActionVerb,
+  extractSurfaceSummary,
+  PRIMITIVE_NAMES,
+  PRIMITIVE_SPECS,
+  type PrimitiveSpec,
+  parseAndValidateSurface,
+  type ValidateResult,
+  validateSurface,
+} from "./schema.js";
+export {
+  type ApplyPatchResult,
+  applyJsonPatch,
+  applySurfacePatch,
+  applyUiAction,
+  combineMixedOptions,
+  dslValueToJson,
+  extractInitialUi,
+  extractTokens,
+  parsePatch,
+} from "./state.js";

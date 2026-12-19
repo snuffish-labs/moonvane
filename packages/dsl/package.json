@@ -1,0 +1,18 @@
+{
+  "name": "@kladler/dsl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Klådler's surface DSL: streaming parser, 28-primitive validator, bounded expressions, AST patches/mixing, and reply codec.",
+  "exports": {
+    ".": {
+      "@kladler/source": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  }
+}
