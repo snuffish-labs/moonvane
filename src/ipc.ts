@@ -31,6 +31,7 @@ import type {
   StoredSession,
   SurfaceReplyMsg,
 } from "@kladler/core/protocol";
+import type { DslNode, JsonObject } from "@kladler/dsl";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { AppError } from "./error-banner.js";
@@ -118,16 +119,32 @@ export type HandoffBridge = {
 /** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
 export type PastSession = StoredSession & { screens: number; decisions: number };
 
-/** A screen vc showed in a past session: its file name and when it was first shown (ms). */
-export type PastScreen = { sessionId: string; file: string; at: number };
+/** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
+export type PastScreen = {
+  sessionId: string;
+  file: string;
+  at: number;
+  surfaceId?: string;
+  status?: string;
+  dsl?: string;
+  surface?: DslNode;
+  data?: JsonObject;
+  picks?: string[];
+  replyDsl?: string;
+};
 
-/** A decision record a past session wrote: its number, topic, date (YYYY-MM-DD) and status. */
+/** A decision record a past session wrote: its id, topic, date (YYYY-MM-DD), status, and optional surface replay. */
 export type PastDecision = {
   sessionId: string;
   id: string;
   topic: string;
   date: string;
   status: "active" | "superseded" | "revoked";
+  picks?: string[];
+  replyDsl?: string;
+  dsl?: string;
+  surface?: DslNode;
+  data?: JsonObject;
 };
 
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */

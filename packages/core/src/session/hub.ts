@@ -19,6 +19,7 @@ import {
 } from "../protocol.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
+import type { SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
@@ -89,6 +90,8 @@ export type SessionHubOptions = {
   onHostMsg?: (msg: HostMsg) => void;
   onClientsChanged?: (count: number) => void;
   onRewind?: (messageId: string) => Promise<void>;
+  /** Persists closed/answered surface records once `context.sessionId` is known. */
+  onSurfaceRecord?: (sessionId: string, record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
 };
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
@@ -127,6 +130,7 @@ export class SessionHub {
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
   private subagentCalls = new Map<string, string>();
+  private pendingSurfaceRecords: Omit<SurfaceHistoryRecord, "sessionId">[] = [];
   private clock: Clock;
 
   constructor(private opts: SessionHubOptions) {
@@ -167,10 +171,22 @@ export class SessionHub {
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
+      onRecord: (rec) => this.recordSurface(rec),
       now: () => this.clock.now(),
     });
     this.settings = new SettingsController(core, opts.settings);
     this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
+  }
+
+  private recordSurface(rec: Omit<SurfaceHistoryRecord, "sessionId">): void {
+    const sink = this.opts.onSurfaceRecord;
+    if (!sink) return;
+    const sid = this.opts.context.sessionId;
+    if (sid) {
+      sink(sid, rec);
+      return;
+    }
+    this.pendingSurfaceRecords.push(rec);
   }
 
   get context(): SessionContext {
@@ -229,6 +245,10 @@ export class SessionHub {
 
   setSessionId(sessionId: string): void {
     this.opts.context = { ...this.opts.context, sessionId };
+    const sink = this.opts.onSurfaceRecord;
+    if (sink && this.pendingSurfaceRecords.length > 0) {
+      for (const rec of this.pendingSurfaceRecords.splice(0)) sink(sessionId, rec);
+    }
     this.broadcast({ type: "context", context: this.opts.context });
   }
 

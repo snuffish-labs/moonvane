@@ -35,6 +35,8 @@ export type SurfaceRendererProps = {
   onAction?: (name: string, payload: JsonValue | undefined, ui: JsonObject) => void;
   /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`) fires. */
   onHostAction?: (verb: HostActionVerb, args: JsonValue[]) => void;
+  /** Read-only replay mode (e.g. HistoryView): hides reply footer and editing/commenting tools. */
+  readOnly?: boolean;
 };
 
 type ResolvedSurface = {
@@ -93,6 +95,7 @@ export function SurfaceRenderer({
   onReply,
   onAction,
   onHostAction,
+  readOnly = false,
 }: SurfaceRendererProps) {
   const resolved = useMemo(() => resolveSurfaceInput(surface, dsl, streaming), [surface, dsl, streaming]);
   const node = resolved.node;
@@ -106,29 +109,30 @@ export function SurfaceRenderer({
 
   const sendReply = useCallback(
     (overridePicks?: string[], explicitAction?: { name: string; input?: string }) => {
-      if (!summary) return;
+      if (!summary || readOnly) return;
       const draft = overridePicks ? { ...state.draft, picks: overridePicks } : state.draft;
       const reply = buildSurfaceReply(summary.id, draft, state.initialUi, state.initialTokens, explicitAction);
       onReply?.(reply, serializeReply(reply));
     },
-    [summary, state.draft, state.initialUi, state.initialTokens, onReply],
+    [summary, readOnly, state.draft, state.initialUi, state.initialTokens, onReply],
   );
 
   const acceptRecommended = useCallback(() => {
-    if (!summary?.recommended) return;
+    if (!summary?.recommended || readOnly) return;
     state.setPick(summary.recommended);
     sendReply([summary.recommended]);
-  }, [summary, state, sendReply]);
+  }, [summary, readOnly, state, sendReply]);
 
   const handleAgentAction = useCallback(
     (name: string, payload: JsonValue | undefined) => {
+      if (readOnly) return;
       if (summary?.wait && onReply && !onAction) {
         sendReply(undefined, { name });
         return;
       }
       onAction?.(name, payload, state.draft.ui);
     },
-    [summary, onReply, onAction, sendReply, state.draft.ui],
+    [readOnly, summary, onReply, onAction, sendReply, state.draft.ui],
   );
 
   const handleHostAction = useCallback(
@@ -140,7 +144,7 @@ export function SurfaceRenderer({
 
   const handleUnmodifiedKey = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary || isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!summary || readOnly || isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const digit = e.key >= "1" && e.key <= "9" ? Number(e.key) - 1 : -1;
       const choice = digit >= 0 ? summary.choices[digit] : undefined;
       if (choice) {
@@ -153,12 +157,12 @@ export function SurfaceRenderer({
         acceptRecommended();
       }
     },
-    [summary, state, acceptRecommended],
+    [summary, readOnly, state, acceptRecommended],
   );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary) return;
+      if (!summary || readOnly) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         sendReply();
@@ -171,7 +175,7 @@ export function SurfaceRenderer({
       }
       handleUnmodifiedKey(e);
     },
-    [summary, state, sendReply, handleUnmodifiedKey],
+    [summary, readOnly, state, sendReply, handleUnmodifiedKey],
   );
 
   if (!node || !summary) {
@@ -199,6 +203,7 @@ export function SurfaceRenderer({
     onAgentAction: handleAgentAction,
     onHostAction: handleHostAction,
     onAcceptRecommended: acceptRecommended,
+    readOnly,
   };
 
   return (
@@ -206,6 +211,7 @@ export function SurfaceRenderer({
       className="kd-surf"
       data-slot={summary.slot}
       data-mode={state.draft.mode}
+      data-readonly={readOnly ? "true" : undefined}
       aria-label={summary.title}
       onKeyDown={handleKeyDown}
     >
@@ -216,6 +222,7 @@ export function SurfaceRenderer({
         hasEditable={flags.hasEditable}
         hasPrevious={previousSurface !== null}
         streaming={streaming && resolved.incomplete}
+        readOnly={readOnly}
       />
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">
@@ -226,18 +233,20 @@ export function SurfaceRenderer({
           ))}
         </div>
       )}
-      <CommentEditorBar state={state} />
+      {!readOnly && <CommentEditorBar state={state} />}
       <div className="kd-surf-body">
         {node.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
         ))}
       </div>
-      <SurfaceFooter
-        summary={summary}
-        state={state}
-        onAcceptRecommended={acceptRecommended}
-        onSend={() => sendReply()}
-      />
+      {!readOnly && (
+        <SurfaceFooter
+          summary={summary}
+          state={state}
+          onAcceptRecommended={acceptRecommended}
+          onSend={() => sendReply()}
+        />
+      )}
     </section>
   );
 }

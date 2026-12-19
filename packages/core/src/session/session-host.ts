@@ -15,6 +15,7 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
+import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-store.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 
@@ -209,6 +210,10 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
 async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<void> {
   const fromId = args.fork ?? args.resume;
   if (!fromId) return;
+  const surfaceRecords = readSurfaceRecords(fromId);
+  if (surfaceRecords.length > 0) {
+    hub.surfaces.broker.rehydrate(surfaceRecords);
+  }
   const history = await historyMessages(fromId).catch(() => []);
   if (history.length === 0) return;
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
@@ -272,6 +277,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    onSurfaceRecord: (sessionId, record) => {
+      try {
+        appendSurfaceRecord(sessionId, record);
+      } catch {
+        // Non-fatal: surface persistence must never interrupt an active session.
+      }
+    },
   });
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
